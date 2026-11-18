@@ -1,0 +1,537 @@
+import { FrPlantConfig, Sez7ItemDef, Sez9ComponentDef, Sez11MatrixRowDef } from './vracu.types';
+
+export const VRACU_SCHEMA = {
+  header: {
+    title: 'CHECK LIST DI SOPRALLUOGO — VRACU',
+    subtitle: 'Raccolta dati per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi',
+    alignment: 'Impostazione, ordine e codici FR allineati alle Linee Guida Nazionali VRACU',
+    references: 'Linee guida per la prevenzione ed il controllo della legionellosi, Accordo Stato-Regioni 7 maggio 2015 e relativo Allegato 12 (rischio Legionella) · Rapporti ISTISAN 22/32, D.Lgs. 23 febbraio 2023 n. 18 e D.Lgs. 19 giugno 2025 n. 102 (sicurezza dell\'acqua destinata al consumo umano, edifici prioritari Allegato VIII e Gestore GIDI). I documenti tecnici si integrano e non si sostituiscono l\'un l\'altro.',
+    blocks: [
+      {
+        title: 'Come si compila',
+        text: 'Le sezioni 1-3 raccolgono i dati descrittivi (servono a redigere i capitoli 3 e 5 del VRACU e non concorrono ad alcun punteggio). La sezione 5 contiene i soli fattori di rischio FR dell\'Allegato 12 delle Linee guida 7 maggio 2015: ogni "NO" vale un punto e la somma, calcolata separatamente per ciascun impianto, determina il livello di rischio nella sezione 6. Le sezioni 7 e 8 contengono i rilievi di sopralluogo e le misure di campo: alimentano il capitolo 8 del VRACU — lo stato di fatto di ciascun componente — ma non entrano nel conteggio del livello.'
+      },
+      {
+        title: 'Perché i rilievi non contano nel punteggio',
+        text: 'Il livello di rischio si attribuisce con il criterio dell\'Allegato 12, che è tassativo: contarci dentro altre voci renderebbe il risultato non confrontabile con quello di chiunque altro applichi lo stesso allegato. I rilievi delle sezioni 7 e 8 servono a dare al capitolo 8 del VRACU uno stato di fatto verificabile accanto allo stato corretto, e rendere così misurabile la distanza da colmare.'
+      },
+      {
+        title: 'Attenzione alla formulazione in negativo',
+        text: 'Diverse domande FR iniziano con "ASSENZA di…". Prima di segnare, rileggere la domanda come "va tutto bene su questo punto?". Se la risposta è sì, è SI. Se i rami morti ci sono, la risposta è NO. La stessa regola vale per i rilievi delle sezioni 7 e 8, tutti formulati in modo che "SI" indichi la condizione conforme.'
+      },
+      {
+        title: 'Le caselle',
+        text: 'Ogni ☐ è una casella da barrare; dove compaiono più caselle sulla stessa riga se ne barra una sola, salvo che la voce lo consenta espressamente. Le righe con i trattini sono campi liberi da scrivere. Una casella lasciata in bianco non è una risposta negativa — è una voce non rilevata, e in sede di redazione del VRACU va trattata come tale.'
+      },
+      {
+        title: 'Che cosa significa la colonna "Metodo"',
+        text: 'Vista = ispezione a vista diretta. Misura = rilievo strumentale da eseguire in sito (termometro, flussimetro, kit durezza, fotometro per il disinfettante residuo, manometro differenziale). Doc. = verifica documentale, sulla base di registri, schede, rapporti di prova e schemi. Dove il metodo è "Misura", il valore va scritto nella sezione 8: una casella barrata senza il numero non è un rilievo.'
+      }
+    ]
+  },
+
+  priorityClasses: [
+    {
+      id: 'CLASSE_A',
+      title: 'Classe A (Priorità Altissima)',
+      subtext: 'Ospedali, cliniche, RSA, hospice, case di cura, strutture sanitarie con degenza',
+      obligation: 'Piano di Sicurezza dell\'Acqua (PSA) completo con valutazione secondo ISTISAN 22/32',
+      badgeClass: 'bg-red-100 text-red-900 border-red-300'
+    },
+    {
+      id: 'CLASSE_B',
+      title: 'Classe B (Priorità Alta)',
+      subtext: 'Alberghi e hotel (> 50 p.l.), strutture ricettive complesse, caserme, istituti penitenziari',
+      obligation: 'Piano di Autocontrollo documentato e monitoraggio Legionella e parametri potabilità',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300'
+    },
+    {
+      id: 'CLASSE_C',
+      title: 'Classe C (Priorità Media - Inclusi Campeggi D.Lgs. 102/2025)',
+      subtext: 'Campeggi, villaggi turistici, scuole, palestre, centri natatori e sportivi',
+      obligation: 'Piano di Autocontrollo stagionale/annuale con registro d\'igiene e misure preventive',
+      badgeClass: 'bg-sky-100 text-sky-900 border-sky-300'
+    },
+    {
+      id: 'CLASSE_D',
+      title: 'Classe D (Priorità Ordinaria)',
+      subtext: 'Bar, ristoranti, uffici aperti al pubblico, centri commerciali, stazioni, aeroporti',
+      obligation: 'Verifica periodica, corretta manutenzione ordinaria e rispetto requisiti minimi D.Lgs. 18/2023',
+      badgeClass: 'bg-stone-100 text-stone-900 border-stone-300'
+    },
+    {
+      id: 'CLASSE_E',
+      title: 'Classe E (Altri Edifici Collettivi)',
+      subtext: 'Altri edifici ad uso collettivo non ricadenti nelle classi prioritarie A-D',
+      obligation: 'Valutazione ordinaria e rispetto dei parametri di conformità al punto di consegna',
+      badgeClass: 'bg-slate-100 text-slate-800 border-slate-300'
+    }
+  ],
+
+  referenceTables: [
+    {
+      id: 'TABELLA_6',
+      title: 'Tabella 6 — Strutture Turistico-Recettive e Termali (LG 2015)',
+      description: 'Applicabile a hotel, campeggi, residence, palestre, centri benessere, edifici collettivi.'
+    },
+    {
+      id: 'TABELLA_7',
+      title: 'Tabella 7 — Torri Evaporative e Condensatori Evaporativi (LG 2015)',
+      description: 'Soglie specifiche: < 1.000 UFC/L (controllo ordinario), 1.000 - 10.000 UFC/L (revisione trattamento e biocide shock), > 10.000 UFC/L (arresto, bonifica immediata, notifica).'
+    },
+    {
+      id: 'TABELLA_8',
+      title: 'Tabella 8 — Vasche Idromassaggio, Whirlpool e Spa (LG 2015)',
+      description: 'Soglie restrittive per aerosol ad alta temperatura: < 100 UFC/L (target ottimale), disinfezione continua e drenaggio/sanificazione periodica.'
+    },
+    {
+      id: 'TABELLA_11',
+      title: 'Tabella 11 — Strutture Sanitarie e Socio-Sanitarie (LG 2015)',
+      description: 'Applicabile a ospedali, cliniche, RSA, case di riposo, dialisi, ambulatori chirurgici.'
+    },
+    {
+      id: 'LIMITE_100_UFCL',
+      title: 'Limite Critico < 100 UFC/L — Reparti Critici, Parto in Acqua e Termale',
+      description: 'Assenza di Legionella (< 100 UFC/L) tassativa per reparti con pazienti immunodepressi, neonatologia, sale parto in acqua e acque termali inalatorie.'
+    }
+  ],
+
+  section4: {
+    title: 'SEZIONE 4 · Temperature: valori di riferimento e criteri di rilievo',
+    intro: 'Il rilievo delle temperature è la misura più informativa del sopralluogo: da sola alimenta quattro fattori di rischio. I valori si annotano nella sezione 8.1; qui si richiamano il bersaglio e il modo corretto di misurare, perché una temperatura rilevata male produce una risposta FR sbagliata.',
+    targets: [
+      {
+        componente: 'Accumulo ACS (bollitore, boiler)',
+        bersaglio: '≥ 60 °C',
+        modoRilievo: 'Nel punto più freddo, cioè al fondo, non sulla sonda di regolazione: la stratificazione termica può dare 15 °C di differenza fra la sommità e il fondo. Se non esiste un punto di misura al fondo, dichiararlo: la voce non è verificata.'
+      },
+      {
+        componente: 'Erogatori ACS',
+        bersaglio: '≥ 50 °C',
+        modoRilievo: 'A regime, dopo scorrimento, annotando il tempo di attesa. Misurare in particolare i punti più distali e più freddi del circuito.'
+      },
+      {
+        componente: 'Base di ogni colonna di ricircolo ACS',
+        bersaglio: '≥ 50 °C',
+        modoRilievo: 'Sul ritorno, a pompa in funzione. Una colonna sotto soglia individua uno sbilanciamento della rete di ricircolo.'
+      },
+      {
+        componente: 'Erogatori AFS',
+        bersaglio: '≤ 20 °C',
+        modoRilievo: 'A regime, dopo scorrimento. Da verificare nella stagione calda, non a gennaio: la data del rilievo va scritta accanto al valore.'
+      },
+      {
+        componente: 'Stoccaggio AFS (se presente)',
+        bersaglio: '≤ 20 °C',
+        modoRilievo: 'Nel serbatoio, cercando il punto più caldo. Verificare anche la coibentazione e l\'esposizione del locale.'
+      }
+    ],
+    closingNote: 'Intervallo critico di proliferazione della Legionella: indicativamente 25-42 °C, con sopravvivenza fra circa 5,7 e 55 °C. Ogni valore che cade nella fascia va annotato come criticità, anche se il singolo fattore FR risultasse formalmente conforme per altri punti.'
+  },
+
+  section5: [
+    {
+      id: 'FR_AF',
+      title: 'IMPIANTO DI ACQUA FREDDA SANITARIA',
+      shortTitle: 'Acqua fredda sanitaria (FR.AF)',
+      maxPoints: 6,
+      factors: [
+        {
+          code: 'FR.AF.1',
+          label: 'Se lo svuotamento e la pulizia almeno annuale dei serbatoi non è effettuata, essa è compensata da un\'azione di controllo alternativa?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'D.Lgs. 18/2023 & Linee Guida 7/5/2015: Accumuli AFS da pulire e disinfettare almeno annualmente per prevenire depositi e biofilm.'
+        },
+        {
+          code: 'FR.AF.2',
+          label: 'ASSENZA di rami morti (linee di distribuzione mai utilizzate)',
+          negativeFormulation: true,
+          regulatoryTooltip: 'Rapporti ISTISAN 22/32: I rami morti favoriscono la stasi idrica e la proliferazione di Legionella.'
+        },
+        {
+          code: 'FR.AF.3',
+          label: 'ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico',
+          negativeFormulation: true,
+          regulatoryTooltip: 'Linee Guida 2015: Tratti a scarso utilizzo (< 20 min/settimana) causano ristagno e decadimento del disinfettante residuo.'
+        },
+        {
+          code: 'FR.AF.4',
+          label: 'ASSENZA di linee di distribuzione esterne o scarsamente / per nulla isolate termicamente',
+          negativeFormulation: true,
+          regulatoryTooltip: 'D.Lgs. 18/2023: Tubazioni non coibentate rischiano il riscaldamento dell\'acqua fredda sopra i 20°C, favorendo la crescita batterica.'
+        },
+        {
+          code: 'FR.AF.5',
+          label: 'Il monitoraggio delle temperature ha evidenziato che tutte le temperature d\'erogazione dell\'acqua fredda sanitaria sono inferiori ai 20 °C?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'D.Lgs. 18/2023: La temperatura dell\'acqua fredda sanitaria (AFS) ai punti di erogazione deve essere stabilmente < 20°C.'
+        },
+        {
+          code: 'FR.AF.6',
+          label: 'Il monitoraggio delle temperature ha evidenziato che la temperatura di stoccaggio dell\'acqua fredda sanitaria è inferiore ai 20 °C?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'D.Lgs. 18/2023: La temperatura di stoccaggio dell\'acqua fredda deve essere < 20°C per prevenire la moltiplicazione della Legionella.'
+        }
+      ]
+    },
+    {
+      id: 'FR_AC',
+      title: 'IMPIANTO DI ACQUA CALDA SANITARIA',
+      shortTitle: 'Acqua calda sanitaria (FR.AC)',
+      maxPoints: 7,
+      factors: [
+        {
+          code: 'FR.AC.1',
+          label: 'Se presenti bollitori / serbatoi di raccolta dell\'acqua calda sanitaria, è effettuato lo spurgo regolare dalla loro valvola di fondo?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015 § 4.2: Lo spurgo mensile della valvola di fondo dei bollitori ACS elimina fanghi e depositi.'
+        },
+        {
+          code: 'FR.AC.2',
+          label: 'Se la disinfezione almeno semestrale dei bollitori / serbatoi non è effettuata, essa è compensata da un\'adeguata azione di controllo alternativa?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: La disinfezione semestrale dei bollitori ACS è obbligatoria salvo azione di controllo alternativa documentata.'
+        },
+        {
+          code: 'FR.AC.3',
+          label: 'ASSENZA di rami morti (linee di distribuzione mai utilizzate)',
+          negativeFormulation: true,
+          regulatoryTooltip: 'Rapporti ISTISAN 22/32: Assenza di rami morti nella rete ACS per prevenire zone a temperatura < 50°C.'
+        },
+        {
+          code: 'FR.AC.4',
+          label: 'ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico',
+          negativeFormulation: true,
+          regulatoryTooltip: 'Linee Guida 2015: Linee ACS con utilizzo < 20 min/settimana richiedono flussaggi o ricircolo dedicato.'
+        },
+        {
+          code: 'FR.AC.5',
+          label: 'ASSENZA di linee di distribuzione esterne o scarsamente / per nulla isolate termicamente',
+          negativeFormulation: true,
+          regulatoryTooltip: 'Linee Guida 2015: La coibentazione delle tubazioni ACS previene la dispersione termica e il raffreddamento sotto i 50°C.'
+        },
+        {
+          code: 'FR.AC.6',
+          label: 'Il monitoraggio delle temperature ha evidenziato che tutte le temperature d\'erogazione dell\'acqua calda sanitaria sono superiori ai 50 °C?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'D.Lgs. 18/2023 & Linee Guida: La temperatura di erogazione ACS deve essere ≥ 50°C in tutti i terminali.'
+        },
+        {
+          code: 'FR.AC.7',
+          label: 'Il monitoraggio delle temperature ha evidenziato che la temperatura di stoccaggio dell\'acqua calda sanitaria è superiore ai 60 °C?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'D.Lgs. 18/2023 & Linee Guida: La temperatura di stoccaggio ACS nel bollitore (punto più freddo) deve essere ≥ 60°C.'
+        }
+      ]
+    },
+    {
+      id: 'FR_TC',
+      title: 'IMPIANTI DI RAFFREDDAMENTO A TORRI EVAPORATIVE / CONDENSATORI EVAPORATIVI',
+      shortTitle: 'Torri evaporative (FR.TC)',
+      maxPoints: 3,
+      presenceField: 'coolingTowers.presente',
+      factors: [
+        {
+          code: 'FR.TC.1',
+          label: 'Se presente torre / condensatore, è applicato un trattamento biocida?',
+          negativeFormulation: false,
+          subField: {
+            type: 'text',
+            label: 'Tipologia biocida'
+          },
+          regulatoryTooltip: 'Linee Guida 2015 Tab. 7 & D.Lgs. 18/2023: Trattamento biocida continuativo o intermittente validato per torri evaporative.'
+        },
+        {
+          code: 'FR.TC.2',
+          label: 'Se presente torre / condensatore, è applicato un trattamento contro le corrosioni e le incrostazioni?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Trattamento anti-corrosione e antincrostante per preservare gli scambiatori.'
+        },
+        {
+          code: 'FR.TC.3',
+          label: 'Se presente torre / condensatore, è effettuato un intervento di pulizia (chimica e/o fisica) e disinfezione biocida shock con frequenza media semestrale?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Pulizia chimica/fisica e disinfezione biocida shock almeno semestrale delle torri.'
+        }
+      ]
+    },
+    {
+      id: 'FR_IA',
+      title: 'IMPIANTI AERAULICI',
+      shortTitle: 'Impianti aeraulici (FR.IA)',
+      maxPoints: 2,
+      presenceField: 'aeraulic.presente',
+      factors: [
+        {
+          code: 'FR.IA.1',
+          label: 'Se è utilizzato il sistema d\'umidificazione dell\'aria con l\'utilizzo dell\'acqua allo stato liquido, è presente un sistema di disinfezione od una procedura equivalente finalizzata al mantenimento di idonee condizioni d\'igiene di tale acqua d\'umidificazione?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015 § 3.4 & D.Lgs. 18/2023: Umidificazione UTA con acqua liquida richiede disinfezione o trattamento equivalente.'
+        },
+        {
+          code: 'FR.IA.2',
+          label: 'È previsto un programma di regolare ispezione, pulizia e sanificazione degli impianti aeraulici?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Programma di regolare ispezione, pulizia e sanificazione degli impianti aeraulici (UTA e canali).'
+        }
+      ]
+    },
+    {
+      id: 'FR_ALTRI',
+      title: 'ALTRI IMPIANTI IDRICI — se l\'impianto non è presente barrare N.A.',
+      shortTitle: 'Altri impianti idrici',
+      maxPoints: 5,
+      factors: [
+        {
+          code: 'FR.RO',
+          label: 'Se presenti riuniti odontoiatrici, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un\'adeguata pulizia e disinfezione?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Riuniti odontoiatrici con cicli di disinfezione automatica o manuale e spurgo quotidiano.'
+        },
+        {
+          code: 'FR.PI',
+          label: 'Se presenti piscine, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un\'adeguata pulizia e disinfezione?',
+          negativeFormulation: false,
+          subField: {
+            type: 'text',
+            label: 'Tipologia trattamento piscina'
+          },
+          regulatoryTooltip: 'Accordo Stato-Regioni Piscine & D.Lgs. 18/2023: Piano di gestione, filtrazione, disinfezione e parametri chimico-fisici.'
+        },
+        {
+          code: 'FR.VI',
+          label: 'Se presenti vasche idromassaggio, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un\'adeguata pulizia e disinfezione?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015 Tab. 8: Vasche idromassaggio (Whirlpool/Spa) con disinfezione continua e ricambio frequente.'
+        },
+        {
+          code: 'FR.IR',
+          label: 'Se presente impianto d\'irrigazione, esso è esercitato in orari e/o modalità tali da minimizzare l\'esposizione ad aerosol d\'acqua rilasciati dall\'impianto?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Impianti di irrigazione a spruzzo da azionare preferibilmente in orario notturno per ridurre l\'aerosol.'
+        },
+        {
+          code: 'FR.FO',
+          label: 'Se presenti fontane (interne / esterne), è applicato ad essi uno specifico piano di manutenzione, che ne preveda un\'adeguata pulizia e, se valutato necessario, disinfezione?',
+          negativeFormulation: false,
+          regulatoryTooltip: 'Linee Guida 2015: Fontane ornamentali con aerosolizzazione da sottoporre a manutenzione e disinfezione periodica.'
+        }
+      ]
+    }
+  ] as FrPlantConfig[],
+
+  section5Notes: {
+    condizionali: 'Le due domande condizionali. FR.AF.1 e FR.AC.2 non chiedono se la pulizia dei serbatoi o la disinfezione dei bollitori siano state fatte — quella è una voce descrittiva della sezione 3. Chiedono se, non essendo state fatte, esista un\'azione di controllo alternativa documentata che le compensi. Il «NO» scatta quando manca sia l\'operazione sia il suo sostituto.',
+    naImpegno: 'Un «N.A.» è anche un impegno per il futuro. Se l\'umidificazione delle UTA oggi è ferma e FR.IA.1 viene dichiarato non applicabile, quella dichiarazione vale finché resta ferma. Alla riaccensione la voce torna applicabile e la valutazione va aggiornata prima, non dopo. Elencare in sezione 10 tutte le voci dichiarate N.A. per stagionalità o disattivazione temporanea.'
+  },
+
+  section7: [
+    // SEZIONE A
+    { cod: 'A1', domanda: 'Il punto di consegna è individuato, accessibile e con contatore leggibile?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023: Il punto di consegna deve essere accessibile per controlli e campionamenti.' },
+    { cod: 'A2', domanda: 'Sono disponibili gli schemi idraulici aggiornati della rete interna?', metodo: 'Doc.', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023 Art. 9: Obbligo di possedere schemi aggiornati della rete idrica interna.' },
+    { cod: 'A3', domanda: 'Il materiale delle condutture è noto e coerente con la documentazione disponibile?', metodo: 'Vista / Doc.', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023 & DM 174/2004: I materiali a contatto con l\'acqua potabile non devono rilasciare sostanze tossiche (es. piombo).' },
+    { cod: 'A4', domanda: 'La rete AFS è priva di tratti esterni, esposti al sole o non coibentati?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023: Prevenire il riscaldamento dell\'acqua fredda sopra i 20°C per evitare la crescita di Legionella.' },
+    { cod: 'A5', domanda: 'Le tubazioni AFS sono separate o coibentate rispetto alle tubazioni calde nei cavedi e nei controsoffitti?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Evitare lo scambio termico fra tubazioni calde e fredde nei cavedi.' },
+    { cod: 'A6', domanda: 'Sono stati individuati e censiti tutti i rami morti, i tratti dismessi e le linee mai utilizzate?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'Rapporti ISTISAN 22/32: I rami morti costituiscono zone critiche di ristagno e proliferazione batterica.' },
+    { cod: 'A7', domanda: 'Le derivazioni verso circuiti tecnici, antincendio e irrigazione sono disconnesse (valvole di non ritorno o disconnettori) e verificate?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'UNI EN 1717: Prevenzione del reflusso e della contaminazione crociata tra rete potabile e circuiti tecnici.' },
+    { cod: 'A8', domanda: 'La portata ai terminali provati è sufficiente (intervallo di riferimento 5-7 l/min), anche con prelievo contemporaneo su più punti?', metodo: 'Misura', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Portata di riferimento 5-7 l/min per garantire il regime fluidodinamico ed evitare ristagni.' },
+    { cod: 'A9', domanda: 'Se presenti serbatoi di accumulo AFS: coperture integre e posizionate, sfiati protetti, assenza di depositi visibili?', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', isAccessibilityGovernor: true, regulatoryTooltip: 'D.Lgs. 18/2023: I serbatoi di accumulo devono essere protetti da ingressi di polvere, insetti e contaminanti.' },
+    { cod: 'A10', domanda: 'Se presenti serbatoi di accumulo AFS: esiste evidenza documentale dello svuotamento e della pulizia almeno annuale?', metodo: 'Doc.', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Obbligo di manutenzione, svuotamento e pulizia annuale degli accumuli AFS.' },
+    { cod: 'A11', domanda: 'Al punto di consegna dell’acquedotto è installato il disconnettore previsto dal DM 25/2012 e dalle norme UNI EN 1717 e UNI EN 12729? Annotare la posizione del dispositivo rilevato.', metodo: 'Vista', sectionLetter: 'A', sectionTitle: 'SEZIONE A · PUNTO DI CONSEGNA E RETE DI ACQUA FREDDA SANITARIA', regulatoryTooltip: 'DM 25/2012 & UNI EN 1717: Obbligo di disconnettore idraulico a protezione della rete pubblica.' },
+
+    // SEZIONE B
+    { cod: 'B1', domanda: 'La modalità di produzione dell\'ACS è nota e documentata per ciascun comparto servito (scambiatore, bollitore, boiler elettrico, pompa di calore, istantanea)?', metodo: 'Vista / Doc.', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023 Art. 9: Censimento completo dei sistemi di produzione e accumulo ACS.' },
+    { cod: 'B2', domanda: 'Gli accumuli sono dotati di valvola di fondo accessibile e manovrabile?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', isAccessibilityGovernor: true, regulatoryTooltip: 'Linee Guida 2015: La valvola di fondo permette lo spurgo periodico dei fanghi di sedime.' },
+    { cod: 'B3', domanda: 'Gli accumuli sono coibentati, con coperture integre e prive di dispersioni?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Coibentazione per evitare dispersioni termiche e cali di temperatura sotto i 60°C.' },
+    { cod: 'B4', domanda: 'È possibile misurare la temperatura sul fondo dell\'accumulo, cioè nel punto più freddo?', metodo: 'Misura', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', isAccessibilityGovernor: true, regulatoryTooltip: 'Linee Guida 2015: La stratificazione termica impone la misura nel punto più freddo (fondo).' },
+    { cod: 'B5', domanda: 'La temperatura di stoccaggio misurata nel punto più freddo è pari o superiore a 60 °C?', metodo: 'Misura', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', dependsOnGovernor: 'B4', regulatoryTooltip: 'D.Lgs. 18/2023 & Linee Guida: Stoccaggio ACS nel punto più freddo ≥ 60°C per prevenire la Legionella.' },
+    { cod: 'B6', domanda: 'La temperatura di erogazione è pari o superiore a 50 °C a tutti i terminali provati?', metodo: 'Misura', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'D.Lgs. 18/2023 & Linee Guida: Temperatura di erogazione ACS ai terminali ≥ 50°C.' },
+    { cod: 'B7', domanda: 'La rete di ricircolo ACS è presente, bilanciata e con pompe in funzione al momento del sopralluogo?', metodo: 'Vista / Misura', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Il ricircolo continuo garantisce che l\'acqua calda circoli senza raffreddarsi.' },
+    { cod: 'B8', domanda: 'La temperatura alla base di ogni colonna di ricircolo è pari o superiore a 50 °C?', metodo: 'Misura', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Temperatura di ritorno alla base delle colonne di ricircolo ACS ≥ 50°C.' },
+    { cod: 'B9', domanda: 'Gli scambiatori sono ispezionabili e dotati di disconnessione idraulica a monte?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', isAccessibilityGovernor: true, regulatoryTooltip: 'Linee Guida 2015: Gli scambiatori di calore a piastre o fascio tubiero richiedono ispezione e pulizia annuale.' },
+    { cod: 'B10', domanda: 'I miscelatori termostatici, se presenti, sono censiti e tarati, con il tratto a valle di lunghezza contenuta?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: I miscelatori termostatici evitano ustioni ma riducono la temperatura a valle se installati lontano dai punti d\'uso.' },
+    { cod: 'B11', domanda: 'La rete ACS è priva di tratti non ricircolati di lunghezza significativa?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Evitare tubazioni terminali cieche o non ricircolate.' },
+    { cod: 'B12', domanda: 'Esiste evidenza documentale dello spurgo periodico e della disinfezione almeno semestrale degli accumuli?', metodo: 'Doc.', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Tracciabilità e registro degli interventi di spurgo e disinfezione semestrale.' },
+    { cod: 'B13', domanda: 'Gli accumuli sono apribili per l’ispezione interna (boccaporto o flangia di ispezione)? In assenza, la disinfezione si esegue per risciacquo dinamico.', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Presenza di boccaporto d\'ispezione per la pulizia meccanica interna.' },
+    { cod: 'B14', domanda: 'Gli accumuli sono intercettabili con valvole di sezionamento a monte e a valle?', metodo: 'Vista', sectionLetter: 'B', sectionTitle: 'SEZIONE B · PRODUZIONE E DISTRIBUZIONE DELL\'ACQUA CALDA SANITARIA', regulatoryTooltip: 'Linee Guida 2015: Valvole di intercettazione per isolare l\'accumulo durante la manutenzione o disinfezione.' },
+
+    // SEZIONE C
+    { cod: 'C1', domanda: 'I filtri sono presenti, ispezionabili e privi di sedimenti visibili?', metodo: 'Vista', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: I filtri a monte trattengono particelle e torbidità che favoriscono la crescita microbica.' },
+    { cod: 'C2', domanda: 'Esiste evidenza documentale della pulizia o della sostituzione periodica degli elementi filtranti?', metodo: 'Doc.', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: Manutenzione e sostituzione regolare delle cartucce filtranti.' },
+    { cod: 'C3', domanda: 'La perdita di carico a cavallo del filtro rientra nei valori indicati dal costruttore?', metodo: 'Misura', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: Monitoraggio manometrico delle perdite di carico per prevenire l\'intasamento.' },
+    { cod: 'C4', domanda: 'L\'addolcitore, se presente, è in funzione con ciclo di rigenerazione e autodisinfezione sodica funzionante?', metodo: 'Vista', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: Gli addolcitori devono avere cicli di disinfezione automatica delle resine per evitare cariche batteriche.' },
+    { cod: 'C5', domanda: 'Il catino del sale è pulito, disinfettato periodicamente e con sale in quantità adeguata?', metodo: 'Vista', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: Il tino del sale dell\'addolcitore richiede pulizia periodica per evitare fanghi.' },
+    { cod: 'C6', domanda: 'La durezza residua a valle dell\'addolcitore è pari o superiore a 15 °f?', metodo: 'Misura', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'D.Lgs. 18/2023: Durezza residua raccomandata ≥ 15 °f per evitare acque troppo dolci e corrosive.' },
+    { cod: 'C7', domanda: 'Se presenti stazioni di dosaggio: i prodotti sono effettivamente in linea, con dosaggio tarato e verificato?', metodo: 'Vista', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: Pompe dosatrici di disinfettanti tarate e verificate con continuità.' },
+    { cod: 'C8', domanda: 'I biocidi impiegati sono PT5 o presidi medico-chirurgici con campo d\'impiego riferito alle acque destinate al consumo umano, con scheda di sicurezza disponibile?', metodo: 'Doc.', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Regolamento Biocidi (UE) 528/2012 & D.Lgs. 18/2023: Utilizzo esclusivo di biocidi autorizzati PT5 per potable water.' },
+    { cod: 'C9', domanda: 'Il disinfettante residuo è misurabile ai punti distali, in concentrazione che non infici la potabilità?', metodo: 'Misura', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'D.Lgs. 18/2023: Presenza di disinfettante residuo misurabile ai terminali distali nei limiti di legge.' },
+    { cod: 'C10', domanda: 'Il circuito sanitario è privo di prodotti a base di polifosfati?', metodo: 'Vista / Doc.', sectionLetter: 'C', sectionTitle: 'SEZIONE C · TRATTAMENTO DELL\'ACQUA: FILTRI, ADDOLCITORI, DOSAGGIO', regulatoryTooltip: 'Linee Guida 2015: I polifosfati fungono da nutriente organico per i batteri e il biofilm; sconsigliati nelle reti sanitarie a rischio.' },
+
+    // SEZIONE D
+    { cod: 'D1', domanda: 'I rompigetto sono puliti, privi di incrostazioni e di annerimenti?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: Pulizia e decalcificazione trimestrale dei rompigetto e aeratori terminali.' },
+    { cod: 'D2', domanda: 'Soffioni, flessibili e rosette delle docce sono puliti e non calcificati?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: Le docce generano aerosol fine;soffioni e flessibili vanno mantenuti disincrostati.' },
+    { cod: 'D3', domanda: 'Esiste evidenza documentale della pulizia trimestrale e della sostituzione semestrale dei rompigetto e delle guarnizioni?', metodo: 'Doc.', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: Registro di manutenzione trimestrale per aeratori e rompigetto.' },
+    { cod: 'D4', domanda: 'I terminali elettronici, se presenti, sono censiti e i loro filtri interni manutenuti, senza riduzione di portata?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: I rubinetti a fotocellula elettronici hanno elettrovalvole e filtri soggetti a ristagno.' },
+    { cod: 'D5', domanda: 'Gli erogatori a scarso utilizzo, stagionali o in locali non occupati sono stati censiti?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: Censimento delle utenze stagionali o poco utilizzate per piani di flussaggio.' },
+    { cod: 'D6', domanda: 'Esiste una procedura di flussaggio documentata e viene effettivamente applicata e registrata?', metodo: 'Doc.', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'Linee Guida 2015: Flussaggio settimanale documentato per i terminali a ridotto utilizzo.' },
+    { cod: 'D7', domanda: 'Beverini, vending machine ed erogatori con filtro o serbatoio interno sono censiti e manutenuti?', metodo: 'Vista / Doc.', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'D.Lgs. 18/2023: Distributori d\'acqua e beverini richiedono manutenzione e sanificazione periodica.' },
+    { cod: 'D8', domanda: 'I punti di erogazione dei locali prioritari sono identificati e distinti nel censimento?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'D.Lgs. 18/2023 Allegato VIII: Identificazione specifica dei reparti e locali prioritari (es. degenze, RSA).' },
+    { cod: 'D9', domanda: 'I terminali sono privi di segni di usura o corrosione che possano determinare cessione di metalli (nichel, cromo, piombo)?', metodo: 'Vista', sectionLetter: 'D', sectionTitle: 'SEZIONE D · TERMINALI E PUNTI DI EROGAZIONE', regulatoryTooltip: 'D.Lgs. 18/2023: Controllo conformità metalli pesanti (piombo, nichel, rame) ai punti di erogazione.' },
+
+    // SEZIONE E
+    { cod: 'E1', domanda: 'Le UTA sono prive di sezione di umidificazione ad acqua allo stato liquido, oppure questa è gestita con un sistema di disinfezione o procedura equivalente?', metodo: 'Vista / Doc.', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015 § 3.4: Le UTA con umidificatori a pacco evaporativo o spruzzo d\'acqua richiedono disinfezione.' },
+    { cod: 'E2', domanda: 'La linea di carico dell\'umidificazione è disconnessa all\'origine nei mesi di fermo?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Disconnessione idraulica stagionale degli umidificatori nei periodi di spegnimento.' },
+    { cod: 'E3', domanda: 'La sezione di umidificazione è pulita e priva di biofilm, incrostazioni e ristagni visibili?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Ispezione visiva periodica delle sezioni UTA per prevenire colonizzazione microbica.' },
+    { cod: 'E4', domanda: 'La vaschetta di raccolta condensa drena correttamente ed è priva di acqua stagnante?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Le vaschette di condensa delle UTA non devono presentare ristagni d\'acqua.' },
+    { cod: 'E5', domanda: 'Il separatore di gocce, se presente, è integro ed efficiente?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Il separatore di gocce evita il trascinamento di goccioline d\'acqua nell\'aria immessa.' },
+    { cod: 'E6', domanda: 'Esiste un programma documentato di regolare ispezione, pulizia e sanificazione degli impianti aeraulici?', metodo: 'Doc.', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'UNI EN 15780 & Linee Guida 2015: Programma di manutenzione e sanificazione dei circuiti aeraulici.' },
+    { cod: 'E7', domanda: 'Torri evaporative o condensatori evaporativi, se presenti: bacino, ugelli, pacchi di scambio e separatori di gocce sono puliti ed efficienti?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015 Tab. 7: Torri evaporative con pulizia e sanificazione semestrale e controllo Legionella.' },
+    { cod: 'E8', domanda: 'Torri o condensatori, se presenti: trattamento biocida in continuo e trattamento anticorrosivo e antincrostante attivi e documentati?', metodo: 'Vista / Doc.', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Trattamento chimico e biocida continuativo per torri evaporative.' },
+    { cod: 'E9', domanda: 'La posizione di torri, nebulizzatori e sistemi che producono aerosol è stata valutata rispetto alle prese d\'aria e agli ambienti frequentati?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Distanza di sicurezza tra scarico torri e prese d\'aria di rinnovo degli edifici.' },
+    { cod: 'E10', domanda: 'L\'impianto di irrigazione, se presente, è a goccia oppure a spruzzo con funzionamento in orario notturno?', metodo: 'Vista', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Irrigazione a spruzzo da effettuare in orari notturni per limitare l\'esposizione umana.' },
+    { cod: 'E11', domanda: 'Fontane, vasche idromassaggio, riuniti odontoiatrici e piscine, se presenti, sono coperti da uno specifico piano di manutenzione?', metodo: 'Doc.', sectionLetter: 'E', sectionTitle: 'SEZIONE E · IMPIANTI AERAULICI E ALTRI IMPIANTI A RISCHIO', regulatoryTooltip: 'Linee Guida 2015: Piani di autocontrollo dedicati per attrazioni acquatiche e impianti a rischio aerosol.' },
+
+    // SEZIONE F
+    { cod: 'F1', domanda: 'Esiste un piano di autocontrollo documentato e viene applicato?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'D.Lgs. 18/2023 Art. 9: Obbligo di redigere e attuare un Piano di Sicurezza dell\'Acqua (PSA) o piano di autocontrollo.' },
+    { cod: 'F2', domanda: 'Esiste un registro d\'igiene e manutenzione aggiornato e tracciabile?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Linee Guida 2015: Tenuta del registro degli interventi di manutenzione e pulizia idrica.' },
+    { cod: 'F3', domanda: 'Sono disponibili i rapporti di prova dei campionamenti precedenti?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'D.Lgs. 18/2023: Archiviazione dei certificati di analisi microbiologica e chimica (almeno 5 anni).' },
+    { cod: 'F4', domanda: 'Le temperature dell\'acqua sanitaria vengono controllate e registrate con periodicità almeno mensile?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'D.Lgs. 18/2023 Art. 9: Monitoraggio e registrazione periodica (mensile) delle temperature ACS e AFS.' },
+    { cod: 'F5', domanda: 'Il personale coinvolto ha ricevuto informazione e formazione sul rischio e sulle misure di prevenzione?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'D.Lgs. 81/2008 & Linee Guida 2015: Formazione specifica del personale addetto alla gestione degli impianti idrici.' },
+    { cod: 'F6', domanda: 'Non risultano casi di legionellosi associati alla struttura?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Circolari Ministero della Salute: Sorveglianza epidemiologica e assenza di casi nosocomiali o associati.' },
+    { cod: 'F7', domanda: 'Sono note e documentate le modifiche impiantistiche e gli interventi manutentivi degli ultimi 12 mesi?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Linee Guida 2015: Aggiornamento della documentazione tecnica in seguito a modifiche strutturali o impiantistiche.' },
+    { cod: 'F8', domanda: 'I locali prioritari, se presenti, hanno un gestore identificato dotato di proprio piano di autocontrollo?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'D.Lgs. 18/2023 Allegato VIII: Gestione specifica dei locali e reparti ad alta priorità.' },
+    { cod: 'F9', domanda: 'L\'affollamento e la destinazione d\'uso reali sono noti e coerenti con il dimensionamento dell\'impianto?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Linee Guida 2015: Coerenza tra carico d\'utenza reale e capacità idrica della struttura.' },
+    { cod: 'F10', domanda: 'Sono noti i periodi di inutilizzo o di chiusura stagionale programmati e le procedure di riavvio?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Linee Guida 2015: Procedure di flussaggio e sanificazione post-chiusura stagionale.' },
+    { cod: 'F11', domanda: 'Le competenze e le qualifiche di chi esegue gli interventi di pulizia e disinfezione sono documentate?', metodo: 'Doc.', sectionLetter: 'F', sectionTitle: 'SEZIONE F · GESTIONE, DOCUMENTAZIONE E CONTESTO', regulatoryTooltip: 'Linee Guida 2015: Qualificazione delle imprese e degli operatori esterni incaricati delle bonifiche.' }
+  ] as Sez7ItemDef[],
+
+  section7Notes: {
+    accessibilita: 'Le voci di accessibilità comandano tutte le altre: A9, B2, B4 e B9 determinano il metodo di tutte le voci che ne dipendono; dove il componente non è accessibile o non è misurabile (es. B4 = NO), la voce dipendente (es. B5) non può essere dichiarata conforme (SI), ma va marcata come "non verificata".',
+    qualita: 'Che cosa fa la differenza fra un buon sopralluogo e uno mediocre: ogni misura deve avere un valore in Sezione 8; ogni NO deve avere una nota nella colonna Rilievo / stato di fatto; i punti devono essere identificati in modo univoco (edificio – piano – locale – terminale).'
+  },
+
+  section9: [
+    {
+      id: 'portata',
+      title: 'PORTATA AI TERMINALI',
+      statoCorretto: 'Portata sufficiente a generare, attraverso il flusso laminare, l\'attrito utile a mitigare la formazione di biofilm: l\'intervallo di riferimento adottato dal valutatore è di 5-7 litri al minuto. La misurazione va eseguita sia a rubinetto singolo sia in contemporaneità su più punti, per verificare che la rete regga il prelievo simultaneo.',
+      fattoriFrCorrelati: 'Incide su FR.AF.3 · FR.AC.4',
+      frCodes: ['FR.AF.3', 'FR.AC.4']
+    },
+    {
+      id: 'clorocopertura',
+      title: 'CLOROCOPERTURA E DISINFETTANTE RESIDUO',
+      statoCorretto: 'Presenza di disinfettante residuo misurabile ai punti distali, in concentrazione compatibile con la potabilità. L\'assenza di disinfettante residuo non è di per sé una non conformità, ma toglie una barriera: in impianti estesi, con molte utenze e temperature non governabili, l\'installazione di stazioni di dosaggio in continuo è l\'azione di controllo alternativa da prevedere. Il termine dipende dall\'agente: si parla di clorocopertura soltanto quando il disinfettante è cloro o un cloroderivato, tipicamente in assenza di stazione di dosaggio, quando la barriera è quella residua dell\'acquedotto. In presenza di una stazione di dosaggio che impiega altro agente — perossido, biossido di cloro, argento — il parametro da misurare è il residuo di quell\'agente e la voce si compila come «disinfettante residuo», indicando l\'agente.',
+      fattoriFrCorrelati: 'Azione di controllo alternativa per FR.AF.5 · FR.AC.6 · FR.AC.7',
+      frCodes: ['FR.AF.5', 'FR.AC.6', 'FR.AC.7']
+    },
+    {
+      id: 'filtri',
+      title: 'FILTRI ACQUA',
+      statoCorretto: 'Filtri ispezionabili, puliti e privi di sedimenti; controllo mensile con pulizia, sanificazione o sostituzione all\'occorrenza; perdita di carico nei valori del costruttore; interventi registrati.',
+      fattoriFrCorrelati: 'Incide su FR.AF.3 · FR.AC.4',
+      frCodes: ['FR.AF.3', 'FR.AC.4']
+    },
+    {
+      id: 'flussaggi',
+      title: 'FLUSSAGGI',
+      statoCorretto: 'Flussaggio periodico di almeno 15-20 minuti a settimana per ogni erogatore, caldo e freddo, eseguito prima dell\'orario di apertura al pubblico e registrato, con attenzione particolare ai punti meno utilizzati, ai periodi di scarso utilizzo della struttura e agli erogatori risultati positivi.',
+      fattoriFrCorrelati: 'FR.AF.3 · FR.AC.4',
+      frCodes: ['FR.AF.3', 'FR.AC.4']
+    },
+    {
+      id: 'accumuli_acs',
+      title: 'ACCUMULI DI ACQUA CALDA SANITARIA',
+      statoCorretto: 'Valvola di fondo accessibile e manovrabile; spurgo mensile di almeno un terzo del volume; disinfezione almeno semestrale, ovvero azione di controllo alternativa documentata; coibentazione integra; temperatura non inferiore a 60 °C nel punto più freddo.',
+      fattoriFrCorrelati: 'FR.AC.1 · FR.AC.2 · FR.AC.7',
+      frCodes: ['FR.AC.1', 'FR.AC.2', 'FR.AC.7']
+    },
+    {
+      id: 'ricircolo_acs',
+      title: 'RETE DI RICIRCOLO ACS',
+      statoCorretto: 'Rete presente, correttamente dimensionata e bilanciata, con pompe sempre in funzione; temperatura non inferiore a 50 °C alla base di ogni colonna; spurgo mensile delle intercettazioni sovrapompa; assenza di tratti ACS non ricircolati di lunghezza significativa.',
+      fattoriFrCorrelati: 'FR.AC.4 · FR.AC.6',
+      frCodes: ['FR.AC.4', 'FR.AC.6']
+    },
+    {
+      id: 'scambiatori',
+      title: 'SCAMBIATORI',
+      statoCorretto: 'Decalcificazione e sanificazione annuale; disconnessione idraulica a monte; disinfezione dell\'impianto ACS dopo ogni intervento sullo scambiatore, secondo il capitolo 5.5 delle Linee guida 2015.',
+      fattoriFrCorrelati: 'Incide su FR.AC.6 · FR.AC.7',
+      frCodes: ['FR.AC.6', 'FR.AC.7']
+    },
+    {
+      id: 'addolcitori',
+      title: 'ADDOLCITORI',
+      statoCorretto: 'Ciclo di rigenerazione e autodisinfezione sodica funzionante; catino del sale pulito e disinfettato; disinfezione annuale con prodotti idonei; durezza residua non inferiore a 15 °f e acqua non aggressiva; assenza di polifosfati; interventi e valori registrati.',
+      fattoriFrCorrelati: 'Incide su FR.AC.2',
+      frCodes: ['FR.AC.2']
+    },
+    {
+      id: 'terminali',
+      title: 'TERMINALI E PUNTI DI EROGAZIONE',
+      statoCorretto: 'Rompigetto, soffioni e flessibili puliti e privi di incrostazioni, decalcificati e disinfettati trimestralmente; sostituzione semestrale dei rompigetto e delle guarnizioni; sostituzione dei componenti calcificati o anneriti; terminali elettronici censiti con filtri interni manutenuti.',
+      fattoriFrCorrelati: 'Incide su FR.AF.5 · FR.AC.6',
+      frCodes: ['FR.AF.5', 'FR.AC.6']
+    },
+    {
+      id: 'temperature',
+      title: 'TEMPERATURE',
+      statoCorretto: 'ACS non inferiore a 60 °C nel punto più freddo degli accumuli e a 50 °C ai terminali e alla base delle colonne di ricircolo; AFS non superiore a 20 °C all\'erogazione e allo stoccaggio; controllo e registrazione mensili, con attenzione al circuito AFS nel periodo primavera-estate-autunno.',
+      fattoriFrCorrelati: 'FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7',
+      frCodes: ['FR.AF.5', 'FR.AF.6', 'FR.AC.6', 'FR.AC.7']
+    },
+    {
+      id: 'rami_morti',
+      title: 'RAMI MORTI E LINEE A LIMITATO UTILIZZO',
+      statoCorretto: 'Assenza di rami morti e di linee mai utilizzate su entrambi i circuiti; assenza di linee a limitato utilizzo, o loro compensazione mediante flussaggio programmato; tratti dismessi intercettati e sezionati il più a monte possibile, non semplicemente chiusi al terminale.',
+      fattoriFrCorrelati: 'FR.AF.2 · FR.AF.3 · FR.AC.3 · FR.AC.4',
+      frCodes: ['FR.AF.2', 'FR.AF.3', 'FR.AC.3', 'FR.AC.4']
+    },
+    {
+      id: 'uta_umidificazione',
+      title: 'UTA E SEZIONE DI UMIDIFICAZIONE',
+      statoCorretto: 'Acqua di irrorazione dei pacchi adiabatici priva di Legionella, verificata con analisi prima dell\'attivazione stagionale e durante l\'esercizio, precedute da sanificazione della linea di carico; sistema di disinfezione o procedura equivalente per il mantenimento dell\'igiene di tale acqua; linea di carico disconnessa all\'origine nei mesi di fermo; programma documentato di ispezione, pulizia e sanificazione dell\'impianto aeraulico.',
+      fattoriFrCorrelati: 'FR.IA.1 · FR.IA.2',
+      frCodes: ['FR.IA.1', 'FR.IA.2']
+    },
+    {
+      id: 'torri_evaporative',
+      title: 'TORRI EVAPORATIVE E CONDENSATORI EVAPORATIVI',
+      statoCorretto: 'Trattamento biocida su base continua, modulato sull\'esercizio e supportato da disinfezioni routinarie; trattamento anticorrosivo e antincrostante; pulizia, drenaggio e disinfezione almeno semestrale; separatori di gocce mantenuti in perfetta efficienza; posizione valutata rispetto alle prese d\'aria e agli ambienti frequentati.',
+      fattoriFrCorrelati: 'FR.TC.1 · FR.TC.2 · FR.TC.3',
+      frCodes: ['FR.TC.1', 'FR.TC.2', 'FR.TC.3']
+    }
+  ] as Sez9ComponentDef[],
+
+  section11: [
+    { componente: 'Portata ai terminali', voceRilievoSez7: 'A8', misuraSez8: '8.2', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Verifica della portata', sez7Codes: ['A8'], sez8Key: 'portataRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Disinfettante residuo', voceRilievoSez7: 'C1 – C10', misuraSez8: '8.7', fattoriFr: 'FR.AF.5 · FR.AC.6 (azione alternativa)', rigaPianoAutocontrollo: 'Controllo del dosaggio e del residuo', sez7Codes: ['C7', 'C8', 'C9'], sez8Key: 'disinfettanteRows', frCodes: ['FR.AF.5', 'FR.AC.6'] },
+    { componente: 'Filtri', voceRilievoSez7: 'C1 – C3', misuraSez8: '8.3', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Pulizia e sostituzione filtri', sez7Codes: ['C1', 'C2', 'C3'], sez8Key: 'filtriRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Flussaggi', voceRilievoSez7: 'D5 – D6', misuraSez8: '8.5', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Flussaggio ricircoli e punti poco utilizzati', sez7Codes: ['D5', 'D6'], sez8Key: 'ramiMortiRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Accumuli ACS', voceRilievoSez7: 'sez. 3.2 + rilievi B2 – B5, B12 – B14', misuraSez8: '8.1 · 8.7', fattoriFr: 'FR.AC.1 · FR.AC.2 · FR.AC.7', rigaPianoAutocontrollo: 'Spurgo · disinfezione accumuli', sez7Codes: ['B2', 'B4', 'B5', 'B12'], sez8Key: 'temperatureRows', frCodes: ['FR.AC.1', 'FR.AC.2', 'FR.AC.7'] },
+    { componente: 'Serbatoi AFS', voceRilievoSez7: 'sez. 3.1 + rilievi A9 – A10', misuraSez8: '8.1', fattoriFr: 'FR.AF.1 · FR.AF.6', rigaPianoAutocontrollo: 'Pulizia serbatoi AFS', sez7Codes: ['A9', 'A10'], sez8Key: 'temperatureRows', frCodes: ['FR.AF.1', 'FR.AF.6'] },
+    { componente: 'Rete di ricircolo ACS', voceRilievoSez7: 'rilievi ricircolo B7 – B8, B11', misuraSez8: '8.6', fattoriFr: 'FR.AC.4 · FR.AC.6', rigaPianoAutocontrollo: 'Verifica del bilanciamento', sez7Codes: ['B7', 'B8'], sez8Key: 'ricircoloRows', frCodes: ['FR.AC.4', 'FR.AC.6'] },
+    { componente: 'Scambiatori', voceRilievoSez7: 'rilievi scambiatori B9', misuraSez8: '8.7', fattoriFr: 'FR.AC.6 · FR.AC.7', rigaPianoAutocontrollo: 'Ispezione e pulizia scambiatori', sez7Codes: ['B9'], sez8Key: 'altreMisureRows', frCodes: ['FR.AC.6', 'FR.AC.7'] },
+    { componente: 'Addolcitori', voceRilievoSez7: 'C4 – C6', misuraSez8: '8.3 · 8.7', fattoriFr: 'FR.AC.6', rigaPianoAutocontrollo: 'Rigenerazione · disinfezione resine', sez7Codes: ['C4', 'C5', 'C6'], sez8Key: 'filtriRows', frCodes: ['FR.AC.6'] },
+    { componente: 'Terminali', voceRilievoSez7: 'D1 – D5', misuraSez8: '—', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Pulizia e decalcificazione terminali', sez7Codes: ['D1', 'D2', 'D3'], sez8Key: '', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Temperature', voceRilievoSez7: 'sez. 4 + B4 – B6, B8', misuraSez8: '8.1', fattoriFr: 'FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7', rigaPianoAutocontrollo: 'Monitoraggio e registrazione temperature', sez7Codes: ['B5', 'B6', 'B8'], sez8Key: 'temperatureRows', frCodes: ['FR.AF.5', 'FR.AF.6', 'FR.AC.6', 'FR.AC.7'] },
+    { componente: 'Rami morti e linee a limitato utilizzo', voceRilievoSez7: 'A6, B11, D5', misuraSez8: '8.5', fattoriFr: 'FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5', rigaPianoAutocontrollo: 'Intercettazione rami morti', sez7Codes: ['A6', 'B11', 'D5'], sez8Key: 'ramiMortiRows', frCodes: ['FR.AF.2', 'FR.AF.3', 'FR.AC.3', 'FR.AC.4'] },
+    { componente: 'UTA e umidificazione', voceRilievoSez7: 'rilievi aeraulici E1 – E6', misuraSez8: '8.7', fattoriFr: 'FR.IA.1 · FR.IA.2', rigaPianoAutocontrollo: 'Ispezione e sanificazione UTA', sez7Codes: ['E1', 'E2', 'E6'], sez8Key: 'altreMisureRows', frCodes: ['FR.IA.1', 'FR.IA.2'] },
+    { componente: 'Torri evaporative', voceRilievoSez7: 'rilievi torri E7 – E9', misuraSez8: '8.7', fattoriFr: 'FR.TC.1 · FR.TC.2 · FR.TC.3', rigaPianoAutocontrollo: 'Trattamento · pulizia stagionale', sez7Codes: ['E7', 'E8', 'E9'], sez8Key: 'altreMisureRows', frCodes: ['FR.TC.1', 'FR.TC.2', 'FR.TC.3'] },
+    { componente: 'Altri impianti idrici presenti', voceRilievoSez7: 'E10 – E11', misuraSez8: '—', fattoriFr: 'FR.RO · FR.PI · FR.VI · FR.IR · FR.FO', rigaPianoAutocontrollo: 'Riga dedicata per ciascun impianto presente', sez7Codes: ['E10', 'E11'], sez8Key: '', frCodes: ['FR.RO', 'FR.PI', 'FR.VI', 'FR.IR', 'FR.FO'] },
+    { componente: 'Gestione e documentazione', voceRilievoSez7: 'F1 – F11', misuraSez8: '—', fattoriFr: 'FR.AF.1 · FR.AC.2 (presupposto)', rigaPianoAutocontrollo: 'Tenuta del registro · revisione annuale', sez7Codes: ['F1', 'F2', 'F3', 'F4'], sez8Key: '', frCodes: ['FR.AF.1', 'FR.AC.2'] }
+  ] as Sez11MatrixRowDef[],
+
+  defaultAltreMisure: [
+    { grandezza: 'Pressione di rete a monte (bar)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Pressione ai terminali più sfavoriti (bar)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Durezza a monte dell’addolcitore (°f)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Durezza a valle dell’addolcitore (°f)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Conducibilità (µS/cm)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'pH', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Tempo di risalita della temperatura ACS al terminale distale (s)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Temperatura al fondo dell’accumulo, punto più freddo (°C)', valoreRilevato: '', puntoNote: '' },
+    { grandezza: 'Residuo di disinfettante ai punti distali (mg/l — specificare l’agente)', valoreRilevato: '', puntoNote: '' }
+  ]
+};

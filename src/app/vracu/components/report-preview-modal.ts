@@ -1,0 +1,608 @@
+import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { VracuService } from '../vracu.service';
+import { VRACU_SCHEMA } from '../vracu.constants';
+import { formatFourStateLabel } from '../vracu.logic';
+
+@Component({
+  selector: 'app-report-preview-modal',
+  imports: [MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="fixed inset-0 z-50 flex flex-col bg-stone-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
+      <!-- Top Action Bar (hidden when printing) -->
+      <header class="flex-shrink-0 bg-stone-900 border-b border-stone-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-500/40 flex items-center justify-center text-blue-400">
+            <mat-icon>menu_book</mat-icon>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                Anteprima Report Finale
+              </span>
+              <span class="text-xs text-stone-400 hidden sm:inline">A4 Document Simulation</span>
+            </div>
+            <h2 class="text-base sm:text-lg font-bold text-white tracking-tight truncate max-w-md">
+              {{ vracuService.data().general.denominazione || 'Sopralluogo Tecnico VRACU' }}
+            </h2>
+          </div>
+        </div>
+
+        <!-- Controls & Export Actions -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Zoom Controls -->
+          <div class="hidden md:flex items-center bg-stone-800/80 rounded-lg p-0.5 border border-stone-700 text-xs">
+            <button
+              type="button"
+              (click)="decreaseZoom()"
+              [disabled]="zoomLevel() <= 0.75"
+              class="px-2 py-1 text-stone-300 hover:text-white disabled:opacity-40"
+              title="Riduci zoom"
+            >
+              <mat-icon class="text-sm leading-none">remove</mat-icon>
+            </button>
+            <span class="px-2 font-mono text-stone-300 font-medium">{{ Math.round(zoomLevel() * 100) }}%</span>
+            <button
+              type="button"
+              (click)="increaseZoom()"
+              [disabled]="zoomLevel() >= 1.3"
+              class="px-2 py-1 text-stone-300 hover:text-white disabled:opacity-40"
+              title="Aumenta zoom"
+            >
+              <mat-icon class="text-sm leading-none">add</mat-icon>
+            </button>
+            <button
+              type="button"
+              (click)="resetZoom()"
+              class="px-2 py-1 text-stone-400 hover:text-white border-l border-stone-700"
+              title="Reimposta 100%"
+            >
+              100%
+            </button>
+          </div>
+
+          <!-- Stampa Diretta (window.print) -->
+          <button
+            type="button"
+            (click)="printDocument()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+            title="Stampa su carta o salva come PDF dal browser"
+          >
+            <mat-icon class="text-base sm:text-lg">print</mat-icon>
+            <span>Stampa / PDF</span>
+          </button>
+
+          <!-- Scarica PDF Ufficiale JS -->
+          <button
+            type="button"
+            (click)="vracuService.exportPdf()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs sm:text-sm font-medium transition-all"
+            title="Genera file PDF impaginato"
+          >
+            <mat-icon class="text-base sm:text-lg text-red-400">picture_as_pdf</mat-icon>
+            <span class="hidden sm:inline">Scarica PDF</span>
+          </button>
+
+          <!-- HTML Autonomo -->
+          <button
+            type="button"
+            (click)="vracuService.exportStandaloneHtml()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs sm:text-sm font-medium transition-all"
+            title="Esporta file HTML autonomo consultabile offline su qualsiasi PC"
+          >
+            <mat-icon class="text-base sm:text-lg text-emerald-400">html</mat-icon>
+            <span class="hidden md:inline">Report HTML</span>
+          </button>
+
+          <!-- Close Modal -->
+          <button
+            type="button"
+            (click)="closeModal.emit()"
+            class="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors ml-1"
+            title="Chiudi anteprima"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Body containing A4 Sheet -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-stone-900/50 print:p-0 print:overflow-visible print:bg-white">
+        <article
+          class="bg-white text-stone-900 w-full max-w-[210mm] shadow-2xl p-8 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top"
+          [style.transform]="'scale(' + zoomLevel() + ')'"
+        >
+          <!-- Document Header -->
+          <header class="border-b-2 border-stone-900 pb-5 mb-6">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div class="text-[11px] font-mono tracking-widest text-blue-900 font-bold uppercase mb-1">
+                  CONSORZIO IMPRESA S.R.L. · PESCHIERA BORROMEO (MI)
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-black text-stone-950 tracking-tight leading-none mb-2">
+                  CHECK LIST DI SOPRALLUOGO — VRACU
+                </h1>
+                <p class="text-xs sm:text-sm font-medium text-stone-700 leading-snug">
+                  Raccolta dati per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi
+                </p>
+              </div>
+              <div class="text-right text-xs space-y-1 font-mono text-stone-600 border-l border-stone-300 pl-4">
+                <div><strong>Data:</strong> {{ vracuService.data().general.dataSopralluogo || '—' }}</div>
+                <div><strong>Inizio/Fine:</strong> {{ vracuService.data().general.oraInizio || '—' }} / {{ vracuService.data().general.oraFine || '—' }}</div>
+                <div class="text-[10px] text-stone-500">ID: {{ vracuService.data().surveyId }}</div>
+              </div>
+            </div>
+
+            <!-- Regulatory references banner -->
+            <div class="mt-4 p-2.5 bg-stone-100 rounded border border-stone-300 text-[11px] leading-relaxed text-stone-800">
+              <strong>Quadro normativo applicato:</strong>
+              D.Lgs. 23 febbraio 2023 n. 18 & <strong>D.Lgs. 19 giugno 2025 n. 102</strong> (sicurezza e potabilità dell'acqua destinata al consumo umano, obblighi GIDI, All. VIII) ·
+              Rapporti ISTISAN 22/32 (Linee guida per la valutazione e gestione del rischio) ·
+              Accordo Stato-Regioni 7 maggio 2015 e Allegato 12 (fattori di rischio Legionella).
+            </div>
+          </header>
+
+          <!-- SEZIONE 1: Dati Generali, Committente, Sopralluogo & GIDI -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3 flex items-center gap-1.5">
+              <span>SEZIONE 1 · Dati generali, committente, sopralluogo e identificazione GIDI</span>
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+              <div>
+                <span class="text-stone-500 font-medium">Struttura:</span>
+                <span class="font-bold text-stone-900 ml-1.5">{{ vracuService.data().general.denominazione || '—' }}</span>
+              </div>
+              <div>
+                <span class="text-stone-500 font-medium">Indirizzo:</span>
+                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.indirizzoCompleto || '—' }}</span>
+              </div>
+              <div>
+                <span class="text-stone-500 font-medium">Committente:</span>
+                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.committente || '—' }}</span>
+              </div>
+              <div>
+                <span class="text-stone-500 font-medium">Referente in sito:</span>
+                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.referente || '—' }}</span>
+              </div>
+              <div>
+                <span class="text-stone-500 font-medium">Tecnico incaricato:</span>
+                <span class="font-bold text-stone-900 ml-1.5">{{ vracuService.data().general.tecnico || '—' }}</span>
+              </div>
+              <div>
+                <span class="text-stone-500 font-medium">Circuito valutato:</span>
+                <span class="font-semibold text-stone-900 ml-1.5 uppercase">{{ vracuService.data().general.circuitoValutazione }} ({{ vracuService.data().general.circuitoSpecificare || '—' }})</span>
+              </div>
+            </div>
+
+            <!-- GIDI Highlight Box -->
+            <div class="mt-3 p-3 bg-blue-50/70 border border-blue-200 rounded text-xs">
+              <div class="font-bold text-blue-950 flex items-center gap-1.5 mb-1">
+                <mat-icon class="text-sm">badge</mat-icon>
+                <span>Gestore della Distribuzione Idrica Interna (GIDI - D.Lgs. 18/2023 - 102/2025):</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-800">
+                <div><strong>Nominativo:</strong> {{ vracuService.data().general.gidi.denominazioneReferente || 'Non designato' }}</div>
+                <div><strong>Recapiti:</strong> {{ vracuService.data().general.gidi.recapito || '—' }}</div>
+                <div><strong>Ruolo / Nomina:</strong> {{ vracuService.data().general.gidi.ruoloNomina || '—' }} ({{ vracuService.data().general.gidi.attoNomina || '—' }})</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SEZIONE 2: Identificazione Struttura & Classificazione -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+              SEZIONE 2 · Identificazione della struttura (rif. § 4.4 VRACU)
+            </h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-3">
+              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
+                <div class="text-[10px] text-stone-500 font-medium uppercase">Tipologia</div>
+                <div class="font-bold text-stone-900 capitalize">{{ vracuService.data().structure.tipologia || '—' }}</div>
+              </div>
+              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
+                <div class="text-[10px] text-stone-500 font-medium uppercase">Classe di Priorità (All. VIII)</div>
+                <div class="font-bold text-blue-900">{{ vracuService.data().structure.classePriorita || 'Non assegnata' }}</div>
+              </div>
+              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
+                <div class="text-[10px] text-stone-500 font-medium uppercase">Tabella di Riferimento</div>
+                <div class="font-bold text-stone-900">{{ vracuService.data().structure.tabellaRiferimento || 'Non definita' }}</div>
+              </div>
+              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
+                <div class="text-[10px] text-stone-500 font-medium uppercase">Esercizio</div>
+                <div class="font-bold text-stone-900 capitalize">{{ vracuService.data().structure.periodoEsercizio === 'annuale' ? 'Annuale' : vracuService.data().structure.periodoEsercizio === 'stagionale' ? 'Stagionale' : formatState(vracuService.data().structure.periodoEsercizio, 'periodoEsercizio') }}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-700 bg-stone-50 p-2.5 rounded border border-stone-200">
+              <div><strong>Locali prioritari:</strong> {{ formatState(vracuService.data().structure.localiPrioritari, 'localiPrioritari') }} ({{ vracuService.data().structure.localiPrioritariQuali || '—' }})</div>
+              <div><strong>Utenza fragile:</strong> {{ formatState(vracuService.data().structure.utenzaFragile, 'utenzaFragile') }} ({{ vracuService.data().structure.utenzaFragileQuale || '—' }})</div>
+              <div><strong>ReMaF & DM 174/2004:</strong> {{ formatState(vracuService.data().structure.remfa?.conformitaDm174, 'conformitaDm174') }} (Archivio 5 anni: {{ formatState(vracuService.data().structure.remfa?.archiviazione5Anni, 'archiviazione5Anni') }})</div>
+            </div>
+          </section>
+
+          <!-- SEZIONE 6 & 5: Esito Rischio Allegato 12 LG 7 Maggio 2015 -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-2">
+              SEZIONE 6 · Sintesi Esiti Fattori di Rischio (Allegato 12 LG 7 Maggio 2015)
+            </h2>
+            <p class="text-[11px] text-stone-600 mb-3 italic">
+              Il livello si attribuisce separatamente per ciascun impianto; non si effettua la media né la somma tra impianti differenti.
+            </p>
+
+            <table class="w-full text-xs border border-stone-300 border-collapse mb-4">
+              <thead>
+                <tr class="bg-stone-100 border-b border-stone-300 text-stone-700 text-left">
+                  <th class="p-2 border-r border-stone-300">Impianto Idrico</th>
+                  <th class="p-2 text-center border-r border-stone-300">SI</th>
+                  <th class="p-2 text-center border-r border-stone-300">NO (+1)</th>
+                  <th class="p-2 text-center border-r border-stone-300">N.A.</th>
+                  <th class="p-2 border-r border-stone-300">Codici NO Rilevati</th>
+                  <th class="p-2 text-center">Livello di Rischio Attribuito</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-200 text-stone-900">
+                <tr>
+                  <td class="p-2 font-bold border-r border-stone-300">Acqua Fredda Sanitaria (FR.AF)</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAf().siCount }}</td>
+                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAf().noCount }}</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAf().naCount }}</td>
+                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAf().noCodes.join(', ') || 'Nessuno' }}</td>
+                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAf().badgeClass">
+                    {{ vracuService.riskAf().levelLabel }}
+                  </td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold border-r border-stone-300">Acqua Calda Sanitaria (FR.AC)</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAc().siCount }}</td>
+                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAc().noCount }}</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAc().naCount }}</td>
+                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAc().noCodes.join(', ') || 'Nessuno' }}</td>
+                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAc().badgeClass">
+                    {{ vracuService.riskAc().levelLabel }}
+                  </td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold border-r border-stone-300">Torri Evaporative (FR.TC)</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskTc().siCount }}</td>
+                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskTc().noCount }}</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskTc().naCount }}</td>
+                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskTc().noCodes.join(', ') || 'Nessuno' }}</td>
+                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskTc().badgeClass">
+                    {{ vracuService.riskTc().levelLabel }}
+                  </td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold border-r border-stone-300">Impianti Aeraulici - UTA (FR.IA)</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskIa().siCount }}</td>
+                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskIa().noCount }}</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskIa().naCount }}</td>
+                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskIa().noCodes.join(', ') || 'Nessuno' }}</td>
+                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskIa().badgeClass">
+                    {{ vracuService.riskIa().levelLabel }}
+                  </td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold border-r border-stone-300">Altri Impianti Idrici</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAltri().siCount }}</td>
+                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAltri().noCount }}</td>
+                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAltri().naCount }}</td>
+                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAltri().noCodes.join(', ') || 'Nessuno' }}</td>
+                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAltri().badgeClass">
+                    {{ vracuService.riskAltri().levelLabel }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <!-- MATRICE DEL RISCHIO A 3 STADI (PSA / ISTISAN 22/32) -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900">
+                VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELLE ACQUE (PSA)
+              </h2>
+              <span class="text-[11px] font-semibold text-stone-600">Rapporti ISTISAN 22/32 · D.Lgs. 18/2023 - 102/2025</span>
+            </div>
+            <p class="text-[11px] text-stone-600 mb-3">
+              Valutazione per nodo della catena idrica: Rischio Iniziale (R₀ = P₀ × G₀), Efficacia Barriere / Controllo (C: 1-3), Rischio Residuo (R_res) e Rischio Rivalutato post-bonifica (R_post).
+            </p>
+
+            <table class="w-full text-xs border border-stone-300 border-collapse mb-3">
+              <thead>
+                <tr class="bg-stone-100 border-b border-stone-300 text-stone-800 text-left">
+                  <th class="p-2 border-r border-stone-300">Nodo Impiantistico</th>
+                  <th class="p-2 text-center border-r border-stone-300">R₀ (Iniziale)</th>
+                  <th class="p-2 text-center border-r border-stone-300">Fattore C</th>
+                  <th class="p-2 text-center border-r border-stone-300">R_res (Residuo)</th>
+                  <th class="p-2 border-r border-stone-300">Azione di Miglioramento</th>
+                  <th class="p-2 text-center">R_post (Atteso)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-200 text-stone-900">
+                @for (nodo of vracuService.data().threeStageRiskNodes || []; track nodo.nodoId) {
+                  <tr>
+                    <td class="p-2 border-r border-stone-300">
+                      <div class="font-bold text-stone-900">{{ nodo.nomeNodo }}</div>
+                      <div class="text-[10px] text-stone-600 line-clamp-1">{{ nodo.descrizionePericolo }}</div>
+                    </td>
+                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                      <span [class]="nodo.livelloIniziale === 'ALTO' ? 'text-red-600' : nodo.livelloIniziale === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
+                        {{ nodo.rischioIniziale }}/25 ({{ nodo.livelloIniziale }})
+                      </span>
+                    </td>
+                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                      C={{ nodo.efficaciaControlloC }}
+                    </td>
+                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                      <span [class]="nodo.livelloResiduo === 'ALTO' ? 'text-red-600' : nodo.livelloResiduo === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
+                        {{ nodo.rischioResiduo }}/25 ({{ nodo.livelloResiduo }})
+                      </span>
+                    </td>
+                    <td class="p-2 border-r border-stone-300 text-[11px] text-stone-700">
+                      {{ nodo.azioneMiglioramento }}
+                    </td>
+                    <td class="p-2 text-center font-mono font-bold">
+                      <span class="text-emerald-700">{{ nodo.rischioPostIntervento }}/25 ({{ nodo.livelloPostIntervento }})</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+
+          <!-- SEZIONE 8.4: CINETICA DI DISINFEZIONE (se inclusa) -->
+          @if (vracuService.data().disinfectionKinetics?.includiNelReport) {
+            <section class="mb-6 pb-5 border-b border-stone-200">
+              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-2">
+                RILIEVO CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI (Sez. 8.4)
+              </h2>
+              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2 font-mono text-[11px]">
+                  <div><strong>Agente:</strong> {{ vracuService.data().disinfectionKinetics?.agenteDisinfettante }}</div>
+                  <div><strong>Concentrazione c:</strong> {{ vracuService.data().disinfectionKinetics?.concentrazioneResiduo }} mg/L</div>
+                  <div><strong>Tempo contatto t:</strong> {{ vracuService.data().disinfectionKinetics?.tempoContattoMinuti }} min</div>
+                  <div><strong>Prodotto c × t:</strong> {{ vracuService.data().disinfectionKinetics?.prodottoCt }} mg·min/L</div>
+                  <div><strong>pH rilevato:</strong> {{ vracuService.data().disinfectionKinetics?.phRilevato }}</div>
+                  <div><strong>Temperatura acqua:</strong> {{ vracuService.data().disinfectionKinetics?.temperaturaAcqua }} °C</div>
+                  <div><strong>Frazione attiva (HClO):</strong> {{ vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale }}%</div>
+                  <div><strong>Efficacia:</strong> {{ vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata ? 'NON IDONEA' : 'CONFORME' }}</div>
+                </div>
+
+                @if (vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata) {
+                  <div class="p-2 bg-red-50 border border-red-300 rounded text-red-800 text-[11px] mb-1 font-semibold">
+                    {{ vracuService.data().disinfectionKinetics?.motivazioneInefficacia }}
+                  </div>
+                }
+                <div class="text-[11px] text-stone-700 italic">
+                  <strong>Raccomandazione tecnica:</strong> {{ vracuService.data().disinfectionKinetics?.raccomandazioneAzione }}
+                </div>
+              </div>
+            </section>
+          }
+
+          <!-- SEZIONE 8.8: PREVALENZA DEL LOTTO & CAMPIONAMENTO -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900">
+                SEZIONE 8.8 · PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
+              </h2>
+              <span class="text-[11px] font-bold" [class]="vracuService.lotPrevalence().sogliaSuperata ? 'text-red-600' : 'text-emerald-700'">
+                {{ vracuService.lotPrevalence().giudizioPrevalenza }}
+              </span>
+            </div>
+
+            <!-- Prevalenza Summary Badge -->
+            <div class="p-2.5 bg-stone-100 rounded border border-stone-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <strong>Lotto analitico:</strong> {{ vracuService.lotPrevalence().totaleCampioni }} punti campionati |
+                <strong>Positivi:</strong> {{ vracuService.lotPrevalence().positiviConta }} |
+                <strong>Prevalenza rilevata:</strong> <span class="font-bold">{{ vracuService.lotPrevalence().percentualePositivi }}%</span>
+              </div>
+              <div>
+                <strong>Soglia di allarme applicata:</strong>
+                <span class="font-bold font-mono">≥ {{ vracuService.lotPrevalence().sogliaAttivazione }}%</span> ({{ vracuService.data().structure.tabellaRiferimento }})
+              </div>
+            </div>
+
+            <!-- Sampling table -->
+            <table class="w-full text-xs border border-stone-300 border-collapse mb-3">
+              <thead>
+                <tr class="bg-stone-50 border-b border-stone-300 text-stone-700 text-left">
+                  <th class="p-1.5 border-r border-stone-300">Punto di prelievo</th>
+                  <th class="p-1.5 text-center border-r border-stone-300">Circuito</th>
+                  <th class="p-1.5 border-r border-stone-300">Parametro</th>
+                  <th class="p-1.5 border-r border-stone-300">Valore</th>
+                  <th class="p-1.5 border-r border-stone-300">Limite</th>
+                  <th class="p-1.5 text-center">Esito</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-200 text-stone-900">
+                @for (row of vracuService.data().legionellaRows; track row.id) {
+                  @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
+                    <tr>
+                      <td class="p-1.5 border-r border-stone-300 font-medium">{{ row.puntoPrelievo }}</td>
+                      <td class="p-1.5 text-center border-r border-stone-300 uppercase">{{ row.circuito }}</td>
+                      <td class="p-1.5 border-r border-stone-300 font-mono text-[11px]">{{ row.parametroRicercato }}</td>
+                      <td class="p-1.5 border-r border-stone-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
+                      <td class="p-1.5 border-r border-stone-300 text-[11px] text-stone-600">{{ row.limiteRiferimento || '—' }}</td>
+                      <td class="p-1.5 text-center font-bold text-[11px]"
+                          [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : 'text-stone-500'">
+                        {{ row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+
+            @let leadList = vracuService.data().leadRows;
+            @if (leadList && leadList.length > 0) {
+              <div class="mt-4 pt-3 border-t border-stone-200">
+                <div class="flex items-center justify-between mb-2">
+                  <div class="font-bold text-[11px] text-amber-950 uppercase flex items-center gap-1.5">
+                    <mat-icon class="text-xs! text-amber-700">water_drop</mat-icon>
+                    <span>8.8.B · Campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023 - D.Lgs. 102/2025)</span>
+                  </div>
+                  <span class="text-[10px] font-bold font-mono px-2 py-0.5 rounded border"
+                        [class]="vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : vracuService.leadAssessment().esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-stone-100 text-stone-600 border-stone-200'">
+                    {{ vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO' ? 'SUPERAMENTO PIOMBO' : vracuService.leadAssessment().esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (≤ 10 µg/L)' : 'IN ATTESA' }}
+                  </span>
+                </div>
+                <table class="w-full border-collapse border border-stone-300 text-[10.5px]">
+                  <thead>
+                    <tr class="bg-amber-50/70 border-b border-stone-300 text-stone-700 text-left">
+                      <th class="p-1.5 border-r border-stone-300">Punto di prelievo</th>
+                      <th class="p-1.5 text-center border-r border-stone-300 w-16">Circuito</th>
+                      <th class="p-1.5 border-r border-stone-300 w-28">Tempo ristagno</th>
+                      <th class="p-1.5 border-r border-stone-300 w-28">Valore (µg/L)</th>
+                      <th class="p-1.5 border-r border-stone-300 w-24">Limite di legge</th>
+                      <th class="p-1.5 text-center w-24">Conformità</th>
+                      <th class="p-1.5">Note / Azioni</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-stone-200 text-stone-900">
+                    @for (row of vracuService.data().leadRows; track row.id) {
+                      @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
+                        <tr>
+                          <td class="p-1.5 border-r border-stone-300 font-medium">{{ row.puntoPrelievo }}</td>
+                          <td class="p-1.5 text-center border-r border-stone-300 uppercase font-mono">{{ row.circuito }}</td>
+                          <td class="p-1.5 border-r border-stone-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
+                          <td class="p-1.5 border-r border-stone-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
+                          <td class="p-1.5 border-r border-stone-300 text-stone-600">{{ row.limiteUgL || '10 µg/L' }}</td>
+                          <td class="p-1.5 text-center font-bold text-[10px]"
+                              [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : 'text-stone-500'">
+                            {{ row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'conforme' ? 'CONFORME' : 'IN ATTESA' }}
+                          </td>
+                          <td class="p-1.5 text-stone-600 italic">{{ row.noteAzioni || '—' }}</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+
+          <!-- SEZIONE 9: Sintesi per componente (Stato Corretto vs Stato di Fatto) -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+              SEZIONE 9 · Sintesi per componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)
+            </h2>
+            <div class="space-y-3">
+              @for (comp of schema.section9; track comp.id) {
+                @let st = vracuService.data().sez9Components[comp.id];
+                @if (st && st.esito && st.esito !== 'non_presente') {
+                  <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                    <div class="flex items-center justify-between mb-1">
+                      <strong class="text-stone-950 font-bold uppercase">{{ comp.title }}</strong>
+                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-stone-200 text-stone-800">
+                        {{ st.esito }}
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-stone-600 mb-1.5 italic">
+                      <strong>Stato corretto:</strong> {{ comp.statoCorretto }}
+                    </div>
+                    <div class="text-xs text-stone-900 bg-white p-2 rounded border border-stone-200 font-medium">
+                      <strong>Stato di fatto rilevato:</strong> {{ st.statoDiFatto || (st.esito === 'rilevato' ? 'Rilievo conforme agli standard prescritti.' : 'Stato di fatto non ancora compilato.') }}
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          </section>
+
+          <!-- SEZIONE 10: Firme e Chiusura Sopralluogo -->
+          <section class="mb-4">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+              SEZIONE 10 · Chiusura, sottoscrizione e validazione formale del sopralluogo
+            </h2>
+
+            @if (vracuService.data().annotazioniLibere) {
+              <div class="mb-4 p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                <strong>Annotazioni conclusive del valutatore:</strong>
+                <p class="mt-1 text-stone-800 whitespace-pre-line">{{ vracuService.data().annotazioniLibere }}</p>
+              </div>
+            }
+
+            <!-- Firme digitali -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4 pt-4 border-t border-stone-300">
+              <!-- Firma Tecnico -->
+              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                <div class="text-[10px] uppercase font-bold text-stone-500 mb-1">Il Tecnico Incaricato (Valutatore)</div>
+                <div class="font-bold text-stone-900">{{ vracuService.data().firme.tecnicoNome || vracuService.data().general.tecnico || '—' }}</div>
+                <div class="text-[11px] text-stone-600">Data: {{ vracuService.data().firme.tecnicoData || vracuService.data().general.dataSopralluogo || '—' }}</div>
+                @if (vracuService.data().firme.tecnicoFirmaDataUrl) {
+                  <div class="mt-2 h-14 border border-stone-300 rounded bg-white flex items-center justify-center p-1">
+                    <img [src]="vracuService.data().firme.tecnicoFirmaDataUrl" alt="Firma Tecnico" class="max-h-full max-w-full" referrerpolicy="no-referrer" />
+                  </div>
+                }
+              </div>
+
+              <!-- Firma Referente -->
+              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                <div class="text-[10px] uppercase font-bold text-stone-500 mb-1">Il Referente in Sito / GIDI (Presa d'atto)</div>
+                <div class="font-bold text-stone-900">{{ vracuService.data().firme.referenteNome || vracuService.data().general.referente || '—' }}</div>
+                <div class="text-[11px] text-stone-600">Data: {{ vracuService.data().firme.referenteData || vracuService.data().general.dataSopralluogo || '—' }}</div>
+                @if (vracuService.data().firme.referenteFirmaDataUrl) {
+                  <div class="mt-2 h-14 border border-stone-300 rounded bg-white flex items-center justify-center p-1">
+                    <img [src]="vracuService.data().firme.referenteFirmaDataUrl" alt="Firma Referente" class="max-h-full max-w-full" referrerpolicy="no-referrer" />
+                  </div>
+                }
+              </div>
+            </div>
+          </section>
+
+          <!-- Document Footer -->
+          <footer class="mt-8 pt-4 border-t border-stone-300 text-center text-[10px] text-stone-500 font-mono">
+            Documento generato con Sistema VRACU · Consorzio Impresa S.r.l. — Peschiera Borromeo (MI) · Copia conforme ai fini della redazione del Documento di Valutazione del Rischio
+          </footer>
+        </article>
+      </div>
+    </div>
+  `,
+  styles: [`
+    @media print {
+      body {
+        background-color: white !important;
+        color: black !important;
+      }
+      .print\\:hidden {
+        display: none !important;
+      }
+    }
+  `]
+})
+export class ReportPreviewModal {
+  readonly vracuService = inject(VracuService);
+  readonly closeModal = output<void>();
+
+  readonly schema = VRACU_SCHEMA;
+  readonly Math = Math;
+
+  readonly zoomLevel = signal<number>(1.0);
+
+  increaseZoom(): void {
+    if (this.zoomLevel() < 1.3) {
+      this.zoomLevel.update((z) => Math.round((z + 0.1) * 10) / 10);
+    }
+  }
+
+  decreaseZoom(): void {
+    if (this.zoomLevel() > 0.7) {
+      this.zoomLevel.update((z) => Math.round((z - 0.1) * 10) / 10);
+    }
+  }
+
+  resetZoom(): void {
+    this.zoomLevel.set(1.0);
+  }
+
+  printDocument(): void {
+    window.print();
+  }
+
+  formatState(val: unknown, naKey?: string): string {
+    const motivo = naKey ? this.vracuService.data().naMotivi?.[naKey] : undefined;
+    return formatFourStateLabel(val, motivo);
+  }
+}

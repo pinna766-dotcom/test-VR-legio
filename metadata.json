@@ -1,0 +1,6 @@
+{
+  "name": "LegionellaDVR Pro",
+  "description": "Piattaforma professionale per la Valutazione del Rischio per le Acque e Legionellosi (D.Lgs. 18/2023, D.Lgs. 102/2025, Rapporti ISTISAN 22/32, All. 12 LG 2015).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

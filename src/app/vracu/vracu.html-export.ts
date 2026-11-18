@@ -1,0 +1,487 @@
+import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
+import { VRACU_SCHEMA } from './vracu.constants';
+import { formatFourStateLabel, formatLeadPipeLabel, isUnverifiedState } from './vracu.logic';
+
+export function generateStandaloneHtml(
+  data: VracuChecklistData,
+  riskAf: RiskEvaluation,
+  riskAc: RiskEvaluation,
+  riskTc: RiskEvaluation,
+  riskIa: RiskEvaluation,
+  riskOther: RiskEvaluation,
+  diagnosticIssues: DiagnosticIssue[]
+): string {
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const na = data.naMotivi || {};
+
+  const getRiskBadge = (r: RiskEvaluation) => {
+    if (r.level === 'NON_VALUTABILE') {
+      return `<span style="background:#f1f5f9;color:#475569;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">NON VERIFICATO</span>`;
+    }
+    if (r.level === 'NON_PRESENTE') {
+      return `<span style="background:#f1f5f9;color:#475569;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">${r.levelLabel.toUpperCase()}</span>`;
+    }
+    if (r.level === 'VERDE') {
+      return `<span style="background:#dcfce7;color:#15803d;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">LIVELLO 1/3 — VERDE (Basso)</span>`;
+    }
+    if (r.level === 'GIALLO') {
+      return `<span style="background:#fef9c3;color:#a16207;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">LIVELLO 2/3 — GIALLO (Medio)</span>`;
+    }
+    return `<span style="background:#fee2e2;color:#b91c1c;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">LIVELLO 3/3 — ROSSO (Elevato)</span>`;
+  };
+
+  const getStatusBadge = (val: string) => {
+    if (val === 'SI') return `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;">Sì (Conforme)</span>`;
+    if (val === 'NO') return `<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;">No (Critico +1)</span>`;
+    if (val === 'NA' || val === 'N.A.') return `<span style="background:#fef3c7;color:#b45309;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;">N.A.</span>`;
+    return `<span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:4px;font-weight:600;font-size:11px;">Non verificato</span>`;
+  };
+
+  return `<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>Fascicolo VRACU — ${data.general.denominazione || 'Sopralluogo Tecnico'}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --primary: #0f172a;
+      --accent: #0284c7;
+      --emerald: #059669;
+      --border: #e2e8f0;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header-box {
+      background: var(--primary);
+      color: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.15);
+    }
+    .header-box h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .header-box p { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+    .meta-bar {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      background: rgba(255,255,255,0.06);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--primary);
+      border-bottom: 2px solid #f1f5f9;
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .info-item { background: #f8fafc; border: 1px solid #edf2f7; padding: 10px 14px; border-radius: 6px; }
+    .info-label { font-size: 11px; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+    .info-val { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-word; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+    th { background: #f1f5f9; color: var(--primary); font-weight: 700; text-align: left; padding: 10px 12px; border: 1px solid var(--border); }
+    td { padding: 9px 12px; border: 1px solid var(--border); vertical-align: top; }
+    tr:nth-child(even) { background: #fbfcfe; }
+    .action-bar {
+      position: sticky;
+      top: 16px;
+      z-index: 100;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(8px);
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.9; }
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
+    .photo-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+    .photo-card img { width: 100%; height: 160px; object-fit: cover; display: block; }
+    .photo-caption { padding: 10px; font-size: 12px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .action-bar { display: none; }
+      .card { box-shadow: none; page-break-inside: avoid; margin-bottom: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="action-bar">
+      <div>
+        <strong>VRACU — Report Autonomo di Sopralluogo</strong>
+        <span style="font-size:12px;color:var(--muted);margin-left:8px;">Esportato il ${dateStr} alle ${timeStr}</span>
+      </div>
+      <div>
+        <button class="btn" onclick="window.print()">Stampa / Salva in PDF</button>
+      </div>
+    </div>
+
+    <!-- Header Box -->
+    <div class="header-box">
+      <h1>CHECK LIST DI SOPRALLUOGO — VRACU</h1>
+      <p>Valutazione del Rischio per le Acque destinate al Consumo Umano e Legionellosi (D.Lgs. 18/2023 · D.Lgs. 19 giugno 2025 n. 102 · Accordo 7 maggio 2015 · ISTISAN 22/32)</p>
+      <div class="meta-bar">
+        <div><strong>Struttura:</strong> ${data.general.denominazione || 'Non specificata'}</div>
+        <div><strong>Comune:</strong> ${data.general.indirizzoCompleto || 'Non specificato'}</div>
+        <div><strong>Committente:</strong> ${data.general.committente || 'Non specificato'}</div>
+        <div><strong>Data Sopralluogo:</strong> ${data.general.dataSopralluogo || 'Non specificata'}</div>
+        <div><strong>Tecnico:</strong> ${data.general.tecnico || 'Non specificato'}</div>
+      </div>
+    </div>
+
+    <!-- Sezione 1 - GIDI (Gestore Distribuzione Idrica Interna) -->
+    <div class="card" style="border-left: 4px solid var(--accent);">
+      <div class="card-title">
+        <span>SOGGETTO RESPONSABILE: GIDI (D.Lgs. 18/2023 e D.Lgs. 102/2025)</span>
+        <span style="font-size:11px;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:4px;font-weight:700;">Art. 9 D.Lgs. 18/2023</span>
+      </div>
+      <div class="grid-3">
+        <div class="info-item"><div class="info-label">Referente GIDI Designato</div><div class="info-val">${data.general.gidi?.denominazioneReferente || 'Non formalizzato'}</div></div>
+        <div class="info-item"><div class="info-label">Recapito Telefonico</div><div class="info-val">${data.general.gidi?.recapito || '-'}</div></div>
+        <div class="info-item"><div class="info-label">Email / PEC</div><div class="info-val">${data.general.gidi?.emailPec || '-'}</div></div>
+        <div class="info-item"><div class="info-label">Codice Fiscale / P.IVA</div><div class="info-val">${data.general.gidi?.cfPiva || '-'}</div></div>
+        <div class="info-item"><div class="info-label">Ruolo Formale</div><div class="info-val">${data.general.gidi?.ruoloNomina || '-'}</div></div>
+        <div class="info-item"><div class="info-label">Estremi Atto di Nomina</div><div class="info-val">${data.general.gidi?.attoNomina || '-'}</div></div>
+      </div>
+    </div>
+
+    <!-- Sezione 6 - Livelli di Rischio Sintesi -->
+    <div class="card">
+      <div class="card-title">
+        <span>SEZIONE 6 · Sintesi dei Livelli di Rischio Impiantistici (Allegato 12 LG 7/5/2015)</span>
+      </div>
+      <div style="background:#eff6ff;padding:10px 14px;border-radius:6px;font-size:11px;color:#1e40af;margin-bottom:14px;">
+        <strong>Scorporo Normativo:</strong> Il PSA Potabilità (D.Lgs. 18/2023 - 102/2025) si applica esclusivamente ad AFS e ACS. Gli impianti tecnici non potabili (Torri, UTA, Idromassaggi, Irrigazione, Fontane) sono scorporati dalla potabilità e valutati per la legionellosi (LG 2015 Tab. 6, 7, 8, 11).
+      </div>
+      <div class="grid-3">
+        <div class="info-item">
+          <div class="info-label">Acqua Fredda Sanitaria (AF) [PSA Potabile]</div>
+          <div style="margin-top:4px;">${getRiskBadge(riskAf)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskAf.noCount} NO su 6 voci · [${riskAf.noCodes.join(', ') || 'Nessuno'}]</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Acqua Calda Sanitaria (AC) [PSA Potabile]</div>
+          <div style="margin-top:4px;">${getRiskBadge(riskAc)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskAc.noCount} NO su 7 voci · [${riskAc.noCodes.join(', ') || 'Nessuno'}]</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Torri Evaporative (TC) [Tabella 7 LG 2015]</div>
+          <div style="margin-top:4px;">${getRiskBadge(riskTc)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskTc.noCount} NO su 3 voci · [${riskTc.noCodes.join(', ') || 'Nessuno'}]</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Impianti Aeraulici (IA) [Escluso PSA Potabile]</div>
+          <div style="margin-top:4px;">${getRiskBadge(riskIa)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskIa.noCount} NO su 2 voci · [${riskIa.noCodes.join(', ') || 'Nessuno'}]</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Altri Impianti (Idromassaggi Tab. 8)</div>
+          <div style="margin-top:4px;">${getRiskBadge(riskOther)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskOther.noCount} NO · [${riskOther.noCodes.join(', ') || 'Nessuno'}]</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Diagnostica Congruenza</div>
+          <div style="margin-top:4px;font-weight:700;color:${diagnosticIssues.some((i) => i.severity === 'ERROR') ? '#b91c1c' : '#15803d'};">
+            ${diagnosticIssues.some((i) => i.severity === 'ERROR') ? 'Rilevate incongruenze da sanare' : 'Tutti i controlli superati'}
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${diagnosticIssues.length} segnalazioni registrate</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sezione 1 & 2 Dati Generali e Struttura -->
+    <div class="card">
+      <div class="card-title">SEZIONI 1 & 2 · Dati Descrittivi della Struttura e ReMaF</div>
+      <div class="grid-3">
+        <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${data.structure.tipologia || 'Non specificata'} (${data.structure.tipologia ? (data.structure.tipologia === 'nosocomiale' ? 'Tabella 11' : 'Tabella 6') : 'Tabella non assegnata'})</div></div>
+        <div class="info-item"><div class="info-label">Classe di Priorità (All. VIII)</div><div class="info-val">${data.structure.classePriorita || 'Non assegnata'}</div></div>
+        <div class="info-item"><div class="info-label">Tabella di Riferimento</div><div class="info-val">${data.structure.tabellaRiferimento || 'Non assegnata'}</div></div>
+        <div class="info-item"><div class="info-label">Locali Sanitari in non Sanitario</div><div class="info-val">${data.structure.localiSanitariInImmobile === 'SI' ? 'Sì: ' + (data.structure.localiSanitariQuali || '—') : formatFourStateLabel(data.structure.localiSanitariInImmobile, na['localiSanitariInImmobile'])}</div></div>
+        <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio'])}</div></div>
+        <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata'])} ${data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : ''}</div></div>
+        <div class="info-item"><div class="info-label">Piano Gestione Rischio</div><div class="info-val">${formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione'])}</div></div>
+        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${formatFourStateLabel(data.structure.campionamentiEffettuati, na['campionamentiEffettuati'])}</div></div>
+        <div class="info-item"><div class="info-label">Registro d'Igiene Presente</div><div class="info-val">${formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene'])}</div></div>
+        <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari'])}</div></div>
+        <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile'])}</div></div>
+        <div class="info-item"><div class="info-label">Sistema di Disinfezione</div><div class="info-val">${formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione'])}${data.structure.sistemaDisinfezione === 'SI' ? ` (Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : ''}</div></div>
+        <div class="info-item"><div class="info-label">ReMaF: D.M. 174/2004</div><div class="info-val">${data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (Conforme DM 174/2004)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (Non conforme)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174'])}</div></div>
+        <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${data.structure.remfa?.tipoBiocida || '—'} · Archivio: ${formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}</div></div>
+        <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo'])} · ACS: ${formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo'])} (Epoca: ${data.coldWater.epocaCostruzioneEdificio || 'Non verificata'})</div></div>
+      </div>
+    </div>
+
+    <!-- Sezione 5 - Fattori di Rischio Completi -->
+    <div class="card">
+      <div class="card-title">SEZIONE 5 · Lista di Controllo Fattori di Rischio (Allegato 12 LG 2015)</div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:85px;">Codice</th>
+            <th>Fattore di Rischio (Allegato 12)</th>
+            <th style="width:110px;text-align:center;">Esito</th>
+            <th style="width:300px;">Note / Rilievo Motivazionale</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${VRACU_SCHEMA.section5.map((group) => `
+            <tr style="background:#f1f5f9;font-weight:700;"><td colspan="4" style="color:var(--primary);">${group.title}</td></tr>
+            ${group.factors.map((item) => {
+              const ans = data.frAnswers[item.code] || { risposta: 'NON_VERIFICATO', note: '' };
+              const noteDisplay = ans.note || ((ans.risposta === 'NO' || ans.risposta === 'NA') ? 'Motivazione mancante' : (isUnverifiedState(ans.risposta) ? 'In attesa di verifica' : '—'));
+              return `<tr>
+                <td style="font-weight:700;color:var(--accent);">${item.code}</td>
+                <td>${item.label}</td>
+                <td style="text-align:center;">${getStatusBadge(ans.risposta || 'NON_VERIFICATO')}</td>
+                <td style="font-size:11px;color:${ans.risposta === 'NO' ? '#b91c1c' : 'inherit'};">${noteDisplay}</td>
+              </tr>`;
+            }).join('')}
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Matrice del Rischio a 3 Stadi (PSA / ISTISAN 22/32) -->
+    <div class="card">
+      <div class="card-title">VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELL'ACQUA (PSA - ISTISAN 22/32)</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Nodo Impiantistico & Pericolo</th>
+            <th style="width:110px;text-align:center;">R₀ (Iniziale)</th>
+            <th style="width:90px;text-align:center;">Fattore C</th>
+            <th style="width:110px;text-align:center;">R_res (Residuo)</th>
+            <th>Azione di Miglioramento</th>
+            <th style="width:110px;text-align:center;">R_post (Atteso)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(data.threeStageRiskNodes || []).map((n) => `
+            <tr>
+              <td><strong>${n.nomeNodo}</strong><br><span style="font-size:10px;color:var(--muted);">${n.descrizionePericolo}</span></td>
+              <td style="text-align:center;font-weight:700;">${n.rischioIniziale}/25 (${n.livelloIniziale})</td>
+              <td style="text-align:center;font-weight:700;">C=${n.efficaciaControlloC}</td>
+              <td style="text-align:center;font-weight:700;">${n.rischioResiduo}/25 (${n.livelloResiduo})</td>
+              <td style="font-size:11px;">${n.azioneMiglioramento}</td>
+              <td style="text-align:center;font-weight:700;color:#15803d;">${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Sezione 8.1 - Misure Temperature -->
+    <div class="card">
+      <div class="card-title">SEZIONE 8.1 · Rilievi Termici ai Punti di Controllo</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Punto di Controllo (Edificio - Piano - Locale - Terminale)</th>
+            <th style="width:80px;">T ACS (°C)</th>
+            <th style="width:80px;">T AFS (°C)</th>
+            <th style="width:90px;">Tempo Scorr.</th>
+            <th style="width:70px;">Ora</th>
+            <th style="width:90px;">ACS ≥ 50°C</th>
+            <th style="width:90px;">AFS ≤ 20°C</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${data.temperatureRows.filter((r) => r.puntoControllo || r.tempAcs || r.tempAfs).map((r) => `
+            <tr>
+              <td style="font-weight:600;">${r.puntoControllo || '-'}</td>
+              <td style="font-weight:700;color:${r.tempAcs && Number(r.tempAcs) < 50 ? '#b91c1c' : '#15803d'};">${r.tempAcs ? r.tempAcs + ' °C' : '-'}</td>
+              <td style="font-weight:700;color:${r.tempAfs && Number(r.tempAfs) > 20 ? '#b91c1c' : '#15803d'};">${r.tempAfs ? r.tempAfs + ' °C' : '-'}</td>
+              <td>${r.tempoScorrimento || '-'}</td>
+              <td>${r.oraRilievo || '-'}</td>
+              <td>${r.tempAcs ? (r.acsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
+              <td>${r.tempAfs ? (r.afsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessuna misura termica registrata</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Sezione 8.4 Cinetica di Disinfezione (se inclusa) -->
+    ${data.disinfectionKinetics?.includiNelReport ? `
+    <div class="card">
+      <div class="card-title">SEZIONE 8.4 · CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI</div>
+      <div class="grid-3" style="margin-bottom:12px;">
+        <div class="info-item"><div class="info-label">Agente Disinfettante</div><div class="info-val">${data.disinfectionKinetics.agenteDisinfettante}</div></div>
+        <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${data.disinfectionKinetics.concentrazioneResiduo} mg/L</div></div>
+        <div class="info-item"><div class="info-label">Tempo di Contatto t</div><div class="info-val">${data.disinfectionKinetics.tempoContattoMinuti} min</div></div>
+        <div class="info-item"><div class="info-label">Prodotto c × t</div><div class="info-val font-bold">${data.disinfectionKinetics.prodottoCt} mg·min/L</div></div>
+        <div class="info-item"><div class="info-label">pH Rilevato</div><div class="info-val">${data.disinfectionKinetics.phRilevato}</div></div>
+        <div class="info-item"><div class="info-label">Temperatura Acqua</div><div class="info-val">${data.disinfectionKinetics.temperaturaAcqua} °C</div></div>
+        <div class="info-item"><div class="info-label">Frazione Attiva HClO</div><div class="info-val font-bold">${data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale}%</div></div>
+        <div class="info-item"><div class="info-label">Stato Efficacia Trattamento</div><div class="info-val" style="color:${data.disinfectionKinetics.condizioneInefficaciaRilevata ? '#b91c1c' : '#15803d'};font-weight:700;">${data.disinfectionKinetics.condizioneInefficaciaRilevata ? 'NON IDONEO / CRITICO' : 'CONFORME'}</div></div>
+      </div>
+      ${data.disinfectionKinetics.condizioneInefficaciaRilevata ? `
+        <div style="background:#fee2e2;border:1px solid #f87171;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:11px;margin-bottom:8px;">
+          <strong>Segnalazione Inefficacia:</strong> ${data.disinfectionKinetics.motivazioneInefficacia}
+        </div>
+      ` : ''}
+      <div style="font-size:11px;color:var(--muted);font-style:italic;"><strong>Raccomandazione:</strong> ${data.disinfectionKinetics.raccomandazioneAzione}</div>
+    </div>` : ''}
+
+    <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
+    <div class="card">
+      <div class="card-title">SEZIONE 8.8 · Punti di Prelievo, Prevalenza del Lotto e Piombo (Pb)</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">
+        Laboratorio incaricato: <strong>${data.legionellaHeader?.laboratorio || 'Non indicato'}</strong> · Data consegna: <strong>${data.legionellaHeader?.dataConsegna || '-'}</strong> · Rapporti attesi: <strong>${data.legionellaHeader?.rapportiAttesiEntro || '-'}</strong>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Punto di Prelievo (Edificio - Piano - Locale - Terminale)</th>
+            <th style="width:70px;">Circuito</th>
+            <th style="width:110px;">Prelievo</th>
+            <th style="width:160px;">Parametro Ricercato</th>
+            <th style="width:110px;">Valore Rilevato</th>
+            <th style="width:110px;">Limite Rif.</th>
+            <th style="width:100px;text-align:center;">Esito</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${data.legionellaRows.filter((r) => r.puntoPrelievo).map((r) => `
+            <tr>
+              <td style="font-weight:600;">${r.puntoPrelievo}</td>
+              <td>${r.circuito || '-'}</td>
+              <td>${r.tipologiaPrelievo || '-'}</td>
+              <td style="font-weight:600;color:var(--accent);">${r.parametroRicercato || 'L_PNEUMOPHILA_SG1'}</td>
+              <td style="font-mono;font-weight:700;">${r.valoreRilevato || 'In analisi'}</td>
+              <td>${r.limiteRiferimento || '-'}</td>
+              <td style="text-align:center;">
+                <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${r.esitoConformita === 'conforme' ? '#dcfce7' : (r.esitoConformita === 'superamento' ? '#fee2e2' : '#fef9c3')};color:${r.esitoConformita === 'conforme' ? '#15803d' : (r.esitoConformita === 'superamento' ? '#b91c1c' : '#a16207')};">
+                  ${r.esitoConformita ? r.esitoConformita.toUpperCase() : 'IN ATTESA'}
+                </span>
+              </td>
+            </tr>
+          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>'}
+        </tbody>
+      </table>
+
+      ${data.leadRows && data.leadRows.filter((r) => r.puntoPrelievo).length > 0 ? `
+      <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border);">
+        <div style="font-weight:700;font-size:12px;color:#78350f;margin-bottom:8px;text-transform:uppercase;">
+          8.8.B · Campionamento Piombo (Pb) a Primo Getto (D.Lgs. 18/2023 - D.Lgs. 102/2025)
+        </div>
+        <table>
+          <thead>
+            <tr style="background:#fef3c7;">
+              <th>Punto di Prelievo (Edificio - Piano - Locale - Rubinetto)</th>
+              <th style="width:70px;">Circuito</th>
+              <th style="width:110px;">Ristagno</th>
+              <th style="width:120px;">Valore (µg/L)</th>
+              <th style="width:100px;">Limite</th>
+              <th style="width:100px;text-align:center;">Conformità</th>
+              <th>Note & Azioni</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.leadRows.filter((r) => r.puntoPrelievo).map((r) => `
+              <tr>
+                <td style="font-weight:600;">${r.puntoPrelievo}</td>
+                <td>${r.circuito || 'AFS'}</td>
+                <td>${r.tempoRistagnoOre || 'notturno'}</td>
+                <td style="font-weight:700;color:${r.esitoConformita === 'superamento' ? '#b91c1c' : '#15803d'};">${r.valoreRilevatoUgL ? r.valoreRilevatoUgL + ' µg/L' : 'In attesa'}</td>
+                <td>${r.limiteUgL || '10 µg/L'}</td>
+                <td style="text-align:center;">
+                  <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${r.esitoConformita === 'conforme' ? '#dcfce7' : (r.esitoConformita === 'superamento' ? '#fee2e2' : '#fef9c3')};color:${r.esitoConformita === 'conforme' ? '#15803d' : (r.esitoConformita === 'superamento' ? '#b91c1c' : '#a16207')};">
+                    ${r.esitoConformita ? r.esitoConformita.toUpperCase() : 'IN ATTESA'}
+                  </span>
+                </td>
+                <td style="font-size:11px;color:var(--muted);">${r.noteAzioni || '-'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      ` : ''}
+    </div>
+
+    <!-- Documentazione Fotografica -->
+    ${data.photos && data.photos.length > 0 ? `
+    <div class="card">
+      <div class="card-title">DOCUMENTAZIONE FOTOGRAFICA DI SOPRALLUOGO (${data.photos.length} Scatti)</div>
+      <div class="photo-grid">
+        ${data.photos.map((p) => `
+          <div class="photo-card">
+            <img src="${p.dataUrl}" alt="${p.caption || 'Foto rilievo'}">
+            <div class="photo-caption">
+              <div style="font-weight:700;color:var(--primary);margin-bottom:2px;">${p.componentLabel || 'Rilievo'}</div>
+              <div>${p.caption || 'Nessuna didascalia'}</div>
+              <div style="font-size:10px;color:var(--muted);margin-top:4px;">${p.timestamp || ''}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>` : ''}
+
+    <!-- Sezione 10 - Firme -->
+    <div class="card">
+      <div class="card-title">SEZIONE 10 · Chiusura, Firme e Presa d'Atto</div>
+      <div class="grid-2">
+        <div class="info-item">
+          <div class="info-label">Tecnico Incaricato</div>
+          <div class="info-val">${data.firme.tecnicoNome || data.general.tecnico || '-'}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${data.firme.tecnicoData || '-'}</div>
+          ${data.firme.tecnicoFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.tecnicoFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Tecnico"></div>` : ''}
+        </div>
+        <div class="info-item">
+          <div class="info-label">Referente in Sito (Presa d'Atto)</div>
+          <div class="info-val">${data.firme.referenteNome || data.general.referente || '-'}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${data.firme.referenteData || '-'}</div>
+          ${data.firme.referenteFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.referenteFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Referente"></div>` : ''}
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}

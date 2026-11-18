@@ -1,0 +1,1210 @@
+import { VRACU_SCHEMA } from './vracu.constants';
+import {
+  calculateIstisanRisk,
+  calculateLeadAssessment,
+  calculateLotPrevalence,
+  calculatePlantRisk,
+  formatFourStateLabel,
+  formatLeadPipeLabel,
+  isUnverifiedState,
+  normalizeLeadPipeState,
+  validateSurveyState
+} from './vracu.logic';
+import { PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
+
+export interface WordMetadataRow {
+  label: string;
+  value: string;
+}
+
+export interface WordDocExaminedRow {
+  documento: string;
+  dataRevisione: string;
+  esitoRiferimento: string;
+}
+
+export interface WordRoleRow {
+  funzione: string;
+  responsabile: string;
+  compito: string;
+  recapito: string;
+}
+
+export interface WordSystemParagraph {
+  code: string;
+  title: string;
+  intro: string;
+  content: string;
+  status: 'presente' | 'assente' | 'da_verificare';
+}
+
+export interface WordInstrumentalRow {
+  idPunto: string;
+  sistemaUbicazione: string;
+  parametro: string;
+  valoreUnita: string;
+  dataOra: string;
+  strumentoNote: string;
+}
+
+export interface WordCriticalityRow {
+  id: string;
+  evidenza: string;
+  fonte: string;
+  rilevanza: string;
+  approfondimento: string;
+}
+
+export interface WordRiskMatrixRow {
+  sistemaId: string;
+  pericoloEvento: string;
+  evidenzaFonte: string;
+  misurePresenti: string;
+  valutazioneMotivata: string;
+  prioritaAzione: string;
+}
+
+export interface WordSamplingPlanRow {
+  idCampione: string;
+  puntoSistema: string;
+  dataModalita: string;
+  analisiRichiesta: string;
+  laboratorio: string;
+  note: string;
+}
+
+export interface WordSamplingResultRow {
+  idCampione: string;
+  parametroMetodo: string;
+  risultatoUnita: string;
+  dataRapporto: string;
+  rapportoProva: string;
+}
+
+export interface WordPreventionMeasure {
+  code: string;
+  title: string;
+  intro: string;
+  description: string;
+  applicabileText: string;
+}
+
+export interface WordCorrectiveActionRow {
+  id: string;
+  azioneMotivazione: string;
+  priorita: string;
+  responsabile: string;
+  scadenza: string;
+  evidenzaChiusura: string;
+}
+
+export interface WordMaintenanceRow {
+  attivitaParametro: string;
+  puntoSistema: string;
+  frequenzaCriterio: string;
+  responsabile: string;
+  registrazione: string;
+}
+
+export interface WordAnnexRow {
+  lettera: string;
+  allegato: string;
+  riferimentoData: string;
+  stato: string;
+}
+
+export interface WordReportModel {
+  codiceRevisione: string;
+  metadataRows: WordMetadataRow[];
+  cap1: {
+    campoApplicazione: string;
+    destinatariResponsabilita: string;
+  };
+  cap2: {
+    normeTecnicheApplicabili: string;
+    documentazioneEsaminata: WordDocExaminedRow[];
+  };
+  cap3: {
+    datiIdentificativi: WordMetadataRow[];
+    attivitaEdificio: string;
+    utentiVulnerabilita: string;
+    modalitaUtilizzo: string;
+    organizzazioneResponsabilita: WordRoleRow[];
+  };
+  cap4: {
+    regolaSistemiAssentiNote: string;
+    sistemi: WordSystemParagraph[];
+  };
+  cap5: {
+    dataModalita: WordMetadataRow[];
+    documentazioneAcquisita: string;
+    verificheVisiveImpiantistiche: string;
+    rilieviStrumentali: WordInstrumentalRow[];
+    condizioniEsercizio: string;
+    evidenzeFotografiche: string;
+    criticitaRiscontrate: WordCriticalityRow[];
+  };
+  cap6: {
+    sistemiPuntiRischio: string;
+    fattoriRischioAllegato12: {
+      impianto: string;
+      si: number;
+      no: number;
+      na: number;
+      codiciNo: string;
+      esito: string;
+    }[];
+    misurePreventiveEsistenti: string;
+    metodoRisultatoIntro: string;
+    istisanSummary: {
+      probabilita: number;
+      gravita: number;
+      punteggio: number;
+      livello: string;
+      giudizioSintetico: string;
+    };
+    tabellaValutazione: WordRiskMatrixRow[];
+    criticitaPriorita: string;
+    rischioResiduo: string;
+  };
+  cap7: {
+    pianoCampionamento: WordSamplingPlanRow[];
+    metodoAnalitico: string;
+    risultati: WordSamplingResultRow[];
+    interpretazioneEsito: string;
+    assenzaDatiAnalitici: boolean;
+  };
+  cap8: {
+    misure: WordPreventionMeasure[];
+  };
+  cap9: {
+    misureCorrettive: WordCorrectiveActionRow[];
+    manutenzioneFrequenze: WordMaintenanceRow[];
+    gestioneAnomalie: string;
+    responsabilita: string;
+    registrazioniConservazione: string;
+  };
+  cap10: {
+    sintesiEvidenze: string;
+    esitoValutazione: string;
+    criticitaInterventiPrioritari: string;
+    aggiornamentoValutazione: string;
+    approvazione: {
+      tecnicoNominativo: string;
+      tecnicoData: string;
+      tecnicoFirmaDataUrl: string;
+      responsabileNominativo: string;
+      responsabileData: string;
+      responsabileFirmaDataUrl: string;
+    };
+  };
+  cap11: {
+    allegati: WordAnnexRow[];
+  };
+}
+
+function formatMaterials(m: {
+  acciaioZincato: boolean;
+  rame: boolean;
+  multistrato: boolean;
+  pePpr: boolean;
+  altro: boolean;
+  altroSpecificare: string;
+}): string {
+  const list: string[] = [];
+  if (m.acciaioZincato) list.push('Acciaio zincato');
+  if (m.rame) list.push('Rame');
+  if (m.multistrato) list.push('Multistrato');
+  if (m.pePpr) list.push('PE/PP-R');
+  if (m.altro) list.push(m.altroSpecificare ? m.altroSpecificare : 'Altro materiale');
+  return list.length > 0 ? list.join(', ') : 'Materiale non specificato / misto';
+}
+
+function formatTriLabel(val?: string, naMotivo?: string): string {
+  return formatFourStateLabel(val, naMotivo);
+}
+
+export function buildWordReportModel(data: VracuChecklistData): WordReportModel {
+  const gen = data.general;
+  const gidi = gen.gidi;
+  const struct = data.structure;
+  const cw = data.coldWater;
+  const hw = data.hotWater;
+  const ct = data.coolingTowers;
+  const uta = data.aeraulic;
+  const other = data.otherPlantsPresence;
+  const na = data.naMotivi || {};
+
+  const riskAf = calculatePlantRisk('FR_AF', data.frAnswers, true);
+  const riskAc = calculatePlantRisk('FR_AC', data.frAnswers, true);
+  const riskTc = calculatePlantRisk('FR_TC', data.frAnswers, ct.presente);
+  const riskIa = calculatePlantRisk('FR_IA', data.frAnswers, uta.presente);
+  const otherStates = [other.riuniti, other.piscine, other.vasche, other.irrigazione, other.fontane];
+  const otherPresence: PlantPresenceFourState = otherStates.includes('presente')
+    ? 'presente'
+    : otherStates.some((s) => !s || s === 'non_verificato')
+    ? 'non_verificato'
+    : otherStates.includes('na')
+    ? 'na'
+    : 'assente';
+  const riskAltri = calculatePlantRisk('FR_ALTRI', data.frAnswers, otherPresence);
+
+  const istisan = calculateIstisanRisk(data);
+  const lotPrevalence = calculateLotPrevalence(
+    data.legionellaRows || [],
+    struct.tabellaRiferimento || 'TABELLA_6',
+    struct.classePriorita
+  );
+  const leadAssessment = calculateLeadAssessment(data.leadRows || []);
+  const diagnostics = validateSurveyState(data);
+
+  const dateRef = gen.dataSopralluogo || new Date().toISOString().slice(0, 10);
+  const sourceRef = gen.referente || gen.committente || 'Referente in sito';
+  const codiceRevisione = `VRACU-${data.surveyId || '001'} / Rev. 1 (${dateRef})`;
+
+  const absentRuleText = (systemName: string) =>
+    `Non applicabile – il sistema (${systemName}) non è presente nella struttura, secondo le informazioni verificate in data ${dateRef} da ${sourceRef}.`;
+  const unverifiedText = 'Dato non disponibile / da verificare in successivo approfondimento tecnico.';
+
+  // Cover Metadata
+  const metadataRows: WordMetadataRow[] = [
+    { label: 'Struttura', value: gen.denominazione || '[DA COMPILARE · denominazione struttura]' },
+    { label: 'Sede oggetto della valutazione', value: gen.indirizzoCompleto || '[DA COMPILARE · indirizzo completo]' },
+    { label: 'Committente / gestore', value: gen.committente || '[DA COMPILARE · ragione sociale]' },
+    { label: 'Tecnico incaricato', value: gen.tecnico || '[DA COMPILARE · nominativo tecnico]' },
+    { label: 'Data sopralluogo / redazione', value: gen.dataSopralluogo || '[DA COMPILARE · data]' },
+    { label: 'Codice e revisione', value: codiceRevisione }
+  ];
+
+  // Chapter 1
+  const circuitLabel =
+    gen.circuitoValutazione === 'acquedotto'
+      ? 'rete da acquedotto pubblico'
+      : gen.circuitoValutazione === 'pozzo'
+      ? 'approvvigionamento autonomo da pozzo'
+      : gen.circuitoValutazione === 'misto'
+      ? 'approvvigionamento misto (acquedotto + pozzo)'
+      : 'circuito idrico principale';
+
+  const activeSystemsList: string[] = [
+    'Impianto Acqua Fredda Sanitaria (AFS)',
+    'Impianto Acqua Calda Sanitaria (ACS)'
+  ];
+  if (!data.ricircoloNonPresente) activeSystemsList.push('Rete di ricircolo ACS');
+  if (ct.presente === 'SI') activeSystemsList.push(`Torri evaporative / condensatori (n. ${ct.numeroTorri || '1'})`);
+  if (uta.presente === 'SI') activeSystemsList.push(`Impianti aeraulici / UTA (n. ${uta.numeroUta || '1'})`);
+  if (other.riuniti === 'presente') activeSystemsList.push('Riuniti odontoiatrici');
+  if (other.piscine === 'presente') activeSystemsList.push('Piscine');
+  if (other.vasche === 'presente') activeSystemsList.push('Vasche idromassaggio');
+  if (other.irrigazione === 'presente') activeSystemsList.push('Impianto di irrigazione');
+  if (other.fontane === 'presente') activeSystemsList.push('Fontane ornamentali');
+
+  const campoApplicazione = [
+    `La presente valutazione si applica al complesso "${gen.denominazione || 'Struttura in esame'}" ubicato in ${gen.indirizzoCompleto || 'indirizzo non indicato'}, con alimentazione tramite ${circuitLabel}${gen.circuitoSpecificare ? ` (${gen.circuitoSpecificare})` : ''}.`,
+    `Perimetro impiantistico incluso: ${activeSystemsList.join('; ')}.`,
+    struct.confineFisicoRete ? `Confini fisici della rete verificati: ${struct.confineFisicoRete}.` : '',
+    struct.localiPrioritari === 'SI' && struct.localiPrioritariQuali
+      ? `Locali/reparti prioritari (All. VIII D.Lgs. 18/2023): ${struct.localiPrioritariQuali}.`
+      : '',
+    gen.altriCircuiti ? `Altri circuiti presenti nel complesso: ${gen.altriCircuiti}.` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const ruoloGidiMap: Record<string, string> = {
+    amministratore: 'Amministratore',
+    legale_rappresentante: 'Legale Rappresentante',
+    datore_lavoro: 'Datore di Lavoro',
+    delegato: 'Delegato tecnico / gestore',
+    altro: gidi.ruoloNominaAltro || 'Altro ruolo formalizzato'
+  };
+
+  const destinatariResponsabilita = [
+    `Committente / Gestore: ${gen.committente || 'Non indicato'}.`,
+    `Referente di struttura in sito: ${gen.referente || 'Non indicato'}.`,
+    `Gestore della Distribuzione Idrica Interna (GIDI, ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025): ${gidi.denominazioneReferente || 'Non formalizzato'} (${ruoloGidiMap[gidi.ruoloNomina] || 'Ruolo da formalizzare'}${gidi.attoNomina ? ` – Rif. nomina: ${gidi.attoNomina}` : ''}${gidi.recapito ? ` – Tel: ${gidi.recapito}` : ''}${gidi.emailPec ? ` – PEC: ${gidi.emailPec}` : ''}).`,
+    `Redazione tecnica e rilievo: ${gen.tecnico || 'Tecnico incaricato'}.`
+  ].join(' ');
+
+  // Chapter 2
+  const refTableDef = VRACU_SCHEMA.referenceTables.find((t) => t.id === struct.tabellaRiferimento);
+  const priorityDef = VRACU_SCHEMA.priorityClasses.find((p) => p.id === struct.classePriorita);
+
+  const normeTecnicheApplicabili = [
+    priorityDef ? `Classificazione edificio D.Lgs. 18/2023 (Allegato VIII): ${priorityDef.title} — ${priorityDef.obligation}.` : '',
+    refTableDef ? `Soglie microbiologiche di riferimento: ${refTableDef.title} (${refTableDef.description}).` : '',
+    `ReMaF (D.M. 174/2004): conformità dichiarata ${formatFourStateLabel(struct.remfa?.conformitaDm174, na['conformitaDm174'])}; biocidi autorizzati Reg. (UE) 528/2012: ${struct.remfa?.tipoBiocida || 'non specificato / da verificare'}.`,
+    `Disconnessione idraulica (D.M. 25/2012, UNI EN 1717, UNI EN 12729): verifica punto di consegna A11 = ${formatTriLabel(data.sez7Answers['A11']?.risposta)}.`
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const docs = gen.documentazioneConsegnata;
+  const documentazioneEsaminata: WordDocExaminedRow[] = [
+    {
+      documento: 'Schemi idraulici aggiornati della rete interna',
+      dataRevisione: docs.schemiIdraulici ? `Verificato al ${dateRef}` : 'Mancante / non consegnato',
+      esitoRiferimento: `${docs.schemiIdraulici ? 'Consegnato' : 'Non disponibile'} · Rilievo Sez. 7 A2: ${formatTriLabel(data.sez7Answers['A2']?.risposta)}`
+    },
+    {
+      documento: 'Planimetrie generali e dislocazione impianti',
+      dataRevisione: docs.planimetrie ? `Verificato al ${dateRef}` : 'Mancante / non consegnato',
+      esitoRiferimento: docs.planimetrie ? 'Acquisito in sede di sopralluogo' : 'Richiesta integrazione al Gestore'
+    },
+    {
+      documento: 'Registri d’igiene, spurghi e manutenzione impianti',
+      dataRevisione: docs.registriManutenzione ? `Verificato al ${dateRef}` : 'Non consegnato',
+      esitoRiferimento: `Registro igiene Sez. 2: ${formatFourStateLabel(struct.registroIgiene, na['registroIgiene'])} · Rilievo F2: ${formatTriLabel(data.sez7Answers['F2']?.risposta)}`
+    },
+    {
+      documento: 'Rapporti di prova analitici precedenti (Legionella / potabilità)',
+      dataRevisione: docs.rapportiProvaPrecedenti
+        ? `Archivio 5 anni ReMaF: ${formatFourStateLabel(struct.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}`
+        : 'Non consegnati',
+      esitoRiferimento: `Campionamenti pregressi: ${formatFourStateLabel(struct.campionamentiEffettuati, na['campionamentiEffettuati'])} · Rilievo F3: ${formatTriLabel(data.sez7Answers['F3']?.risposta)}`
+    },
+    {
+      documento: 'Precedente valutazione del rischio Legionella / DVR',
+      dataRevisione: struct.dataUltimoDVRL || (docs.precedenteDVR ? 'Consegnato (data non indicata)' : 'Assente / non consegnato'),
+      esitoRiferimento: `Valutazione pregressa: ${formatFourStateLabel(struct.valutazioneEffettuata, na['valutazioneEffettuata'])} · Piano gestione: ${formatFourStateLabel(struct.pianoGestione, na['pianoGestione'])}`
+    },
+    {
+      documento: 'Manuali d’uso e manutenzione apparecchiature / schede sicurezza biocidi',
+      dataRevisione: docs.manualiUsoManutenzione ? `Verificato al ${dateRef}` : 'Non consegnati',
+      esitoRiferimento: `SDS biocidi disponibili: ${formatFourStateLabel(struct.schedaSicurezzaDisponibile, na['schedaSicurezzaDisponibile'])}`
+    }
+  ];
+
+  // Chapter 3
+  const datiIdentificativi: WordMetadataRow[] = [
+    { label: 'Denominazione / ragione sociale', value: gen.denominazione || 'Non specificata' },
+    { label: 'Indirizzo e sede', value: gen.indirizzoCompleto || 'Non specificato' },
+    {
+      label: 'Tipologia attività',
+      value: `${struct.tipologia || 'Non specificata'}${struct.tipologiaAltro ? ` (${struct.tipologiaAltro})` : ''} · ${priorityDef?.title || 'Priorità da definire'}`
+    },
+    { label: 'Proprietà / gestione (Committente)', value: gen.committente || 'Non specificata' },
+    { label: 'Referente della struttura', value: gen.referente || 'Non specificato' }
+  ];
+
+  const cwLeadNorm = normalizeLeadPipeState(cw.presenzaTubazioniPiombo);
+  const hwLeadNorm = normalizeLeadPipeState(hw.presenzaTubazioniPiombo);
+  const cwLeadSentence =
+    cwLeadNorm === 'accertata'
+      ? `ATTENZIONE: accertata presenza di tubazioni in piombo su rete AFS (${cw.descrizionePiombo || 'dettagliare tratti interessati'}).`
+      : cwLeadNorm === 'sospetta'
+      ? `Sospetta presenza di tubazioni in piombo su rete AFS (${cw.descrizionePiombo || 'da verificare con campionamento primo getto'}).`
+      : cwLeadNorm === 'esclusa'
+      ? 'Esclusa presenza di tubazioni in piombo su rete AFS sulla base dei dati verificati.'
+      : cwLeadNorm === 'NA'
+      ? `Presenza di tubazioni in piombo su rete AFS: ${formatLeadPipeLabel('NA', na['cw_piombo'])}.`
+      : 'Presenza di tubazioni o raccordi in piombo su rete AFS: non ancora verificata in sopralluogo.';
+
+  const hwLeadSentence =
+    hwLeadNorm === 'accertata'
+      ? `ATTENZIONE: accertata presenza di tubazioni in piombo su rete ACS (${hw.descrizionePiombo || 'dettagliare tratti interessati'}).`
+      : hwLeadNorm === 'sospetta'
+      ? `Sospetta presenza di tubazioni in piombo su rete ACS (${hw.descrizionePiombo || 'da verificare con campionamento primo getto'}).`
+      : hwLeadNorm === 'esclusa'
+      ? 'Esclusa presenza di tubazioni in piombo su rete ACS.'
+      : hwLeadNorm === 'NA'
+      ? `Presenza di tubazioni in piombo su rete ACS: ${formatLeadPipeLabel('NA', na['hw_piombo'])}.`
+      : 'Presenza di tubazioni in piombo su rete ACS: non ancora verificata.';
+
+  const localiSanitariSentence =
+    struct.localiSanitariInImmobile === 'SI'
+      ? `Presenza di locali ad uso sanitario all’interno dell’immobile: ${struct.localiSanitariQuali || 'sì'} (confine rete: ${struct.confineFisicoRete || 'non indicato'}).`
+      : struct.localiSanitariInImmobile === 'NO'
+      ? 'Assenza verificata di reparti/locali sanitari autonomi all’interno dell’immobile.'
+      : struct.localiSanitariInImmobile === 'NA'
+      ? `Locali sanitari interni all’immobile: ${formatFourStateLabel('NA', na['localiSanitariInImmobile'])}.`
+      : 'Presenza di locali sanitari interni all’immobile: informazione non ancora verificata.';
+
+  const attivitaEdificio = [
+    `Struttura classificata come "${struct.tipologia || 'non definita'}" (${priorityDef?.subtext || 'destinazione d’uso da verificare'}).`,
+    `Epoca prevalente di costruzione / rifacimento dell’impianto idrico: ${!isUnverifiedState(cw.epocaCostruzioneEdificio) ? cw.epocaCostruzioneEdificio : 'non ancora verificata'}.`,
+    cwLeadSentence,
+    hwLeadSentence,
+    localiSanitariSentence,
+    `Coerenza affollamento/destinazione d’uso (F9): ${formatTriLabel(data.sez7Answers['F9']?.risposta)}.`
+  ].join(' ');
+
+  const utentiVulnerabilita = [
+    struct.utenzaFragile === 'SI'
+      ? `Presenza di utenza fragile o a rischio aumentato: ${struct.utenzaFragileQuale || 'sì, pazienti/ospiti vulnerabili'}.`
+      : struct.utenzaFragile === 'NO'
+      ? 'Utenza ordinaria verificata senza particolare vulnerabilità clinica.'
+      : struct.utenzaFragile === 'NA'
+      ? `Utenza fragile: ${formatFourStateLabel('NA', na['utenzaFragile'])}.`
+      : 'Profilo di vulnerabilità dell’utenza: informazione non ancora verificata.',
+    struct.repartiCriticiPartoAcqua === 'SI'
+      ? 'Presenza di reparti critici, immunodepressi o parto in acqua (applicato limite rigoroso < 100 UFC/L).'
+      : struct.repartiCriticiPartoAcqua === 'NO'
+      ? 'Assenza verificata di reparti critici ad alta vulnerabilità o parto in acqua.'
+      : struct.repartiCriticiPartoAcqua === 'NA'
+      ? `Reparti critici / parto in acqua: ${formatFourStateLabel('NA', na['repartiCriticiPartoAcqua'])}.`
+      : 'Presenza di reparti critici o vasche parto in acqua: non ancora verificata.',
+    struct.localiPrioritari === 'SI'
+      ? `Aree prioritarie ai sensi del D.Lgs. 18/2023 Allegato VIII: ${struct.localiPrioritariQuali || 'presenti'}.`
+      : struct.localiPrioritari === 'NO'
+      ? 'Assenza verificata di locali prioritari specifici.'
+      : struct.localiPrioritari === 'NA'
+      ? `Locali prioritari: ${formatFourStateLabel('NA', na['localiPrioritari'])}.`
+      : 'Presenza di locali prioritari (All. VIII D.Lgs. 18/2023): non ancora verificata.'
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const condList: string[] = [];
+  if (gen.condizioni.impiantoEsercizio) condList.push('impianti in normale esercizio');
+  if (gen.condizioni.impiantoFermo) condList.push('impianti fermi al sopralluogo');
+  if (gen.condizioni.strutturaOccupata) condList.push('struttura regolarmente occupata');
+  if (gen.condizioni.strutturaChiusa) condList.push('struttura chiusa / non occupata');
+
+  const periodoUtilizzoDesc =
+    struct.periodoEsercizio === 'stagionale'
+      ? `Esercizio stagionale attivo dal ${struct.stagionaleDa || 'n.d.'} al ${struct.stagionaleA || 'n.d.'}.`
+      : struct.periodoEsercizio === 'annuale'
+      ? 'Esercizio continuativo su base annuale.'
+      : struct.periodoEsercizio === 'NA'
+      ? `Periodo di esercizio: ${formatFourStateLabel('NA', na['periodoEsercizio'])}.`
+      : 'Periodo di esercizio della struttura: non ancora verificato.';
+
+  const modalitaUtilizzo = [
+    periodoUtilizzoDesc,
+    condList.length > 0 ? `Stato operativo rilevato durante il sopralluogo: ${condList.join(', ')}.` : '',
+    `Procedure note per periodi di inutilizzo/chiusura (F10): ${formatTriLabel(data.sez7Answers['F10']?.risposta)}.`
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const organizzazioneResponsabilita: WordRoleRow[] = [
+    {
+      funzione: 'Gestione della struttura (Committente)',
+      responsabile: gen.committente || 'Da definire',
+      compito: 'Approvazione Piano, risorse, DVR D.Lgs. 81/2008',
+      recapito: gen.referente || '—'
+    },
+    {
+      funzione: 'Gestore Distribuzione Idrica Interna (GIDI)',
+      responsabile: gidi.denominazioneReferente || 'Non designato',
+      compito: `${ruoloGidiMap[gidi.ruoloNomina] || 'Obblighi D.Lgs. 18/2023'}${gidi.attoNomina ? ` (${gidi.attoNomina})` : ''}`,
+      recapito: [gidi.recapito, gidi.emailPec].filter(Boolean).join(' · ') || '—'
+    },
+    {
+      funzione: 'Referente piano Legionella / Impianti',
+      responsabile: gen.referente || 'Non indicato',
+      compito: 'Coordinamento verifiche, flussaggi e registrazioni',
+      recapito: gidi.recapito || 'In sede'
+    }
+  ];
+
+  // Chapter 4
+  const generatoriDesc =
+    hw.compartiGeneratori && hw.compartiGeneratori.length > 0
+      ? hw.compartiGeneratori
+          .map((g) => `${g.compartoEdificio || 'Comparto'}: ${g.generatore || 'generatore n.d.'} (utenze: ${g.utenzeServite || 'n.d.'})`)
+          .join('; ')
+      : 'Nessun generatore singolo censito in dettaglio';
+
+  const otherActiveNames: string[] = [];
+  if (other.riuniti === 'presente') otherActiveNames.push('Riuniti odontoiatrici');
+  if (other.piscine === 'presente') otherActiveNames.push('Piscine');
+  if (other.vasche === 'presente') otherActiveNames.push('Vasche idromassaggio');
+  if (other.irrigazione === 'presente') otherActiveNames.push('Impianto di irrigazione');
+  if (other.fontane === 'presente') otherActiveNames.push('Fontane interne/esterne');
+
+  const disinfText =
+    struct.sistemaDisinfezione === 'SI'
+      ? `Presente (dosaggio ${formatFourStateLabel(struct.dosaggioDisinfezione)}, controllo automatico ${formatFourStateLabel(struct.controlloAutomaticoDisinfezione)})`
+      : struct.sistemaDisinfezione === 'NO'
+      ? 'Assente (verificato)'
+      : formatFourStateLabel(struct.sistemaDisinfezione, na['sistemaDisinfezione']);
+
+  const cwSerbatoiText =
+    cw.serbatoiRaccolta === 'NO'
+      ? 'Assenti (distribuzione diretta da rete)'
+      : cw.serbatoiRaccolta === 'NA'
+      ? formatFourStateLabel('NA', na['cw_serbatoiRaccolta'])
+      : !isUnverifiedState(cw.serbatoiRaccolta)
+      ? `${cw.serbatoiRaccolta} (n. ${cw.numeroSerbatoi || '—'}, capacità totale ${cw.capacitaTotale || 'n.d.'} L, collegamento ${formatFourStateLabel(cw.collegamentoIdraulico)}, coibentazione/isolamento ${formatFourStateLabel(cw.prefabbricatiIsolati)}, pulizia annuale ${formatFourStateLabel(cw.puliziaAnnuale)})`
+      : unverifiedText;
+
+  const hwTerminaliPriviText =
+    hw.terminaliPriviACS === 'presenti'
+      ? `Presenti (${hw.terminaliPriviQualiQuanti || 'da censire'})`
+      : hw.terminaliPriviACS === 'nessuno'
+      ? 'Nessuno (assenza verificata)'
+      : formatFourStateLabel(hw.terminaliPriviACS);
+
+  const hwRicircoloStatus: 'presente' | 'assente' | 'da_verificare' =
+    data.ricircoloNonPresente || hw.reteRicircoloPresente === 'NO' || hw.reteRicircoloPresente === 'NA'
+      ? 'assente'
+      : isUnverifiedState(hw.reteRicircoloPresente)
+      ? 'da_verificare'
+      : 'presente';
+
+  const hwRicircoloContent = data.ricircoloNonPresente
+    ? `${absentRuleText('Rete di ricircolo ACS')} Rami morti o tratti a scarso utilizzo censiti in Sez. 8.5: ${data.ramiMortiRows.length} voci.`
+    : hw.reteRicircoloPresente === 'NA'
+    ? `${formatFourStateLabel('NA', na['hw_reteRicircoloPresente'])}. Tratti critici / rami morti censiti (Sez. 8.5): ${data.ramiMortiRows.length}.`
+    : `Rete di ricircolo ACS: ${formatFourStateLabel(hw.reteRicircoloPresente)} (in funzione al sopralluogo: ${formatFourStateLabel(hw.ricircoloInFunzione)}). Pompa ricircolo: ${data.ricircoloFooter.pompaRicircolo || 'non verificata'}, valvole di bilanciamento: ${data.ricircoloFooter.valvoleBilanciamento || 'non verificate'}, portata complessiva: ${data.ricircoloFooter.portataComplessiva || 'n.d.'} l/min. Colonne di ritorno misurate: ${data.ricircoloRows.length}. Tratti critici / rami morti censiti (Sez. 8.5): ${data.ramiMortiRows.length}.`;
+
+  const sistemiCap4: WordSystemParagraph[] = [
+    {
+      code: '4.1',
+      title: '4.1 Approvvigionamento idrico',
+      intro: 'Fonte di approvvigionamento, punto di consegna, eventuali serbatoi, trattamenti, sistemi di pressurizzazione e documentazione disponibile.',
+      content: `Alimentazione idrica da ${cw.fonte || gen.circuitoValutazione || 'fonte non ancora verificata'}${gen.circuitoSpecificare ? ` (${gen.circuitoSpecificare})` : ''}. Accessibilità punto di consegna (A1): ${formatTriLabel(data.sez7Answers['A1']?.risposta)}. Disconnettore idraulico al punto di consegna (A11): ${formatTriLabel(data.sez7Answers['A11']?.risposta)}${data.sez7Answers['A11']?.rilievoStatoDiFatto ? ` (${data.sez7Answers['A11']?.rilievoStatoDiFatto})` : ''}. Sistema di disinfezione in continuo dell'acqua potabile: ${disinfText}.`,
+      status: 'presente'
+    },
+    {
+      code: '4.2',
+      title: '4.2 Acqua fredda sanitaria (AFS)',
+      intro: 'Configurazione della rete, serbatoi, materiali, coibentazione, temperature e punti significativi.',
+      content: `Rete AFS con condutture in ${formatMaterials(cw.materialeCondutture)}. Serbatoi di accumulo AFS: ${cwSerbatoiText}. Coibentazione/separazione tubazioni (A4/A5): ${formatTriLabel(data.sez7Answers['A4']?.risposta)} / ${formatTriLabel(data.sez7Answers['A5']?.risposta)}. Modifiche negli ultimi 12 mesi: ${formatFourStateLabel(cw.modifiche12Mesi, na['cw_modifiche12Mesi'])}${cw.modificheDescrizione ? ` (${cw.modificheDescrizione})` : ''}.`,
+      status: 'presente'
+    },
+    {
+      code: '4.3',
+      title: '4.3 Acqua calda sanitaria (ACS)',
+      intro: 'Schema funzionale, produzione, distribuzione, ricircolo, terminali e zone servite.',
+      content: `${data.descrizioneLiberaImpianto ? `${data.descrizioneLiberaImpianto} ` : ''}Rete di distribuzione ACS realizzata in ${formatMaterials(hw.materialeCondutture)}. Terminali privi di erogazione ACS: ${hwTerminaliPriviText}. Modifiche agli impianti ACS negli ultimi 12 mesi: ${formatFourStateLabel(hw.modifiche12Mesi, na['hw_modifiche12Mesi'])}${hw.modificheDescrizione ? ` (${hw.modificheDescrizione})` : ''}.`,
+      status: 'presente'
+    },
+    {
+      code: '4.4',
+      title: '4.4 Produzione e accumulo ACS',
+      intro: 'Tipologia e identificativi dei generatori e accumuli; capacità, regolazioni, manutenzioni e accessibilità.',
+      content: `Modalità di produzione prevalente: ${!isUnverifiedState(hw.modalitaProduzione) ? hw.modalitaProduzione : 'non ancora verificata'}. Dettaglio comparti e generatori: ${generatoriDesc}. Accumuli/bollitori ACS: ${hw.bollitoriAccumuloPresenti === 'SI' ? `Presenti (n. ${hw.numeroBollitori || '—'}, capacità totale ${hw.capacitaTotale || 'n.d.'} L, isolamento ${formatFourStateLabel(hw.bollitoriIsolati)}, collegamento ${!isUnverifiedState(hw.collegamentoBollitori) ? hw.collegamentoBollitori : 'non verificato'}, disinfezione semestrale ${formatFourStateLabel(hw.disinfezioneSemestraleBollitori)})` : hw.bollitoriAccumuloPresenti === 'NO' ? 'Assenti (produzione istantanea / senza accumulo)' : hw.bollitoriAccumuloPresenti === 'NA' ? formatFourStateLabel('NA', na['hw_bollitoriAccumuloPresenti']) : unverifiedText}. Valvola di fondo accessibile (B2): ${formatTriLabel(data.sez7Answers['B2']?.risposta)}; presa temperatura sul fondo (B4): ${formatTriLabel(data.sez7Answers['B4']?.risposta)}.`,
+      status: 'presente'
+    },
+    {
+      code: '4.5',
+      title: '4.5 Distribuzione e ricircolo',
+      intro: 'Collettori, circuiti, rami, bilanciamento, tratti inutilizzati e caratteristiche di ritorno.',
+      content: hwRicircoloContent,
+      status: hwRicircoloStatus
+    },
+    {
+      code: '4.6',
+      title: '4.6 Terminali di erogazione',
+      intro: 'Docce, rubinetti e altri punti d’uso; tipologia, ubicazione, frequenza d’uso e dispositivi rompigetto.',
+      content: `Verifica visiva e igienica terminali (Sez. 7D): pulizia rompigetto D1 = ${formatTriLabel(data.sez7Answers['D1']?.risposta)}, docce/soffioni D2 = ${formatTriLabel(data.sez7Answers['D2']?.risposta)}, registro pulizia trimestrale D3 = ${formatTriLabel(data.sez7Answers['D3']?.risposta)}, terminali elettronici D4 = ${formatTriLabel(data.sez7Answers['D4']?.risposta)}, censimento utenze a scarso utilizzo D5 = ${formatTriLabel(data.sez7Answers['D5']?.risposta)}. Misure di portata eseguite su ${data.portataRows.length} terminali campione.`,
+      status: 'presente'
+    },
+    {
+      code: '4.7',
+      title: '4.7 Raffreddamento e torri evaporative',
+      intro: 'Torri, condensatori evaporativi, umidificatori o sistemi analoghi, solo se presenti; descrivere il circuito e i controlli.',
+      content:
+        ct.presente === 'SI'
+          ? `Sistema presente: n. ${ct.numeroTorri || '—'} torri evaporative / condensatori in esercizio ${!isUnverifiedState(ct.esercizio) ? ct.esercizio : 'da verificare'}${ct.stagionaleDa ? ` (${ct.stagionaleDa}–${ct.stagionaleA})` : ''}. Iscrizione catasto regionale: ${formatFourStateLabel(ct.catastoRegionale)}. Trattamento biocida (FR.TC.1): ${formatTriLabel(data.frAnswers['FR.TC.1']?.risposta)}${data.frAnswers['FR.TC.1']?.subValue ? ` (${data.frAnswers['FR.TC.1']?.subValue})` : ''}; anti-corrosione (FR.TC.2): ${formatTriLabel(data.frAnswers['FR.TC.2']?.risposta)}; pulizia semestrale (FR.TC.3): ${formatTriLabel(data.frAnswers['FR.TC.3']?.risposta)}.`
+          : ct.presente === 'NO'
+          ? absentRuleText('Torri evaporative e condensatori evaporativi')
+          : ct.presente === 'NA'
+          ? `Non applicabile (${na['ct_presente']?.trim() || 'dichiarato N.A.'}).`
+          : unverifiedText,
+      status: ct.presente === 'SI' ? 'presente' : ct.presente === 'NO' || ct.presente === 'NA' ? 'assente' : 'da_verificare'
+    },
+    {
+      code: '4.8',
+      title: '4.8 Altri impianti e apparecchiature',
+      intro: 'Piscine e vasche, fontane, apparecchiature sanitarie o altri sistemi che possono generare aerosol, se pertinenti.',
+      content:
+        uta.presente === 'SI' || otherActiveNames.length > 0
+          ? [
+              uta.presente === 'SI'
+                ? `Impianti aeraulici / UTA: presenti n. ${uta.numeroUta || '—'} unità (umidificazione ad acqua liquida: ${formatFourStateLabel(uta.umidificazioneAcquaLiquida)}, stato: ${!isUnverifiedState(uta.statoUmidificazione) ? uta.statoUmidificazione : 'non verificato'}).`
+                : uta.presente === 'NO'
+                ? 'Impianti aeraulici (UTA): assenti.'
+                : uta.presente === 'NA'
+                ? `Impianti aeraulici (UTA): ${formatFourStateLabel('NA', na['uta_presente'])}.`
+                : 'Impianti aeraulici (UTA): presenza non ancora verificata.',
+              otherActiveNames.length > 0
+                ? `Altri impianti speciali presenti: ${otherActiveNames.join(', ')}.`
+                : otherStates.every((s) => s === 'assente' || s === 'na')
+                ? 'Nessun altro impianto speciale idrico (riuniti, piscine, idromassaggi, irrigazione, fontane) presente/applicabile.'
+                : 'Altri impianti speciali: alcuni elementi risultano ancora da verificare.'
+            ].join(' ')
+          : (uta.presente === 'NO' || uta.presente === 'NA') && otherStates.every((s) => s === 'assente' || s === 'na')
+          ? absentRuleText('UTA, piscine, vasche idromassaggio, riuniti, irrigazione o fontane')
+          : `${uta.presente === 'NO' ? 'UTA non presenti. ' : uta.presente === 'NA' ? `UTA N.A. (${na['uta_presente'] || 'non applicabile'}). ` : 'UTA da verificare. '}Altri impianti speciali non ancora completamente verificati: ${unverifiedText}`,
+      status:
+        uta.presente === 'SI' || otherActiveNames.length > 0
+          ? 'presente'
+          : (uta.presente === 'NO' || uta.presente === 'NA') && otherStates.every((s) => s === 'assente' || s === 'na')
+          ? 'assente'
+          : 'da_verificare'
+    }
+  ];
+
+  // Chapter 5
+  const inaccesibilityNotes: string[] = [];
+  for (const govCode of ['A9', 'B2', 'B4', 'B9']) {
+    const ans = data.sez7Answers[govCode];
+    if (ans?.risposta === 'NO') {
+      inaccesibilityNotes.push(`${govCode} non accessibile/misurabile (${ans.rilievoStatoDiFatto || 'verifica impossibile'})`);
+    }
+  }
+  const sez9Unreadable = VRACU_SCHEMA.section9.filter((c) => {
+    const es = data.sez9Components[c.id]?.esito;
+    return es === 'non_rilevabile' || es === 'non_verificato';
+  });
+  for (const c of sez9Unreadable) {
+    inaccesibilityNotes.push(`${c.title} (${data.sez9Components[c.id]?.esito})`);
+  }
+
+  const cap5DataModalita: WordMetadataRow[] = [
+    {
+      label: 'Data e orario',
+      value: `${gen.dataSopralluogo || '—'} · dalle ${gen.oraInizio || '—'} alle ${gen.oraFine || '—'}`
+    },
+    { label: 'Tecnico/i presenti', value: gen.tecnico || '—' },
+    { label: 'Referenti accompagnatori', value: gen.referente || '—' },
+    {
+      label: 'Aree accessibili / non accessibili',
+      value:
+        inaccesibilityNotes.length > 0
+          ? `Accesso regolare salvo limitazioni: ${inaccesibilityNotes.join('; ')}`
+          : 'Tutte le aree impiantistiche previste dal perimetro sono risultate accessibili'
+    },
+    {
+      label: 'Metodo e strumenti',
+      value: 'Ispezione visiva diretta, verifica documentale e misure strumentali in sito (termometro, flussimetro, fotometro, manometro, kit durezza)'
+    }
+  ];
+
+  const deliveredDocsList = [
+    docs.schemiIdraulici ? 'Schemi idraulici' : null,
+    docs.registriManutenzione ? 'Registri manutenzione' : null,
+    docs.rapportiProvaPrecedenti ? 'Rapporti di prova precedenti' : null,
+    docs.precedenteDVR ? 'Precedente DVR/DVRL' : null,
+    docs.manualiUsoManutenzione ? 'Manuali uso/manutenzione' : null,
+    docs.planimetrie ? 'Planimetrie' : null
+  ].filter(Boolean) as string[];
+
+  const missingDocsList = [
+    !docs.schemiIdraulici ? 'Schemi idraulici' : null,
+    !docs.registriManutenzione ? 'Registri manutenzione' : null,
+    !docs.rapportiProvaPrecedenti ? 'Rapporti di prova precedenti' : null,
+    !docs.precedenteDVR ? 'Precedente DVR/DVRL' : null,
+    !docs.manualiUsoManutenzione ? 'Manuali uso/manutenzione' : null,
+    !docs.planimetrie ? 'Planimetrie' : null
+  ].filter(Boolean) as string[];
+
+  const documentazioneAcquisita = `Documentazione visionata e consegnata: ${deliveredDocsList.length > 0 ? deliveredDocsList.join(', ') : 'nessun documento consegnato in sito'}. Documentazione mancante o da integrare: ${missingDocsList.length > 0 ? missingDocsList.join(', ') : 'nessuna'}.`;
+
+  let s7Si = 0;
+  let s7No = 0;
+  let s7Na = 0;
+  let s7Unverified = 0;
+  const s7Highlights: string[] = [];
+  for (const item of VRACU_SCHEMA.section7) {
+    const st = data.sez7Answers[item.cod];
+    if (st?.risposta === 'SI') s7Si++;
+    else if (st?.risposta === 'NO') {
+      s7No++;
+      s7Highlights.push(`[${item.cod}] ${st.rilievoStatoDiFatto || item.domanda}`);
+    } else if (st?.risposta === 'NA') s7Na++;
+    else s7Unverified++;
+  }
+
+  const verificheVisiveImpiantistiche =
+    s7Unverified === VRACU_SCHEMA.section7.length
+      ? `Le ${VRACU_SCHEMA.section7.length} voci di controllo ispettivo/documentale (Sez. 7) risultano tutte nello stato "Non verificato". Nessuna anomalia può essere esclusa prima dell'accertamento in sito.`
+      : `Su ${VRACU_SCHEMA.section7.length} voci di controllo ispettivo/documentale (Sez. 7): ${s7Si} conformi (Sì), ${s7No} non conformità rilevate (No), ${s7Na} non applicabili (N.A.), ${s7Unverified} non ancora verificate. ${
+          s7Highlights.length > 0
+            ? `Principali evidenze rilevate: ${s7Highlights.slice(0, 6).join('; ')}.`
+            : s7Unverified > 0
+            ? 'Nessuna criticità annotata sulle voci finora verificate; completare le voci residue.'
+            : 'Nessuna anomalia visiva significativa annotata.'
+        }`;
+
+  const rilieviStrumentali: WordInstrumentalRow[] = [];
+  for (const t of data.temperatureRows || []) {
+    if (t.puntoControllo || t.tempAcs || t.tempAfs) {
+      rilieviStrumentali.push({
+        idPunto: t.puntoControllo || 'Punto T',
+        sistemaUbicazione: 'Rete ACS / AFS',
+        parametro: 'Temperatura erogazione / accumulo',
+        valoreUnita: [t.tempAcs ? `ACS: ${t.tempAcs} °C` : null, t.tempAfs ? `AFS: ${t.tempAfs} °C` : null].filter(Boolean).join(' · ') || '—',
+        dataOra: `${dateRef} ${t.oraRilievo || ''}`.trim(),
+        strumentoNote: `Scorrimento: ${t.tempoScorrimento || 'n.d.'} · Esito ACS: ${t.tempAcs ? (t.acsConforme ? 'Conforme ≥50°C' : 'CRITICO <50°C') : '—'}`
+      });
+    }
+  }
+  for (const r of data.ricircoloRows || []) {
+    if (r.colonnaMontante || r.tempMandata || r.tempRitorno) {
+      rilieviStrumentali.push({
+        idPunto: r.colonnaMontante || 'Colonna ricircolo',
+        sistemaUbicazione: 'Collettore ricircolo ACS',
+        parametro: 'T mandata / T ritorno / ΔT',
+        valoreUnita: `Mandata: ${r.tempMandata || '—'} °C · Ritorno: ${r.tempRitorno || '—'} °C (ΔT ${r.deltaMandataRitorno || '—'} °C)`,
+        dataOra: dateRef,
+        strumentoNote: `Esito: ${r.esito === 'CONFORME_GE_50' ? 'Conforme ≥50°C' : r.esito === 'CRITICO_LT_50' ? 'CRITICO <50°C' : r.esito || 'n.d.'}`
+      });
+    }
+  }
+  for (const f of data.portataRows || []) {
+    if (f.terminale || f.portataSingola || f.portataContemporanea) {
+      rilieviStrumentali.push({
+        idPunto: f.terminale || 'Terminale',
+        sistemaUbicazione: `Linea ${f.linea || 'ACS/AFS'}`,
+        parametro: 'Portata erogazione',
+        valoreUnita: `Singola: ${f.portataSingola || '—'} l/min · Contemp.: ${f.portataContemporanea || '—'} l/min`,
+        dataOra: dateRef,
+        strumentoNote: `Esito: ${f.esito || 'da verificare'}`
+      });
+    }
+  }
+  for (const fl of data.filtriRows || []) {
+    if (fl.componenteUbicazione || fl.deltaP || fl.durezzaValle) {
+      rilieviStrumentali.push({
+        idPunto: fl.componenteUbicazione || 'Trattamento acqua',
+        sistemaUbicazione: fl.tipo || 'Filtro / Addolcitore',
+        parametro: 'ΔP / Durezza residua',
+        valoreUnita: [fl.deltaP ? `ΔP: ${fl.deltaP} bar` : null, fl.durezzaValle ? `Durezza: ${fl.durezzaValle} °f` : null].filter(Boolean).join(' · ') || fl.statoElemento || '—',
+        dataOra: dateRef,
+        strumentoNote: `Stato: ${fl.statoElemento || 'non verificato'} · Manut. doc.: ${formatFourStateLabel(fl.manutenzioneDocumentata)}`
+      });
+    }
+  }
+  for (const d of data.disinfettanteRows || []) {
+    if (d.puntoMisura || d.disinfettanteResiduo || d.ph) {
+      rilieviStrumentali.push({
+        idPunto: d.puntoMisura || 'Punto controllo',
+        sistemaUbicazione: 'Parametri chimico-fisici',
+        parametro: 'Disinfettante / pH / Conducibilità',
+        valoreUnita: `Residuo: ${d.disinfettanteResiduo || '—'} mg/L · pH: ${d.ph || '—'} · Cond.: ${d.conducibilita || '—'} µS/cm`,
+        dataOra: dateRef,
+        strumentoNote: `Torbidità/aspetto: ${d.torbiditaAspetto || 'non rilevata'}`
+      });
+    }
+  }
+  for (const am of data.altreMisureRows || []) {
+    if (am.valoreRilevato && am.valoreRilevato.trim()) {
+      rilieviStrumentali.push({
+        idPunto: am.puntoNote || 'Impianto',
+        sistemaUbicazione: 'Altre grandezze',
+        parametro: am.grandezza,
+        valoreUnita: am.valoreRilevato,
+        dataOra: dateRef,
+        strumentoNote: am.puntoNote || 'Rilievo diretto'
+      });
+    }
+  }
+
+  const condizioniEsercizio = [
+    condList.length > 0 ? `Stato impianto e struttura: ${condList.join(', ')}.` : 'Stato operativo ordinario non specificato.',
+    gen.condizioni.temperaturaEsterna ? `Temperatura esterna rilevata al sopralluogo: ${gen.condizioni.temperaturaEsterna} °C.` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const photos = data.photos || [];
+  const evidenzeFotografiche =
+    photos.length > 0
+      ? `Acquisite ${photos.length} evidenze fotografiche allegate al fascicolo: ${photos.map((p, idx) => `Foto ${idx + 1} [${p.componentLabel || p.sectionRef}] ${p.caption || ''}`).join('; ')}.`
+      : gen.fotoEseguita === 'SI'
+      ? `Documentazione fotografica eseguita in sito (${gen.fotoScatti || '0'} scatti acquisiti).`
+      : gen.fotoEseguita === 'NO'
+      ? 'Documentazione fotografica non eseguita in sede di sopralluogo (dichiarato No).'
+      : gen.fotoEseguita === 'NA'
+      ? `Documentazione fotografica: ${formatFourStateLabel('NA', na['fotoEseguita'])}.`
+      : 'Documentazione fotografica: stato non ancora verificato.';
+
+  const criticitaRiscontrate: WordCriticalityRow[] = [];
+  for (const plant of VRACU_SCHEMA.section5) {
+    for (const f of plant.factors) {
+      const ans = data.frAnswers[f.code];
+      if (ans?.risposta === 'NO') {
+        criticitaRiscontrate.push({
+          id: f.code,
+          evidenza: ans.note || f.label,
+          fonte: `Fattore FR (${plant.shortTitle})`,
+          rilevanza: 'Alta — concorre al punteggio Allegato 12',
+          approfondimento: 'Definire misura correttiva in Cap. 8 e Cap. 9'
+        });
+      }
+    }
+  }
+  for (const item of VRACU_SCHEMA.section7) {
+    const ans = data.sez7Answers[item.cod];
+    if (ans?.risposta === 'NO') {
+      criticitaRiscontrate.push({
+        id: `SEZ7-${item.cod}`,
+        evidenza: ans.rilievoStatoDiFatto || item.domanda,
+        fonte: `Rilievo ${item.metodo} (${item.cod})`,
+        rilevanza: 'Media/Alta — non conformità ispettiva',
+        approfondimento: 'Verifica tecnica e azione manutentiva'
+      });
+    }
+  }
+  for (const dl of data.ramiMortiRows || []) {
+    if (dl.ubicazione || dl.condizione) {
+      criticitaRiscontrate.push({
+        id: 'SEZ8.5',
+        evidenza: `${dl.ubicazione || 'Tratto non specificato'} (${dl.linea || 'ACS/AFS'}): ${dl.condizione}`,
+        fonte: 'Censimento rami morti',
+        rilevanza: dl.condizione === 'ramo_morto' ? 'Alta (stasi biologica)' : 'Media (flussaggio)',
+        approfondimento: dl.intercettabileMonte === 'SI' ? 'Taglio fisico a filo colonna' : 'Verifica tracciato ed esclusione'
+      });
+    }
+  }
+
+  // Chapter 6
+  const formatNoCodes = (r: RiskEvaluation) =>
+    r.level === 'NON_VALUTABILE'
+      ? 'Non ancora valutato'
+      : r.level === 'NON_PRESENTE'
+      ? 'Non applicabile'
+      : r.noCodes.join(', ') || 'Nessuno';
+
+  const fattoriRischioAllegato12 = [
+    {
+      impianto: 'Acqua Fredda Sanitaria (FR.AF)',
+      si: riskAf.siCount,
+      no: riskAf.noCount,
+      na: riskAf.naCount,
+      codiciNo: formatNoCodes(riskAf),
+      esito: riskAf.levelLabel
+    },
+    {
+      impianto: 'Acqua Calda Sanitaria (FR.AC)',
+      si: riskAc.siCount,
+      no: riskAc.noCount,
+      na: riskAc.naCount,
+      codiciNo: formatNoCodes(riskAc),
+      esito: riskAc.levelLabel
+    },
+    {
+      impianto: 'Torri Evaporative (FR.TC)',
+      si: riskTc.siCount,
+      no: riskTc.noCount,
+      na: riskTc.naCount,
+      codiciNo: formatNoCodes(riskTc),
+      esito: riskTc.levelLabel
+    },
+    {
+      impianto: 'Impianti Aeraulici / UTA (FR.IA)',
+      si: riskIa.siCount,
+      no: riskIa.noCount,
+      na: riskIa.naCount,
+      codiciNo: formatNoCodes(riskIa),
+      esito: riskIa.levelLabel
+    },
+    {
+      impianto: 'Altri Impianti Idrici (FR.ALTRI)',
+      si: riskAltri.siCount,
+      no: riskAltri.noCount,
+      na: riskAltri.naCount,
+      codiciNo: formatNoCodes(riskAltri),
+      esito: riskAltri.levelLabel
+    }
+  ];
+
+  const tabellaValutazione: WordRiskMatrixRow[] = (data.threeStageRiskNodes || []).map((n) => ({
+    sistemaId: `${n.nodoId.toUpperCase()} · ${n.nomeNodo}`,
+    pericoloEvento: n.descrizionePericolo,
+    evidenzaFonte: `P₀=${n.probabilitaIniziale}, G₀=${n.gravitaIniziale} → R₀=${n.rischioIniziale} (${n.livelloIniziale})`,
+    misurePresenti: `${n.misuraControllo} [Controllo C=${n.efficaciaControlloC}]`,
+    valutazioneMotivata: `R_res = ${n.rischioResiduo}/25 (${n.livelloResiduo}) · G₀ bloccata (${n.gravitaIniziale})`,
+    prioritaAzione: `${n.azioneMiglioramento} → R_post = ${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})`
+  }));
+
+  const criticitaPriorita = istisan.pericoli
+    .map((p) => `${p.title} (${p.score}/5 - ${p.level}): ${p.criticalPoints.length > 0 ? p.criticalPoints.join('; ') : p.description}`)
+    .join(' | ');
+
+  // Chapter 7
+  const pianoCampionamento: WordSamplingPlanRow[] = [];
+  const risultati: WordSamplingResultRow[] = [];
+  const labName = data.legionellaHeader.laboratorio || 'Laboratorio accreditato ACCREDIA (da specificare)';
+  const sampleDate = data.legionellaHeader.dataConsegna || dateRef;
+
+  for (const [idx, r] of (data.legionellaRows || []).entries()) {
+    const sampleId = `LEG-${String(idx + 1).padStart(2, '0')}`;
+    pianoCampionamento.push({
+      idCampione: sampleId,
+      puntoSistema: `${r.puntoPrelievo || 'Punto n.d.'} (${r.circuito || 'ACS'})`,
+      dataModalita: `${sampleDate} · ${r.tipologiaPrelievo || 'dopo_scorrimento'} (${r.configurazione || 'con_terminale'})${r.tempPrelievo ? `, T=${r.tempPrelievo}°C` : ''}`,
+      analisiRichiesta: r.parametroRicercato || 'Legionella spp. (ISO 11731)',
+      laboratorio: labName,
+      note: `Limite rif.: ${r.limiteRiferimento || '< 1000 UFC/L'}`
+    });
+    risultati.push({
+      idCampione: sampleId,
+      parametroMetodo: r.parametroRicercato || 'Legionella spp. (UNI EN ISO 11731)',
+      risultatoUnita: r.valoreRilevato ? `${r.valoreRilevato} (Esito: ${r.esitoConformita || 'in verifica'})` : 'In attesa di referto analitico',
+      dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
+      rapportoProva: r.esitoConformita === 'superamento' ? 'NON CONFORME — Superamento soglia' : r.esitoConformita === 'conforme' ? 'Conforme' : 'In corso'
+    });
+  }
+
+  for (const [idx, pb] of (data.leadRows || []).entries()) {
+    const sampleId = `PB-${String(idx + 1).padStart(2, '0')}`;
+    pianoCampionamento.push({
+      idCampione: sampleId,
+      puntoSistema: `${pb.puntoPrelievo || 'Punto erogazione potabile'} (${pb.circuito || 'AFS'})`,
+      dataModalita: `${sampleDate} · Primo getto dopo ristagno (${pb.tempoRistagnoOre || 'notturno'})`,
+      analisiRichiesta: 'Piombo (Pb) D.Lgs. 18/2023',
+      laboratorio: labName,
+      note: `Limite legge: ${pb.limiteUgL || '10 µg/L'}`
+    });
+    risultati.push({
+      idCampione: sampleId,
+      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023',
+      risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} µg/L (${pb.esitoConformita || ''})` : 'In attesa di referto',
+      dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
+      rapportoProva: pb.noteAzioni || (pb.esitoConformita === 'superamento' ? 'SUPERAMENTO > 10 µg/L' : pb.esitoConformita === 'conforme' ? 'Conforme' : 'In attesa di referto')
+    });
+  }
+
+  const assenzaDatiAnalitici = pianoCampionamento.length === 0;
+  const interpretazioneEsito = assenzaDatiAnalitici
+    ? 'Non sono disponibili risultati analitici riferibili al periodo della presente valutazione; il campionamento microbiologico/chimico è da pianificare o confermare nel programma di autocontrollo. Tale assenza non costituisce prova di assenza di Legionella.'
+    : [
+        `Valutazione prevalenza lotto Legionella (${lotPrevalence.tabellaApplicata}): ${lotPrevalence.positiviConta}/${lotPrevalence.totaleCampioni} campioni positivi (${lotPrevalence.percentualePositivi.toFixed(1)}%, soglia ${lotPrevalence.sogliaAttivazione}%). ${lotPrevalence.giudizioPrevalenza}`,
+        leadAssessment.totaleCampioni > 0
+          ? `Monitoraggio Piombo (D.Lgs. 18/2023): ${leadAssessment.campioniConformi}/${leadAssessment.totaleCampioni} conformi; esito globale: ${leadAssessment.esitoGlobale}.`
+          : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+  // Chapter 8 (Mapped from Section 9 "Stato corretto e di fatto" + Kinetics)
+  const getCap8Text = (compId: string): string => {
+    const st = data.sez9Components[compId];
+    if (st?.statoDiFatto && st.statoDiFatto.trim()) {
+      return st.statoDiFatto;
+    }
+    if (st?.esito === 'non_presente') {
+      return 'Componente non presente nell’impianto.';
+    }
+    const std = VRACU_SCHEMA.section9.find((c) => c.id === compId)?.statoCorretto || '';
+    return `Stato di fatto non ancora rilevato — Riferimento stato corretto: ${std}`;
+  };
+
+  const cap8Misure: WordPreventionMeasure[] = [
+    {
+      code: '8.1',
+      title: '8.1 Misure preventive generali',
+      intro: 'Gestione dell’impianto secondo progetto e condizioni di esercizio previste; contenimento di ristagni, depositi e condizioni favorevoli alla proliferazione.',
+      description: [
+        getCap8Text('portata'),
+        getCap8Text('clorocopertura'),
+        data.disinfectionKinetics?.includiNelReport
+          ? `Cinetica di disinfezione c×t (${data.disinfectionKinetics.agenteDisinfettante}): c×t=${data.disinfectionKinetics.prodottoCt} mg·min/L, frazione attiva HClO=${data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale}% a pH ${data.disinfectionKinetics.phRilevato}. ${data.disinfectionKinetics.raccomandazioneAzione}`
+          : ''
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Responsabile: GIDI / Referente · Registrazione: Registro controlli giornalieri/mensili'
+    },
+    {
+      code: '8.2',
+      title: '8.2 Gestione e manutenzione',
+      intro: 'Programma manutentivo per componenti, serbatoi, accumuli, filtri e dispositivi, con registrazione degli interventi.',
+      description: [
+        getCap8Text('filtri'),
+        getCap8Text('addolcitori'),
+        getCap8Text('accumuli_acs')
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Responsabile: Manutentore qualificato · Registrazione: Registro d’igiene e schede intervento'
+    },
+    {
+      code: '8.3',
+      title: '8.3 Controllo delle temperature',
+      intro: 'Definire punti e modalità di misura, strumenti, frequenze e criteri di valutazione coerenti con il sistema e con i riferimenti applicabili.',
+      description: [
+        getCap8Text('temperature'),
+        getCap8Text('ricircolo_acs')
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Frequenza: Mensile su accumuli, colonne di ricircolo e terminali sentinella · Soglie: ACS ≥50°C (accumulo ≥60°C), AFS ≤20°C'
+    },
+    {
+      code: '8.4',
+      title: '8.4 Terminali e punti di erogazione',
+      intro: 'Definire pulizia, disincrostazione, verifica e gestione di terminali poco usati o con formazione di aerosol.',
+      description: getCap8Text('terminali'),
+      applicabileText: 'Frequenza: Pulizia/decalcificazione trimestrale; sostituzione semestrale rompigetto e guarnizioni'
+    },
+    {
+      code: '8.5',
+      title: '8.5 Periodi di inutilizzo',
+      intro: 'Stabilire procedure per chiusure e riavvii, in funzione di durata, configurazione e condizioni dell’impianto.',
+      description: [
+        getCap8Text('flussaggi'),
+        getCap8Text('rami_morti')
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Frequenza: Flussaggio settimanale 15-20 min per utenze a scarso utilizzo; sezionamento rami morti a monte'
+    },
+    {
+      code: '8.6',
+      title: '8.6 Pulizia e disinfezione',
+      intro: 'Descrivere interventi, responsabilità, condizioni di sicurezza, parametri di controllo e verifiche di efficacia; evitare trattamenti generici non validati per il caso concreto.',
+      description: [
+        getCap8Text('scambiatori'),
+        ct.presente === 'SI' ? getCap8Text('torri_evaporative') : '',
+        uta.presente === 'SI' ? getCap8Text('uta_umidificazione') : ''
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Interventi eseguiti da ditta/personale qualificato con registrazione e verifica residui/efficacia'
+    },
+    {
+      code: '8.7',
+      title: '8.7 Monitoraggio e verifiche',
+      intro: 'Definire controlli documentali, tecnici e analitici pertinenti e modalità di riesame dei risultati.',
+      description: `Riesame periodico delle registrazioni di autocontrollo, delle misure di temperatura/disinfettante residuo e dei rapporti di prova microbiologici/chimici secondo le prescrizioni ISTISAN 22/32 e D.Lgs. 18/2023 (${priorityDef?.title || 'classe struttura'}).`,
+      applicabileText: 'Responsabile: GIDI / Referente Legionella · Archiviazione rapporti e registri: minimo 5 anni'
+    }
+  ];
+
+  // Chapter 9
+  const misureCorrettive: WordCorrectiveActionRow[] = [];
+  for (const [idx, az] of istisan.azioniPrescritte.entries()) {
+    misureCorrettive.push({
+      id: `AC-${String(idx + 1).padStart(2, '0')}`,
+      azioneMotivazione: az,
+      priorita: istisan.livelloRischio === 'ALTO' ? 'Alta / Urgente' : istisan.livelloRischio === 'MEDIO' ? 'Media' : 'Ordinaria',
+      responsabile: gidi.denominazioneReferente || gen.referente || 'GIDI / Gestore',
+      scadenza: istisan.livelloRischio === 'ALTO' ? 'Entro 30 giorni' : 'Entro 90 giorni / programmata',
+      evidenzaChiusura: 'Registro manutenzione / rapporto verifica'
+    });
+  }
+  for (const na of data.naCommitments || []) {
+    if (na.voceFr || na.condizioneRientro) {
+      misureCorrettive.push({
+        id: `NA-${na.voceFr || 'IMP'}`,
+        azioneMotivazione: `Condizione di rientro per voce N.A. (${na.voceFr}): ${na.condizioneRientro}`,
+        priorita: 'Condizionale (pre-riattivazione)',
+        responsabile: gen.referente || 'Referente struttura',
+        scadenza: 'Prima di eventuale riattivazione',
+        evidenzaChiusura: 'Aggiornamento VRACU e verbale di riavvio'
+      });
+    }
+  }
+
+  const manutenzioneFrequenze: WordMaintenanceRow[] = VRACU_SCHEMA.section11.map((r) => ({
+    attivitaParametro: r.rigaPianoAutocontrollo,
+    puntoSistema: `${r.componente} (Rif. ${r.voceRilievoSez7})`,
+    frequenzaCriterio: r.misuraSez8 !== '—' ? `Secondo piano autocontrollo (rif. misura ${r.misuraSez8})` : 'Verifica periodica / trimestrale-semestrale',
+    responsabile: 'GIDI / Manutentore',
+    registrazione: 'Registro di igiene e manutenzione'
+  }));
+
+  // Chapter 10
+  const sintesiEvidenze = [
+    `Sopralluogo eseguito il ${dateRef} presso "${gen.denominazione || 'Struttura in esame'}" da ${gen.tecnico || 'Tecnico incaricato'}.`,
+    `Rilievi raccolti: ${VRACU_SCHEMA.section7.length} verifiche ispettive/documentali (Sez. 7: ${s7No} anomalie), ${rilieviStrumentali.length} rilievi strumentali (Sez. 8), ${pianoCampionamento.length} punti di campionamento analitico, ${photos.length} foto allegate.`,
+    diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.',
+    data.annotazioniLibere ? `Annotazioni aggiuntive di sopralluogo: ${data.annotazioniLibere}` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  // Chapter 11
+  const allegati: WordAnnexRow[] = [
+    { lettera: 'A', allegato: 'Scheda di sopralluogo VRACU', riferimentoData: `ID ${data.surveyId || 'VRACU'} · ${dateRef}`, stato: 'Allegato (generato da check list)' },
+    { lettera: 'B', allegato: 'Inventario impianti e terminali', riferimentoData: `Sez. 3 & Sez. 8 (${hw.compartiGeneratori.length} comparti)`, stato: 'Allegato' },
+    { lettera: 'C', allegato: 'Schemi e planimetrie', riferimentoData: docs.schemiIdraulici || docs.planimetrie ? `Visionato il ${dateRef}` : '—', stato: docs.schemiIdraulici || docs.planimetrie ? 'Disponibile / acquisito' : 'Non disponibile' },
+    { lettera: 'D', allegato: 'Tabelle rilievi strumentali', riferimentoData: `${rilieviStrumentali.length} misure registrate`, stato: rilieviStrumentali.length > 0 ? 'Allegato' : 'Da integrare' },
+    { lettera: 'E', allegato: 'Schede o matrici di valutazione', riferimentoData: `Allegato 12 + ISTISAN 22/32 + Matrice Sez. 11`, stato: 'Allegato' },
+    { lettera: 'F', allegato: 'Piano e verbali di campionamento', riferimentoData: `${pianoCampionamento.length} punti campionati`, stato: pianoCampionamento.length > 0 ? 'Allegato' : 'Non previsto / assente' },
+    { lettera: 'G', allegato: 'Rapporti di prova', riferimentoData: data.legionellaHeader.laboratorio || '—', stato: docs.rapportiProvaPrecedenti || pianoCampionamento.length > 0 ? 'Disponibile / in attesa referto' : 'Non disponibile' },
+    { lettera: 'H', allegato: 'Documentazione fotografica', riferimentoData: `${photos.length} immagini`, stato: photos.length > 0 ? 'Allegato' : 'Non allegata' },
+    { lettera: 'I', allegato: 'Piano di monitoraggio e manutenzione', riferimentoData: formatFourStateLabel(struct.pianoGestione, na['pianoGestione']), stato: struct.pianoGestione === 'SI' ? 'Disponibile' : struct.pianoGestione === 'NO' ? 'Assente — da adottare' : struct.pianoGestione === 'NA' ? 'Non applicabile (N.A.)' : 'Non verificato' },
+    { lettera: 'L', allegato: 'Registri interventi e azioni correttive', riferimentoData: formatFourStateLabel(struct.registroIgiene, na['registroIgiene']), stato: struct.registroIgiene === 'SI' ? 'Disponibile' : struct.registroIgiene === 'NO' ? 'Assente — da attivare' : struct.registroIgiene === 'NA' ? 'Non applicabile (N.A.)' : 'Non verificato' }
+  ];
+
+  return {
+    codiceRevisione,
+    metadataRows,
+    cap1: { campoApplicazione, destinatariResponsabilita },
+    cap2: { normeTecnicheApplicabili, documentazioneEsaminata },
+    cap3: {
+      datiIdentificativi,
+      attivitaEdificio,
+      utentiVulnerabilita,
+      modalitaUtilizzo,
+      organizzazioneResponsabilita
+    },
+    cap4: {
+      regolaSistemiAssentiNote:
+        'Per ciascun sottoparagrafo: se il sistema è presente, è descritto con evidenze e identificativi; se non è presente, è mantenuta la sezione con dicitura "Non applicabile"; se non verificato, è indicato "Dato non disponibile / da verificare".',
+      sistemi: sistemiCap4
+    },
+    cap5: {
+      dataModalita: cap5DataModalita,
+      documentazioneAcquisita,
+      verificheVisiveImpiantistiche,
+      rilieviStrumentali,
+      condizioniEsercizio,
+      evidenzeFotografiche,
+      criticitaRiscontrate
+    },
+    cap6: {
+      sistemiPuntiRischio: `Sistemi esaminati nel perimetro: ${activeSystemsList.join(', ')}.`,
+      fattoriRischioAllegato12,
+      misurePreventiveEsistenti: `Piano di gestione implementato: ${formatFourStateLabel(struct.pianoGestione, na['pianoGestione'])}. Registro igiene: ${formatFourStateLabel(struct.registroIgiene, na['registroIgiene'])}. Disinfezione in continuo: ${formatFourStateLabel(struct.sistemaDisinfezione, na['sistemaDisinfezione'])}.`,
+      metodoRisultatoIntro:
+        'Valutazione condotta secondo i due livelli integrati: (1) Fattori di Rischio Allegato 12 delle Linee Guida 7 maggio 2015 calcolati separatamente per impianto; (2) Matrice di rischio semiquantitativa R = P × G (ISTISAN 22/32 / D.Lgs. 18/2023) a 3 stadi (Iniziale R₀, Residuo R_res, Post-Intervento R_post) con Gravità G₀ bloccata rispetto alla vulnerabilità dell’utenza.',
+      istisanSummary: {
+        probabilita: istisan.probabilitaEffettiva,
+        gravita: istisan.gravitaEffettiva,
+        punteggio: istisan.punteggioRischio,
+        livello: istisan.livelloRischio,
+        giudizioSintetico: istisan.giudizioSintetico
+      },
+      tabellaValutazione,
+      criticitaPriorita,
+      rischioResiduo: `Il rischio residuo complessivo stimato risulta ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Affinché la stima resti valida è necessario mantenere operativi i controlli mensili delle temperature, il bilanciamento del ricircolo e i flussaggi programmati.`
+    },
+    cap7: {
+      pianoCampionamento,
+      metodoAnalitico: `Laboratorio incaricato: ${labName}. Campionamento microbiologico per Legionella spp. secondo UNI EN ISO 11731 (modalità prelievo indicata per singolo punto) e determinazione chimica Piombo (Pb) secondo D.Lgs. 18/2023 a primo getto.`,
+      risultati,
+      interpretazioneEsito,
+      assenzaDatiAnalitici
+    },
+    cap8: {
+      misure: cap8Misure
+    },
+    cap9: {
+      misureCorrettive,
+      manutenzioneFrequenze,
+      gestioneAnomalie:
+        'In caso di anomalia termica (ACS < 50 °C o AFS > 20 °C), guasto pompe di ricircolo o esito analitico non conforme, il Referente documenta l’evento nel Registro d’igiene, informa il GIDI e il Committente, attiva misure immediate (flussaggio, blocco/filtrazione terminali ad alto rischio, shock termico o chimico) e pianifica il campionamento di verifica di rientro.',
+      responsabilita: `Responsabile generale dell’attuazione: ${gidi.denominazioneReferente || gen.committente || 'GIDI / Gestore'}; Referente operativo in sito: ${gen.referente || 'Da designare'}.`,
+      registrazioniConservazione: `I registri d’igiene, i rapporti di manutenzione e i certificati analitici devono essere conservati per almeno 5 anni presso la struttura (ReMaF / D.Lgs. 18/2023 archiviazione 5 anni: ${formatFourStateLabel(struct.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}).`
+    },
+    cap10: {
+      sintesiEvidenze,
+      esitoValutazione: `${istisan.giudizioSintetico} (Livello ISTISAN 22/32: ${istisan.livelloRischio} ${istisan.punteggioRischio}/25; Allegato 12: AFS ${riskAf.levelLabel}, ACS ${riskAc.levelLabel}).`,
+      criticitaInterventiPrioritari:
+        misureCorrettive.length > 0
+          ? `Interventi prioritari richiamati al Cap. 9: ${misureCorrettive.slice(0, 5).map((m) => `[${m.id}] ${m.azioneMotivazione}`).join(' · ')}.`
+          : 'Mantenimento delle misure ordinarie di autocontrollo e monitoraggio programmato.',
+      aggiornamentoValutazione: `Riesame programmato annualmente o immediatamente in caso di modifiche impiantistiche, periodi di chiusura prolungati, anomalie analitiche o casi di legionellosi. Ultimo aggiornamento registrato: ${struct.dataUltimoDVRL || dateRef}.`,
+      approvazione: {
+        tecnicoNominativo: data.firme.tecnicoNome || gen.tecnico || '[DA COMPILARE]',
+        tecnicoData: data.firme.tecnicoData || dateRef,
+        tecnicoFirmaDataUrl: data.firme.tecnicoFirmaDataUrl || '',
+        responsabileNominativo: data.firme.referenteNome || gen.referente || gen.committente || '[DA COMPILARE]',
+        responsabileData: data.firme.referenteData || dateRef,
+        responsabileFirmaDataUrl: data.firme.referenteFirmaDataUrl || ''
+      }
+    },
+    cap11: {
+      allegati
+    }
+  };
+}

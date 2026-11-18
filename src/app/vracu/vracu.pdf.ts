@@ -1,0 +1,1100 @@
+import { jsPDF } from 'jspdf';
+import autoTable, { RowInput } from 'jspdf-autotable';
+import { VracuChecklistData } from './vracu.types';
+import { VRACU_SCHEMA } from './vracu.constants';
+import {
+  calculateIstisanRisk,
+  calculatePlantRisk,
+  formatFourStateLabel,
+  formatLeadPipeLabel,
+  isUnverifiedState
+} from './vracu.logic';
+
+export function generateVracuPdf(data: VracuChecklistData): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
+  const na = data.naMotivi || {};
+
+  const headerBgColor: [number, number, number] = [30, 41, 59]; // Slate 800
+
+  const riskAf = calculatePlantRisk('FR_AF', data.frAnswers, true);
+  const riskAc = calculatePlantRisk('FR_AC', data.frAnswers, true);
+  const riskTc = calculatePlantRisk('FR_TC', data.frAnswers, data.coolingTowers.presente || 'NON_VERIFICATO');
+  const riskIa = calculatePlantRisk('FR_IA', data.frAnswers, data.aeraulic.presente || 'NON_VERIFICATO');
+  const p = data.otherPlantsPresence;
+  const otherValues = [p.riuniti, p.piscine, p.vasche, p.irrigazione, p.fontane];
+  const otherPresence = otherValues.some((v) => v === 'presente')
+    ? 'presente'
+    : otherValues.some((v) => isUnverifiedState(v))
+      ? 'non_verificato'
+      : otherValues.every((v) => v === 'na')
+        ? 'na'
+        : 'assente';
+  const riskAltri = calculatePlantRisk('FR_ALTRI', data.frAnswers, otherPresence);
+
+  // --- COVER / HEADER BANNER ---
+  doc.setFillColor(15, 23, 42);
+  doc.rect(margin, 12, contentWidth, 24, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(255, 255, 255);
+  doc.text('CHECK LIST DI SOPRALLUOGO — VRACU', margin + 4, 21);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text('Raccolta dati per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi', margin + 4, 27);
+  doc.text('Protocollo Operativo — D.Lgs. 18/2023 · D.Lgs. 19 giugno 2025 n. 102 · All. 12 LG 7 maggio 2015 · Rapporti ISTISAN 22/32', margin + 4, 32);
+
+  let currentY = 40;
+
+  // --- SYNOPTIC RISK BADGE STRIP ---
+  doc.setFillColor(241, 245, 249);
+  doc.roundedRect(margin, currentY, contentWidth, 14, 2, 2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('ESITO VALUTAZIONE RISCHIO (Allegato 12 LG 2015):', margin + 3, currentY + 5);
+
+  doc.setFont('helvetica', 'normal');
+  const riskBadges = [
+    `AFS: ${riskAf.levelLabel} (NO: ${riskAf.noCount})`,
+    `ACS: ${riskAc.levelLabel} (NO: ${riskAc.noCount})`,
+    `Torri: ${data.coolingTowers.presente === 'SI' ? `${riskTc.levelLabel} (NO: ${riskTc.noCount})` : riskTc.levelLabel}`,
+    `UTA: ${data.aeraulic.presente === 'SI' ? `${riskIa.levelLabel} (NO: ${riskIa.noCount})` : riskIa.levelLabel}`,
+    `Altri: ${otherPresence === 'presente' ? `${riskAltri.levelLabel} (NO: ${riskAltri.noCount})` : riskAltri.levelLabel}`
+  ];
+  doc.setFontSize(7);
+  doc.text(riskBadges.join('   |   '), margin + 3, currentY + 10.5);
+
+  currentY += 18;
+
+  // --- SEZIONE 1: DATI GENERALI ---
+  autoTable(doc, {
+    startY: currentY,
+    head: [[{ content: 'SEZIONE 1 · DATI GENERALI, COMMITTENTE, GIDI E SOPRALLUOGO', colSpan: 4 }]],
+    body: [
+      [
+        { content: 'Denominazione struttura:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: data.general.denominazione || '—', styles: { cellWidth: 55 } },
+        { content: 'Data e orari sopralluogo:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: `${data.general.dataSopralluogo || '—'} (dalle ${data.general.oraInizio || '—'} alle ${data.general.oraFine || '—'})`, styles: { cellWidth: 47 } }
+      ],
+      [
+        { content: 'Indirizzo completo:', styles: { fontStyle: 'bold' } },
+        { content: data.general.indirizzoCompleto || '—' },
+        { content: 'Tecnico incaricato:', styles: { fontStyle: 'bold' } },
+        { content: data.general.tecnico || '—' }
+      ],
+      [
+        { content: 'Committente (ragione soc.):', styles: { fontStyle: 'bold' } },
+        { content: data.general.committente || '—' },
+        { content: 'Referente in sito e recapito:', styles: { fontStyle: 'bold' } },
+        { content: data.general.referente || '—' }
+      ],
+      [
+        { content: 'GIDI (Gestore Rete Idrica Interna):', styles: { fontStyle: 'bold', fillColor: [240, 249, 255] } },
+        {
+          colSpan: 3,
+          content: `${data.general.gidi?.denominazioneReferente || 'Non formalizzato'} — Tel: ${data.general.gidi?.recapito || '—'} — PEC: ${data.general.gidi?.emailPec || '—'} — CF/P.IVA: ${data.general.gidi?.cfPiva || '—'} (Atto: ${data.general.gidi?.attoNomina || '—'})`,
+          styles: { fontStyle: 'bold', fillColor: [240, 249, 255] }
+        }
+      ],
+      [
+        { content: 'Condizioni del sopralluogo:', styles: { fontStyle: 'bold' } },
+        {
+          content: [
+            data.general.condizioni.impiantoEsercizio ? '[X] In esercizio' : '[ ] In esercizio',
+            data.general.condizioni.impiantoFermo ? '[X] Fermo' : '[ ] Fermo',
+            data.general.condizioni.strutturaOccupata ? '[X] Occupata' : '[ ] Occupata',
+            data.general.condizioni.strutturaChiusa ? '[X] Chiusa' : '[ ] Chiusa',
+            data.general.condizioni.temperaturaEsterna ? `T est: ${data.general.condizioni.temperaturaEsterna} °C` : ''
+          ].filter(Boolean).join(' · ')
+        },
+        { content: 'Documentazione fotografica:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.general.fotoEseguita === 'SI'
+            ? `Sì (${data.general.fotoScatti || '0'} scatti)`
+            : formatFourStateLabel(data.general.fotoEseguita, na['fotoEseguita'])
+        }
+      ],
+      [
+        { content: 'Circuito oggetto valutazione:', styles: { fontStyle: 'bold' } },
+        { content: `${data.general.circuitoValutazione || '—'} ${data.general.circuitoSpecificare ? `(${data.general.circuitoSpecificare})` : ''}` },
+        { content: 'Altri circuiti nel complesso:', styles: { fontStyle: 'bold' } },
+        { content: data.general.altriCircuiti || 'Nessuno' }
+      ],
+      [
+        { content: 'Documentazione consegnata in sito:', styles: { fontStyle: 'bold' } },
+        {
+          colSpan: 3,
+          content: [
+            data.general.documentazioneConsegnata.schemiIdraulici ? '[X] Schemi idraulici' : null,
+            data.general.documentazioneConsegnata.registriManutenzione ? '[X] Registri manutenzione' : null,
+            data.general.documentazioneConsegnata.rapportiProvaPrecedenti ? '[X] Rapporti prova precedenti' : null,
+            data.general.documentazioneConsegnata.precedenteDVR ? '[X] Precedente DVR' : null,
+            data.general.documentazioneConsegnata.manualiUsoManutenzione ? '[X] Manuali uso/manutenzione' : null,
+            data.general.documentazioneConsegnata.planimetrie ? '[X] Planimetrie' : null
+          ].filter(Boolean).join('   |   ') || 'Nessun documento consegnato'
+        }
+      ]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  // --- SEZIONE 2: IDENTIFICAZIONE DELLA STRUTTURA ---
+  const tipologiaLabelMap: Record<string, string> = {
+    collettivo: 'Ad uso collettivo (Tabella 6)',
+    industriale: 'Industriale (Tabella 6)',
+    nosocomiale: 'Nosocomiale o sanitaria (ospedale, casa di cura, RSA, ambulatorio) → TABELLA 11',
+    recettivo: 'Recettivo (albergo, campeggio, B&B) (Tabella 6)',
+    termale: 'Termale (Tabella 6)',
+    altro: 'Altro'
+  };
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [[{ content: 'SEZIONE 2 · IDENTIFICAZIONE DELLA STRUTTURA E REQUISITI ReMaF (D.Lgs. 18/2023 e D.Lgs. 102/2025)', colSpan: 4 }]],
+    body: [
+      [
+        { content: 'Tipologia di struttura:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: tipologiaLabelMap[data.structure.tipologia] || data.structure.tipologia || '—', styles: { cellWidth: 55 } },
+        { content: 'Classe Priorità All. VIII:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: `${data.structure.classePriorita || 'Non assegnata'} (Tab: ${data.structure.tabellaRiferimento || 'Non assegnata'})`, styles: { cellWidth: 47, fontStyle: 'bold' } }
+      ],
+      [
+        { content: 'Locali sanitari in immobile non sanitario:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.structure.localiSanitariInImmobile === 'SI'
+            ? `Sì (${data.structure.localiSanitariQuali || '—'}) - Confine: ${data.structure.confineFisicoRete || '—'}`
+            : formatFourStateLabel(data.structure.localiSanitariInImmobile, na['localiSanitariInImmobile'])
+        },
+        { content: 'Periodo di esercizio:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.structure.periodoEsercizio === 'stagionale'
+            ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})`
+            : data.structure.periodoEsercizio === 'annuale'
+              ? 'Annuale'
+              : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio'])
+        }
+      ],
+      [
+        { content: 'ReMaF (D.M. 174/2004 e Biocidi):', styles: { fontStyle: 'bold' } },
+        { content: `DM 174: ${formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174'])} · Tipo: ${data.structure.remfa?.tipoBiocida || '—'}` },
+        { content: 'Archiviazione 5 anni ReMaF:', styles: { fontStyle: 'bold' } },
+        { content: formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']) }
+      ],
+      [
+        { content: 'Valutazione rischio già effettuata:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.structure.valutazioneEffettuata === 'SI'
+            ? `Sì (data: ${data.structure.dataUltimoDVRL || '—'})`
+            : formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata'])
+        },
+        { content: 'Piano gestione implementato:', styles: { fontStyle: 'bold' } },
+        { content: formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione']) }
+      ],
+      [
+        { content: 'Campionamenti microbiologici effettuati:', styles: { fontStyle: 'bold' } },
+        { content: formatFourStateLabel(data.structure.campionamentiEffettuati, na['campionamentiEffettuati']) },
+        { content: 'Registro d\'igiene / manutenzione:', styles: { fontStyle: 'bold' } },
+        { content: formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene']) }
+      ],
+      [
+        { content: 'Presenza locali prioritari (D.Lgs. 18/2023):', styles: { fontStyle: 'bold' } },
+        {
+          content: data.structure.localiPrioritari === 'SI'
+            ? `Sì (${data.structure.localiPrioritariQuali || '—'})`
+            : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari'])
+        },
+        { content: 'Presenza utenza fragile o aumentato rischio:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.structure.utenzaFragile === 'SI'
+            ? `Sì (${data.structure.utenzaFragileQuale || '—'})`
+            : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile'])
+        }
+      ],
+      [
+        { content: 'Sistema disinfezione acqua potabile:', styles: { fontStyle: 'bold' } },
+        {
+          colSpan: 3,
+          content: data.structure.sistemaDisinfezione === 'SI'
+            ? `Sì · Scheda sicurezza: ${formatFourStateLabel(data.structure.schedaSicurezzaDisponibile, na['schedaSicurezzaDisponibile'])} · Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])} · Controllo automatico: ${formatFourStateLabel(data.structure.controlloAutomaticoDisinfezione, na['controlloAutomaticoDisinfezione'])}`
+            : formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione'])
+        }
+      ]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.5 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  // --- SEZIONE 3: DATI IDENTIFICATIVI IMPIANTI ---
+  const materialsAfList = Object.entries(data.coldWater.materialeCondutture)
+    .filter(([k, v]) => v && k !== 'altroSpecificare')
+    .map(([k]) => {
+      if (k === 'altro') {
+        return data.coldWater.materialeCondutture.altroSpecificare
+          ? `Altro (${data.coldWater.materialeCondutture.altroSpecificare})`
+          : 'Altro';
+      }
+      return k
+        .replace('acciaioZincato', 'Acciaio zincato')
+        .replace('rame', 'Rame')
+        .replace('multistrato', 'Multistrato')
+        .replace('pePpr', 'PE/PP-R');
+    });
+  const materialsAf = materialsAfList.join(', ');
+
+  const materialsAc = Object.entries(data.hotWater.materialeCondutture)
+    .filter(([k, v]) => v && k !== 'altroSpecificare')
+    .map(([k]) => k.replace('acciaioZincato', 'Acciaio zincato').replace('rame', 'Rame').replace('multistrato', 'Multistrato').replace('pePpr', 'PE/PP-R'))
+    .join(', ');
+
+  const serbatoiLabelAf = (() => {
+    const sr = data.coldWater.serbatoiRaccolta;
+    if (isUnverifiedState(sr)) return 'Non verificato';
+    if (sr === 'NO') return 'No (Assenti)';
+    if (sr === 'NA') return formatFourStateLabel('NA', na['cw_serbatoiRaccolta']);
+    if (sr === 'SI_MURATURA') return 'Sì — In muratura';
+    if (sr === 'SI_PREFABBRICATI') return 'Sì — Prefabbricati';
+    if (sr === 'SI_CEMENTO') return 'Sì — In cemento armato';
+    if (sr === 'SI_ALTRO') return `Sì — Altro (${data.coldWater.serbatoiRaccoltaAltroSpecificare || 'non specificato'})`;
+    return sr;
+  })();
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [[{ content: 'SEZIONE 3 · DATI IDENTIFICATIVI DEGLI IMPIANTI (rif. § 4.5 – 4.7 e cap. 5 VRACU)', colSpan: 4 }]],
+    body: [
+      [
+        { content: 'Impianto Acqua Fredda Sanitaria (AFS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+      ],
+      [
+        { content: 'Fonte approvvigionamento:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: data.coldWater.fonte || 'Non verificato', styles: { cellWidth: 55 } },
+        { content: 'Materiali condutture / Piombo:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: `${materialsAf || 'Non verificato'} · Pb: ${formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo'])}`, styles: { cellWidth: 47 } }
+      ],
+      [
+        { content: 'Serbatoi accumulo AFS:', styles: { fontStyle: 'bold' } },
+        { content: data.coldWater.serbatoiRaccolta.startsWith('SI_') ? `${serbatoiLabelAf} (n. ${data.coldWater.numeroSerbatoi || '—'} · tot: ${data.coldWater.capacitaTotale || '—'} L)` : serbatoiLabelAf },
+        { content: 'Pulizia annuale serbatoi AFS:', styles: { fontStyle: 'bold' } },
+        { content: formatFourStateLabel(data.coldWater.puliziaAnnuale, na['cw_puliziaAnnuale']) }
+      ],
+      [
+        { content: 'Impianto Acqua Calda Sanitaria (ACS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+      ],
+      [
+        { content: 'Modalità produzione ACS:', styles: { fontStyle: 'bold' } },
+        { content: data.hotWater.modalitaProduzione && !isUnverifiedState(data.hotWater.modalitaProduzione) ? (data.hotWater.modalitaProduzione === 'NA' ? formatFourStateLabel('NA', na['hw_modalitaProduzione']) : data.hotWater.modalitaProduzione) : 'Non verificato' },
+        { content: 'Materiali condutture / Piombo ACS:', styles: { fontStyle: 'bold' } },
+        { content: `${materialsAc || 'Non verificato'} · Pb: ${formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo'])}` }
+      ],
+      [
+        { content: 'Bollitori / Accumuli ACS:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.hotWater.bollitoriAccumuloPresenti === 'SI'
+            ? `Sì (n. ${data.hotWater.numeroBollitori || '—'} · tot: ${data.hotWater.capacitaTotale || '—'} L${data.hotWater.capacitaParziali ? ` · parz: ${data.hotWater.capacitaParziali}` : ''}${data.hotWater.portataBollitori ? ` · portata: ${data.hotWater.portataBollitori}` : ''} · isolati: ${formatFourStateLabel(data.hotWater.bollitoriIsolati, na['hw_bollitoriIsolati'])})`
+            : formatFourStateLabel(data.hotWater.bollitoriAccumuloPresenti, na['hw_bollitoriAccumuloPresenti'])
+        },
+        { content: 'Rete ricircolo ACS:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.hotWater.reteRicircoloPresente === 'SI'
+            ? `Sì (In funzione: ${formatFourStateLabel(data.hotWater.ricircoloInFunzione, na['hw_ricircoloInFunzione'])})`
+            : formatFourStateLabel(data.hotWater.reteRicircoloPresente, na['hw_reteRicircoloPresente'])
+        }
+      ],
+      [
+        { content: 'Torri evaporative / UTA / Altri:', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+      ],
+      [
+        { content: 'Torri di raffreddamento:', styles: { fontStyle: 'bold' } },
+        {
+          content: data.coolingTowers.presente === 'SI'
+            ? `Sì (n. ${data.coolingTowers.numeroTorri || '—'} · ${formatFourStateLabel(data.coolingTowers.esercizio, na['ct_esercizio'])})`
+            : formatFourStateLabel(data.coolingTowers.presente, na['ct_presente'])
+        },
+        { content: 'Impianti aeraulici (UTA):', styles: { fontStyle: 'bold' } },
+        {
+          content: data.aeraulic.presente === 'SI'
+            ? `Sì (n. UTA: ${data.aeraulic.numeroUta || '—'} · umidificazione ad acqua: ${formatFourStateLabel(data.aeraulic.umidificazioneAcquaLiquida, na['uta_umidificazioneAcquaLiquida'])})`
+            : formatFourStateLabel(data.aeraulic.presente, na['uta_presente'])
+        }
+      ],
+      [
+        { content: 'Descrizione libera impianto (cap. 5):', styles: { fontStyle: 'bold' } },
+        { colSpan: 3, content: data.descrizioneLiberaImpianto || 'Nessuna descrizione aggiuntiva annotata.' }
+      ]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.5 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- NEW PAGE FOR SEZIONE 5: FATTORI DI RISCHIO FR ---
+  doc.addPage();
+  currentY = 16;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 5 · LISTA DI CONTROLLO DEI FATTORI DI RISCHIO (Allegato 12 LG 7 maggio 2015)', margin, currentY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('Tassativo: «SI» = conforme (0 pt) · «NO» = criticità (+1 pt al conteggio) · «N.A.» = non applicabile.', margin, currentY + 4);
+
+  currentY += 8;
+
+  type PdfTableCell = string | { content: string; colSpan?: number; rowSpan?: number; styles?: Record<string, unknown> };
+
+  // Build FR table data
+  const frTableRows: PdfTableCell[][] = [];
+
+  for (const plant of VRACU_SCHEMA.section5) {
+    frTableRows.push([
+      {
+        content: `${plant.title} (${plant.factors.length} voci)`,
+        colSpan: 4,
+        styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+      }
+    ]);
+
+    for (const factor of plant.factors) {
+      const state = data.frAnswers[factor.code];
+      const rawAns = state?.risposta;
+      const isUnver = isUnverifiedState(rawAns);
+      const isSi = rawAns === 'SI';
+      const isNo = rawAns === 'NO';
+      const isNa = rawAns === 'NA';
+      const displayAns = isUnver ? 'NON VERIF.' : isNa ? 'N.A.' : isSi ? 'Sì' : isNo ? 'No' : String(rawAns);
+
+      frTableRows.push([
+        { content: factor.code, styles: { fontStyle: 'bold', cellWidth: 20 } },
+        { content: factor.label, styles: { cellWidth: 85 } },
+        {
+          content: displayAns,
+          styles: {
+            fontStyle: 'bold',
+            halign: 'center',
+            cellWidth: 22,
+            fillColor: isNo ? [254, 226, 226] : isNa ? [254, 243, 199] : isSi ? [240, 253, 244] : [241, 245, 249],
+            textColor: isNo ? [185, 28, 28] : isNa ? [180, 83, 9] : isSi ? [21, 128, 61] : [71, 85, 105]
+          }
+        },
+        {
+          content: state?.note ? state.note : (isNo || isNa ? 'ATTENZIONE: Nota obbligatoria non inserita!' : '—'),
+          styles: { cellWidth: 55, textColor: (isNo || isNa) && !state?.note ? [220, 38, 38] : [51, 65, 85] }
+        }
+      ]);
+    }
+  }
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Codice', 'Descrizione Fattore di Rischio (Allegato 12)', 'Risposta', 'Note / Motivazione tecnica']],
+    body: frTableRows,
+    theme: 'grid',
+    styles: { fontSize: 6.8, cellPadding: 1.4 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+
+  // Check if we need a page break for Sezione 6
+  if (currentY > pageHeight - 65) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  // --- SEZIONE 6: RIEPILOGO ESITI E ATTRIBUZIONE DEL LIVELLO DI RISCHIO ---
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 6 · RIEPILOGO ESITI E ATTRIBUZIONE LIVELLO DI RISCHIO (rif. § 4.9 VRACU)', margin, currentY);
+
+  currentY += 4;
+
+  const getRiskRowBg = (level: string): [number, number, number] => {
+    if (level === 'ROSSO') return [254, 226, 226];
+    if (level === 'GIALLO') return [254, 243, 199];
+    if (level === 'VERDE') return [236, 253, 245];
+    return [241, 245, 249];
+  };
+
+  const getRiskRowText = (level: string): [number, number, number] => {
+    if (level === 'ROSSO') return [185, 28, 28];
+    if (level === 'GIALLO') return [180, 83, 9];
+    if (level === 'VERDE') return [4, 120, 87];
+    return [71, 85, 105];
+  };
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Impianto Valutato', 'Totale NO', 'Totale SI', 'Totale N.A.', 'Codici con Criticità («NO»)', 'Livello di Rischio Attribuito']],
+    body: [
+      [
+        { content: 'Acqua fredda sanitaria (FR.AF — 6 voci)', styles: { fontStyle: 'bold' } },
+        { content: String(riskAf.noCount), styles: { halign: 'center', fontStyle: 'bold', textColor: riskAf.noCount > 0 ? [185, 28, 28] : [30, 41, 59] } },
+        { content: String(riskAf.siCount), styles: { halign: 'center' } },
+        { content: String(riskAf.naCount), styles: { halign: 'center' } },
+        { content: riskAf.noCodes.length > 0 ? riskAf.noCodes.join(', ') : 'Nessuna criticità', styles: { textColor: riskAf.noCodes.length > 0 ? [185, 28, 28] : [71, 85, 105] } },
+        { content: riskAf.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAf.level), textColor: getRiskRowText(riskAf.level) } }
+      ],
+      [
+        { content: 'Acqua calda sanitaria (FR.AC — 7 voci)', styles: { fontStyle: 'bold' } },
+        { content: String(riskAc.noCount), styles: { halign: 'center', fontStyle: 'bold', textColor: riskAc.noCount > 0 ? [185, 28, 28] : [30, 41, 59] } },
+        { content: String(riskAc.siCount), styles: { halign: 'center' } },
+        { content: String(riskAc.naCount), styles: { halign: 'center' } },
+        { content: riskAc.noCodes.length > 0 ? riskAc.noCodes.join(', ') : 'Nessuna criticità', styles: { textColor: riskAc.noCodes.length > 0 ? [185, 28, 28] : [71, 85, 105] } },
+        { content: riskAc.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAc.level), textColor: getRiskRowText(riskAc.level) } }
+      ],
+      [
+        { content: 'Torri evaporative (FR.TC — 3 voci)', styles: { fontStyle: 'bold' } },
+        { content: String(riskTc.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: String(riskTc.siCount), styles: { halign: 'center' } },
+        { content: String(riskTc.naCount), styles: { halign: 'center' } },
+        { content: riskTc.noCodes.length > 0 ? riskTc.noCodes.join(', ') : 'Nessuna criticità' },
+        { content: riskTc.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskTc.level), textColor: getRiskRowText(riskTc.level) } }
+      ],
+      [
+        { content: 'Impianti aeraulici (FR.IA — 2 voci)', styles: { fontStyle: 'bold' } },
+        { content: String(riskIa.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: String(riskIa.siCount), styles: { halign: 'center' } },
+        { content: String(riskIa.naCount), styles: { halign: 'center' } },
+        { content: riskIa.noCodes.length > 0 ? riskIa.noCodes.join(', ') : 'Nessuna criticità' },
+        { content: riskIa.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskIa.level), textColor: getRiskRowText(riskIa.level) } }
+      ],
+      [
+        { content: 'Altri impianti idrici (Riuniti, Piscine, Idromassaggio, Irrigazione, Fontane)', styles: { fontStyle: 'bold' } },
+        { content: String(riskAltri.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: String(riskAltri.siCount), styles: { halign: 'center' } },
+        { content: String(riskAltri.naCount), styles: { halign: 'center' } },
+        { content: riskAltri.noCodes.length > 0 ? riskAltri.noCodes.join(', ') : 'Nessuna criticità' },
+        { content: riskAltri.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAltri.level), textColor: getRiskRowText(riskAltri.level) } }
+      ]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.8 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(6.8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Nota tassativa: Il livello di rischio si attribuisce separatamente per ciascun impianto; non si fa la media e non si somma il totale.', margin, currentY);
+
+  // --- VALUTAZIONE DEL RISCHIO RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 ---
+  const istisan = calculateIstisanRisk(data);
+
+  currentY += 6;
+  if (currentY > pageHeight - 75) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('VALUTAZIONE DEL RISCHIO DI SISTEMA IDRICO — RAPPORTI ISTISAN 22/32 (D.Lgs. 18/2023)', margin, currentY);
+
+  currentY += 3;
+
+  const istisanBg: [number, number, number] =
+    istisan.livelloRischio === 'ALTO' ? [254, 226, 226] :
+    istisan.livelloRischio === 'MEDIO' ? [254, 243, 199] : [236, 253, 245];
+  const istisanText: [number, number, number] =
+    istisan.livelloRischio === 'ALTO' ? [185, 28, 28] :
+    istisan.livelloRischio === 'MEDIO' ? [180, 83, 9] : [4, 120, 87];
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [[
+      { content: 'Metodo Semi-Quantitativo ISTISAN 22/32: Rischio (R) = Probabilità (P) x Gravità (G)', colSpan: 4 }
+    ]],
+    body: [
+      [
+        { content: 'Probabilità di accadimento (P):', styles: { fontStyle: 'bold', cellWidth: 50 } },
+        { content: `Livello ${istisan.probabilitaEffettiva} / 5 ${istisan.hasOverride ? '(con override)' : '(calcolata dai rilievi)'}`, styles: { cellWidth: 45 } },
+        { content: 'Gravità / Vulnerabilità (G):', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: `Livello ${istisan.gravitaEffettiva} / 5 ${data.structure.tipologia === 'nosocomiale' || data.structure.utenzaFragile === 'SI' ? '(Utenza ad elevata vulnerabilità)' : ''}`, styles: { cellWidth: 42 } }
+      ],
+      [
+        { content: 'Punteggio di Rischio Complessivo (R):', styles: { fontStyle: 'bold' } },
+        { content: `${istisan.punteggioRischio} / 25  (P: ${istisan.probabilitaEffettiva} x G: ${istisan.gravitaEffettiva})`, styles: { fontStyle: 'bold' } },
+        { content: 'Livello di Rischio Rilevato:', styles: { fontStyle: 'bold' } },
+        {
+          content: istisan.livelloLabel,
+          styles: { fontStyle: 'bold', fillColor: istisanBg, textColor: istisanText, halign: 'center' }
+        }
+      ],
+      [
+        { content: 'Giudizio sintetico di sicurezza:', styles: { fontStyle: 'bold' } },
+        { colSpan: 3, content: istisan.giudizioSintetico }
+      ]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 1.6 },
+    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+
+  const hazardRows = istisan.pericoli.map((p) => [
+    { content: p.title, styles: { fontStyle: 'bold', cellWidth: 62 } },
+    {
+      content: `${p.level} (${p.score}/5)`,
+      styles: {
+        halign: 'center',
+        fontStyle: 'bold',
+        cellWidth: 24,
+        fillColor: p.level === 'ALTO' ? [254, 226, 226] : p.level === 'MEDIO' ? [254, 243, 199] : [236, 253, 245],
+        textColor: p.level === 'ALTO' ? [185, 28, 28] : p.level === 'MEDIO' ? [180, 83, 9] : [4, 120, 87]
+      }
+    },
+    { content: p.criticalPoints.join('; '), styles: { cellWidth: 96 } }
+  ]);
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Pericolo Identificato (ISTISAN 22/32)', 'Livello', 'Punti Critici Rilevati in Sito']],
+    body: hazardRows as RowInput[],
+    theme: 'grid',
+    styles: { fontSize: 6.8, cellPadding: 1.4 },
+    headStyles: { fillColor: [71, 85, 105], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- NEW PAGE FOR SEZIONE 7: RILIEVI DI SOPRALLUOGO ---
+  doc.addPage();
+  currentY = 16;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 7 · RILIEVI DI SOPRALLUOGO PER COMPONENTE (Alimentano il § 8.1 VRACU)', margin, currentY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('Nota: I rilievi non concorrono al conteggio dei fattori di rischio FR dell\'Allegato 12, ma definiscono lo stato di fatto.', margin, currentY + 4);
+
+  currentY += 8;
+
+  const sez7Rows: PdfTableCell[][] = [];
+
+  for (const group of ['A', 'B', 'C', 'D', 'E', 'F'] as const) {
+    const items = VRACU_SCHEMA.section7.filter((i) => i.sectionLetter === group);
+    if (items.length > 0) {
+      sez7Rows.push([
+        {
+          content: `${items[0].sectionTitle} (${items.length} voci)`,
+          colSpan: 5,
+          styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+        }
+      ]);
+
+      for (const item of items) {
+        const state = data.sez7Answers[item.cod];
+        const rawAns = state?.risposta;
+        const isUnver = isUnverifiedState(rawAns);
+        const isSi = rawAns === 'SI';
+        const isNo = rawAns === 'NO';
+        const isNa = rawAns === 'NA';
+        const displayAns = isUnver ? 'NON VERIF.' : isNa ? 'N.A.' : isSi ? 'Sì' : isNo ? 'No' : String(rawAns);
+
+        sez7Rows.push([
+          { content: item.cod, styles: { fontStyle: 'bold', cellWidth: 14 } },
+          { content: item.domanda, styles: { cellWidth: 88 } },
+          { content: item.metodo, styles: { fontStyle: 'italic', cellWidth: 20 } },
+          {
+            content: displayAns,
+            styles: {
+              fontStyle: 'bold',
+              halign: 'center',
+              cellWidth: 18,
+              fillColor: isNo ? [254, 226, 226] : isNa ? [254, 243, 199] : isSi ? [240, 253, 244] : [241, 245, 249],
+              textColor: isNo ? [185, 28, 28] : isNa ? [180, 83, 9] : isSi ? [21, 128, 61] : [71, 85, 105]
+            }
+          },
+          {
+            content: state?.rilievoStatoDiFatto || (isNa ? 'Motivazione N.A. non inserita' : '—'),
+            styles: { cellWidth: 42, textColor: isNa && !state?.rilievoStatoDiFatto ? [180, 83, 9] : [51, 65, 85] }
+          }
+        ]);
+      }
+    }
+  }
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Cod.', 'Domanda di Rilievo (SI = conforme)', 'Metodo', 'Esito', 'Rilievo / Stato di fatto riscontrato']],
+    body: sez7Rows,
+    theme: 'grid',
+    styles: { fontSize: 6.5, cellPadding: 1.3 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.2 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- NEW PAGE FOR SEZIONE 8: MISURE DI CAMPO ---
+  doc.addPage();
+  currentY = 16;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 8 · MISURE DI CAMPO (Alimentano il § 8.1 e il cap. 6 del VRACU)', margin, currentY);
+
+  currentY += 6;
+
+  // 8.1 Temperature
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('8.1 · Temperature ai punti di controllo (Target: ACS ≥ 50 °C, AFS ≤ 20 °C, Accumulo ≥ 60 °C)', margin, currentY);
+
+  currentY += 2;
+
+  const tempRows = data.temperatureRows
+    .filter((r) => r.puntoControllo || r.tempAcs || r.tempAfs)
+    .map((r) => [
+      r.puntoControllo || '—',
+      r.tempAcs ? `${r.tempAcs} °C` : '—',
+      r.tempAfs ? `${r.tempAfs} °C` : '—',
+      r.tempoScorrimento || '—',
+      r.oraRilievo || '—',
+      r.acsConforme ? 'CONFORME (≥50)' : (r.tempAcs ? 'CRITICO (<50)' : '—'),
+      r.afsConforme ? 'CONFORME (≤20)' : (r.tempAfs ? 'CRITICO (>20)' : '—')
+    ]);
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Punto di controllo (edificio - piano - locale - terminale)', 'T ACS', 'T AFS', 'Tempo scorr.', 'Ora', 'Verifica ACS', 'Verifica AFS']],
+    body: tempRows.length > 0 ? tempRows : [['Nessun rilievo di temperatura compilato', '—', '—', '—', '—', '—', '—']],
+    theme: 'grid',
+    styles: { fontSize: 6.5, cellPadding: 1.2 },
+    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  // 8.6 Rete di ricircolo ACS
+  if (currentY > pageHeight - 50) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna', margin, currentY);
+
+  currentY += 2;
+
+  if (data.ricircoloNonPresente) {
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Stato Impianto di Ricircolo ACS']],
+      body: [
+        [{ content: 'RETE DI RICIRCOLO ACS NON PRESENTE NELL\'IMMOBILE (nessuna colonna di ritorno da monitorare)', styles: { fontStyle: 'italic', textColor: [100, 116, 139] } }]
+      ],
+      theme: 'grid',
+      styles: { fontSize: 7, cellPadding: 2 },
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      margin: { left: margin, right: margin }
+    });
+    currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  } else {
+    const ricRows = data.ricircoloRows
+      .filter((r) => r.colonnaMontante || r.tempMandata || r.tempRitorno)
+      .map((r) => [
+        r.colonnaMontante || '—',
+        r.tempMandata ? `${r.tempMandata} °C` : '—',
+        r.tempRitorno ? `${r.tempRitorno} °C` : '—',
+        r.deltaMandataRitorno ? `${r.deltaMandataRitorno} °C` : '—',
+        r.esito === 'CONFORME_GE_50' ? '≥ 50 °C (Conforme)' : (r.esito === 'CRITICO_LT_50' ? '< 50 °C (Critico)' : r.esito || '—')
+      ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Colonna / Montante', 'T Mandata', 'T Ritorno', 'Δ Mandata-Ritorno', 'Esito rilievo ritorno']],
+      body: ricRows.length > 0 ? ricRows : [['Nessuna colonna di ricircolo compilata', '—', '—', '—', '—']],
+      theme: 'grid',
+      styles: { fontSize: 6.5, cellPadding: 1.2 },
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      margin: { left: margin, right: margin }
+    });
+
+    currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.text(`Portata ricircolo complessiva: ${data.ricircoloFooter.portataComplessiva || '—'} l/min · Pompa ricircolo: ${data.ricircoloFooter.pompaRicircolo || '—'} · Valvole bilanciamento: ${data.ricircoloFooter.valvoleBilanciamento || '—'}`, margin, currentY);
+
+    currentY += 5;
+  }
+
+  // 8.7 Altre misure di campo
+  if (currentY > pageHeight - 55) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('8.7 · Altre misure di campo e parametri chimico-fisici', margin, currentY);
+
+  currentY += 2;
+
+  if (data.altreMisureNonPresente) {
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Stato Altre Misure e Parametri']],
+      body: [
+        [{ content: 'ALTRE MISURE DI CAMPO NON PRESENTI / NON APPLICABILI IN QUESTO SOPRALLUOGO', styles: { fontStyle: 'italic', textColor: [100, 116, 139] } }]
+      ],
+      theme: 'grid',
+      styles: { fontSize: 7, cellPadding: 2 },
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      margin: { left: margin, right: margin }
+    });
+  } else {
+    const altreMisureRows = data.altreMisureRows.map((r) => [r.grandezza, r.valoreRilevato || '—', r.puntoNote || '—']);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Grandezza / Parametro', 'Valore rilevato', 'Punto di misura e note']],
+      body: altreMisureRows,
+      theme: 'grid',
+      styles: { fontSize: 6.5, cellPadding: 1.2 },
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      margin: { left: margin, right: margin }
+    });
+  }
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  // 8.8 Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)
+  if (currentY > pageHeight - 55) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)', margin, currentY);
+
+  currentY += 2;
+
+  const legRows = data.legionellaRows
+    .filter((r) => r.puntoPrelievo)
+    .map((r) => [
+      r.puntoPrelievo,
+      r.circuito || '—',
+      r.tipologiaPrelievo || '—',
+      r.tempPrelievo ? `${r.tempPrelievo} °C` : '—',
+      r.parametroRicercato || 'L_PNEUMOPHILA_SG1',
+      r.valoreRilevato || 'In analisi',
+      r.limiteRiferimento || '—',
+      r.esitoConformita || 'IN ATTESA'
+    ]);
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Punto di Prelievo (Edificio - Piano - Locale - Terminale)', 'Circuito', 'Tipo Prelievo', 'T (°C)', 'Parametro Ricercato', 'Valore', 'Limite', 'Esito']],
+    body: legRows.length > 0 ? legRows : [['Nessun punto di prelievo registrato', '—', '—', '—', '—', '—', '—', '—']],
+    theme: 'grid',
+    styles: { fontSize: 6.2, cellPadding: 1.2 },
+    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- NEW PAGE FOR SEZIONE 9: SINTESI STATO CORRETTO E STATO DI FATTO ---
+  doc.addPage();
+  currentY = 16;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 9 · SINTESI PER COMPONENTE: STATO CORRETTO E STATO DI FATTO (§ 8.1 VRACU)', margin, currentY);
+
+  currentY += 6;
+
+  const sez9Rows: PdfTableCell[][] = [];
+
+  for (const comp of VRACU_SCHEMA.section9) {
+    const compState = data.sez9Components[comp.id];
+    const esitoLabel = compState?.esito?.replace('_', ' ').toUpperCase() || 'NON VERIFICATO';
+
+    sez9Rows.push([
+      {
+        content: `${comp.title} (Incide su: ${comp.fattoriFrCorrelati}) — Esito: ${esitoLabel}`,
+        colSpan: 2,
+        styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+      }
+    ]);
+
+    sez9Rows.push([
+      { content: 'Stato Corretto (Riferimento normativo):', styles: { fontStyle: 'bold', cellWidth: 50, fillColor: [248, 250, 252] } },
+      { content: comp.statoCorretto, styles: { cellWidth: 132 } }
+    ]);
+
+    sez9Rows.push([
+      { content: 'Stato di Fatto (Riscontrato in sito):', styles: { fontStyle: 'bold', cellWidth: 50, fillColor: [254, 242, 242] } },
+      { content: compState?.statoDiFatto || 'Stato di fatto non ancora compilato.', styles: { cellWidth: 132, fontStyle: compState?.statoDiFatto ? 'normal' : 'italic' } }
+    ]);
+  }
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Componente / Sezione VRACU', 'Descrizione']],
+    body: sez9Rows,
+    theme: 'grid',
+    styles: { fontSize: 6.2, cellPadding: 1.4 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- NEW PAGE FOR SEZIONE 10 & 11: NOTE, FIRME E MATRICE CONGRUENZA ---
+  doc.addPage();
+  currentY = 16;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 10 · ANNOTAZIONI LIBERE, IMPEGNI «N.A.» E FIRME', margin, currentY);
+
+  currentY += 4;
+
+  // Annotazioni
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Annotazioni libere di sopralluogo']],
+    body: [[data.annotazioniLibere || 'Nessuna annotazione libera aggiuntiva.']],
+    theme: 'grid',
+    styles: { fontSize: 7, cellPadding: 2 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  // Firme con Canvas Image se presente
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Sottoscrizione del sopralluogo tecnico in sito:', margin, currentY);
+
+  currentY += 3;
+
+  const boxWidth = (contentWidth - 6) / 2;
+  const boxHeight = 35;
+
+  // Box Tecnico
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(margin, currentY, boxWidth, boxHeight, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('IL TECNICO INCARICATO', margin + 3, currentY + 5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.text(`Nome: ${data.firme.tecnicoNome || data.general.tecnico || '—'}`, margin + 3, currentY + 10);
+  doc.text(`Data: ${data.firme.tecnicoData || data.general.dataSopralluogo || '—'}`, margin + 3, currentY + 14);
+
+  if (data.firme.tecnicoFirmaDataUrl && data.firme.tecnicoFirmaDataUrl.startsWith('data:image')) {
+    try {
+      doc.addImage(data.firme.tecnicoFirmaDataUrl, 'PNG', margin + 3, currentY + 16, boxWidth - 6, 16);
+    } catch (e) {
+      console.warn('Could not render tecnico signature in PDF:', e);
+      doc.text('[Firma digitale acquisita]', margin + 3, currentY + 22);
+    }
+  } else {
+    doc.text('(Firma non apposta)', margin + 3, currentY + 24);
+  }
+
+  // Box Referente
+  const refX = margin + boxWidth + 6;
+  doc.roundedRect(refX, currentY, boxWidth, boxHeight, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('IL REFERENTE IN SITO (Presa d\'atto)', refX + 3, currentY + 5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.text(`Nome: ${data.firme.referenteNome || data.general.referente || '—'}`, refX + 3, currentY + 10);
+  doc.text(`Data: ${data.firme.referenteData || data.general.dataSopralluogo || '—'}`, refX + 3, currentY + 14);
+
+  if (data.firme.referenteFirmaDataUrl && data.firme.referenteFirmaDataUrl.startsWith('data:image')) {
+    try {
+      doc.addImage(data.firme.referenteFirmaDataUrl, 'PNG', refX + 3, currentY + 16, boxWidth - 6, 16);
+    } catch (e) {
+      console.warn('Could not render referente signature in PDF:', e);
+      doc.text('[Firma digitale acquisita]', refX + 3, currentY + 22);
+    }
+  } else {
+    doc.text('(Firma non apposta)', refX + 3, currentY + 24);
+  }
+
+  currentY += boxHeight + 6;
+
+  // --- SEZIONE 11: MATRICE DI CONGRUENZA ---
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SEZIONE 11 · MATRICE DI CONGRUENZA (Verifica prima di lasciare il sito)', margin, currentY);
+
+  currentY += 2;
+
+  const matrixRows = VRACU_SCHEMA.section11.map((row) => {
+    const anyFrNo = row.frCodes.some((code) => data.frAnswers[code]?.risposta === 'NO');
+    const anySez7No = row.sez7Codes.some((cod) => data.sez7Answers[cod]?.risposta === 'NO');
+    const matchingSez9 = VRACU_SCHEMA.section9.find((c) => row.frCodes.some((fc) => c.frCodes.includes(fc)));
+    const sez9State = matchingSez9 ? data.sez9Components[matchingSez9.id] : null;
+    const anySez7Answered = row.sez7Codes.some((cod) => !isUnverifiedState(data.sez7Answers[cod]?.risposta));
+    const anyFrAnswered = row.frCodes.some((code) => !isUnverifiedState(data.frAnswers[code]?.risposta));
+
+    let statoLabel = 'CONGRUENTE';
+    if ((anyFrNo && (!sez9State?.statoDiFatto || sez9State.statoDiFatto.trim().length < 5)) || (anyFrNo && !anySez7No && row.sez7Codes.length > 0)) {
+      statoLabel = 'DISCORDANZA';
+    } else if (!anySez7Answered && !anyFrAnswered) {
+      statoLabel = 'DA VERIFICARE';
+    }
+
+    return [
+      row.componente,
+      row.voceRilievoSez7,
+      row.misuraSez8,
+      row.fattoriFr,
+      row.rigaPianoAutocontrollo,
+      statoLabel
+    ];
+  });
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Componente § 8.1', 'Voce Rilievo', 'Misura', 'Fattori FR', 'Piano Autocontrollo', 'Stato']],
+    body: matrixRows,
+    theme: 'grid',
+    styles: { fontSize: 6.2, cellPadding: 1.2 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+    margin: { left: margin, right: margin }
+  });
+
+  // --- PHOTOGRAPHIC DOCUMENTATION ANNEX IN PDF ---
+  if (data.photos && data.photos.length > 0) {
+    doc.addPage();
+    let photoY = 16;
+    doc.setFillColor(30, 41, 59);
+    doc.rect(margin, photoY, contentWidth, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`ALLEGATO FOTOGRAFICO DI SOPRALLUOGO (${data.photos.length} RILIEVI)`, margin + 3, photoY + 5.5);
+
+    photoY += 12;
+    const imgWidth = (contentWidth - 6) / 2;
+    const imgHeight = 50;
+    let col = 0;
+
+    for (let idx = 0; idx < data.photos.length; idx++) {
+      const photo = data.photos[idx];
+      const posX = margin + (col * (imgWidth + 6));
+
+      if (photoY + imgHeight + 14 > pageHeight - 16) {
+        doc.addPage();
+        photoY = 16;
+        col = 0;
+      }
+
+      try {
+        doc.addImage(photo.dataUrl, 'JPEG', posX, photoY, imgWidth, imgHeight);
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(posX, photoY, imgWidth, imgHeight);
+
+        // Caption Box
+        doc.setFillColor(248, 250, 252);
+        doc.rect(posX, photoY + imgHeight, imgWidth, 10, 'F');
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(posX, photoY + imgHeight, imgWidth, 10);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Foto ${idx + 1}: ${photo.componentLabel || 'Rilievo'} (${photo.sectionRef})`, posX + 2, photoY + imgHeight + 4);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6);
+        doc.setTextColor(71, 85, 105);
+        const captionText = photo.caption ? photo.caption.substring(0, 55) : 'Nessuna didascalia';
+        doc.text(captionText, posX + 2, photoY + imgHeight + 8);
+      } catch (e) {
+        console.warn('Could not add image to PDF:', e);
+      }
+
+      col++;
+      if (col === 2) {
+        col = 0;
+        photoY += imgHeight + 14;
+      }
+    }
+  }
+
+  // --- HEADER AND FOOTER ON ALL PAGES ---
+  const totalPages = doc.getNumberOfPages();
+
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+
+    // Header on pages > 1
+    if (i > 1) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`VRACU — Check List di Sopralluogo · ${data.general.denominazione || 'Sopralluogo Tecnico'} (${data.general.dataSopralluogo || ''})`, margin, 9);
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, 10.5, pageWidth - margin, 10.5);
+    }
+
+    // Footer on all pages
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(148, 163, 184);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, pageHeight - 10, pageWidth - margin, pageHeight - 10);
+
+    doc.text('Valutazione del Rischio Acque e Legionellosi — D.Lgs. 18/2023 · Rapporti ISTISAN 22/32 · Accordo 7 maggio 2015 All. 12', margin, pageHeight - 6);
+    doc.text(`Pagina ${i} di ${totalPages}`, pageWidth - margin - 20, pageHeight - 6);
+  }
+
+  return doc;
+}

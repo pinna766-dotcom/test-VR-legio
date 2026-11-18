@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <title>LegionellaDVR Pro | Piattaforma Valutazione Rischio Acque e Legionella</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="LegionellaDVR" />
+    <meta name="description" content="LegionellaDVR Pro - Piattaforma professionale per la Valutazione del Rischio per le Acque e Legionellosi (D.Lgs. 18/2023, D.Lgs. 102/2025, Rapporti ISTISAN 22/32, All. 12 LG 2015)." />
+    <meta property="og:title" content="LegionellaDVR Pro | Piattaforma Valutazione Rischio Acque e Legionella" />
+    <meta property="og:description" content="LegionellaDVR Pro - Piattaforma professionale per la Valutazione del Rischio per le Acque e Legionellosi (D.Lgs. 18/2023, D.Lgs. 102/2025, Rapporti ISTISAN 22/32, All. 12 LG 2015)." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <app-root></app-root>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .then((reg) => {
+              console.log('VRACU Service Worker registrato con successo, scope:', reg.scope);
+            })
+            .catch((err) => {
+              console.warn('Registrazione Service Worker fallita:', err);
+            });
+        });
+      }
+    </script>
+  </body>
+</html>

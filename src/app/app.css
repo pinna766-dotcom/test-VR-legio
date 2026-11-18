@@ -1,0 +1,208 @@
+/* VRACU Check List Sopralluogo - Variation 1: Professional Assessment Tool */
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-slide-up {
+  animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==========================================================================
+   VARIATION 1: PROFESSIONAL ASSESSMENT TOOL DESIGN SYSTEM
+   ========================================================================== */
+
+.font-space-grotesk {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.label-text {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  color: #6B7280;
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.section-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(16, 21, 32, 0.08);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+}
+
+/* Buttons */
+.btn-pro {
+  background: #2563EB;
+  color: #FFFFFF;
+  border: none;
+  padding: 0.6rem 1.25rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.82rem;
+  transition: all 0.18s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-pro:hover {
+  background: #1D4ED8;
+}
+
+.btn-pro-secondary {
+  background: #FFFFFF;
+  color: #101520;
+  border: 1px solid #D1D5DB;
+  padding: 0.55rem 1rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  transition: all 0.18s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-pro-secondary:hover {
+  background: #F9FAFB;
+  border-color: #9CA3AF;
+}
+
+.btn-pro-danger {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+  padding: 0.55rem 1rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  transition: all 0.18s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-pro-danger:hover {
+  background: #FCA5A5;
+}
+
+/* Nav Item in Sidebar */
+.nav-item-pro {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.5rem;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.82rem;
+  color: #4B5563;
+  font-weight: 500;
+  transition: all 0.15s;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  border-left: 3px solid transparent;
+}
+
+.nav-item-pro:hover {
+  background-color: #F3F4F6;
+  color: #101520;
+}
+
+.nav-item-pro.active {
+  background-color: #EFF6FF;
+  color: #2563EB;
+  font-weight: 600;
+  border-left-color: #2563EB;
+}
+
+/* Variation 1 Scoped Overrides */
+.variation1-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.variation1-wrapper textarea,
+.variation1-wrapper select {
+  background-color: #FFFFFF !important;
+  border: 1px solid #D1D5DB !important;
+  border-radius: 0.5rem !important;
+  color: #101520 !important;
+  font-family: 'Inter', sans-serif !important;
+  font-size: 0.875rem !important;
+  padding: 0.55rem 0.75rem !important;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.variation1-wrapper input:focus,
+.variation1-wrapper textarea:focus,
+.variation1-wrapper select:focus {
+  outline: none !important;
+  border-color: #2563EB !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+}
+
+/* Risk Box ISTISAN */
+#istisan-risk-box {
+  background-color: #FFFFFF !important;
+  border-radius: 0.75rem !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+}
+#istisan-risk-box.border-emerald-500 {
+  border-color: #10B981 !important;
+  background-color: #F0FDF4 !important;
+}
+#istisan-risk-box.border-amber-500 {
+  border-color: #F59E0B !important;
+  background-color: #FFFBEB !important;
+}
+#istisan-risk-box.border-red-500 {
+  border-color: #EF4444 !important;
+  background-color: #FEF2F2 !important;
+}
+
+/* Print Optimization */
+@media print {
+  body {
+    background-color: white !important;
+    color: black !important;
+    font-size: 10pt !important;
+  }
+  header, nav, aside, footer, .print\:hidden {
+    display: none !important;
+  }
+  .print\:block {
+    display: block !important;
+  }
+  section {
+    page-break-inside: avoid;
+    border: 1px solid #E5E7EB !important;
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+    margin-bottom: 1.5rem !important;
+  }
+  table { page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+}
