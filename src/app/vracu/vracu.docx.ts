@@ -653,7 +653,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 ['ID', 'Azione / motivazione', 'Priorità', 'Responsabile', 'Scadenza', 'Evidenza di chiusura'],
                 m.cap9.misureCorrettive.map((c) => [c.id, c.azioneMotivazione, c.priorita, c.responsabile, c.scadenza, c.evidenzaChiusura])
               )
-            : pBody('Nessuna azione correttiva straordinaria richiesta; mantenere programma ordinario.'),
+            : pBody('Nessuna azione correttiva selezionata nella checklist delle azioni correttive; mantenere programma ordinario.'),
           pHeading2('9.2–9.4 Manutenzione, monitoraggio, frequenze'),
           createStyledTable(
             ['Attività / parametro', 'Punto / sistema', 'Frequenza e criterio', 'Responsabile', 'Registrazione'],

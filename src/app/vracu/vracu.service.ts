@@ -1,8 +1,10 @@
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
+  AlertThresholdsPreferences,
   ArchivedSurveySummary,
   BeforeInstallPromptEvent,
   CloudSurveySummary,
+  CorrectiveActionPriority,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
@@ -12,6 +14,7 @@ import {
   MaterialBiocideCompatibilityItem,
   PlantPresenceFourState,
   RiskEvaluation,
+  SelectedCorrectiveAction,
   ThreeStageRiskNode,
   UncompiledFieldItem,
   VracuChecklistData,
@@ -22,8 +25,10 @@ import {
 import {
   applySection8AutoRules,
   applyStructuralTemplate,
+  areAlertThresholdsDefault,
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
+  buildRecommendedCorrectiveActions,
   calculateDisinfectionKinetics,
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -31,15 +36,22 @@ import {
   calculatePlantRisk,
   collectUncompiledFields,
   createBlankResetChecklistData,
+  createDefaultThreeStageNodes,
   createDemoChecklistData,
   createInitialChecklistData,
   evaluateMaterialBiocideCompatibility,
+  getDefaultLegionellaLimit,
+  getRecommendedCorrectiveActionIds,
   isUnverifiedState,
   normalizeLeadPipeState,
+  recalculateSurveyForAlertThresholds,
+  recalculateThreeStageNode,
+  sanitizeAlertThresholds,
   syncPlantPresence,
+  toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import { generateVracuPdf } from './vracu.pdf';
 import { generateVracuWordDoc } from './vracu.docx';
 import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
@@ -48,6 +60,7 @@ import { generateStandaloneHtml } from './vracu.html-export';
 const LOCAL_STORAGE_KEY = 'vracu_checklist_current_v1';
 const SNAPSHOTS_STORAGE_KEY = 'vracu_history_snapshots_v1';
 const ARCHIVE_STORAGE_KEY = 'vracu_surveys_archive_v1';
+const ALERT_THRESHOLDS_STORAGE_KEY = 'vracu_alert_thresholds_v1';
 const SURVEY_PREFIX = 'vracu_survey_';
 const MAX_SNAPSHOTS = 15;
 
@@ -68,6 +81,7 @@ export class VracuService {
   readonly isPhotoModalOpen = signal<boolean>(false);
   readonly isUniversalPcModalOpen = signal<boolean>(false);
   readonly isResetConfirmModalOpen = signal<boolean>(false);
+  readonly isSettingsModalOpen = signal<boolean>(false);
   readonly deferredInstallPrompt = signal<BeforeInstallPromptEvent | null>(null);
   readonly isPwaInstalled = signal<boolean>(false);
   readonly canInstallPwa = computed<boolean>(() => !!this.deferredInstallPrompt());
@@ -79,6 +93,15 @@ export class VracuService {
   readonly cloudSurveys = signal<CloudSurveySummary[]>([]);
   readonly cloudSyncError = signal<string>('');
   readonly saveMessage = signal<string>('');
+  readonly toastType = signal<'success' | 'error' | 'warning'>('success');
+  readonly pendingConfirm = signal<{
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    isDanger?: boolean;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   readonly saveStatus = signal<'saved' | 'saving' | 'error' | 'idle'>('idle');
   readonly lastSavedTimestamp = signal<string>('');
   readonly autoSaveIntervalSec = signal<number>(30); // 15, 30, 60 seconds
@@ -89,6 +112,10 @@ export class VracuService {
   readonly generatingComponentId = signal<string | null>(null);
   readonly isGeneratingAllComponents = signal<boolean>(false);
   readonly isGeneratingCap5 = signal<boolean>(false);
+
+  // Persisted Custom Alert Threshold Preferences (Temperature & Legionella concentrations)
+  readonly alertThresholds = signal<AlertThresholdsPreferences>(this.loadAlertThresholds());
+  readonly hasCustomAlertThresholds = computed<boolean>(() => !areAlertThresholdsDefault(this.alertThresholds()));
 
   // Form State Signal initialized with local storage or initial defaults
   readonly data = signal<VracuChecklistData>(this.loadInitialData());
@@ -126,6 +153,7 @@ export class VracuService {
       'sec-8': true,
       'sec-9': true,
       'sec-10': true,
+      'sec-azioni': true,
       'sec-11': true
     };
     this.collapsedSections.set(all);
@@ -138,6 +166,14 @@ export class VracuService {
       [sectionId]: collapsed
     }));
   }
+
+  readonly recommendedActionIds = computed<string[]>(() => {
+    return getRecommendedCorrectiveActionIds(this.data(), this.alertThresholds());
+  });
+
+  readonly selectedCorrectiveActions = computed<SelectedCorrectiveAction[]>(() => {
+    return this.data().selectedCorrectiveActions || [];
+  });
 
   // Real-time risk evaluation computed for each plant separately (strict Allegato 12 LG 7 maggio 2015)
   readonly riskAf = computed<RiskEvaluation>(() => {
@@ -171,7 +207,7 @@ export class VracuService {
 
   // Global Risk Assessment according to Rapporti ISTISAN 22/32 & D.Lgs. 18/2023
   readonly istisanRisk = computed<IstisanRiskAssessment>(() => {
-    return calculateIstisanRisk(this.data());
+    return calculateIstisanRisk(this.data(), this.alertThresholds());
   });
 
   // Prevalenza del lotto microbiologico (Sezione 8.8) con soglie 20% (Tabella 6) e 30% (Tabella 11)
@@ -179,7 +215,8 @@ export class VracuService {
     return calculateLotPrevalence(
       this.data().legionellaRows,
       this.data().structure.tabellaRiferimento || 'TABELLA_6',
-      this.data().structure.classePriorita
+      this.data().structure.classePriorita,
+      this.alertThresholds()
     );
   });
 
@@ -219,7 +256,7 @@ export class VracuService {
 
   // Diagnostic issues
   readonly diagnosticIssues = computed<DiagnosticIssue[]>(() => {
-    return validateSurveyState(this.data());
+    return validateSurveyState(this.data(), this.alertThresholds());
   });
 
   readonly errorCount = computed<number>(() => {
@@ -292,6 +329,14 @@ export class VracuService {
 
       // 5. Cross-tab synchronization via storage event
       window.addEventListener('storage', (event: StorageEvent) => {
+        if (event.key === ALERT_THRESHOLDS_STORAGE_KEY && event.newValue) {
+          try {
+            const parsedPrefs = JSON.parse(event.newValue);
+            this.alertThresholds.set(sanitizeAlertThresholds(parsedPrefs));
+          } catch (e) {
+            console.warn('Cross-tab alert thresholds sync error:', e);
+          }
+        }
         if (event.key === LOCAL_STORAGE_KEY && event.newValue) {
           try {
             const remoteData = JSON.parse(event.newValue);
@@ -472,6 +517,79 @@ export class VracuService {
     this.showSaveNotification(active ? 'Salvataggio automatico periodico ATTIVATO.' : 'Salvataggio automatico periodico SOSPESO.');
   }
 
+  // --- ALERT THRESHOLD PREFERENCES (Temperature ACS/AFS & Legionella concentrations) ---
+  loadAlertThresholds(): AlertThresholdsPreferences {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const raw = window.localStorage.getItem(ALERT_THRESHOLDS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return sanitizeAlertThresholds(parsed);
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to parse alert thresholds from localStorage:', e);
+      }
+    }
+    return { ...DEFAULT_ALERT_THRESHOLDS };
+  }
+
+  private persistAlertThresholds(prefs: AlertThresholdsPreferences): boolean {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    try {
+      window.localStorage.setItem(ALERT_THRESHOLDS_STORAGE_KEY, JSON.stringify(prefs));
+      return true;
+    } catch (e) {
+      console.warn('Failed to persist alert thresholds:', e);
+      return false;
+    }
+  }
+
+  updateAlertThresholds(
+    next: Partial<AlertThresholdsPreferences>,
+    options: { applyToCurrentSurvey?: boolean } = { applyToCurrentSurvey: true }
+  ): AlertThresholdsPreferences {
+    const normalized = sanitizeAlertThresholds({
+      ...this.alertThresholds(),
+      ...next,
+      updatedAt: new Date().toISOString()
+    });
+    this.alertThresholds.set(normalized);
+    this.persistAlertThresholds(normalized);
+
+    if (options.applyToCurrentSurvey !== false) {
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), normalized, {
+        syncLegionellaRowLimits: true
+      });
+      this.data.set(updatedData);
+    }
+
+    this.showSaveNotification(
+      `Soglie di allerta salvate: ACS ≥ ${normalized.acsErogazioneMinC}°C · AFS ≤ ${normalized.afsMaxC}°C · Legionella < ${normalized.legionellaOrdinarioUfcL} UFC/L.`
+    );
+    return normalized;
+  }
+
+  resetAlertThresholds(applyToCurrentSurvey = true): AlertThresholdsPreferences {
+    const defaults: AlertThresholdsPreferences = {
+      ...DEFAULT_ALERT_THRESHOLDS,
+      updatedAt: new Date().toISOString()
+    };
+    this.alertThresholds.set(defaults);
+    this.persistAlertThresholds(defaults);
+
+    if (applyToCurrentSurvey) {
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), defaults, {
+        syncLegionellaRowLimits: true
+      });
+      this.data.set(updatedData);
+    }
+
+    this.showSaveNotification('Soglie di allerta ripristinate ai valori normativi predefiniti (LG 2015 / D.Lgs. 18/2023).');
+    return defaults;
+  }
+
   runPeriodicAutoSave(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
@@ -556,15 +674,43 @@ export class VracuService {
     }
   }
 
-  restoreSnapshot(snapshot: VracuSnapshot): void {
-    if (!confirm(`Sei sicuro di voler ripristinare lo snapshot del ${new Date(snapshot.timestamp).toLocaleString('it-IT')} per "${snapshot.denominazione}"? I dati attuali non salvati verranno sostituiti.`)) {
-      return;
+  openConfirmModal(config: {
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    isDanger?: boolean;
+    onConfirm: () => void | Promise<void>;
+  }): void {
+    this.pendingConfirm.set(config);
+  }
+
+  cancelConfirmModal(): void {
+    this.pendingConfirm.set(null);
+  }
+
+  async confirmPendingAction(): Promise<void> {
+    const current = this.pendingConfirm();
+    this.pendingConfirm.set(null);
+    if (current) {
+      await current.onConfirm();
     }
-    // Save current as a safety snapshot before restoring
-    this.createSnapshot('manuale', this.data());
-    this.data.set(JSON.parse(JSON.stringify(snapshot.data)));
-    this.isSnapshotModalOpen.set(false);
-    this.showSaveNotification(`Snapshot ripristinato con successo: ${snapshot.formattedTime} - ${snapshot.denominazione}`);
+  }
+
+  restoreSnapshot(snapshot: VracuSnapshot): void {
+    this.openConfirmModal({
+      title: 'Ripristina Snapshot',
+      message: `Sei sicuro di voler ripristinare lo snapshot del ${new Date(snapshot.timestamp).toLocaleString('it-IT')} per "${snapshot.denominazione}"? I dati attuali non salvati verranno sostituiti (verrà creato uno snapshot di sicurezza).`,
+      confirmLabel: 'Ripristina Snapshot',
+      onConfirm: () => {
+        this.createSnapshot('manuale', this.data());
+        const cloned = JSON.parse(JSON.stringify(snapshot.data)) as VracuChecklistData;
+        this.sanitizeLoadedData(cloned);
+        this.data.set(cloned);
+        this.isSnapshotModalOpen.set(false);
+        this.showSaveNotification(`Snapshot ripristinato con successo: ${snapshot.formattedTime} - ${snapshot.denominazione}`);
+      }
+    });
   }
 
   deleteSnapshot(id: string): void {
@@ -577,12 +723,19 @@ export class VracuService {
   }
 
   clearSnapshots(): void {
-    if (!confirm('Vuoi cancellare tutti gli snapshot salvati nello storico di recupero?')) return;
-    this.snapshots.set([]);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
-    }
-    this.showSaveNotification('Storico snapshot ripulito.');
+    this.openConfirmModal({
+      title: 'Svuota Storico Snapshot',
+      message: 'Vuoi cancellare tutti gli snapshot salvati nello storico di recupero?',
+      confirmLabel: 'Cancella Tutto',
+      isDanger: true,
+      onConfirm: () => {
+        this.snapshots.set([]);
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
+        }
+        this.showSaveNotification('Storico snapshot ripulito.', 'warning');
+      }
+    });
   }
 
   // --- CLOUD SYNC & REPOSITORY (Express /api/surveys) ---
@@ -640,57 +793,60 @@ export class VracuService {
     }
   }
 
-  async loadFromCloud(id: string): Promise<boolean> {
-    if (!confirm('Vuoi caricare questo sopralluogo dal Cloud? I dati attuali non salvati verranno sovrascritti (verrà comunque creato uno snapshot di sicurezza).')) {
-      return false;
-    }
-
-    this.isCloudSyncing.set(true);
-    try {
-      // Create safety snapshot
-      this.createSnapshot('manuale', this.data());
-
-      const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`);
-      if (!res.ok) throw new Error(`Errore HTTP ${res.status}`);
-
-      const result = await res.json();
-      if (result.success && result.survey) {
-        this.sanitizeLoadedData(result.survey);
-        this.data.set(result.survey);
-        this.showSaveNotification(`Sopralluogo "${result.survey.general?.denominazione || id}" caricato dal cloud!`);
-        this.isCloudModalOpen.set(false);
-        return true;
+  loadFromCloud(id: string): void {
+    this.openConfirmModal({
+      title: 'Carica Sopralluogo dal Cloud',
+      message: 'Vuoi caricare questo sopralluogo dal Cloud? I dati attuali non salvati verranno sovrascritti (verrà comunque creato uno snapshot di sicurezza).',
+      confirmLabel: 'Carica dal Cloud',
+      onConfirm: async () => {
+        this.isCloudSyncing.set(true);
+        try {
+          this.createSnapshot('manuale', this.data());
+          const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`);
+          if (!res.ok) throw new Error(`Errore HTTP ${res.status}`);
+          const result = await res.json();
+          if (result.success && result.survey) {
+            this.sanitizeLoadedData(result.survey);
+            this.data.set(result.survey);
+            this.showSaveNotification(`Sopralluogo "${result.survey.general?.denominazione || id}" caricato dal cloud!`);
+            this.isCloudModalOpen.set(false);
+            return;
+          }
+          throw new Error(result.error || 'Dati non validi ricevuti dal cloud');
+        } catch (err: unknown) {
+          console.error('Load from cloud failed:', err);
+          const msg = err instanceof Error ? err.message : String(err);
+          this.showSaveNotification(`Errore nel caricamento dal cloud: ${msg}`, 'error');
+        } finally {
+          this.isCloudSyncing.set(false);
+        }
       }
-      throw new Error(result.error || 'Dati non validi ricevuti dal cloud');
-    } catch (err: unknown) {
-      console.error('Load from cloud failed:', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`Errore nel caricamento dal cloud: ${msg}`);
-      return false;
-    } finally {
-      this.isCloudSyncing.set(false);
-    }
+    });
   }
 
-  async deleteFromCloud(id: string): Promise<boolean> {
-    if (!confirm('Sei sicuro di voler eliminare definitivamente questo sopralluogo dal server cloud?')) {
-      return false;
-    }
-
-    try {
-      const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
-      });
-      if (res.ok) {
-        this.showSaveNotification('Sopralluogo rimosso dal cloud.');
-        await this.fetchCloudSurveys();
-        return true;
+  deleteFromCloud(id: string): void {
+    this.openConfirmModal({
+      title: 'Elimina dal Server Cloud',
+      message: 'Sei sicuro di voler eliminare definitivamente questo sopralluogo dal server cloud?',
+      confirmLabel: 'Elimina dal Cloud',
+      isDanger: true,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+          });
+          if (res.ok) {
+            this.showSaveNotification('Sopralluogo rimosso dal cloud.', 'warning');
+            await this.fetchCloudSurveys();
+          } else {
+            this.showSaveNotification(`Errore eliminazione dal cloud (HTTP ${res.status}).`, 'error');
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.showSaveNotification(`Errore eliminazione: ${msg}`, 'error');
+        }
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`Errore eliminazione: ${msg}`);
-    }
-    return false;
+    });
   }
 
   // --- GOOGLE DRIVE & EXTERNAL BACKUP EXPORT ---
@@ -729,8 +885,8 @@ export class VracuService {
     this.showSaveNotification(`File di backup per Google Drive pronto: ${filename}`);
   }
 
-  openGoogleDrive(): void {
-    window.open('https://drive.google.com/drive/u/0/my-drive', '_blank', 'noopener,noreferrer');
+  notifyGoogleDriveReady(): void {
+    this.showSaveNotification('Usa il collegamento diretto a Google Drive dopo aver scaricato il pacchetto JSON.');
   }
 
   private sanitizeLoadedData(data: VracuChecklistData): void {
@@ -863,6 +1019,21 @@ export class VracuService {
     if (!data.photos) {
       data.photos = [];
     }
+    // Enforce exact 3-stage PSA matrix invariants (locked G0, integer C deltaP, R_post) on any loaded/imported survey
+    data.threeStageRiskNodes =
+      Array.isArray(data.threeStageRiskNodes) && data.threeStageRiskNodes.length > 0
+        ? data.threeStageRiskNodes.map(recalculateThreeStageNode)
+        : createDefaultThreeStageNodes();
+
+    // Normalize disinfection kinetics and cached ISTISAN assessment on load
+    if (data.disinfectionKinetics) {
+      data.disinfectionKinetics = calculateDisinfectionKinetics(data.disinfectionKinetics);
+    }
+    if (!Array.isArray(data.selectedCorrectiveActions)) {
+      data.selectedCorrectiveActions = [];
+    }
+    const activeThresholds = this.alertThresholds ? this.alertThresholds() : DEFAULT_ALERT_THRESHOLDS;
+    data.istisanAssessment = calculateIstisanRisk(data, activeThresholds);
   }
 
   private loadInitialData(): VracuChecklistData {
@@ -1100,33 +1271,98 @@ export class VracuService {
     this.data.update((d) => {
       const nodes = (d.threeStageRiskNodes || []).map((node) => {
         if (node.nodoId === nodoId) {
-          const updated = { ...node, ...partial };
-          const p0 = updated.probabilitaIniziale || 1;
-          const g0 = updated.gravitaIniziale || 1; // G0 locked across all stages (G0 = G_res = G_post)
-          updated.gravitaIniziale = g0;
-
-          // Stadio 1: R0 = P0 x G0
-          updated.rischioIniziale = p0 * g0;
-          updated.livelloIniziale = updated.rischioIniziale >= 13 ? 'ALTO' : updated.rischioIniziale >= 7 ? 'MEDIO' : 'BASSO';
-
-          // Stadio 2: C factor in {1, 2, 3} acting on P
-          const c = updated.efficaciaControlloC || 1;
-          const deltaP = c === 3 ? 2 : (c === 2 ? 1 : 0);
-          const pRes = Math.max(1, p0 - deltaP);
-          updated.rischioResiduo = pRes * g0;
-          updated.livelloResiduo = updated.rischioResiduo >= 13 ? 'ALTO' : updated.rischioResiduo >= 7 ? 'MEDIO' : 'BASSO';
-
-          // Stadio 3: Rilievo post-intervento R_post = P_post x G0
-          const pPost = Math.max(1, pRes - 1);
-          updated.rischioPostIntervento = pPost * g0;
-          updated.livelloPostIntervento = updated.rischioPostIntervento >= 13 ? 'ALTO' : updated.rischioPostIntervento >= 7 ? 'MEDIO' : 'BASSO';
-
-          return updated;
+          return recalculateThreeStageNode({ ...node, ...partial });
         }
         return node;
       });
       return { ...d, threeStageRiskNodes: nodes };
     });
+  }
+
+  toggleCorrectiveAction(catalogId: string): void {
+    const item = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === catalogId);
+    if (!item) return;
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: toggleCorrectiveActionInList(
+        d.selectedCorrectiveActions || [],
+        item,
+        d
+      )
+    }));
+  }
+
+  selectRecommendedCorrectiveActions(): void {
+    let addedCount = 0;
+    this.data.update((d) => {
+      const existing = d.selectedCorrectiveActions || [];
+      const existingIds = new Set(existing.map((a) => a.catalogId || a.id));
+      const recommended = buildRecommendedCorrectiveActions(d, this.alertThresholds()).filter(
+        (rec) => !existingIds.has(rec.catalogId || rec.id)
+      );
+      addedCount = recommended.length;
+      return {
+        ...d,
+        selectedCorrectiveActions: [...existing, ...recommended]
+      };
+    });
+    this.showSaveNotification(
+      addedCount > 0
+        ? `Aggiunte ${addedCount} azioni correttive consigliate al piano d'intervento.`
+        : 'Tutte le azioni correttive consigliate dai rilievi sono già selezionate.'
+    );
+  }
+
+  clearSelectedCorrectiveActions(): void {
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: []
+    }));
+    this.showSaveNotification('Tutte le azioni correttive selezionate sono state rimosse.');
+  }
+
+  updateSelectedCorrectiveAction(id: string, patch: Partial<SelectedCorrectiveAction>): void {
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      )
+    }));
+  }
+
+  addCustomCorrectiveAction(input: {
+    title: string;
+    description: string;
+    priorita: CorrectiveActionPriority;
+    responsabile: string;
+    scadenza: string;
+    evidenzaChiusura?: string;
+  }): void {
+    const cleanTitle = input.title.trim();
+    if (!cleanTitle) return;
+    const newAction: SelectedCorrectiveAction = {
+      id: `AC-CUST-${Date.now().toString().slice(-4)}-${Math.random().toString(36).substring(2, 5).toUpperCase()}`,
+      category: 'custom',
+      title: cleanTitle,
+      description: input.description.trim() || cleanTitle,
+      priorita: input.priorita || 'Media',
+      responsabile: input.responsabile.trim() || this.data().general?.gidi?.denominazioneReferente || this.data().general?.referente || 'GIDI / Gestore',
+      scadenza: input.scadenza.trim() || 'Entro 60 giorni',
+      evidenzaChiusura: input.evidenzaChiusura?.trim() || 'Verbale di intervento e verifica chiusura',
+      isCustom: true
+    };
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), newAction]
+    }));
+    this.showSaveNotification(`Azione correttiva personalizzata "${cleanTitle}" aggiunta al report finale.`);
+  }
+
+  removeSelectedCorrectiveAction(id: string): void {
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).filter((a) => a.id !== id)
+    }));
   }
 
   loadDemo(): void {
@@ -1144,7 +1380,14 @@ export class VracuService {
     if (createSafetySnapshot) {
       this.createSnapshot('manuale', this.data());
     }
+    const thresholds = this.alertThresholds();
+    const defaultLimit = getDefaultLegionellaLimit('TABELLA_6', 'NON_VERIFICATO', thresholds);
     const blank = createBlankResetChecklistData();
+    blank.legionellaRows = blank.legionellaRows.map((row) => ({
+      ...row,
+      limiteRiferimento: defaultLimit
+    }));
+    blank.istisanAssessment = calculateIstisanRisk(blank, thresholds);
     this.data.set(blank);
     this.collapsedSections.set({});
     this.activeSection.set('sec-1');
@@ -1199,7 +1442,7 @@ export class VracuService {
     } catch (e: unknown) {
       console.error('Error generating standalone HTML:', e);
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`Errore esportazione HTML: ${msg}`);
+      this.showSaveNotification(`Errore esportazione HTML: ${msg}`, 'error');
     }
   }
 
@@ -1232,7 +1475,7 @@ export class VracuService {
     } catch (e: unknown) {
       console.error('Error generating PDF:', e);
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`Errore durante la generazione del PDF: ${msg}`);
+      this.showSaveNotification(`Errore durante la generazione del PDF: ${msg}`, 'error');
     }
   }
 
@@ -1252,7 +1495,7 @@ export class VracuService {
     } catch (e: unknown) {
       console.error('Error generating Word document:', e);
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`Errore durante la generazione del file Word: ${msg}`);
+      this.showSaveNotification(`Errore durante la generazione del file Word: ${msg}`, 'error');
     }
   }
 
@@ -1265,7 +1508,7 @@ export class VracuService {
     } catch (e: unknown) {
       console.error('Error generating Excel/ODS:', e);
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`Errore esportazione foglio di calcolo: ${msg}`);
+      this.showSaveNotification(`Errore esportazione foglio di calcolo: ${msg}`, 'error');
     }
   }
 
@@ -1311,7 +1554,7 @@ export class VracuService {
       throw new Error('Formato JSON non compatibile con lo schema VRACU.');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`Errore di importazione: ${msg}`);
+      this.showSaveNotification(`Errore di importazione: ${msg}`, 'error');
       return false;
     }
   }
@@ -1370,12 +1613,13 @@ export class VracuService {
       // Save individual survey payload
       window.localStorage.setItem(SURVEY_PREFIX + surveyId, JSON.stringify(payload));
 
-      const errors = validateSurveyState(payload);
+      const thresholds = this.alertThresholds();
+      const errors = validateSurveyState(payload, thresholds);
       const af = calculatePlantRisk('FR_AF', payload.frAnswers, true);
       const ac = calculatePlantRisk('FR_AC', payload.frAnswers, true);
       const tc = calculatePlantRisk('FR_TC', payload.frAnswers, payload.coolingTowers.presente);
       const ia = calculatePlantRisk('FR_IA', payload.frAnswers, payload.aeraulic.presente);
-      const istisan = calculateIstisanRisk(payload);
+      const istisan = calculateIstisanRisk(payload, thresholds);
 
       const summary: ArchivedSurveySummary = {
         id: surveyId,
@@ -1452,7 +1696,7 @@ export class VracuService {
       return true;
     } catch (e) {
       console.error('switchArchivedSurvey failed:', e);
-      alert('Errore nel caricamento del sopralluogo dall\'archivio locale.');
+      this.showSaveNotification('Errore nel caricamento del sopralluogo dall\'archivio locale.', 'error');
       return false;
     }
   }
@@ -1510,27 +1754,32 @@ export class VracuService {
   }
 
   deleteArchivedSurvey(surveyId: string): void {
-    if (!confirm('Sei sicuro di voler eliminare definitivamente questo sopralluogo dall\'archivio locale?')) {
-      return;
-    }
-    try {
-      window.localStorage.removeItem(SURVEY_PREFIX + surveyId);
-      const updated = this.archivedSurveys().filter((s) => s.id !== surveyId);
-      this.archivedSurveys.set(updated);
-      window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(updated));
+    this.openConfirmModal({
+      title: 'Elimina Sopralluogo dall\'Archivio',
+      message: 'Sei sicuro di voler eliminare definitivamente questo sopralluogo dall\'archivio locale?',
+      confirmLabel: 'Elimina Definitivamente',
+      isDanger: true,
+      onConfirm: () => {
+        try {
+          window.localStorage.removeItem(SURVEY_PREFIX + surveyId);
+          const updated = this.archivedSurveys().filter((s) => s.id !== surveyId);
+          this.archivedSurveys.set(updated);
+          window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(updated));
 
-      // If the deleted survey was the current one, load another or create fresh
-      if (this.data().surveyId === surveyId) {
-        if (updated.length > 0) {
-          this.switchArchivedSurvey(updated[0].id);
-        } else {
-          this.createNewSurvey();
+          if (this.data().surveyId === surveyId) {
+            if (updated.length > 0) {
+              this.switchArchivedSurvey(updated[0].id);
+            } else {
+              this.createNewSurvey();
+            }
+          }
+          this.showSaveNotification('Sopralluogo eliminato dall\'archivio.', 'warning');
+        } catch (e) {
+          console.error('deleteArchivedSurvey failed:', e);
+          this.showSaveNotification('Errore durante l\'eliminazione dall\'archivio locale.', 'error');
         }
       }
-      this.showSaveNotification('Sopralluogo eliminato dall\'archivio.');
-    } catch (e) {
-      console.error('deleteArchivedSurvey failed:', e);
-    }
+    });
   }
 
   exportArchiveJson(): void {
@@ -1586,7 +1835,7 @@ export class VracuService {
       throw new Error('File non riconosciuto come archivio VRACU valido.');
     } catch (e) {
       console.error('importArchiveJson error:', e);
-      alert('Errore durante l\'importazione dell\'archivio: formato non valido.');
+      this.showSaveNotification('Errore durante l\'importazione dell\'archivio: formato non valido.', 'error');
       return false;
     }
   }
@@ -1651,7 +1900,7 @@ export class VracuService {
 
   async processImageUpload(file: File, sectionRef = 'generale', componentLabel = 'Rilievo di campo'): Promise<void> {
     if (!file || !file.type.startsWith('image/')) {
-      alert('Seleziona un file immagine valido (JPG, PNG, WebP).');
+      this.showSaveNotification('Seleziona un file immagine valido (JPG, PNG, WebP).', 'warning');
       return;
     }
 
@@ -1668,7 +1917,7 @@ export class VracuService {
       this.addPhoto(newPhoto);
     } catch (e) {
       console.error('Error compressing image:', e);
-      alert('Impossibile elaborare l\'immagine.');
+      this.showSaveNotification('Impossibile elaborare l\'immagine.', 'error');
     }
   }
 
@@ -1719,20 +1968,24 @@ export class VracuService {
 
   // --- STRUCTURAL TEMPLATES ---
   applyTemplate(templateType: VracuTemplateType): void {
-    if (!confirm('Vuoi applicare questo modello preimpostato? Verranno impostati i parametri tipici di struttura (potrai comunque modificarli liberamente).')) {
-      return;
-    }
-    const updated = applyStructuralTemplate(this.data(), templateType);
-    this.data.set(updated);
-    this.isTemplateModalOpen.set(false);
-    this.saveNow('manuale');
-    const label =
-      templateType === 'sanitaria_rsa'
-        ? 'Struttura Sanitaria / RSA'
-        : templateType === 'recettivo_hotel'
-        ? 'Struttura Ricettiva / Hotel'
-        : 'Edificio Terziario / Uffici';
-    this.showSaveNotification(`Template "${label}" applicato con successo.`);
+    this.openConfirmModal({
+      title: 'Applica Template Struttura',
+      message: 'Vuoi applicare questo modello preimpostato? Verranno impostati i parametri tipici di struttura (potrai comunque modificarli liberamente).',
+      confirmLabel: 'Applica Template',
+      onConfirm: () => {
+        const updated = applyStructuralTemplate(this.data(), templateType);
+        this.data.set(updated);
+        this.isTemplateModalOpen.set(false);
+        this.saveNow('manuale');
+        const label =
+          templateType === 'sanitaria_rsa'
+            ? 'Struttura Sanitaria / RSA'
+            : templateType === 'recettivo_hotel'
+            ? 'Struttura Ricettiva / Hotel'
+            : 'Edificio Terziario / Uffici';
+        this.showSaveNotification(`Template "${label}" applicato con successo.`);
+      }
+    });
   }
 
   // --- VIEW TOGGLES FOR FIELD MEASUREMENTS ---
@@ -1747,7 +2000,7 @@ export class VracuService {
   // --- AUTOMATIC CROSS-SECTION HOOKS (SECTION 8 -> SECTION 5 & SECTION 7) ---
   runSection8AutoRules(): void {
     const current = this.data();
-    const { updatedData, notifications } = applySection8AutoRules(current);
+    const { updatedData, notifications } = applySection8AutoRules(current, this.alertThresholds());
     this.data.set({ ...updatedData });
     if (notifications.length > 0) {
       this.showSaveNotification(`Sincronizzazione automatica: ${notifications.join(' · ')}`);
@@ -1856,7 +2109,8 @@ export class VracuService {
     }
   }
 
-  showSaveNotification(msg: string): void {
+  showSaveNotification(msg: string, type: 'success' | 'error' | 'warning' = 'success'): void {
+    this.toastType.set(type);
     this.saveMessage.set(msg);
     setTimeout(() => {
       if (this.saveMessage() === msg) {

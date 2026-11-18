@@ -337,12 +337,20 @@ import { formatFourStateLabel } from '../vracu.logic';
                       <span [class]="nodo.livelloResiduo === 'ALTO' ? 'text-red-600' : nodo.livelloResiduo === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
                         {{ nodo.rischioResiduo }}/25 ({{ nodo.livelloResiduo }})
                       </span>
+                      <div class="text-[10px] font-normal text-stone-500">
+                        {{ nodo.probabilitaResidua ?? nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
+                      </div>
                     </td>
                     <td class="p-2 border-r border-stone-300 text-[11px] text-stone-700">
                       {{ nodo.azioneMiglioramento }}
                     </td>
                     <td class="p-2 text-center font-mono font-bold">
-                      <span class="text-emerald-700">{{ nodo.rischioPostIntervento }}/25 ({{ nodo.livelloPostIntervento }})</span>
+                      <span [class]="nodo.livelloPostIntervento === 'ALTO' ? 'text-red-600' : nodo.livelloPostIntervento === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
+                        {{ nodo.rischioPostIntervento }}/25 ({{ nodo.livelloPostIntervento }})
+                      </span>
+                      <div class="text-[10px] font-normal text-stone-500">
+                        {{ nodo.probabilitaPostIntervento ?? nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
+                      </div>
                     </td>
                   </tr>
                 }
@@ -509,6 +517,49 @@ import { formatFourStateLabel } from '../vracu.logic';
                 }
               }
             </div>
+          </section>
+
+          <!-- AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO -->
+          <section class="mb-6 pb-5 border-b border-stone-200">
+            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+              PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ (vracuService.data().selectedCorrectiveActions || []).length }})
+            </h2>
+            @let selectedActions = vracuService.data().selectedCorrectiveActions || [];
+            @if (selectedActions.length > 0) {
+              <div class="border border-stone-300 rounded overflow-hidden">
+                <table class="w-full text-[11px] border-collapse">
+                  <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[10px]">
+                    <tr>
+                      <th class="p-2 border-b border-r border-stone-300 text-left w-24">Codice</th>
+                      <th class="p-2 border-b border-r border-stone-300 text-left">Azione Correttiva / Dettaglio</th>
+                      <th class="p-2 border-b border-r border-stone-300 text-left w-28">Priorità</th>
+                      <th class="p-2 border-b border-r border-stone-300 text-left w-36">Responsabile</th>
+                      <th class="p-2 border-b border-stone-300 text-left w-28">Scadenza</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (act of selectedActions; track act.id) {
+                      <tr class="border-t border-stone-200 odd:bg-white even:bg-stone-50/70">
+                        <td class="p-2 border-r border-stone-200 font-mono font-bold text-slate-900 align-top">{{ act.id }}</td>
+                        <td class="p-2 border-r border-stone-200 align-top">
+                          <div class="font-bold text-slate-900">{{ act.title }}</div>
+                          @if (act.description && act.description !== act.title) {
+                            <div class="text-[10px] text-stone-600 mt-0.5">{{ act.description }}</div>
+                          }
+                        </td>
+                        <td class="p-2 border-r border-stone-200 align-top font-semibold text-stone-800">{{ act.priorita }}</td>
+                        <td class="p-2 border-r border-stone-200 align-top text-stone-700">{{ act.responsabile }}</td>
+                        <td class="p-2 align-top text-stone-700">{{ act.scadenza }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs text-stone-600 italic">
+                Nessuna azione correttiva selezionata nella sezione dedicata; il report riporta esclusivamente le azioni effettivamente spuntate dal tecnico.
+              </div>
+            }
           </section>
 
           <!-- SEZIONE 10: Firme e Chiusura Sopralluogo -->

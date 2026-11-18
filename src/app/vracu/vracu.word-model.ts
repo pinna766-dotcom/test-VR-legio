@@ -8,6 +8,7 @@ import {
   formatLeadPipeLabel,
   isUnverifiedState,
   normalizeLeadPipeState,
+  recalculateThreeStageNode,
   validateSurveyState
 } from './vracu.logic';
 import { PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
@@ -904,14 +905,19 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     }
   ];
 
-  const tabellaValutazione: WordRiskMatrixRow[] = (data.threeStageRiskNodes || []).map((n) => ({
-    sistemaId: `${n.nodoId.toUpperCase()} · ${n.nomeNodo}`,
-    pericoloEvento: n.descrizionePericolo,
-    evidenzaFonte: `P₀=${n.probabilitaIniziale}, G₀=${n.gravitaIniziale} → R₀=${n.rischioIniziale} (${n.livelloIniziale})`,
-    misurePresenti: `${n.misuraControllo} [Controllo C=${n.efficaciaControlloC}]`,
-    valutazioneMotivata: `R_res = ${n.rischioResiduo}/25 (${n.livelloResiduo}) · G₀ bloccata (${n.gravitaIniziale})`,
-    prioritaAzione: `${n.azioneMiglioramento} → R_post = ${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})`
-  }));
+  const tabellaValutazione: WordRiskMatrixRow[] = (data.threeStageRiskNodes || []).map((raw) => {
+    const n = recalculateThreeStageNode(raw);
+    const pRes = n.probabilitaResidua ?? Math.max(1, n.probabilitaIniziale - (n.efficaciaControlloC === 3 ? 2 : n.efficaciaControlloC === 2 ? 1 : 0));
+    const pPost = n.probabilitaPostIntervento ?? Math.max(1, pRes - 1);
+    return {
+      sistemaId: `${n.nodoId.toUpperCase()} · ${n.nomeNodo}`,
+      pericoloEvento: n.descrizionePericolo,
+      evidenzaFonte: `P₀=${n.probabilitaIniziale}, G₀=${n.gravitaIniziale} → R₀=${n.rischioIniziale} (${n.livelloIniziale})`,
+      misurePresenti: `${n.misuraControllo} [Controllo C=${n.efficaciaControlloC}]`,
+      valutazioneMotivata: `P_res=${pRes} × G₀=${n.gravitaIniziale} → R_res=${n.rischioResiduo}/25 (${n.livelloResiduo}) · G₀ bloccata`,
+      prioritaAzione: `${n.azioneMiglioramento} → P_post=${pPost} × G₀=${n.gravitaIniziale} → R_post=${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})`
+    };
+  });
 
   const criticitaPriorita = istisan.pericoli
     .map((p) => `${p.title} (${p.score}/5 - ${p.level}): ${p.criticalPoints.length > 0 ? p.criticalPoints.join('; ') : p.description}`)
@@ -1068,16 +1074,20 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     }
   ];
 
-  // Chapter 9
+  // Chapter 9 — populated strictly from user-selected corrective actions (+ Sez. 10 N.A. commitments)
   const misureCorrettive: WordCorrectiveActionRow[] = [];
-  for (const [idx, az] of istisan.azioniPrescritte.entries()) {
+  for (const act of data.selectedCorrectiveActions || []) {
+    const desc = act.description?.trim();
+    const title = act.title?.trim();
+    const azioneMotivazione =
+      desc && title && desc !== title ? `${title} — ${desc}` : title || desc || 'Azione correttiva';
     misureCorrettive.push({
-      id: `AC-${String(idx + 1).padStart(2, '0')}`,
-      azioneMotivazione: az,
-      priorita: istisan.livelloRischio === 'ALTO' ? 'Alta / Urgente' : istisan.livelloRischio === 'MEDIO' ? 'Media' : 'Ordinaria',
-      responsabile: gidi.denominazioneReferente || gen.referente || 'GIDI / Gestore',
-      scadenza: istisan.livelloRischio === 'ALTO' ? 'Entro 30 giorni' : 'Entro 90 giorni / programmata',
-      evidenzaChiusura: 'Registro manutenzione / rapporto verifica'
+      id: act.id,
+      azioneMotivazione,
+      priorita: act.priorita || 'Media',
+      responsabile: act.responsabile || gidi.denominazioneReferente || gen.referente || 'GIDI / Gestore',
+      scadenza: act.scadenza || 'Entro 60 giorni',
+      evidenzaChiusura: act.evidenzaChiusura || 'Registro manutenzione / rapporto verifica'
     });
   }
   for (const na of data.naCommitments || []) {
@@ -1166,7 +1176,9 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       },
       tabellaValutazione,
       criticitaPriorita,
-      rischioResiduo: `Il rischio residuo complessivo stimato risulta ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Affinché la stima resti valida è necessario mantenere operativi i controlli mensili delle temperature, il bilanciamento del ricircolo e i flussaggi programmati.`
+      rischioResiduo: istisan.isPreliminare
+        ? `Stima preliminare in attesa di verifica completa in sito: livello stimato ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Completare i rilievi in stato "Non verificato" prima della validazione definitiva del DVR.`
+        : `Il rischio residuo complessivo stimato risulta ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Affinché la stima resti valida è necessario mantenere operativi i controlli mensili delle temperature, il bilanciamento del ricircolo e i flussaggi programmati.`
     },
     cap7: {
       pianoCampionamento,
@@ -1191,8 +1203,8 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       esitoValutazione: `${istisan.giudizioSintetico} (Livello ISTISAN 22/32: ${istisan.livelloRischio} ${istisan.punteggioRischio}/25; Allegato 12: AFS ${riskAf.levelLabel}, ACS ${riskAc.levelLabel}).`,
       criticitaInterventiPrioritari:
         misureCorrettive.length > 0
-          ? `Interventi prioritari richiamati al Cap. 9: ${misureCorrettive.slice(0, 5).map((m) => `[${m.id}] ${m.azioneMotivazione}`).join(' · ')}.`
-          : 'Mantenimento delle misure ordinarie di autocontrollo e monitoraggio programmato.',
+          ? `Interventi prioritari selezionati al Cap. 9 (${misureCorrettive.length}): ${misureCorrettive.map((m) => `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza})`).join(' · ')}.`
+          : 'Nessuna azione correttiva selezionata nel piano d\'intervento; mantenere le misure ordinarie di autocontrollo e monitoraggio programmato.',
       aggiornamentoValutazione: `Riesame programmato annualmente o immediatamente in caso di modifiche impiantistiche, periodi di chiusura prolungati, anomalie analitiche o casi di legionellosi. Ultimo aggiornamento registrato: ${struct.dataUltimoDVRL || dateRef}.`,
       approvazione: {
         tecnicoNominativo: data.firme.tecnicoNome || gen.tecnico || '[DA COMPILARE]',

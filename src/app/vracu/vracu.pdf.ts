@@ -883,9 +883,43 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     margin: { left: margin, right: margin }
   });
 
-  // --- NEW PAGE FOR SEZIONE 10 & 11: NOTE, FIRME E MATRICE CONGRUENZA ---
+  // --- NEW PAGE FOR AZIONI CORRETTIVE SELEZIONATE, SEZIONE 10 & 11 ---
   doc.addPage();
   currentY = 16;
+
+  const selectedActions = data.selectedCorrectiveActions || [];
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`PIANO D'INTERVENTO · AZIONI CORRETTIVE SELEZIONATE (${selectedActions.length})`, margin, currentY);
+  currentY += 3;
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Codice', 'Azione Correttiva / Dettaglio', 'Priorità', 'Responsabile', 'Scadenza']],
+    body:
+      selectedActions.length > 0
+        ? selectedActions.map((act) => [
+            act.id,
+            act.description && act.description !== act.title ? `${act.title}\n${act.description}` : act.title,
+            act.priorita,
+            act.responsabile || '—',
+            act.scadenza || '—'
+          ])
+        : [['—', 'Nessuna azione correttiva selezionata nella checklist delle azioni correttive.', '—', '—', '—']],
+    theme: 'grid',
+    styles: { fontSize: 6.5, cellPadding: 1.5 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    columnStyles: {
+      0: { cellWidth: 22, fontStyle: 'bold' },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 32 },
+      4: { cellWidth: 24 }
+    },
+    margin: { left: margin, right: margin }
+  });
+
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);

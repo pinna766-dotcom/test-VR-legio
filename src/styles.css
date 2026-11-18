@@ -132,6 +132,10 @@ body {
     width: 100% !important;
   }
 
+  main > section {
+    display: block !important;
+  }
+
   /* Card and table boundaries */
   .section-card {
     border: 1px solid #CCCCCC !important;

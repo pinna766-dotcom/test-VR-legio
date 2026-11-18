@@ -4,11 +4,11 @@
   <!-- TOP APP BAR: LEGIONELLADVR PRO -->
   <header class="bg-[#101520] text-white p-5 sm:p-6 rounded-2xl mb-4 shadow-lg print:hidden flex flex-col xl:flex-row xl:items-center justify-between gap-4">
     <div>
-      <div class="flex items-center gap-2 mb-1">
-        <span class="text-[11px] font-bold tracking-widest uppercase text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/30">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <span class="text-[11px] font-bold tracking-widest uppercase text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/30 whitespace-nowrap shrink-0">
           LegionellaDVR Pro
         </span>
-        <span class="text-xs text-slate-400">·</span>
+        <span class="text-xs text-slate-400 hidden sm:inline">·</span>
         <span class="text-xs text-slate-300 font-mono">D.Lgs. 18/2023 · D.Lgs. 102/2025 · ISTISAN 22/32</span>
       </div>
       <h1 class="font-space-grotesk font-semibold text-2xl sm:text-3xl tracking-tight text-white m-0">LegionellaDVR Pro</h1>
@@ -16,7 +16,22 @@
     </div>
 
     <!-- Right Actions Group -->
-    <div class="flex flex-wrap items-center gap-2.5">
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Connection State Badge -->
+      <span
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border whitespace-nowrap shrink-0"
+        [class.bg-emerald-500/15]="vracuService.isOnline()"
+        [class.border-emerald-400/30]="vracuService.isOnline()"
+        [class.text-emerald-200]="vracuService.isOnline()"
+        [class.bg-amber-500/20]="!vracuService.isOnline()"
+        [class.border-amber-400/40]="!vracuService.isOnline()"
+        [class.text-amber-200]="!vracuService.isOnline()"
+        title="Stato connessione e salvataggio locale offline"
+      >
+        <span class="w-1.5 h-1.5 rounded-full shrink-0" [class.bg-emerald-400]="vracuService.isOnline()" [class.bg-amber-400]="!vracuService.isOnline()"></span>
+        <span>{{ vracuService.isOnline() ? 'Online' : 'Offline' }}</span>
+      </span>
+
       <!-- Live Auto-Save / Salva Button -->
       <button
         type="button"
@@ -28,6 +43,31 @@
               [class.bg-amber-400]="vracuService.saveStatus() === 'saving'"
               [class.bg-red-400]="vracuService.saveStatus() === 'error'"></span>
         <span class="font-medium">Salva</span>
+      </button>
+
+      <!-- Installa App PWA Button -->
+      <button
+        type="button"
+        (click)="vracuService.promptPwaInstall()"
+        class="flex items-center gap-1.5 px-3 py-2 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 rounded-xl text-xs text-indigo-100 font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
+        title="Installa come Web App standalone su desktop o tablet per utilizzo offline"
+      >
+        <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ vracuService.isPwaInstalled() ? 'install_desktop' : 'download_for_offline' }}</mat-icon>
+        <span>{{ vracuService.isPwaInstalled() ? 'App Pronta' : 'Installa App' }}</span>
+      </button>
+
+      <!-- Impostazioni & Soglie Allerta Button -->
+      <button
+        type="button"
+        (click)="openSettingsModal()"
+        class="relative flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl text-xs text-white font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
+        title="Impostazioni: personalizza soglie di allerta temperature (ACS/AFS) e concentrazioni di Legionella"
+      >
+        <mat-icon class="text-sm! w-4! h-4! leading-none!">tune</mat-icon>
+        <span>Impostazioni</span>
+        @if (vracuService.hasCustomAlertThresholds()) {
+          <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Soglie personalizzate attive"></span>
+        }
       </button>
 
       <!-- Azzera Campi Button -->
@@ -130,6 +170,15 @@
               <mat-icon class="text-sm! text-amber-600">menu_book</mat-icon>
               <span>Guida Metodologica</span>
             </button>
+            <button type="button" (click)="openSettingsModal()" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs hover:bg-slate-100 text-left transition font-semibold text-slate-800 cursor-pointer">
+              <span class="flex items-center gap-2.5">
+                <mat-icon class="text-sm! text-slate-700">tune</mat-icon>
+                <span>Impostazioni &amp; Soglie Allerta</span>
+              </span>
+              @if (vracuService.hasCustomAlertThresholds()) {
+                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Attive</span>
+              }
+            </button>
             <div class="pt-1 mt-1 border-t border-slate-100">
               <button type="button" (click)="openResetConfirmModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs hover:bg-rose-50 text-rose-700 font-semibold text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-rose-600">restart_alt</mat-icon>
@@ -162,14 +211,16 @@
     </div>
   </header>
 
+  <input #fileInputEl type="file" accept=".json,application/json" (change)="onFileSelected($event)" class="hidden" />
+
   <!-- 5-STEP HORIZONTAL PROGRESS BAR (TOP OF WORKSPACE) -->
-  <div class="bg-white border border-slate-200/90 rounded-2xl p-4 mb-4 shadow-xs print:hidden">
-    <div class="flex items-center justify-between mb-3">
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
+  <div id="workspace-step-bar" class="bg-white border border-slate-200/90 rounded-2xl p-4 mb-4 shadow-xs print:hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 shrink-0">
           Step {{ activeStep() }} di 5
         </span>
-        <span class="text-sm font-bold text-slate-800">
+        <span class="text-sm font-bold text-slate-800 truncate">
           @if (activeStep() === 1) { 1. Struttura, Intestazione e GIDI }
           @else if (activeStep() === 2) { 2. Dati Impianti e Rilievi per Componente }
           @else if (activeStep() === 3) { 3. Fattori di Rischio e Livelli di Rischio }
@@ -177,7 +228,35 @@
           @else if (activeStep() === 5) { 5. Note, Firme, Matrice di Congruenza e DVR Finale }
         </span>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- View Mode Toggle: Step-Scoped vs Full Continuous View -->
+        <div class="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-xl text-[11px]">
+          <button
+            type="button"
+            (click)="setWorkspaceMode('step')"
+            class="px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer"
+            [class.bg-white]="workspaceMode() === 'step'"
+            [class.text-blue-700]="workspaceMode() === 'step'"
+            [class.shadow-2xs]="workspaceMode() === 'step'"
+            [class.text-slate-600]="workspaceMode() !== 'step'"
+            title="Mostra solo le sezioni dello Step attivo (modalità Web App guidata)"
+          >
+            Vista Step
+          </button>
+          <button
+            type="button"
+            (click)="setWorkspaceMode('all')"
+            class="px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer"
+            [class.bg-white]="workspaceMode() === 'all'"
+            [class.text-blue-700]="workspaceMode() === 'all'"
+            [class.shadow-2xs]="workspaceMode() === 'all'"
+            [class.text-slate-600]="workspaceMode() !== 'all'"
+            title="Mostra tutte le 11 sezioni in pagina continua"
+          >
+            Tutte
+          </button>
+        </div>
+
         <button
           type="button"
           (click)="prevStep()"
@@ -200,7 +279,7 @@
     </div>
 
     <!-- Stepper indicator buttons -->
-    <div class="grid grid-cols-5 gap-2">
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
       @for (st of stepsConfig; track st.step) {
         <button
           type="button"
@@ -401,11 +480,11 @@
 
   <!-- Quick Live Status HUD (Variation 1: Clean White Card) -->
   <div class="bg-white border border-slate-200/90 rounded-xl shadow-xs px-4 py-3 mb-3 print:hidden">
-    <div class="w-full flex items-center justify-between text-xs overflow-x-auto gap-4">
+    <div class="w-full flex flex-col xl:flex-row xl:items-center justify-between text-xs gap-2.5">
       <div class="flex items-center gap-2 shrink-0">
         <span class="text-slate-500 font-bold uppercase tracking-wider text-[10px]">Livelli di Rischio Allegato 12:</span>
       </div>
-      <div class="flex items-center gap-3 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 flex-1 justify-start xl:justify-end min-w-0">
         <!-- AF -->
         <div class="flex items-center gap-1.5">
           <span class="text-slate-600 text-[11px] font-medium">Acqua Fredda (AF):</span>
@@ -507,7 +586,7 @@
         <button
           type="button"
           (click)="setSection('sec-6')"
-          class="flex items-center gap-1.5 cursor-pointer ml-auto bg-slate-50 px-2.5 py-1 rounded-lg border hover:bg-slate-100 transition-colors"
+          class="flex items-center gap-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded-lg border hover:bg-slate-100 transition-colors shrink-0"
           [class.border-emerald-500]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
           [class.border-amber-500]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
           [class.border-red-500]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
@@ -711,10 +790,21 @@
     }
   </div>
 
-  <!-- SAVE NOTIFICATION TOAST -->
+  <!-- SAVE / ALERT NOTIFICATION TOAST -->
   @if (vracuService.saveMessage()) {
-    <div class="fixed bottom-4 right-4 z-50 bg-[#101520] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 animate-slide-up text-xs font-medium">
-      <mat-icon class="text-emerald-400">check_circle</mat-icon>
+    <div
+      class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] bg-[#101520] text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-3 border animate-slide-up text-xs font-medium"
+      [class.border-emerald-500/50]="vracuService.toastType() === 'success'"
+      [class.border-amber-400/60]="vracuService.toastType() === 'warning'"
+      [class.border-red-500/70]="vracuService.toastType() === 'error'"
+    >
+      <mat-icon
+        [class.text-emerald-400]="vracuService.toastType() === 'success'"
+        [class.text-amber-400]="vracuService.toastType() === 'warning'"
+        [class.text-red-400]="vracuService.toastType() === 'error'"
+      >
+        {{ vracuService.toastType() === 'error' ? 'error' : vracuService.toastType() === 'warning' ? 'warning' : 'check_circle' }}
+      </mat-icon>
       <span>{{ vracuService.saveMessage() }}</span>
       <button type="button" (click)="vracuService.saveMessage.set('')" class="text-slate-400 hover:text-white ml-2 cursor-pointer">
         <mat-icon class="text-sm! w-4! h-4!">close</mat-icon>
@@ -725,60 +815,141 @@
   <!-- LAYOUT WITH ASIDE SIDEBAR (VARIATION 1) -->
   <div class="flex-1 flex gap-6 w-full relative">
 
-    <!-- DESKTOP PROFESSIONAL SIDEBAR -->
-    <aside class="hidden lg:flex flex-col w-64 shrink-0 bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs space-y-1 sticky top-4 h-[calc(100vh-2rem)] overflow-y-auto print:hidden">
-      <div class="label-text px-3 py-2 text-[10px]">
-        Navigazione Sezioni
+    <!-- DESKTOP PROFESSIONAL SIDEBAR (Step-Grouped Web App Nav) -->
+    <aside class="hidden lg:flex flex-col w-64 shrink-0 bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs space-y-2.5 sticky top-4 h-[calc(100vh-2rem)] overflow-y-auto print:hidden">
+      <div class="flex items-center justify-between px-2 pt-1">
+        <span class="label-text text-[10px]">Mappa Sopralluogo</span>
+        <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+          {{ workspaceMode() === 'step' ? 'Step ' + activeStep() + '/5' : 'Tutte' }}
+        </span>
       </div>
-      @for (sec of navSections; track sec.id) {
-        <button
-          type="button"
-          (click)="setSection(sec.id)"
-          class="nav-item-pro flex items-center justify-between w-full text-left"
-          [class.active]="vracuService.activeSection() === sec.id"
+
+      @for (st of stepsConfig; track st.step) {
+        <div
+          class="rounded-xl p-1.5 border transition-colors"
+          [class.bg-blue-50/40]="activeStep() === st.step"
+          [class.border-blue-200/80]="activeStep() === st.step"
+          [class.bg-transparent]="activeStep() !== st.step"
+          [class.border-transparent]="activeStep() !== st.step"
         >
-          <div class="flex items-center gap-2 truncate">
-            <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.text-blue-600]="vracuService.activeSection() === sec.id">{{ sec.icon }}</mat-icon>
-            <span class="truncate">{{ sec.label }}</span>
+          <button
+            type="button"
+            (click)="setStep(st.step)"
+            class="w-full flex items-center justify-between px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+            [class.text-blue-700]="activeStep() === st.step"
+            [class.text-slate-400]="activeStep() !== st.step"
+          >
+            <span>Step {{ st.step }} · {{ st.title }}</span>
+            <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">{{ st.icon }}</mat-icon>
+          </button>
+          <div class="mt-1 space-y-0.5">
+            @for (secId of st.sections; track secId) {
+              @let sec = getNavSectionInfo(secId);
+              <button
+                type="button"
+                (click)="setSection(sec.id)"
+                class="nav-item-pro flex items-center justify-between w-full text-left px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors"
+                [class.bg-white]="vracuService.activeSection() === sec.id"
+                [class.text-blue-700]="vracuService.activeSection() === sec.id"
+                [class.font-semibold]="vracuService.activeSection() === sec.id"
+                [class.shadow-2xs]="vracuService.activeSection() === sec.id"
+                [class.text-slate-600]="vracuService.activeSection() !== sec.id"
+                [class.hover:bg-slate-100]="vracuService.activeSection() !== sec.id"
+              >
+                <div class="flex items-center gap-2 truncate">
+                  <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.text-blue-600]="vracuService.activeSection() === sec.id">{{ sec.icon }}</mat-icon>
+                  <span class="truncate">{{ sec.label }}</span>
+                </div>
+                <span class="w-2 h-2 rounded-full shrink-0"
+                      [class.bg-emerald-500]="getSectionStatus(sec.id) === 'complete'"
+                      [class.bg-amber-400]="getSectionStatus(sec.id) === 'in_progress'"
+                      [class.bg-red-500]="getSectionStatus(sec.id) === 'error'"
+                      [title]="'Stato: ' + getSectionStatus(sec.id)"></span>
+              </button>
+            }
           </div>
-          <span class="w-2 h-2 rounded-full shrink-0"
-                [class.bg-emerald-500]="getSectionStatus(sec.id) === 'complete'"
-                [class.bg-amber-400]="getSectionStatus(sec.id) === 'in_progress'"
-                [class.bg-red-500]="getSectionStatus(sec.id) === 'error'"
-                [title]="'Stato: ' + getSectionStatus(sec.id)"></span>
-        </button>
+        </div>
       }
 
-      <div class="pt-4 mt-auto border-t border-slate-100 flex items-center justify-between text-[11px] font-mono-tech text-slate-400 px-2">
-        <span>VRACU Tool</span>
+      <div class="pt-3 mt-auto border-t border-slate-100 flex items-center justify-between text-[11px] font-mono-tech text-slate-400 px-2">
+        <span>LegionellaDVR Pro</span>
         <span class="text-blue-600 font-semibold">ISTISAN 22/32</span>
       </div>
     </aside>
 
     <!-- CONTENT COLUMN -->
     <div class="flex-1 min-w-0 flex flex-col">
-      <!-- MOBILE / TABLET NAV (Sticky on < lg screens) -->
-      <nav class="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-2 mb-4 print:hidden shadow-xs">
-        <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar py-0.5">
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            @for (sec of navSections; track sec.id) {
-              <button
-                type="button"
-                (click)="setSection(sec.id)"
-                class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer border"
-                [class.bg-blue-50]="vracuService.activeSection() === sec.id"
-                [class.text-blue-700]="vracuService.activeSection() === sec.id"
-                [class.border-blue-300]="vracuService.activeSection() === sec.id"
-                [class.bg-white]="vracuService.activeSection() !== sec.id"
-                [class.text-slate-600]="vracuService.activeSection() !== sec.id"
-                [class.border-slate-200]="vracuService.activeSection() !== sec.id"
-              >
-                <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">{{ sec.icon }}</mat-icon>
-                <span>{{ sec.label }}</span>
-              </button>
-            }
+      <!-- MOBILE / TABLET NAV BAR + COLLAPSIBLE STEP DRAWER (< lg) -->
+      <nav class="lg:hidden sticky top-2 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-2.5 mb-4 print:hidden shadow-xs">
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            (click)="toggleMobileNav()"
+            class="flex items-center gap-2 min-w-0 text-left px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+          >
+            <mat-icon class="text-blue-600 text-base! w-4! h-4! leading-none! shrink-0">menu</mat-icon>
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-blue-700">Step {{ activeStep() }}/5</div>
+              <div class="text-xs font-semibold text-slate-900 truncate">{{ getActiveSectionLabel() }}</div>
+            </div>
+          </button>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              (click)="prevStep()"
+              [disabled]="activeStep() === 1"
+              class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 disabled:opacity-40 cursor-pointer"
+              aria-label="Step precedente"
+            >
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">chevron_left</mat-icon>
+            </button>
+            <button
+              type="button"
+              (click)="nextStep()"
+              [disabled]="activeStep() === 5"
+              class="p-1.5 rounded-lg bg-blue-600 text-white disabled:opacity-40 cursor-pointer"
+              aria-label="Step successivo"
+            >
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">chevron_right</mat-icon>
+            </button>
           </div>
         </div>
+
+        @if (isMobileNavOpen()) {
+          <div class="mt-2.5 pt-2.5 border-t border-slate-200 max-h-72 overflow-y-auto space-y-2">
+            @for (st of stepsConfig; track st.step) {
+              <div class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+                <button
+                  type="button"
+                  (click)="setStep(st.step)"
+                  class="w-full flex items-center justify-between text-[11px] font-bold text-slate-800 cursor-pointer"
+                >
+                  <span>Step {{ st.step }} · {{ st.title }}</span>
+                  <span class="text-[10px] text-blue-600">{{ activeStep() === st.step ? 'Attivo' : 'Vai' }}</span>
+                </button>
+                <div class="flex flex-wrap gap-1">
+                  @for (secId of st.sections; track secId) {
+                    @let sec = getNavSectionInfo(secId);
+                    <button
+                      type="button"
+                      (click)="setSection(sec.id)"
+                      class="px-2 py-1 rounded text-[11px] font-medium border cursor-pointer"
+                      [class.bg-blue-600]="vracuService.activeSection() === sec.id"
+                      [class.text-white]="vracuService.activeSection() === sec.id"
+                      [class.border-blue-600]="vracuService.activeSection() === sec.id"
+                      [class.bg-white]="vracuService.activeSection() !== sec.id"
+                      [class.text-slate-700]="vracuService.activeSection() !== sec.id"
+                      [class.border-slate-200]="vracuService.activeSection() !== sec.id"
+                    >
+                      {{ sec.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
       </nav>
 
       <!-- Global Expand / Collapse Bar -->
@@ -828,15 +999,15 @@
       <!-- MAIN CONTENT CONTAINER -->
       <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-8">
 
-    <!-- SEZIONE 0: BANNER INFORMATIVO METODOLOGICO (Sempre visibile in cima) -->
-    <section id="sec-0" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-4">
-      <div class="flex items-start justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <span class="p-2.5 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200">
+    <!-- SEZIONE 0: BANNER INFORMATIVO METODOLOGICO -->
+    <section id="sec-0" [class.hidden]="!isSectionVisible('sec-0')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <span class="p-2.5 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200 shrink-0">
             <mat-icon class="leading-none!">info</mat-icon>
           </span>
-          <div>
-            <h2 class="text-lg font-bold tracking-tight text-slate-900">0. INTESTAZIONE E GUIDA METODOLOGICA</h2>
+          <div class="min-w-0">
+            <h2 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">0. INTESTAZIONE E GUIDA METODOLOGICA</h2>
             <p class="text-xs text-stone-500">{{ schema.header.subtitle }}</p>
           </div>
         </div>
@@ -898,7 +1069,7 @@
     </section>
 
     <!-- SEZIONE 1: DATI GENERALI, COMMITTENTE E SOPRALLUOGO -->
-    <section id="sec-1" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-1" [class.hidden]="!isSectionVisible('sec-1')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-slate-200/80 pb-4 flex items-center justify-between">
         <div>
           <span class="label-text">Sezione 01</span>
@@ -1343,7 +1514,7 @@
     </section>
 
     <!-- SEZIONE 2: IDENTIFICAZIONE DELLA STRUTTURA -->
-    <section id="sec-2" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-2" [class.hidden]="!isSectionVisible('sec-2')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -2176,7 +2347,7 @@
     </section>
 
     <!-- SEZIONE 3: DATI IDENTIFICATIVI DEGLI IMPIANTI -->
-    <section id="sec-3" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-3" [class.hidden]="!isSectionVisible('sec-3')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -3213,7 +3384,7 @@
     </section>
 
     <!-- SEZIONE 4: TEMPERATURE VALORI DI RIFERIMENTO E CRITERI DI RILIEVO -->
-    <section id="sec-4" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-5">
+    <section id="sec-4" [class.hidden]="!isSectionVisible('sec-4')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-5">
       <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -3236,6 +3407,31 @@
       </div>
 
       @if (!isCollapsed('sec-4')) {
+      <!-- Active Alert Thresholds Summary Bar -->
+      <div class="p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs"
+           [class.bg-amber-50/70]="vracuService.hasCustomAlertThresholds()"
+           [class.border-amber-300]="vracuService.hasCustomAlertThresholds()"
+           [class.bg-slate-50]="!vracuService.hasCustomAlertThresholds()"
+           [class.border-slate-200]="!vracuService.hasCustomAlertThresholds()">
+        <div class="flex flex-wrap items-center gap-2 text-slate-800">
+          <mat-icon class="text-sm! w-4! h-4!" [class.text-amber-700]="vracuService.hasCustomAlertThresholds()" [class.text-blue-700]="!vracuService.hasCustomAlertThresholds()">tune</mat-icon>
+          <span class="font-bold">Soglie di allerta attive:</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono font-semibold text-red-700">ACS erog. ≥ {{ vracuService.alertThresholds().acsErogazioneMinC }} °C</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono font-semibold text-orange-700">Ricircolo ≥ {{ vracuService.alertThresholds().acsRicircoloMinC }} °C</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono font-semibold text-amber-800">Accumulo ≥ {{ vracuService.alertThresholds().acsAccumuloMinC }} °C</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono font-semibold text-blue-700">AFS ≤ {{ vracuService.alertThresholds().afsMaxC }} °C</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono font-semibold text-purple-700">Leg. Ord. {{ formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL) }} · Crit. {{ formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL) }}</span>
+        </div>
+        <button
+          type="button"
+          (click)="openSettingsModal()"
+          class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0"
+        >
+          <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">settings</mat-icon>
+          <span>Personalizza Soglie</span>
+        </button>
+      </div>
+
       <!-- Reference table -->
       <div class="border border-stone-200 rounded-xl overflow-hidden text-xs">
         <table class="w-full text-left divide-y divide-stone-200">
@@ -3270,7 +3466,7 @@
     </section>
 
     <!-- SEZIONE 5: LISTA DI CONTROLLO DEI FATTORI DI RISCHIO (Allegato 12 LG 7 maggio 2015) -->
-    <section id="sec-5" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-5" [class.hidden]="!isSectionVisible('sec-5')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-[rgba(242,239,235,0.12)] pb-4 flex items-center justify-between section-header-tech">
         <div class="flex items-center justify-between gap-4 flex-1">
           <div>
@@ -3505,7 +3701,7 @@
     </section>
 
     <!-- SEZIONE 6: RIEPILOGO ESITI E ATTRIBUZIONE DEL LIVELLO DI RISCHIO -->
-    <section id="sec-6" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-5">
+    <section id="sec-6" [class.hidden]="!isSectionVisible('sec-6')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-5">
       <div class="border-b border-slate-200/80 pb-4 flex items-center justify-between">
         <div>
           <span class="label-text">Sezione 06</span>
@@ -3826,6 +4022,11 @@
                           [class.text-red-900]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
                       {{ vracuService.istisanRisk().livelloLabel }}
                     </span>
+                    @if (vracuService.istisanRisk().isPreliminare) {
+                      <span class="text-[10px] bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full border border-slate-300">
+                        Stima Preliminare (dati da verificare)
+                      </span>
+                    }
                     @if (vracuService.istisanRisk().hasOverride) {
                       <span class="text-[10px] bg-indigo-100 text-indigo-900 font-bold px-2 py-0.5 rounded-full border border-indigo-200">
                         Override Tecnico Attivo
@@ -4030,12 +4231,12 @@
           </div>
 
           <div class="overflow-x-auto text-xs">
-            <table class="w-full text-left border border-stone-200 divide-y divide-stone-200 min-w-[850px]">
+            <table class="w-full text-left border border-stone-200 divide-y divide-stone-200 min-w-[780px]">
               <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[10px] tracking-wider">
                 <tr>
-                  <th class="p-2.5 w-1/4">Nodo Idrico & Pericolo</th>
-                  <th class="p-2.5 w-32 text-center">R₀ (Iniziale)</th>
-                  <th class="p-2.5 w-36 text-center">Fattore Controllo C</th>
+                  <th class="p-2.5 w-[22%]">Nodo Idrico & Pericolo</th>
+                  <th class="p-2.5 w-28 text-center">R₀ (Iniziale)</th>
+                  <th class="p-2.5 w-44 text-center">Fattore Controllo C</th>
                   <th class="p-2.5 w-28 text-center">R_res (Residuo)</th>
                   <th class="p-2.5">Azione di Miglioramento</th>
                   <th class="p-2.5 w-28 text-center">R_post (Atteso)</th>
@@ -4052,29 +4253,29 @@
                     <td class="p-2 text-center">
                       <div class="flex items-center justify-center gap-1">
                         <select
-                          [value]="node.probabilitaIniziale"
+                          [value]="'' + node.probabilitaIniziale"
                           (change)="vracuService.updateThreeStageNode(node.nodoId, { probabilitaIniziale: +$any($event.target).value })"
                           class="px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono font-bold"
                           title="Probabilità Iniziale P0 (1-5)"
                         >
-                          <option [value]="1">P=1</option>
-                          <option [value]="2">P=2</option>
-                          <option [value]="3">P=3</option>
-                          <option [value]="4">P=4</option>
-                          <option [value]="5">P=5</option>
+                          <option value="1" [selected]="node.probabilitaIniziale === 1">P=1</option>
+                          <option value="2" [selected]="node.probabilitaIniziale === 2">P=2</option>
+                          <option value="3" [selected]="node.probabilitaIniziale === 3">P=3</option>
+                          <option value="4" [selected]="node.probabilitaIniziale === 4">P=4</option>
+                          <option value="5" [selected]="node.probabilitaIniziale === 5">P=5</option>
                         </select>
                         <span class="text-stone-400">×</span>
                         <select
-                          [value]="node.gravitaIniziale"
+                          [value]="'' + node.gravitaIniziale"
                           (change)="vracuService.updateThreeStageNode(node.nodoId, { gravitaIniziale: +$any($event.target).value })"
                           class="px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono font-bold"
                           title="Gravità Iniziale G0 (1-5)"
                         >
-                          <option [value]="1">G=1</option>
-                          <option [value]="2">G=2</option>
-                          <option [value]="3">G=3</option>
-                          <option [value]="4">G=4</option>
-                          <option [value]="5">G=5</option>
+                          <option value="1" [selected]="node.gravitaIniziale === 1">G=1</option>
+                          <option value="2" [selected]="node.gravitaIniziale === 2">G=2</option>
+                          <option value="3" [selected]="node.gravitaIniziale === 3">G=3</option>
+                          <option value="4" [selected]="node.gravitaIniziale === 4">G=4</option>
+                          <option value="5" [selected]="node.gravitaIniziale === 5">G=5</option>
                         </select>
                       </div>
                       <div class="mt-1 text-xs font-mono font-black"
@@ -4087,16 +4288,16 @@
                     <!-- Fattore C -->
                     <td class="p-2 text-center">
                       <select
-                        [value]="node.efficaciaControlloC"
+                        [value]="'' + node.efficaciaControlloC"
                         (change)="vracuService.updateThreeStageNode(node.nodoId, { efficaciaControlloC: +$any($event.target).value })"
                         class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-semibold"
                         title="Fattore di Controllo C (1: barriere deboli, 2: controlli standard, 3: barriere robuste)"
                       >
-                        <option [value]="1">C = 1 (Debole / Assente)</option>
-                        <option [value]="2">C = 2 (Moderato / Ordinario)</option>
-                        <option [value]="3">C = 3 (Robusto / Convalidato)</option>
+                        <option value="1" [selected]="node.efficaciaControlloC === 1">C = 1 (Debole / Assente)</option>
+                        <option value="2" [selected]="node.efficaciaControlloC === 2">C = 2 (Moderato / Ordinario)</option>
+                        <option value="3" [selected]="node.efficaciaControlloC === 3">C = 3 (Robusto / Convalidato)</option>
                       </select>
-                      <div class="text-[10px] text-stone-500 mt-0.5 truncate" [title]="node.misuraControllo">
+                      <div class="text-[10px] text-stone-500 mt-1 leading-tight line-clamp-2 text-left" [title]="node.misuraControllo">
                         {{ node.misuraControllo }}
                       </div>
                     </td>
@@ -4111,21 +4312,33 @@
                             [class.text-emerald-800]="node.livelloResiduo === 'BASSO'">
                         {{ node.rischioResiduo }} ({{ node.livelloResiduo }})
                       </span>
+                      <span class="text-[10px] font-mono text-stone-500 block mt-0.5">
+                        P={{ node.probabilitaResidua ?? node.probabilitaIniziale }} × G₀={{ node.gravitaIniziale }}
+                      </span>
                     </td>
                     <!-- Azione di Miglioramento -->
                     <td class="p-2">
                       <input
                         type="text"
                         [value]="node.azioneMiglioramento"
-                        (input)="node.azioneMiglioramento = $any($event.target).value"
+                        (input)="vracuService.updateThreeStageNode(node.nodoId, { azioneMiglioramento: $any($event.target).value })"
                         placeholder="Intervento di bonifica o mitigazione..."
                         class="w-full px-2 py-1 bg-stone-50 border rounded text-xs"
                       />
                     </td>
                     <!-- R_post -->
                     <td class="p-2 text-center">
-                      <span class="px-2 py-1 rounded text-xs font-mono font-bold bg-emerald-100 text-emerald-800 block">
+                      <span class="px-2 py-1 rounded text-xs font-mono font-bold block"
+                            [class.bg-red-100]="node.livelloPostIntervento === 'ALTO'"
+                            [class.text-red-800]="node.livelloPostIntervento === 'ALTO'"
+                            [class.bg-amber-100]="node.livelloPostIntervento === 'MEDIO'"
+                            [class.text-amber-800]="node.livelloPostIntervento === 'MEDIO'"
+                            [class.bg-emerald-100]="node.livelloPostIntervento === 'BASSO'"
+                            [class.text-emerald-800]="node.livelloPostIntervento === 'BASSO'">
                         {{ node.rischioPostIntervento }} ({{ node.livelloPostIntervento }})
+                      </span>
+                      <span class="text-[10px] font-mono text-stone-500 block mt-0.5">
+                        P={{ node.probabilitaPostIntervento ?? node.probabilitaIniziale }} × G₀={{ node.gravitaIniziale }}
                       </span>
                     </td>
                   </tr>
@@ -4156,31 +4369,33 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-stone-200">
               <div class="space-y-1">
                 <label class="font-semibold text-stone-700 block">Probabilità (P) override:</label>
+                @let ovP = vracuService.data().istisanOverride?.probabilita || vracuService.istisanRisk().probabilitaCalcolata;
                 <select
-                  [value]="vracuService.data().istisanOverride?.probabilita || vracuService.istisanRisk().probabilitaCalcolata"
+                  [value]="'' + ovP"
                   (change)="updateIstisanOverride({ probabilita: +$any($event.target).value })"
                   class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
                 >
-                  <option [value]="1">1 - Molto Bassa / Rara</option>
-                  <option [value]="2">2 - Bassa / Improbabile</option>
-                  <option [value]="3">3 - Media / Possibile</option>
-                  <option [value]="4">4 - Alta / Probabile</option>
-                  <option [value]="5">5 - Molto Alta / Frequente</option>
+                  <option value="1" [selected]="ovP === 1">1 - Molto Bassa / Rara</option>
+                  <option value="2" [selected]="ovP === 2">2 - Bassa / Improbabile</option>
+                  <option value="3" [selected]="ovP === 3">3 - Media / Possibile</option>
+                  <option value="4" [selected]="ovP === 4">4 - Alta / Probabile</option>
+                  <option value="5" [selected]="ovP === 5">5 - Molto Alta / Frequente</option>
                 </select>
               </div>
 
               <div class="space-y-1">
                 <label class="font-semibold text-stone-700 block">Gravità (G) override:</label>
+                @let ovG = vracuService.data().istisanOverride?.gravita || vracuService.istisanRisk().gravitaCalcolata;
                 <select
-                  [value]="vracuService.data().istisanOverride?.gravita || vracuService.istisanRisk().gravitaCalcolata"
+                  [value]="'' + ovG"
                   (change)="updateIstisanOverride({ gravita: +$any($event.target).value })"
                   class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
                 >
-                  <option [value]="1">1 - Insignificante / Trascurabile</option>
-                  <option [value]="2">2 - Minore (attività a bassa esposizione)</option>
-                  <option [value]="3">3 - Moderata (uso collettivo generico)</option>
-                  <option [value]="4">4 - Elevata (strutture recettive / terme)</option>
-                  <option [value]="5">5 - Critica (ospedali / RSA / utenza fragile)</option>
+                  <option value="1" [selected]="ovG === 1">1 - Insignificante / Trascurabile</option>
+                  <option value="2" [selected]="ovG === 2">2 - Minore (attività a bassa esposizione)</option>
+                  <option value="3" [selected]="ovG === 3">3 - Moderata (uso collettivo generico)</option>
+                  <option value="4" [selected]="ovG === 4">4 - Elevata (strutture recettive / terme)</option>
+                  <option value="5" [selected]="ovG === 5">5 - Critica (ospedali / RSA / utenza fragile)</option>
                 </select>
               </div>
 
@@ -4202,7 +4417,7 @@
     </section>
 
     <!-- SEZIONE 7: RILIEVI DI SOPRALLUOGO PER COMPONENTE (A1 - F11) -->
-    <section id="sec-7" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-7" [class.hidden]="!isSectionVisible('sec-7')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
         <div class="flex items-center justify-between gap-4 flex-1">
           <div>
@@ -4376,7 +4591,7 @@
     </section>
 
     <!-- SEZIONE 8: MISURE DI CAMPO (8.1 - 8.8) -->
-    <section id="sec-8" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-8">
+    <section id="sec-8" [class.hidden]="!isSectionVisible('sec-8')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-8">
       <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -4451,11 +4666,21 @@
           </div>
         </div>
 
-        <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl text-[11px] text-blue-900 flex items-center gap-2">
-          <mat-icon class="text-sm! w-4! h-4! text-blue-700 shrink-0">bolt</mat-icon>
-          <span>
-            <strong>Hook automatico attivo:</strong> inserendo una temperatura <strong>T ACS &lt; 50 °C</strong> il sistema imposta automaticamente <strong>B6 = NO</strong> (Sez. 7) e <strong>FR.AC.6 = NO</strong> (Sez. 5) precompilando la nota obbligatoria con punto e tempo di scorrimento; con <strong>T AFS &gt; 20 °C</strong> imposta automaticamente <strong>FR.AF.5 = NO</strong> con l'elenco dei punti fuori soglia.
-          </span>
+        <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl text-[11px] text-blue-900 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+            <mat-icon class="text-sm! w-4! h-4! text-blue-700 shrink-0">bolt</mat-icon>
+            <span>
+              <strong>Hook automatico attivo:</strong> inserendo una temperatura <strong>T ACS &lt; {{ vracuService.alertThresholds().acsErogazioneMinC }} °C</strong> il sistema imposta automaticamente <strong>B6 = NO</strong> (Sez. 7) e <strong>FR.AC.6 = NO</strong> (Sez. 5) precompilando la nota obbligatoria con punto e tempo di scorrimento; con <strong>T AFS &gt; {{ vracuService.alertThresholds().afsMaxC }} °C</strong> imposta automaticamente <strong>FR.AF.5 = NO</strong> con l'elenco dei punti fuori soglia.
+            </span>
+          </div>
+          <button
+            type="button"
+            (click)="openSettingsModal()"
+            class="px-2 py-1 rounded-lg bg-white hover:bg-blue-100 border border-blue-300 text-blue-900 font-semibold text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">tune</mat-icon>
+            <span>Soglie</span>
+          </button>
         </div>
 
         @if (vracuService.isTableView81() === 'cards') {
@@ -4486,7 +4711,7 @@
 
                 <div class="grid grid-cols-2 gap-2 text-xs">
                   <div class="p-2.5 bg-red-50/60 rounded-lg border border-red-100">
-                    <label class="block text-[10px] font-bold text-red-800 uppercase tracking-wider mb-1">T ACS (≥ 50 °C)</label>
+                    <label class="block text-[10px] font-bold text-red-800 uppercase tracking-wider mb-1">T ACS (≥ {{ vracuService.alertThresholds().acsErogazioneMinC }} °C)</label>
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
@@ -4504,12 +4729,12 @@
                         (change)="row.acsConforme = $any($event.target).checked; onTempRowChange()"
                         class="rounded text-emerald-600 focus:ring-emerald-500"
                       />
-                      <span>Conforme (≥ 50°C)</span>
+                      <span>Conforme (≥ {{ vracuService.alertThresholds().acsErogazioneMinC }}°C)</span>
                     </label>
                   </div>
 
                   <div class="p-2.5 bg-blue-50/60 rounded-lg border border-blue-100">
-                    <label class="block text-[10px] font-bold text-blue-800 uppercase tracking-wider mb-1">T AFS (≤ 20 °C)</label>
+                    <label class="block text-[10px] font-bold text-blue-800 uppercase tracking-wider mb-1">T AFS (≤ {{ vracuService.alertThresholds().afsMaxC }} °C)</label>
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
@@ -4527,7 +4752,7 @@
                         (change)="row.afsConforme = $any($event.target).checked; onTempRowChange()"
                         class="rounded text-emerald-600 focus:ring-emerald-500"
                       />
-                      <span>Conforme (≤ 20°C)</span>
+                      <span>Conforme (≤ {{ vracuService.alertThresholds().afsMaxC }}°C)</span>
                     </label>
                   </div>
                 </div>
@@ -4568,8 +4793,8 @@
                   <th class="p-2.5 w-24">T AFS (°C)</th>
                   <th class="p-2.5 w-28">Tempo scorr.</th>
                   <th class="p-2.5 w-24">Ora rilievo</th>
-                  <th class="p-2.5 w-28 text-center">☐ ACS ≥ 50 °C</th>
-                  <th class="p-2.5 w-28 text-center">☐ AFS ≤ 20 °C</th>
+                  <th class="p-2.5 w-28 text-center">☐ ACS ≥ {{ vracuService.alertThresholds().acsErogazioneMinC }} °C</th>
+                  <th class="p-2.5 w-28 text-center">☐ AFS ≤ {{ vracuService.alertThresholds().afsMaxC }} °C</th>
                   <th class="p-2.5 w-10"></th>
                 </tr>
               </thead>
@@ -5150,7 +5375,7 @@
               <mat-icon class="text-orange-600">published_with_changes</mat-icon>
               8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna
             </h3>
-            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; 50 °C imposta automaticamente B8 = NO e FR.AC.6 = NO.</span>
+            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; {{ vracuService.alertThresholds().acsRicircoloMinC }} °C imposta automaticamente B8 = NO e FR.AC.6 = NO.</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-4">
@@ -5252,8 +5477,8 @@
                             [class.text-emerald-700]="row.esito === 'CONFORME_GE_50'"
                             [class.text-red-700]="row.esito === 'CRITICO_LT_50'">
                       <option value="">-- Esito --</option>
-                      <option value="CONFORME_GE_50">☐ ≥ 50 °C (Conforme)</option>
-                      <option value="CRITICO_LT_50">☐ &lt; 50 °C (Critico)</option>
+                      <option value="CONFORME_GE_50">☐ ≥ {{ vracuService.alertThresholds().acsRicircoloMinC }} °C (Conforme)</option>
+                      <option value="CRITICO_LT_50">☐ &lt; {{ vracuService.alertThresholds().acsRicircoloMinC }} °C (Critico)</option>
                       <option value="NON_MISURABILE">☐ Non misurabile</option>
                     </select>
                   </td>
@@ -5497,11 +5722,15 @@
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" (click)="applyDefaultLegionellaLimitToAll('< 1000 UFC/L')" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white text-stone-800 border border-stone-300 hover:bg-stone-100 transition-colors cursor-pointer shadow-2xs">
-              Applica &lt; 1000 UFC/L a tutti
+            <button type="button" (click)="applyDefaultLegionellaLimitToAll(formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL))" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white text-stone-800 border border-stone-300 hover:bg-stone-100 transition-colors cursor-pointer shadow-2xs">
+              Applica {{ formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL) }} a tutti
             </button>
-            <button type="button" (click)="applyDefaultLegionellaLimitToAll('< 100 UFC/L')" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 transition-colors cursor-pointer shadow-2xs">
-              Reparti critici (&lt; 100 UFC/L)
+            <button type="button" (click)="applyDefaultLegionellaLimitToAll(formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL))" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 transition-colors cursor-pointer shadow-2xs">
+              Reparti critici ({{ formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL) }})
+            </button>
+            <button type="button" (click)="openSettingsModal()" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1">
+              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">settings</mat-icon>
+              <span>Configura Soglie</span>
             </button>
           </div>
         </div>
@@ -5570,8 +5799,8 @@
                     <div class="space-y-1">
                       <input type="text" [value]="row.limiteRiferimento || ''" (input)="onLegionellaFieldChange(idx, 'limiteRiferimento', $any($event.target).value)" placeholder="es. < 1000 UFC/L" class="w-full px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono text-stone-700" />
                       <div class="flex items-center gap-1 text-[10px]">
-                        <button type="button" (click)="setLegionellaRowLimit(idx, '< 1000 UFC/L')" class="px-1.5 py-0.2 rounded border bg-stone-100 hover:bg-stone-200 cursor-pointer text-stone-700">1000</button>
-                        <button type="button" (click)="setLegionellaRowLimit(idx, '< 100 UFC/L')" class="px-1.5 py-0.2 rounded border bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 cursor-pointer">100 (critico)</button>
+                        <button type="button" (click)="setLegionellaRowLimit(idx, formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL))" class="px-1.5 py-0.2 rounded border bg-stone-100 hover:bg-stone-200 cursor-pointer text-stone-700">{{ vracuService.alertThresholds().legionellaOrdinarioUfcL }}</button>
+                        <button type="button" (click)="setLegionellaRowLimit(idx, formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL))" class="px-1.5 py-0.2 rounded border bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 cursor-pointer">{{ vracuService.alertThresholds().legionellaCriticoUfcL }} (critico)</button>
                       </div>
                     </div>
                   </td>
@@ -5767,7 +5996,7 @@
     </section>
 
     <!-- SEZIONE 9: SINTESI PER COMPONENTE (STATO CORRETTO E STATO DI FATTO) -->
-    <section id="sec-9" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+    <section id="sec-9" [class.hidden]="!isSectionVisible('sec-9')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
       <div class="border-b border-stone-200 pb-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-4 flex-1">
           <div>
@@ -5948,19 +6177,19 @@
     </section>
 
     <!-- SEZIONE 10: NOTE DI RILIEVO E MOTIVAZIONI + FIRME -->
-    <section id="sec-10" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
-      <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
-        <div>
+    <section id="sec-10" [class.hidden]="!isSectionVisible('sec-10')" class="bg-white rounded-2xl p-4 sm:p-6 border border-stone-200 shadow-xs space-y-6">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-            <span class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs">10</span>
-            SEZIONE 10 · Note di rilievo, motivazioni e firme
+            <span class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs shrink-0">10</span>
+            <span>SEZIONE 10 · Note di rilievo, motivazioni e firme</span>
           </h2>
           <p class="text-xs text-stone-500 mt-1">Annotazioni libere, tracciamento impegni per voci N.A. e firme digitali di sopralluogo.</p>
         </div>
         <button
           type="button"
           (click)="toggleSection('sec-10')"
-          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0 ml-4"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
           [attr.aria-expanded]="!isCollapsed('sec-10')"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-10') ? 'expand_more' : 'expand_less' }}</mat-icon>
@@ -6132,14 +6361,505 @@
       }
     </section>
 
-    <!-- SEZIONE 11: MATRICE DI CONGRUENZA -->
-    <section id="sec-11" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
-      <div class="border-b border-stone-200 pb-4 flex items-center justify-between">
-        <div class="flex items-center justify-between gap-4 flex-1">
-          <div>
+    <!-- AZIONI CORRETTIVE SELEZIONABILI PER IL REPORT FINALE -->
+    <section id="sec-azioni" [class.hidden]="!isSectionVisible('sec-azioni')" class="bg-white rounded-2xl p-4 sm:p-6 border border-stone-200 shadow-xs space-y-6">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2.5">
             <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs">11</span>
-              SEZIONE 11 · Matrice di congruenza (verifica finale prima di lasciare il sito)
+              <span class="w-7 h-7 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">playlist_add_check</mat-icon>
+              </span>
+              <span>AZIONI CORRETTIVE · Piano d'Intervento Selezionabile</span>
+            </h2>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
+                  [class.bg-emerald-100]="vracuService.selectedCorrectiveActions().length > 0"
+                  [class.text-emerald-900]="vracuService.selectedCorrectiveActions().length > 0"
+                  [class.border-emerald-300]="vracuService.selectedCorrectiveActions().length > 0"
+                  [class.bg-stone-100]="vracuService.selectedCorrectiveActions().length === 0"
+                  [class.text-stone-700]="vracuService.selectedCorrectiveActions().length === 0"
+                  [class.border-stone-300]="vracuService.selectedCorrectiveActions().length === 0">
+              {{ vracuService.selectedCorrectiveActions().length }} selezionate per il report finale
+            </span>
+          </div>
+          <p class="text-xs text-stone-500 mt-1">
+            Spunta le azioni correttive e preventive da includere nel report finale: solo le voci selezionate compariranno in Word (.docx), Anteprima Report, HTML e PDF.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-azioni')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-azioni')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-azioni') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-azioni') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+
+      @if (!isCollapsed('sec-azioni')) {
+      <!-- Toolbar azioni rapide & ricerca -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="vracuService.selectRecommendedCorrectiveActions()"
+            class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+          >
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">auto_fix_high</mat-icon>
+            <span>Seleziona Consigliate ({{ vracuService.recommendedActionIds().length }})</span>
+          </button>
+          <button
+            type="button"
+            (click)="isCustomActionFormOpen.set(!isCustomActionFormOpen())"
+            class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+          >
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCustomActionFormOpen() ? 'close' : 'add' }}</mat-icon>
+            <span>{{ isCustomActionFormOpen() ? 'Chiudi Form' : 'Aggiungi Azione Personalizzata' }}</span>
+          </button>
+          @if (vracuService.selectedCorrectiveActions().length > 0) {
+            <button
+              type="button"
+              (click)="vracuService.clearSelectedCorrectiveActions()"
+              class="px-3 py-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">deselect</mat-icon>
+              <span>Deseleziona Tutte</span>
+            </button>
+          }
+        </div>
+
+        <div class="flex items-center gap-2 w-full lg:w-72">
+          <label for="corrective-search-input" class="sr-only">Cerca azione correttiva</label>
+          <div class="flex items-center gap-2 flex-1 bg-white border border-stone-300 rounded-lg px-2.5 focus-within:ring-2 focus-within:ring-slate-900 focus-within:border-slate-900">
+            <mat-icon class="text-stone-400 text-base! w-4! h-4! leading-none! shrink-0 pointer-events-none">search</mat-icon>
+            <input
+              id="corrective-search-input"
+              type="text"
+              [value]="correctiveSearchQuery()"
+              (input)="correctiveSearchQuery.set($any($event.target).value)"
+              placeholder="Filtra per parola chiave o codice..."
+              class="no-pro-chrome w-full bg-transparent border-0 py-1.5 px-0 text-xs text-slate-900 focus:outline-hidden"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Form Nuova Azione Personalizzata -->
+      @if (isCustomActionFormOpen()) {
+        <form
+          [formGroup]="customActionForm"
+          (ngSubmit)="submitCustomCorrectiveAction()"
+          class="p-4 bg-slate-50 border border-slate-300 rounded-xl space-y-3 text-xs"
+        >
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              <mat-icon class="text-sm! w-4! h-4! text-emerald-700">add_task</mat-icon>
+              Nuova azione correttiva personalizzata
+            </h3>
+            <span class="text-[11px] text-stone-500">Verrà aggiunta immediatamente alle azioni selezionate</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label for="custom-action-title" class="font-semibold text-stone-700 block mb-1">Titolo intervento *</label>
+              <input
+                id="custom-action-title"
+                type="text"
+                formControlName="title"
+                placeholder="es. Sostituzione tratto collettore Piano 1"
+                class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label for="custom-action-owner" class="font-semibold text-stone-700 block mb-1">Responsabile</label>
+              <input
+                id="custom-action-owner"
+                type="text"
+                formControlName="responsabile"
+                placeholder="es. GIDI / Manutentore idraulico"
+                class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="custom-action-desc" class="font-semibold text-stone-700 block mb-1">Dettaglio operativo / motivazione</label>
+            <textarea
+              id="custom-action-desc"
+              rows="2"
+              formControlName="description"
+              placeholder="Descrivere l'intervento tecnico richiesto e i punti coinvolti..."
+              class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+            ></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="custom-action-priority" class="font-semibold text-stone-700 block mb-1">Priorità</label>
+              <select
+                id="custom-action-priority"
+                formControlName="priorita"
+                class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              >
+                <option value="Alta / Urgente">Alta / Urgente</option>
+                <option value="Media">Media</option>
+                <option value="Ordinaria">Ordinaria</option>
+              </select>
+            </div>
+            <div>
+              <label for="custom-action-deadline" class="font-semibold text-stone-700 block mb-1">Scadenza</label>
+              <input
+                id="custom-action-deadline"
+                type="text"
+                formControlName="scadenza"
+                placeholder="es. Entro 30 giorni"
+                class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label for="custom-action-evidence" class="font-semibold text-stone-700 block mb-1">Evidenza chiusura</label>
+              <input
+                id="custom-action-evidence"
+                type="text"
+                formControlName="evidenzaChiusura"
+                placeholder="es. Verbale e foto post-intervento"
+                class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              />
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              (click)="isCustomActionFormOpen.set(false)"
+              class="px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-semibold text-stone-700 cursor-pointer"
+            >
+              Annulla
+            </button>
+            <button
+              type="submit"
+              [disabled]="customActionForm.invalid"
+              class="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">check</mat-icon>
+              <span>Inserisci nell'elenco</span>
+            </button>
+          </div>
+        </form>
+      }
+
+      <!-- Filtri Categoria -->
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('all')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-900]="correctiveFilterCategory() === 'all'"
+          [class.text-white]="correctiveFilterCategory() === 'all'"
+          [class.border-slate-900]="correctiveFilterCategory() === 'all'"
+          [class.bg-white]="correctiveFilterCategory() !== 'all'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'all'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'all'"
+        >
+          Tutte ({{ correctiveActionsCatalog.length }})
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('selected')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-emerald-700]="correctiveFilterCategory() === 'selected'"
+          [class.text-white]="correctiveFilterCategory() === 'selected'"
+          [class.border-emerald-700]="correctiveFilterCategory() === 'selected'"
+          [class.bg-white]="correctiveFilterCategory() !== 'selected'"
+          [class.text-emerald-800]="correctiveFilterCategory() !== 'selected'"
+          [class.border-emerald-300]="correctiveFilterCategory() !== 'selected'"
+        >
+          Selezionate ({{ vracuService.selectedCorrectiveActions().length }})
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('recommended')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-amber-600]="correctiveFilterCategory() === 'recommended'"
+          [class.text-white]="correctiveFilterCategory() === 'recommended'"
+          [class.border-amber-600]="correctiveFilterCategory() === 'recommended'"
+          [class.bg-white]="correctiveFilterCategory() !== 'recommended'"
+          [class.text-amber-800]="correctiveFilterCategory() !== 'recommended'"
+          [class.border-amber-300]="correctiveFilterCategory() !== 'recommended'"
+        >
+          Consigliate ({{ vracuService.recommendedActionIds().length }})
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('afs')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'afs'"
+          [class.text-white]="correctiveFilterCategory() === 'afs'"
+          [class.bg-white]="correctiveFilterCategory() !== 'afs'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'afs'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'afs'"
+        >
+          AFS
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('acs')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'acs'"
+          [class.text-white]="correctiveFilterCategory() === 'acs'"
+          [class.bg-white]="correctiveFilterCategory() !== 'acs'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'acs'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'acs'"
+        >
+          ACS & Ricircolo
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('terminali')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'terminali'"
+          [class.text-white]="correctiveFilterCategory() === 'terminali'"
+          [class.bg-white]="correctiveFilterCategory() !== 'terminali'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'terminali'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'terminali'"
+        >
+          Terminali
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('disinfezione')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'disinfezione'"
+          [class.text-white]="correctiveFilterCategory() === 'disinfezione'"
+          [class.bg-white]="correctiveFilterCategory() !== 'disinfezione'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'disinfezione'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'disinfezione'"
+        >
+          Trattamento & Biocidi
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('speciali')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'speciali'"
+          [class.text-white]="correctiveFilterCategory() === 'speciali'"
+          [class.bg-white]="correctiveFilterCategory() !== 'speciali'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'speciali'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'speciali'"
+        >
+          Materiali & Speciali
+        </button>
+        <button
+          type="button"
+          (click)="correctiveFilterCategory.set('gestione')"
+          class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-colors"
+          [class.bg-slate-800]="correctiveFilterCategory() === 'gestione'"
+          [class.text-white]="correctiveFilterCategory() === 'gestione'"
+          [class.bg-white]="correctiveFilterCategory() !== 'gestione'"
+          [class.text-stone-700]="correctiveFilterCategory() !== 'gestione'"
+          [class.border-stone-300]="correctiveFilterCategory() !== 'gestione'"
+        >
+          Gestione & PSA
+        </button>
+      </div>
+
+      <!-- Azioni Personalizzate aggiunte dall'utente -->
+      @if (customSelectedActions().length > 0 && correctiveFilterCategory() !== 'recommended') {
+        <div class="space-y-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Azioni Personalizzate Selezionate ({{ customSelectedActions().length }})
+          </div>
+          @for (cust of customSelectedActions(); track cust.id) {
+            <div class="p-3.5 rounded-xl border-2 border-emerald-400 bg-emerald-50/40 space-y-3 text-xs">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold">{{ cust.id }}</span>
+                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px]">Personalizzata · Inclusa nel report</span>
+                  </div>
+                  <div class="font-bold text-slate-900 text-sm">{{ cust.title }}</div>
+                  @if (cust.description && cust.description !== cust.title) {
+                    <p class="text-stone-600 mt-0.5 leading-relaxed">{{ cust.description }}</p>
+                  }
+                </div>
+                <button
+                  type="button"
+                  (click)="vracuService.removeSelectedCorrectiveAction(cust.id)"
+                  class="px-2.5 py-1 bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                  [attr.aria-label]="'Rimuovi azione personalizzata ' + cust.title"
+                >
+                  <mat-icon class="text-sm! w-4! h-4! leading-none!">delete</mat-icon>
+                  <span>Rimuovi</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-emerald-200">
+                <div>
+                  <label [for]="'prio-' + cust.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Priorità</label>
+                  <select
+                    [id]="'prio-' + cust.id"
+                    (change)="vracuService.updateSelectedCorrectiveAction(cust.id, { priorita: $any($event.target).value })"
+                    class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                  >
+                    <option value="Alta / Urgente" [selected]="cust.priorita === 'Alta / Urgente'">Alta / Urgente</option>
+                    <option value="Media" [selected]="cust.priorita === 'Media'">Media</option>
+                    <option value="Ordinaria" [selected]="cust.priorita === 'Ordinaria'">Ordinaria</option>
+                  </select>
+                </div>
+                <div>
+                  <label [for]="'resp-' + cust.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Responsabile</label>
+                  <input
+                    [id]="'resp-' + cust.id"
+                    type="text"
+                    [value]="cust.responsabile"
+                    (input)="vracuService.updateSelectedCorrectiveAction(cust.id, { responsabile: $any($event.target).value })"
+                    class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label [for]="'scad-' + cust.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Scadenza</label>
+                  <input
+                    [id]="'scad-' + cust.id"
+                    type="text"
+                    [value]="cust.scadenza"
+                    (input)="vracuService.updateSelectedCorrectiveAction(cust.id, { scadenza: $any($event.target).value })"
+                    class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Lista Azioni Correttive Selezionabili dal Catalogo -->
+      @if (filteredCatalogActions().length > 0) {
+        <div class="space-y-2.5">
+          @for (item of filteredCatalogActions(); track item.id) {
+            @let isSelected = isCorrectiveActionSelected(item.id);
+            @let selectedState = getSelectedCorrectiveAction(item.id);
+            @let isRec = isCorrectiveActionRecommended(item.id);
+            <div
+              class="p-3.5 rounded-xl border transition-all text-xs space-y-3"
+              [class.border-emerald-500]="isSelected"
+              [class.bg-emerald-50/40]="isSelected"
+              [class.border-amber-300]="!isSelected && isRec"
+              [class.bg-amber-50/30]="!isSelected && isRec"
+              [class.border-stone-200]="!isSelected && !isRec"
+              [class.bg-white]="!isSelected && !isRec"
+            >
+              <label [for]="'chk-' + item.id" class="flex items-start gap-3 cursor-pointer">
+                <input
+                  [id]="'chk-' + item.id"
+                  type="checkbox"
+                  [checked]="isSelected"
+                  (change)="vracuService.toggleCorrectiveAction(item.id)"
+                  class="mt-1 w-4 h-4 accent-emerald-700 rounded cursor-pointer shrink-0"
+                />
+                <div class="flex-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-[10px] font-bold border border-slate-200">{{ item.id }}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">{{ item.categoryLabel }}</span>
+                    @if (isRec) {
+                      <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold flex items-center gap-0.5">
+                        <mat-icon class="text-[12px]! w-3! h-3! leading-none!">lightbulb</mat-icon>
+                        Consigliata dai rilievi
+                      </span>
+                    }
+                    @if (isSelected) {
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-bold">
+                        Inclusa nel report finale
+                      </span>
+                    }
+                  </div>
+                  <div class="font-bold text-slate-900 text-sm leading-snug">{{ item.title }}</div>
+                  <p class="text-stone-600 mt-0.5 leading-relaxed">{{ item.description }}</p>
+                </div>
+              </label>
+
+              @if (isSelected && selectedState) {
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-emerald-200 sm:pl-7">
+                  <div>
+                    <label [for]="'prio-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Priorità nel report</label>
+                    <select
+                      [id]="'prio-' + item.id"
+                      (change)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { priorita: $any($event.target).value })"
+                      class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                    >
+                      <option value="Alta / Urgente" [selected]="selectedState.priorita === 'Alta / Urgente'">Alta / Urgente</option>
+                      <option value="Media" [selected]="selectedState.priorita === 'Media'">Media</option>
+                      <option value="Ordinaria" [selected]="selectedState.priorita === 'Ordinaria'">Ordinaria</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label [for]="'resp-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Responsabile</label>
+                    <input
+                      [id]="'resp-' + item.id"
+                      type="text"
+                      [value]="selectedState.responsabile"
+                      (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { responsabile: $any($event.target).value })"
+                      class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label [for]="'scad-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Scadenza</label>
+                    <input
+                      [id]="'scad-' + item.id"
+                      type="text"
+                      [value]="selectedState.scadenza"
+                      (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { scadenza: $any($event.target).value })"
+                      class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="p-6 text-center bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600">
+          Nessuna azione correttiva trovata con i filtri attuali.
+        </div>
+      }
+
+      <!-- Barra riepilogo verso Anteprime Report -->
+      <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-2.5 text-slate-800">
+          <mat-icon class="text-emerald-700 shrink-0">fact_check</mat-icon>
+          <span>
+            <strong>{{ vracuService.selectedCorrectiveActions().length }}</strong> azioni selezionate compariranno nel Capitolo 9 (Word / Anteprima), nel Report A4, in PDF e in HTML.
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            (click)="vracuService.isWordPreviewModalOpen.set(true)"
+            class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">article</mat-icon>
+            <span>Verifica in Anteprima Word</span>
+          </button>
+          <button
+            type="button"
+            (click)="vracuService.isReportPreviewModalOpen.set(true)"
+            class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">visibility</mat-icon>
+            <span>Verifica in Report A4</span>
+          </button>
+        </div>
+      </div>
+      }
+    </section>
+
+    <!-- SEZIONE 11: MATRICE DI CONGRUENZA -->
+    <section id="sec-11" [class.hidden]="!isSectionVisible('sec-11')" class="bg-white rounded-2xl p-4 sm:p-6 border border-stone-200 shadow-xs space-y-6">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
+          <div class="min-w-0 flex-1">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs shrink-0">11</span>
+              <span>SEZIONE 11 · Matrice di congruenza (verifica finale prima di lasciare il sito)</span>
             </h2>
             <p class="text-xs text-stone-500 mt-1">
               Tabella di controllo a 16 righe: incrocia componenti § 8.1, rilievi Sez. 7, misure Sez. 8, fattori FR e piano di autocontrollo.
@@ -6152,7 +6872,7 @@
         <button
           type="button"
           (click)="toggleSection('sec-11')"
-          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0 ml-4"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
           [attr.aria-expanded]="!isCollapsed('sec-11')"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-11') ? 'expand_more' : 'expand_less' }}</mat-icon>
@@ -6208,9 +6928,9 @@
     </section>
 
     <!-- MOTORE DI VALIDAZIONE FINALE IN-PAGE ("Prima di lasciare il sito") -->
-    <section id="sec-diag" class="section-card space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
+    <section id="sec-diag" [class.hidden]="!isSectionVisible('sec-diag')" class="section-card space-y-4">
+      <div class="flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
           <span class="label-text">Validazione</span>
           <h2 class="font-space-grotesk font-semibold text-xl sm:text-2xl text-[#101520] tracking-tight flex items-center gap-2">
             Motore Diagnostico
@@ -6219,7 +6939,7 @@
             Diagnostica automatica di verifica formale e sostanziale prima della chiusura del verbale.
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             (click)="vracuService.isReportPreviewModalOpen.set(true)"
@@ -6242,14 +6962,14 @@
 
       <!-- Variation 1 Diagnostic Alert Banner -->
       @if (vracuService.errorCount() > 0) {
-        <div style="background: #FEE2E2; padding: 1rem; border-radius: 0.5rem; color: #991B1B; border: 1px solid #FCA5A5;" class="text-xs sm:text-sm flex items-start gap-3">
+        <div class="bg-red-100 p-4 rounded-lg text-red-900 border border-red-300 text-xs sm:text-sm flex items-start gap-3">
           <mat-icon class="text-red-600 shrink-0 mt-0.5">warning</mat-icon>
           <div>
             <strong>Attenzione:</strong> Sono state rilevate {{ vracuService.errorCount() }} anomalie nella compilazione. Assicurarsi di completare tutte le voci obbligatorie prima di rilasciare il documento.
           </div>
         </div>
       } @else {
-        <div style="background: #ECFDF5; padding: 1rem; border-radius: 0.5rem; color: #065F46; border: 1px solid #A7F3D0;" class="text-xs sm:text-sm flex items-start gap-3">
+        <div class="bg-emerald-50 p-4 rounded-lg text-emerald-900 border border-emerald-200 text-xs sm:text-sm flex items-start gap-3">
           <mat-icon class="text-emerald-600 shrink-0 mt-0.5">check_circle</mat-icon>
           <div>
             <strong>Validazione completata:</strong> Tutti i controlli tecnici obbligatori risultano conformi.
@@ -6393,6 +7113,55 @@
       </div>
     </section>
 
+    <!-- WORKSPACE STEP FOOTER BAR -->
+    @if (workspaceMode() === 'step') {
+      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <button
+          type="button"
+          (click)="prevStep()"
+          [disabled]="activeStep() === 1"
+          class="px-4 py-2.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+        >
+          <mat-icon class="text-sm! w-4! h-4!">arrow_back</mat-icon>
+          <span>Step Precedente</span>
+        </button>
+
+        <div class="text-xs text-slate-500 font-medium">
+          Step <strong class="text-slate-900">{{ activeStep() }}</strong> di 5
+        </div>
+
+        @if (activeStep() < 5) {
+          <button
+            type="button"
+            (click)="nextStep()"
+            class="px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-blue-600 hover:bg-blue-500 text-white shadow-sm"
+          >
+            <span>Prosegui allo Step {{ activeStep() + 1 }}</span>
+            <mat-icon class="text-sm! w-4! h-4!">arrow_forward</mat-icon>
+          </button>
+        } @else {
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              (click)="vracuService.isWordPreviewModalOpen.set(true)"
+              class="px-4 py-2.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200"
+            >
+              <mat-icon class="text-sm! w-4! h-4!">pageview</mat-icon>
+              <span>Anteprima Word</span>
+            </button>
+            <button
+              type="button"
+              (click)="vracuService.exportWordDocx()"
+              class="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
+            >
+              <mat-icon class="text-sm! w-4! h-4!">description</mat-icon>
+              <span>Scarica DVR Word (.docx)</span>
+            </button>
+          </div>
+        }
+      </div>
+    }
+
     </main>
     </div> <!-- close content column -->
   </div> <!-- close layout with aside sidebar -->
@@ -6461,6 +7230,51 @@
       (closeModal)="vracuService.isResetConfirmModalOpen.set(false)"
       (confirmReset)="onConfirmReset($event)"
     />
+  }
+
+  @if (vracuService.isSettingsModalOpen()) {
+    <app-settings-modal (closeModal)="vracuService.isSettingsModalOpen.set(false)" />
+  }
+
+  <!-- IN-APP CONFIRMATION DIALOG (replaces native confirm()) -->
+  @if (vracuService.pendingConfirm(); as confirmCfg) {
+    <div class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs print:hidden">
+      <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+        <div class="px-5 py-4 border-b border-stone-200 flex items-center gap-3"
+             [class.bg-rose-50]="confirmCfg.isDanger"
+             [class.bg-slate-900]="!confirmCfg.isDanger"
+             [class.text-white]="!confirmCfg.isDanger"
+             [class.text-rose-950]="confirmCfg.isDanger">
+          <mat-icon [class.text-rose-600]="confirmCfg.isDanger" [class.text-blue-400]="!confirmCfg.isDanger">
+            {{ confirmCfg.isDanger ? 'warning' : 'help_outline' }}
+          </mat-icon>
+          <h3 class="text-sm font-bold tracking-tight m-0">{{ confirmCfg.title }}</h3>
+        </div>
+        <div class="p-5 text-xs sm:text-sm text-stone-700 leading-relaxed">
+          {{ confirmCfg.message }}
+        </div>
+        <div class="px-5 py-3 bg-stone-50 border-t border-stone-200 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            (click)="vracuService.cancelConfirmModal()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 transition cursor-pointer"
+          >
+            {{ confirmCfg.cancelLabel || 'Annulla' }}
+          </button>
+          <button
+            type="button"
+            (click)="vracuService.confirmPendingAction()"
+            class="px-4 py-2 rounded-xl text-xs font-bold text-white transition cursor-pointer shadow-xs"
+            [class.bg-rose-600]="confirmCfg.isDanger"
+            [class.hover:bg-rose-500]="confirmCfg.isDanger"
+            [class.bg-blue-600]="!confirmCfg.isDanger"
+            [class.hover:bg-blue-500]="!confirmCfg.isDanger"
+          >
+            {{ confirmCfg.confirmLabel || 'Conferma' }}
+          </button>
+        </div>
+      </div>
+    </div>
   }
 
 </div>

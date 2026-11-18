@@ -7,15 +7,20 @@ import {
   signal,
   viewChild
 } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from './vracu/vracu.service';
-import { VRACU_SCHEMA } from './vracu/vracu.constants';
+import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu/vracu.constants';
 import {
+  CorrectiveActionCatalogItem,
+  CorrectiveActionCategory,
+  CorrectiveActionPriority,
   DiagnosticIssue,
   FourState,
   LeadSamplingRow,
   PlantPresenceFourState,
   RecirculationRow,
+  SelectedCorrectiveAction,
   UncompiledCategory,
   UncompiledFieldItem,
   VracuChecklistData
@@ -23,6 +28,7 @@ import {
 import {
   evaluateSampleConformity,
   formatFourStateLabel,
+  formatLegionellaLimitLabel,
   getDefaultLegionellaLimit,
   isNaState,
   isUnverifiedState,
@@ -41,12 +47,14 @@ import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
+import { SettingsModal } from './vracu/components/settings-modal';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatIconModule,
+    ReactiveFormsModule,
     GuideModal,
     DiagnosticModal,
     SignaturePad,
@@ -59,7 +67,8 @@ import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
     UniversalPcModal,
     ReportPreviewModal,
     WordPreviewModal,
-    ResetConfirmModal
+    ResetConfirmModal,
+    SettingsModal
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
@@ -96,19 +105,27 @@ export class App {
     { id: 'sec-8', label: '8. Misure di Campo', icon: 'straighten' },
     { id: 'sec-9', label: '9. Stato Corretto e di Fatto', icon: 'compare' },
     { id: 'sec-10', label: '10. Note e Firme', icon: 'draw' },
+    { id: 'sec-azioni', label: 'Azioni Correttive', icon: 'playlist_add_check' },
     { id: 'sec-11', label: '11. Matrice Congruenza', icon: 'grid_on' },
     { id: 'sec-diag', label: 'Diagnostica Sito', icon: 'troubleshoot' }
   ];
 
   setSection(sectionId: string): void {
+    const targetStep = this.getStepForSection(sectionId);
+    if (this.activeStep() !== targetStep) {
+      this.activeStep.set(targetStep);
+    }
     this.vracuService.activeSection.set(sectionId);
+    this.isMobileNavOpen.set(false);
     if (this.vracuService.isSectionCollapsed(sectionId)) {
       this.vracuService.setSectionCollapsed(sectionId, false);
     }
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 30);
   }
 
   toggleSection(sectionId: string): void {
@@ -199,6 +216,7 @@ export class App {
   navigateToIssue(issue: DiagnosticIssue): void {
     this.vracuService.isDiagnosticPanelOpen.set(false);
     if (issue.sectionId) {
+      this.activeStep.set(this.getStepForSection(issue.sectionId));
       this.vracuService.setSectionCollapsed(issue.sectionId, false);
       this.vracuService.activeSection.set(issue.sectionId);
     }
@@ -528,7 +546,8 @@ export class App {
     row.deltaMandataRitorno = delta;
 
     if (!isNaN(tRit)) {
-      row.esito = tRit >= 50.0 ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
+      const minRec = this.vracuService.alertThresholds().acsRicircoloMinC;
+      row.esito = tRit >= minRec ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
     }
     this.vracuService.runSection8AutoRules();
   }
@@ -607,7 +626,15 @@ export class App {
 
   getRecommendedLegionellaLimit(): string {
     const s = this.vracuService.data().structure;
-    return getDefaultLegionellaLimit(s.tabellaRiferimento || 'TABELLA_6', s.repartiCriticiPartoAcqua);
+    return getDefaultLegionellaLimit(
+      s.tabellaRiferimento || 'TABELLA_6',
+      s.repartiCriticiPartoAcqua,
+      this.vracuService.alertThresholds()
+    );
+  }
+
+  formatLegLimit(ufc: number): string {
+    return formatLegionellaLimitLabel(ufc);
   }
 
   addLegionellaRow(): void {
@@ -641,11 +668,12 @@ export class App {
 
   onLegionellaValueInput(index: number, event: Event): void {
     const val = (event.target as HTMLInputElement).value;
+    const thresholds = this.vracuService.alertThresholds();
     this.vracuService.setData((d) => {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
         const limit = rows[index].limiteRiferimento || this.getRecommendedLegionellaLimit();
-        const esito = evaluateSampleConformity(val, limit, false);
+        const esito = evaluateSampleConformity(val, limit, false, thresholds);
         rows[index] = {
           ...rows[index],
           valoreRilevato: val,
@@ -657,6 +685,7 @@ export class App {
   }
 
   onLegionellaFieldChange(index: number, field: string, value: string): void {
+    const thresholds = this.vracuService.alertThresholds();
     this.vracuService.setData((d) => {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
@@ -664,8 +693,9 @@ export class App {
         if (field === 'limiteRiferimento' || field === 'valoreRilevato') {
           rows[index].esitoConformita = evaluateSampleConformity(
             rows[index].valoreRilevato || '',
-            rows[index].limiteRiferimento || '< 1000 UFC/L',
-            false
+            rows[index].limiteRiferimento || formatLegionellaLimitLabel(thresholds.legionellaOrdinarioUfcL),
+            false,
+            thresholds
           );
         }
       }
@@ -674,10 +704,11 @@ export class App {
   }
 
   setLegionellaRowLimit(index: number, newLimit: string): void {
+    const thresholds = this.vracuService.alertThresholds();
     this.vracuService.setData((d) => {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
-        const esito = evaluateSampleConformity(rows[index].valoreRilevato || '', newLimit, false);
+        const esito = evaluateSampleConformity(rows[index].valoreRilevato || '', newLimit, false, thresholds);
         rows[index] = {
           ...rows[index],
           limiteRiferimento: newLimit,
@@ -690,11 +721,12 @@ export class App {
 
   applyDefaultLegionellaLimitToAll(targetLimit?: string): void {
     const limit = targetLimit || this.getRecommendedLegionellaLimit();
+    const thresholds = this.vracuService.alertThresholds();
     this.vracuService.setData((d) => {
       const rows = d.legionellaRows.map((r) => ({
         ...r,
         limiteRiferimento: limit,
-        esitoConformita: evaluateSampleConformity(r.valoreRilevato || '', limit, false)
+        esitoConformita: evaluateSampleConformity(r.valoreRilevato || '', limit, false, thresholds)
       }));
       return { ...d, legionellaRows: rows };
     });
@@ -852,6 +884,8 @@ export class App {
   }
 
   readonly activeStep = signal<number>(1);
+  readonly workspaceMode = signal<'step' | 'all'>('step');
+  readonly isMobileNavOpen = signal<boolean>(false);
   readonly isStrumentiOpen = signal<boolean>(false);
   readonly isUncompiledBannerExpanded = signal<boolean>(false);
   readonly uncompiledFilter = signal<'all' | UncompiledCategory>('all');
@@ -868,14 +902,127 @@ export class App {
     { step: 2, title: 'Impianti e Rilievi', sections: ['sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
     { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-9'], icon: 'straighten' },
-    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-11', 'sec-diag'], icon: 'verified' }
+    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
   ];
+
+  readonly correctiveActionsCatalog = CORRECTIVE_ACTIONS_CATALOG;
+  readonly correctiveFilterCategory = signal<'all' | 'selected' | 'recommended' | CorrectiveActionCategory>('all');
+  readonly correctiveSearchQuery = signal<string>('');
+  readonly isCustomActionFormOpen = signal<boolean>(false);
+
+  readonly customActionForm = new FormGroup({
+    title: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    description: new FormControl('', { nonNullable: true }),
+    priorita: new FormControl<CorrectiveActionPriority>('Media', { nonNullable: true }),
+    responsabile: new FormControl('', { nonNullable: true }),
+    scadenza: new FormControl('Entro 60 giorni', { nonNullable: true }),
+    evidenzaChiusura: new FormControl('Verbale di intervento e verifica chiusura', { nonNullable: true })
+  });
+
+  readonly filteredCatalogActions = computed<CorrectiveActionCatalogItem[]>(() => {
+    const filter = this.correctiveFilterCategory();
+    const query = this.correctiveSearchQuery().trim().toLowerCase();
+    const selectedIds = new Set(
+      (this.vracuService.data().selectedCorrectiveActions || []).map((a) => a.catalogId || a.id)
+    );
+    const recommendedIds = new Set(this.vracuService.recommendedActionIds());
+
+    return this.correctiveActionsCatalog.filter((item) => {
+      if (filter === 'selected' && !selectedIds.has(item.id)) return false;
+      if (filter === 'recommended' && !recommendedIds.has(item.id)) return false;
+      if (
+        filter !== 'all' &&
+        filter !== 'selected' &&
+        filter !== 'recommended' &&
+        item.category !== filter
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        item.title.toLowerCase().includes(query) ||
+        item.description.toLowerCase().includes(query) ||
+        item.id.toLowerCase().includes(query) ||
+        item.categoryLabel.toLowerCase().includes(query)
+      );
+    });
+  });
+
+  readonly customSelectedActions = computed<SelectedCorrectiveAction[]>(() => {
+    return (this.vracuService.data().selectedCorrectiveActions || []).filter((a) => !!a.isCustom);
+  });
+
+  isCorrectiveActionSelected(catalogId: string): boolean {
+    return (this.vracuService.data().selectedCorrectiveActions || []).some(
+      (a) => a.catalogId === catalogId || a.id === catalogId
+    );
+  }
+
+  getSelectedCorrectiveAction(id: string): SelectedCorrectiveAction | undefined {
+    return (this.vracuService.data().selectedCorrectiveActions || []).find(
+      (a) => a.catalogId === id || a.id === id
+    );
+  }
+
+  isCorrectiveActionRecommended(catalogId: string): boolean {
+    return this.vracuService.recommendedActionIds().includes(catalogId);
+  }
+
+  submitCustomCorrectiveAction(): void {
+    if (this.customActionForm.invalid) return;
+    const val = this.customActionForm.getRawValue();
+    this.vracuService.addCustomCorrectiveAction(val);
+    this.customActionForm.reset({
+      title: '',
+      description: '',
+      priorita: 'Media',
+      responsabile: '',
+      scadenza: 'Entro 60 giorni',
+      evidenzaChiusura: 'Verbale di intervento e verifica chiusura'
+    });
+    this.isCustomActionFormOpen.set(false);
+  }
+
+  getStepForSection(sectionId: string): number {
+    const found = this.stepsConfig.find((s) => s.sections.includes(sectionId));
+    return found ? found.step : 1;
+  }
+
+  getNavSectionInfo(sectionId: string): { id: string; label: string; icon: string } {
+    return this.navSections.find((n) => n.id === sectionId) || { id: sectionId, label: sectionId, icon: 'article' };
+  }
+
+  getActiveSectionLabel(): string {
+    return this.getNavSectionInfo(this.vracuService.activeSection()).label;
+  }
+
+  isSectionVisible(sectionId: string): boolean {
+    if (this.workspaceMode() === 'all') return true;
+    const cfg = this.stepsConfig.find((s) => s.step === this.activeStep());
+    return cfg ? cfg.sections.includes(sectionId) : true;
+  }
+
+  setWorkspaceMode(mode: 'step' | 'all'): void {
+    this.workspaceMode.set(mode);
+  }
+
+  toggleMobileNav(): void {
+    this.isMobileNavOpen.update((v) => !v);
+  }
 
   setStep(step: number): void {
     this.activeStep.set(step);
+    this.isMobileNavOpen.set(false);
     const cfg = this.stepsConfig.find((s) => s.step === step);
     if (cfg && cfg.sections.length > 0) {
-      this.setSection(cfg.sections[0]);
+      this.vracuService.activeSection.set(cfg.sections[0]);
+      this.vracuService.setSectionCollapsed(cfg.sections[0], false);
+      setTimeout(() => {
+        const el = document.getElementById('workspace-step-bar') || document.getElementById(cfg.sections[0]);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 30);
     }
   }
 
@@ -905,6 +1052,11 @@ export class App {
 
   setUncompiledFilter(filter: 'all' | UncompiledCategory): void {
     this.uncompiledFilter.set(filter);
+  }
+
+  openSettingsModal(): void {
+    this.closeStrumenti();
+    this.vracuService.isSettingsModalOpen.set(true);
   }
 
   openResetConfirmModal(): void {
@@ -971,6 +1123,9 @@ export class App {
         (c) => !!c?.esito && c.esito !== 'non_verificato'
       ).length;
       return compiled9 > 0 ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-azioni') {
+      return (d.selectedCorrectiveActions?.length ?? 0) > 0 ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-diag') {
       return this.vracuService.errorCount() === 0 ? 'complete' : 'error';

@@ -234,14 +234,16 @@ import { VracuService } from '../vracu.service';
                   <p class="text-xs text-stone-600 leading-relaxed">
                     Apri direttamente la cartella Google Drive nel tuo browser e trascina il file di backup appena generato per la condivisione istantanea.
                   </p>
-                  <button
-                    type="button"
-                    (click)="vracuService.openGoogleDrive()"
-                    class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+                  <a
+                    href="https://drive.google.com/drive/u/0/my-drive"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    (click)="vracuService.notifyGoogleDriveReady()"
+                    class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer no-underline"
                   >
                     <mat-icon class="text-sm! w-4! h-4! leading-none!">open_in_new</mat-icon>
                     <span>Apri Google Drive nel Browser</span>
-                  </button>
+                  </a>
                 </div>
               </div>
 

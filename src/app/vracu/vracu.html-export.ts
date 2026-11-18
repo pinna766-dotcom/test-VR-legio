@@ -302,16 +302,20 @@ export function generateStandaloneHtml(
           </tr>
         </thead>
         <tbody>
-          ${(data.threeStageRiskNodes || []).map((n) => `
+          ${(data.threeStageRiskNodes || []).map((n) => {
+            const c0 = n.livelloIniziale === 'ALTO' ? '#b91c1c' : n.livelloIniziale === 'MEDIO' ? '#b45309' : '#15803d';
+            const cRes = n.livelloResiduo === 'ALTO' ? '#b91c1c' : n.livelloResiduo === 'MEDIO' ? '#b45309' : '#15803d';
+            const cPost = n.livelloPostIntervento === 'ALTO' ? '#b91c1c' : n.livelloPostIntervento === 'MEDIO' ? '#b45309' : '#15803d';
+            return `
             <tr>
               <td><strong>${n.nomeNodo}</strong><br><span style="font-size:10px;color:var(--muted);">${n.descrizionePericolo}</span></td>
-              <td style="text-align:center;font-weight:700;">${n.rischioIniziale}/25 (${n.livelloIniziale})</td>
+              <td style="text-align:center;font-weight:700;color:${c0};">${n.rischioIniziale}/25 (${n.livelloIniziale})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
               <td style="text-align:center;font-weight:700;">C=${n.efficaciaControlloC}</td>
-              <td style="text-align:center;font-weight:700;">${n.rischioResiduo}/25 (${n.livelloResiduo})</td>
+              <td style="text-align:center;font-weight:700;color:${cRes};">${n.rischioResiduo}/25 (${n.livelloResiduo})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaResidua ?? n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
               <td style="font-size:11px;">${n.azioneMiglioramento}</td>
-              <td style="text-align:center;font-weight:700;color:#15803d;">${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})</td>
+              <td style="text-align:center;font-weight:700;color:${cPost};">${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaPostIntervento ?? n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
             </tr>
-          `).join('')}
+          `; }).join('')}
         </tbody>
       </table>
     </div>
@@ -462,6 +466,40 @@ export function generateStandaloneHtml(
         `).join('')}
       </div>
     </div>` : ''}
+
+    <!-- Azioni Correttive Selezionate -->
+    <div class="card">
+      <div class="card-title">AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${(data.selectedCorrectiveActions || []).length})</div>
+      ${(data.selectedCorrectiveActions && data.selectedCorrectiveActions.length > 0) ? `
+      <table>
+        <thead>
+          <tr>
+            <th style="width:100px;">Codice</th>
+            <th>Azione Correttiva / Motivazione</th>
+            <th style="width:110px;">Priorità</th>
+            <th style="width:150px;">Responsabile</th>
+            <th style="width:120px;">Scadenza</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${data.selectedCorrectiveActions.map((act) => `
+            <tr>
+              <td style="font-weight:700;font-family:monospace;">${act.id.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td>
+                <div style="font-weight:700;">${act.title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+                ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${act.description.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : ''}
+              </td>
+              <td style="font-weight:600;">${act.priorita.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td>${(act.responsabile || '-').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td>${(act.scadenza || '-').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>` : `
+      <div style="font-size:12px;color:var(--muted);font-style:italic;padding:8px 0;">
+        Nessuna azione correttiva selezionata nella checklist delle azioni correttive.
+      </div>`}
+    </div>
 
     <!-- Sezione 10 - Firme -->
     <div class="card">

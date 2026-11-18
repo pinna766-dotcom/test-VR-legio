@@ -1,14 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calculatePlantRisk,
+  applySection8AutoRules,
+  areAlertThresholdsDefault,
+  buildRecommendedCorrectiveActions,
+  calculateDisinfectionKinetics,
   calculateIstisanRisk,
+  calculateLotPrevalence,
+  calculatePlantRisk,
   checkAccessibilityDependencyWarnings,
-  validateSurveyState,
-  syncPlantPresence,
+  createBlankResetChecklistData,
+  createDefaultThreeStageNodes,
   createDemoChecklistData,
-  createInitialChecklistData
+  createInitialChecklistData,
+  evaluateSampleConformity,
+  formatLegionellaLimitLabel,
+  getDefaultLegionellaLimit,
+  getRecommendedCorrectiveActionIds,
+  getThreeStageRiskLevel,
+  recalculateSurveyForAlertThresholds,
+  recalculateThreeStageNode,
+  sanitizeAlertThresholds,
+  syncPlantPresence,
+  toggleCorrectiveActionInList,
+  validateSurveyState
 } from './vracu.logic';
+import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import { buildWordReportModel } from './vracu.word-model';
+import { generateStandaloneHtml } from './vracu.html-export';
 import { FrItemState } from './vracu.types';
 
 test('calculatePlantRisk for Cold Water (FR_AF) thresholds', () => {
@@ -98,7 +117,9 @@ test('validateSurveyState with initial blank data flags missing answers', () => 
   const blankData = createInitialChecklistData();
   const issues = validateSurveyState(blankData);
   assert.ok(issues.length > 0);
-  const unansweredFr = issues.filter((i) => i.section === 'Sezione 5' && i.message.includes('Casella lasciata in bianco'));
+  const unansweredFr = issues.filter(
+    (i) => i.section === 'Sezione 5' && i.message.includes('Non verificato')
+  );
   assert.equal(unansweredFr.length, 23); // All 23 FR items
 });
 
@@ -192,5 +213,427 @@ test('calculateIstisanRisk evaluates risk matrix and hazard vectors correctly', 
   assert.equal(overrideEval.punteggioRischio, 6);
   assert.equal(overrideEval.livelloRischio, 'BASSO');
 });
+
+test('3-Stage PSA Risk Matrix locks G0 across all stages and reduces P monotonically by integer C', () => {
+  // User-specified RSA case: P0=4, G0=5, C=3 => R0=20 (ALTO), P_res=2 => R_res=10 (MEDIO), P_post=1 => R_post=5 (BASSO)
+  const rsaCase = recalculateThreeStageNode({
+    nodoId: 'rsa-test',
+    nomeNodo: 'Nodo Test RSA',
+    descrizionePericolo: 'Test',
+    probabilitaIniziale: 4,
+    gravitaIniziale: 5,
+    rischioIniziale: 0,
+    livelloIniziale: 'BASSO',
+    misuraControllo: 'Barriere convalidate',
+    efficaciaControlloC: 3,
+    rischioResiduo: 0,
+    livelloResiduo: 'BASSO',
+    azioneMiglioramento: 'Mantenimento',
+    rischioPostIntervento: 0,
+    livelloPostIntervento: 'BASSO'
+  });
+
+  assert.equal(rsaCase.gravitaIniziale, 5);
+  assert.equal(rsaCase.rischioIniziale, 20);
+  assert.equal(rsaCase.livelloIniziale, 'ALTO');
+  assert.equal(rsaCase.probabilitaResidua, 2);
+  assert.equal(rsaCase.rischioResiduo, 10);
+  assert.equal(rsaCase.livelloResiduo, 'MEDIO');
+  assert.equal(rsaCase.probabilitaPostIntervento, 1);
+  assert.equal(rsaCase.rischioPostIntervento, 5);
+  assert.equal(rsaCase.livelloPostIntervento, 'BASSO');
+
+  // C=1 (no barrier reduction) with high P0=5, G0=5 => R0=25, R_res=25 (ALTO), P_post=4 => R_post=20 (ALTO)
+  const weakBarrier = recalculateThreeStageNode({ ...rsaCase, probabilitaIniziale: 5, efficaciaControlloC: 1 });
+  assert.equal(weakBarrier.probabilitaResidua, 5);
+  assert.equal(weakBarrier.rischioResiduo, 25);
+  assert.equal(weakBarrier.livelloResiduo, 'ALTO');
+  assert.equal(weakBarrier.probabilitaPostIntervento, 4);
+  assert.equal(weakBarrier.rischioPostIntervento, 20);
+  assert.equal(weakBarrier.livelloPostIntervento, 'ALTO');
+
+  // C=2 reduces P by 1, clamped at min 1
+  const c2Case = recalculateThreeStageNode({ ...rsaCase, probabilitaIniziale: 1, gravitaIniziale: 4, efficaciaControlloC: 2 });
+  assert.equal(c2Case.probabilitaResidua, 1);
+  assert.equal(c2Case.rischioResiduo, 4);
+  assert.equal(c2Case.probabilitaPostIntervento, 1);
+  assert.equal(c2Case.rischioPostIntervento, 4);
+
+  // Exact 5x5 band boundaries
+  assert.equal(getThreeStageRiskLevel(6), 'BASSO');
+  assert.equal(getThreeStageRiskLevel(7), 'MEDIO');
+  assert.equal(getThreeStageRiskLevel(12), 'MEDIO');
+  assert.equal(getThreeStageRiskLevel(13), 'ALTO');
+
+  // All default nodes must satisfy formula invariants (every stage is integer P x locked G0)
+  for (const node of createDefaultThreeStageNodes()) {
+    const expectedR0 = node.probabilitaIniziale * node.gravitaIniziale;
+    const deltaP = node.efficaciaControlloC === 3 ? 2 : node.efficaciaControlloC === 2 ? 1 : 0;
+    const expectedPRes = Math.max(1, node.probabilitaIniziale - deltaP);
+    const expectedPPost = Math.max(1, expectedPRes - 1);
+    assert.equal(node.rischioIniziale, expectedR0);
+    assert.equal(node.probabilitaResidua, expectedPRes);
+    assert.equal(node.rischioResiduo, expectedPRes * node.gravitaIniziale);
+    assert.equal(node.probabilitaPostIntervento, expectedPPost);
+    assert.equal(node.rischioPostIntervento, expectedPPost * node.gravitaIniziale);
+  }
+});
+
+test('calculatePlantRisk handles all-NA and partial non-verificato states cleanly', () => {
+  const allNaAf: Record<string, FrItemState> = {};
+  for (let i = 1; i <= 6; i++) {
+    allNaAf[`FR.AF.${i}`] = { risposta: 'NA', note: 'Motivato' };
+  }
+  const naEval = calculatePlantRisk('FR_AF', allNaAf, true);
+  assert.equal(naEval.level, 'NON_PRESENTE');
+  assert.match(naEval.levelLabel, /Non applicabile/i);
+
+  const blankEval = calculatePlantRisk('FR_AC', {}, true);
+  assert.equal(blankEval.level, 'NON_VALUTABILE');
+  assert.match(blankEval.levelLabel, /Non verificato/i);
+});
+
+test('getDefaultLegionellaLimit & calculateLotPrevalence handle LIMITE_100_UFCL and large lots (>100 samples)', () => {
+  assert.equal(getDefaultLegionellaLimit('LIMITE_100_UFCL', 'NO'), '< 100 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'SI'), '< 100 UFC/L');
+
+  // Zero-tolerance check on 150 samples with 1 positive: percentage ~0.7% < 20%, yet MUST trigger sogliaSuperata
+  const bigLot = Array.from({ length: 150 }, (_, idx) => ({
+    id: `row-${idx}`,
+    puntoPrelievo: `Punto ${idx}`,
+    circuito: 'ACS' as const,
+    tipologiaPrelievo: 'dopo_scorrimento' as const,
+    tempPrelievo: '50',
+    configurazione: 'con_terminale' as const,
+    parametroRicercato: 'legionella_spp' as const,
+    valoreRilevato: idx === 0 ? '250 UFC/L' : '< 100 UFC/L',
+    limiteRiferimento: '< 100 UFC/L',
+    esitoConformita: (idx === 0 ? 'superamento' : 'conforme') as 'superamento' | 'conforme'
+  }));
+  const prev = calculateLotPrevalence(bigLot, 'LIMITE_100_UFCL', 'A');
+  assert.equal(prev.totaleCampioni, 150);
+  assert.equal(prev.positiviConta, 1);
+  assert.equal(prev.sogliaSuperata, true);
+});
+
+test('evaluateSampleConformity parses Lead units, word-boundary n.d., indeterminato, and limits', () => {
+  assert.equal(evaluateSampleConformity('12,5 µg/L', '10 µg/L', true), 'superamento');
+  assert.equal(evaluateSampleConformity('6,0 µg/L', '5 µg/L', true), 'superamento');
+  assert.equal(evaluateSampleConformity('3,2 µg/L', '10 µg/L', true), 'conforme');
+  assert.equal(evaluateSampleConformity('n.d.', '10 µg/L', true), 'conforme');
+  assert.equal(evaluateSampleConformity('indeterminato', '10 µg/L', true), '');
+  assert.equal(evaluateSampleConformity('non determinabile', '< 100 UFC/L', false), 'in_attesa');
+  assert.equal(evaluateSampleConformity('presente (colonie)', '< 1000 UFC/L', false), 'superamento');
+});
+
+test('calculateIstisanRisk integrates Lead, Section 8 temperatures/kinetics/Legionella, and marks unverified surveys preliminary', () => {
+  const initial = createInitialChecklistData();
+  const initialIstisan = calculateIstisanRisk(initial);
+  assert.equal(initialIstisan.isPreliminare, true);
+  assert.match(initialIstisan.livelloLabel, /Stima Preliminare/);
+
+  // Lead superamento with units raises chemical hazard score >= 4
+  const leadTest = createDemoChecklistData();
+  leadTest.leadRows = [
+    {
+      id: 'pb-1',
+      puntoPrelievo: 'Rubinetto mensa',
+      circuito: 'AFS',
+      tempoRistagnoOre: '8h',
+      valoreRilevatoUgL: '14,2 µg/L',
+      limiteUgL: '10 µg/L',
+      esitoConformita: 'superamento',
+      noteAzioni: ''
+    }
+  ];
+  const leadEval = calculateIstisanRisk(leadTest);
+  const chemVector = leadEval.pericoli.find((p) => p.id === 'chimico');
+  assert.ok(chemVector && chemVector.score >= 4);
+
+  // Legionella high count raises microbiological vector to 5
+  const legTest = createDemoChecklistData();
+  legTest.legionellaRows = [
+    {
+      id: 'leg-hi',
+      puntoPrelievo: 'Doccia Degenza 3',
+      circuito: 'ACS',
+      tipologiaPrelievo: 'dopo_scorrimento',
+      tempPrelievo: '42',
+      configurazione: 'con_terminale',
+      parametroRicercato: 'legionella_spp',
+      valoreRilevato: '12000 UFC/L',
+      limiteRiferimento: '< 1000 UFC/L',
+      esitoConformita: 'superamento'
+    }
+  ];
+  const legEval = calculateIstisanRisk(legTest);
+  const microVector = legEval.pericoli.find((p) => p.id === 'microbiologico');
+  assert.equal(microVector?.score, 5);
+});
+
+test('calculateDisinfectionKinetics preserves blank state and validates cloro_gas and perossido_argento', () => {
+  const blankKinetics = calculateDisinfectionKinetics({
+    agenteDisinfettante: '',
+    concentrazioneResiduo: 0,
+    tempoContattoMinuti: 0,
+    phRilevato: 7.2,
+    temperaturaAcqua: 20,
+    prodottoCt: 0,
+    frazioneAcidoIpoclorosoPercentuale: 0,
+    condizioneInefficaciaRilevata: false,
+    motivazioneInefficacia: '',
+    raccomandazioneAzione: '',
+    includiNelReport: false
+  });
+  assert.equal(blankKinetics.agenteDisinfettante, '');
+  assert.equal(blankKinetics.condizioneInefficaciaRilevata, false);
+
+  const highPhChlorineGas = calculateDisinfectionKinetics({
+    agenteDisinfettante: 'cloro_gas',
+    concentrazioneResiduo: 0.3,
+    tempoContattoMinuti: 10,
+    phRilevato: 8.2,
+    temperaturaAcqua: 25,
+    prodottoCt: 0,
+    frazioneAcidoIpoclorosoPercentuale: 0,
+    condizioneInefficaciaRilevata: false,
+    motivazioneInefficacia: '',
+    raccomandazioneAzione: '',
+    includiNelReport: true
+  });
+  assert.equal(highPhChlorineGas.condizioneInefficaciaRilevata, true);
+  assert.match(highPhChlorineGas.motivazioneInefficacia, /HClO/i);
+
+  const lowPeroxide = calculateDisinfectionKinetics({
+    agenteDisinfettante: 'perossido_argento',
+    concentrazioneResiduo: 4,
+    tempoContattoMinuti: 30,
+    phRilevato: 7.4,
+    temperaturaAcqua: 20,
+    prodottoCt: 0,
+    frazioneAcidoIpoclorosoPercentuale: 0,
+    condizioneInefficaciaRilevata: false,
+    motivazioneInefficacia: '',
+    raccomandazioneAzione: '',
+    includiNelReport: true
+  });
+  assert.equal(lowPeroxide.condizioneInefficaciaRilevata, true);
+
+  const reset = createBlankResetChecklistData();
+  assert.equal(reset.disinfectionKinetics?.agenteDisinfettante, '');
+  assert.equal(reset.threeStageRiskNodes?.length, 6);
+  assert.deepEqual(reset.selectedCorrectiveActions, []);
+});
+
+test('Selectable corrective actions drive Word model Cap 9/10 and HTML export strictly', () => {
+  const initial = createInitialChecklistData();
+  assert.deepEqual(initial.selectedCorrectiveActions, []);
+
+  // No corrective actions selected -> Cap 9.1 has 0 rows (no auto-injected fallback actions)
+  const emptyWord = buildWordReportModel(initial);
+  assert.equal(emptyWord.cap9.misureCorrettive.length, 0);
+  assert.match(emptyWord.cap10.criticitaInterventiPrioritari, /Nessuna azione correttiva selezionata/i);
+
+  const af = calculatePlantRisk('FR_AF', initial.frAnswers, true);
+  const ac = calculatePlantRisk('FR_AC', initial.frAnswers, true);
+  const tc = calculatePlantRisk('FR_TC', initial.frAnswers, false);
+  const ia = calculatePlantRisk('FR_IA', initial.frAnswers, false);
+  const al = calculatePlantRisk('FR_ALTRI', initial.frAnswers, false);
+
+  const emptyHtml = generateStandaloneHtml(initial, af, ac, tc, ia, al, []);
+  assert.match(emptyHtml, /AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO \(0\)/);
+  assert.ok(!emptyHtml.includes('AC-AFS-04'));
+
+  // Recommendations detect dead leg in Demo RSA
+  const demo = createDemoChecklistData();
+  const recIds = getRecommendedCorrectiveActionIds(demo);
+  assert.ok(recIds.includes('AC-ACS-02'));
+  assert.ok((demo.selectedCorrectiveActions || []).some((a) => a.id === 'AC-ACS-02'));
+  assert.ok(buildRecommendedCorrectiveActions(demo).length >= 1);
+
+  // Explicit toggle & custom action appear ONLY when selected
+  const itemA = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === 'AC-ACS-02')!;
+  const itemB = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === 'AC-TERM-01')!;
+  const itemUnselected = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === 'AC-AFS-04')!;
+
+  let selected = toggleCorrectiveActionInList([], itemA, initial);
+  selected = toggleCorrectiveActionInList(selected, itemB, initial);
+  assert.equal(selected.length, 2);
+
+  selected = [
+    ...selected,
+    {
+      id: 'AC-CUST-99',
+      category: 'custom',
+      title: 'Sostituzione collettore Piano Interrato',
+      description: 'Intervento urgente su valvola principale',
+      priorita: 'Alta / Urgente',
+      responsabile: 'Ing. Bianchi',
+      scadenza: 'Entro 15 giorni',
+      evidenzaChiusura: 'Verbale collaudo',
+      isCustom: true
+    }
+  ];
+
+  const customizedSurvey = {
+    ...initial,
+    selectedCorrectiveActions: selected
+  };
+
+  const wordWith3 = buildWordReportModel(customizedSurvey);
+  assert.equal(wordWith3.cap9.misureCorrettive.length, 3);
+  assert.deepEqual(
+    wordWith3.cap9.misureCorrettive.map((r) => r.id),
+    ['AC-ACS-02', 'AC-TERM-01', 'AC-CUST-99']
+  );
+  assert.ok(wordWith3.cap10.criticitaInterventiPrioritari.includes('AC-CUST-99'));
+  assert.ok(!wordWith3.cap9.misureCorrettive.some((r) => r.id === itemUnselected.id));
+
+  const htmlWith3 = generateStandaloneHtml(customizedSurvey, af, ac, tc, ia, al, []);
+  assert.match(htmlWith3, /AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO \(3\)/);
+  assert.ok(htmlWith3.includes('Sostituzione collettore Piano Interrato'));
+  assert.ok(htmlWith3.includes('AC-TERM-01'));
+  assert.ok(!htmlWith3.includes('AC-AFS-04'));
+
+  // Deselect itemA -> only 2 remain
+  customizedSurvey.selectedCorrectiveActions = toggleCorrectiveActionInList(
+    customizedSurvey.selectedCorrectiveActions,
+    itemA,
+    initial
+  );
+  const wordAfterUncheck = buildWordReportModel(customizedSurvey);
+  assert.equal(wordAfterUncheck.cap9.misureCorrettive.length, 2);
+  assert.ok(!wordAfterUncheck.cap9.misureCorrettive.some((r) => r.id === 'AC-ACS-02'));
+});
+
+test('sanitizeAlertThresholds clamps bounds, preserves defaults, and tracks custom state', () => {
+  assert.equal(areAlertThresholdsDefault(DEFAULT_ALERT_THRESHOLDS), true);
+
+  const clamped = sanitizeAlertThresholds({
+    acsErogazioneMinC: 99,
+    acsRicircoloMinC: 10,
+    acsAccumuloMinC: 120,
+    afsMaxC: -5,
+    legionellaOrdinarioUfcL: 500,
+    legionellaCriticoUfcL: 0
+  });
+  assert.equal(clamped.acsErogazioneMinC, 85);
+  assert.equal(clamped.acsRicircoloMinC, 25);
+  assert.equal(clamped.acsAccumuloMinC, 95);
+  assert.equal(clamped.afsMaxC, 5);
+  assert.equal(clamped.legionellaOrdinarioUfcL, 500);
+  assert.equal(clamped.legionellaCriticoUfcL, DEFAULT_ALERT_THRESHOLDS.legionellaCriticoUfcL);
+  assert.equal(areAlertThresholdsDefault(clamped), false);
+  assert.equal(formatLegionellaLimitLabel(500), '< 500 UFC/L');
+});
+
+test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, conformity, diagnostics, and recalculation', () => {
+  const customThresholds = sanitizeAlertThresholds({
+    acsErogazioneMinC: 55,
+    acsRicircoloMinC: 54,
+    acsAccumuloMinC: 62,
+    afsMaxC: 18,
+    legionellaOrdinarioUfcL: 500,
+    legionellaCriticoUfcL: 50
+  });
+
+  // Dynamic default Legionella limits reflect custom thresholds
+  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'NO', customThresholds), '< 500 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_11', 'SI', customThresholds), '< 50 UFC/L');
+
+  // Evaluate sample conformity with custom limit and fallback threshold
+  assert.equal(evaluateSampleConformity('650 UFC/L', '< 500 UFC/L', false, customThresholds), 'superamento');
+  assert.equal(evaluateSampleConformity('300 UFC/L', '< 500 UFC/L', false, customThresholds), 'conforme');
+  assert.equal(evaluateSampleConformity('80 UFC/L', '', false, customThresholds), 'conforme');
+
+  // Build survey with ACS=52°C, AFS=19°C, Ricircolo=52°C, Legionella=650 UFC/L
+  // Under LG 2015 defaults (50 / 20 / 1000) these are compliant; under customThresholds they trigger alerts!
+  const survey = createDemoChecklistData();
+  survey.structure.tabellaRiferimento = 'TABELLA_6';
+  survey.structure.repartiCriticiPartoAcqua = 'NO';
+  survey.temperatureRows = [
+    {
+      id: 't-custom-1',
+      puntoControllo: 'Degenza Camera 10',
+      tempAcs: '52.0',
+      tempAfs: '19.0',
+      tempoScorrimento: '40 sec',
+      oraRilievo: '10:00',
+      acsConforme: true,
+      afsConforme: true
+    }
+  ];
+  survey.ricircoloNonPresente = false;
+  survey.ricircoloRows = [
+    {
+      id: 'rec-custom-1',
+      colonnaMontante: 'Colonna Est',
+      tempMandata: '58',
+      tempRitorno: '52.0',
+      deltaMandataRitorno: '6.0',
+      esito: 'CONFORME_GE_50'
+    }
+  ];
+  survey.legionellaRows = [
+    {
+      id: 'leg-custom-1',
+      puntoPrelievo: 'Lavabo Camera 10',
+      circuito: 'ACS',
+      tipologiaPrelievo: 'dopo_scorrimento',
+      tempPrelievo: '52',
+      configurazione: 'con_terminale',
+      parametroRicercato: 'legionella_spp',
+      valoreRilevato: '650 UFC/L',
+      limiteRiferimento: '< 1000 UFC/L',
+      esitoConformita: 'conforme'
+    }
+  ];
+
+  // Recalculate against customThresholds
+  const { updatedData: recalc } = recalculateSurveyForAlertThresholds(survey, customThresholds, {
+    syncLegionellaRowLimits: true
+  });
+
+  assert.equal(recalc.temperatureRows[0].acsConforme, false);
+  assert.equal(recalc.temperatureRows[0].afsConforme, false);
+  assert.equal(recalc.ricircoloRows[0].esito, 'CRITICO_LT_50');
+  assert.equal(recalc.sez7Answers['B6']?.risposta, 'NO');
+  assert.equal(recalc.sez7Answers['B8']?.risposta, 'NO');
+  assert.equal(recalc.frAnswers['FR.AC.6']?.risposta, 'NO');
+  assert.equal(recalc.frAnswers['FR.AF.5']?.risposta, 'NO');
+  assert.match(recalc.frAnswers['FR.AC.6']?.note || '', /< 55 °C/);
+  assert.equal(recalc.legionellaRows[0].limiteRiferimento, '< 500 UFC/L');
+  assert.equal(recalc.legionellaRows[0].esitoConformita, 'superamento');
+
+  // Lot prevalence should reflect the updated superamento
+  const prev = calculateLotPrevalence(recalc.legionellaRows, 'TABELLA_6', 'CLASSE_C', customThresholds);
+  assert.equal(prev.positiviConta, 1);
+
+  // Diagnostics should emit threshold alert warnings
+  const diag = validateSurveyState(recalc, customThresholds);
+  assert.ok(diag.some((i) => i.code === 'SOGLIA-ACS' && i.severity === 'WARNING'));
+  assert.ok(diag.some((i) => i.code === 'SOGLIA-AFS' && i.severity === 'WARNING'));
+  assert.ok(diag.some((i) => i.code === 'SOGLIA-RICIRCOLO' && i.severity === 'WARNING'));
+  assert.ok(diag.some((i) => i.code === 'SOGLIA-LEGIONELLA' && i.severity === 'WARNING'));
+
+  // ISTISAN risk & corrective action recommendations react to custom threshold violations
+  const istisan = calculateIstisanRisk(recalc, customThresholds);
+  const bioVector = istisan.pericoli.find((p) => p.id === 'microbiologico');
+  assert.ok(bioVector && bioVector.score >= 4);
+  assert.ok(bioVector.criticalPoints.some((pt) => pt.includes('Legionella') || pt.includes('ACS')));
+  const recActions = getRecommendedCorrectiveActionIds(recalc, customThresholds);
+  assert.ok(recActions.includes('AC-ACS-03'));
+  assert.ok(recActions.includes('AC-AFS-03'));
+  assert.ok(recActions.includes('AC-ACS-04'));
+  assert.ok(recActions.includes('AC-DIS-03'));
+
+  // Auto-rules with default thresholds leave 52°C ACS & 19°C AFS compliant
+  const underDefault = applySection8AutoRules(survey, DEFAULT_ALERT_THRESHOLDS);
+  assert.equal(underDefault.updatedData.temperatureRows[0].acsConforme, true);
+  assert.equal(underDefault.updatedData.temperatureRows[0].afsConforme, true);
+});
+
+
+
 
 

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
   "id": "/",
-  "name": "VRACU — Check List Sopralluogo",
-  "short_name": "VRACU",
-  "description": "Check list digitale di sopralluogo per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi (D.Lgs. 18/2023, Accordo Stato-Regioni 7 maggio 2015).",
+  "name": "LegionellaDVR Pro — Check List VRACU",
+  "short_name": "LegionellaDVR",
+  "description": "Piattaforma digitale di sopralluogo per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi (D.Lgs. 18/2023, D.Lgs. 102/2025, Rapporti ISTISAN 22/32, Accordo Stato-Regioni 7 maggio 2015).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

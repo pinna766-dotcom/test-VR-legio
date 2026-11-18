@@ -1,4 +1,6 @@
 import {
+  AlertThresholdsPreferences,
+  CorrectiveActionCatalogItem,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
@@ -14,12 +16,93 @@ import {
   PlantPresenceFourState,
   RiskEvaluation,
   RiskLevel,
+  SelectedCorrectiveAction,
   ThreeStageRiskNode,
   UncompiledFieldItem,
   VracuChecklistData,
   VracuTemplateType
 } from './vracu.types';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
+
+function clampThresholdNum(val: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num * 10) / 10));
+}
+
+export function sanitizeAlertThresholds(
+  raw?: Partial<AlertThresholdsPreferences> | null
+): AlertThresholdsPreferences {
+  const src = raw || {};
+  const acsErogazioneMinC = clampThresholdNum(
+    src.acsErogazioneMinC,
+    DEFAULT_ALERT_THRESHOLDS.acsErogazioneMinC,
+    25,
+    85
+  );
+  const acsRicircoloMinC = clampThresholdNum(
+    src.acsRicircoloMinC,
+    DEFAULT_ALERT_THRESHOLDS.acsRicircoloMinC,
+    25,
+    85
+  );
+  const acsAccumuloMinC = clampThresholdNum(
+    src.acsAccumuloMinC,
+    DEFAULT_ALERT_THRESHOLDS.acsAccumuloMinC,
+    35,
+    95
+  );
+  const afsMaxC = clampThresholdNum(
+    src.afsMaxC,
+    DEFAULT_ALERT_THRESHOLDS.afsMaxC,
+    5,
+    40
+  );
+  const ordRaw = typeof src.legionellaOrdinarioUfcL === 'number'
+    ? src.legionellaOrdinarioUfcL
+    : Number(src.legionellaOrdinarioUfcL);
+  const critRaw = typeof src.legionellaCriticoUfcL === 'number'
+    ? src.legionellaCriticoUfcL
+    : Number(src.legionellaCriticoUfcL);
+
+  const legionellaOrdinarioUfcL =
+    Number.isFinite(ordRaw) && ordRaw >= 1
+      ? Math.min(1000000, Math.round(ordRaw))
+      : DEFAULT_ALERT_THRESHOLDS.legionellaOrdinarioUfcL;
+  const legionellaCriticoUfcL =
+    Number.isFinite(critRaw) && critRaw >= 1
+      ? Math.min(1000000, Math.round(critRaw))
+      : DEFAULT_ALERT_THRESHOLDS.legionellaCriticoUfcL;
+
+  return {
+    acsErogazioneMinC,
+    acsRicircoloMinC,
+    acsAccumuloMinC,
+    afsMaxC,
+    legionellaOrdinarioUfcL,
+    legionellaCriticoUfcL,
+    ...(typeof src.updatedAt === 'string' && src.updatedAt ? { updatedAt: src.updatedAt } : {})
+  };
+}
+
+export function areAlertThresholdsDefault(
+  thresholds?: Partial<AlertThresholdsPreferences> | null
+): boolean {
+  const t = sanitizeAlertThresholds(thresholds);
+  return (
+    t.acsErogazioneMinC === DEFAULT_ALERT_THRESHOLDS.acsErogazioneMinC &&
+    t.acsRicircoloMinC === DEFAULT_ALERT_THRESHOLDS.acsRicircoloMinC &&
+    t.acsAccumuloMinC === DEFAULT_ALERT_THRESHOLDS.acsAccumuloMinC &&
+    t.afsMaxC === DEFAULT_ALERT_THRESHOLDS.afsMaxC &&
+    t.legionellaOrdinarioUfcL === DEFAULT_ALERT_THRESHOLDS.legionellaOrdinarioUfcL &&
+    t.legionellaCriticoUfcL === DEFAULT_ALERT_THRESHOLDS.legionellaCriticoUfcL
+  );
+}
+
+export function formatLegionellaLimitLabel(ufcL: number): string {
+  const safe = Number.isFinite(ufcL) && ufcL >= 1 ? Math.round(ufcL) : DEFAULT_ALERT_THRESHOLDS.legionellaOrdinarioUfcL;
+  return `< ${safe} UFC/L`;
+}
 
 export function isUnverifiedState(val: unknown): boolean {
   return (
@@ -151,6 +234,35 @@ export function calculatePlantRisk(
     };
   }
 
+  if (naCount === plantDef.factors.length && unansweredCount === 0) {
+    return {
+      siCount,
+      noCount,
+      naCount,
+      unansweredCount,
+      totalItems: plantDef.factors.length,
+      noCodes,
+      level: 'NON_PRESENTE',
+      levelLabel:
+        plantId === 'FR_ALTRI' ? 'Nessun altro impianto presente' : 'Non applicabile (N.A.)',
+      badgeClass: 'bg-stone-100 text-stone-600 border border-stone-300'
+    };
+  }
+
+  if (siCount === 0 && noCount === 0 && unansweredCount > 0) {
+    return {
+      siCount,
+      noCount,
+      naCount,
+      unansweredCount,
+      totalItems: plantDef.factors.length,
+      noCodes,
+      level: 'NON_VALUTABILE',
+      levelLabel: 'Non verificato (parziale)',
+      badgeClass: 'bg-slate-100 text-slate-700 border border-slate-300'
+    };
+  }
+
   const isPartial = unansweredCount > 0;
   let level: RiskLevel = 'VERDE';
   let levelLabel = '1 / 3 verde';
@@ -218,11 +330,7 @@ export function calculatePlantRisk(
     }
   } else if (plantId === 'FR_ALTRI') {
     // Nessun "NO" = 1 / 3 verde | (Giallo non previsto) | 1 o più "NO" = 3 / 3 rosso
-    if (naCount === plantDef.factors.length && unansweredCount === 0) {
-      level = 'NON_PRESENTE';
-      levelLabel = 'Nessun altro impianto presente';
-      badgeClass = 'bg-stone-100 text-stone-600 border border-stone-300';
-    } else if (noCount >= 1) {
+    if (noCount >= 1) {
       level = 'ROSSO';
       levelLabel = '3 / 3 rosso';
       badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
@@ -246,7 +354,11 @@ export function calculatePlantRisk(
   };
 }
 
-export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAssessment {
+export function calculateIstisanRisk(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): IstisanRiskAssessment {
+  const t = sanitizeAlertThresholds(thresholds);
   // 1. Calculate Gravità / Vulnerabilità del contesto (G: 1 - 5)
   // Base gravity from structure tipologia e Classe di Priorità (Allegato VIII D.Lgs. 18/2023 - D.Lgs. 102/2025):
   let baseG = 3;
@@ -277,7 +389,9 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
   const leadPipesPresent = cwLead === 'accertata' || hwLead === 'accertata';
   const leadPipesSuspected = cwLead === 'sospetta' || hwLead === 'sospetta';
   const leadSamplingExceeded = (data.leadRows || []).some(
-    (r) => r.esitoConformita === 'superamento' || (r.valoreRilevatoUgL && Number(r.valoreRilevatoUgL.replace(',', '.')) > 10)
+    (r) =>
+      r.esitoConformita === 'superamento' ||
+      evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true) === 'superamento'
   );
 
   if (leadSamplingExceeded) {
@@ -314,12 +428,51 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
 
   probPoints += totalFrNoPotabile * 0.55;
 
-  // Temperature analysis:
+  // Temperature analysis (Sez. 5 + Sez. 8.1 + Sez. 8.6):
   const tempAcsOutOfRange = data.frAnswers['FR.AC.6']?.risposta === 'NO' || data.frAnswers['FR.AC.7']?.risposta === 'NO';
   const tempAfsOutOfRange = data.frAnswers['FR.AF.5']?.risposta === 'NO' || data.frAnswers['FR.AF.6']?.risposta === 'NO';
-  if (tempAcsOutOfRange || tempAfsOutOfRange) {
+  const sez8TempOutOfRange = (data.temperatureRows || []).some((r) => {
+    const tAcs = parseFloat((r.tempAcs || '').replace(',', '.'));
+    const tAfs = parseFloat((r.tempAfs || '').replace(',', '.'));
+    return (!Number.isNaN(tAcs) && tAcs < t.acsErogazioneMinC) || (!Number.isNaN(tAfs) && tAfs > t.afsMaxC);
+  });
+  const sez8RicircoloCritico = !data.ricircoloNonPresente && (data.ricircoloRows || []).some((r) => {
+    const tRit = parseFloat((r.tempRitorno || '').replace(',', '.'));
+    if (!Number.isNaN(tRit)) {
+      return tRit < t.acsRicircoloMinC;
+    }
+    return r.esito === 'CRITICO_LT_50';
+  });
+
+  if (tempAcsOutOfRange || tempAfsOutOfRange || sez8TempOutOfRange || sez8RicircoloCritico) {
     probPoints += 1.2;
-    criticalPointsBio.push('Temperature erogazione/accumulo in intervallo critico di proliferazione (25 - 45 °C)');
+    criticalPointsBio.push(
+      `Temperature erogazione/accumulo/ricircolo in intervallo critico (soglie allerta: ACS < ${t.acsErogazioneMinC} °C, Ricircolo < ${t.acsRicircoloMinC} °C o AFS > ${t.afsMaxC} °C)`
+    );
+  }
+
+  // Analytical Legionella exceedances (Sez. 8.8):
+  const defaultOrdLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  const legionellaRows = (data.legionellaRows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
+  const legionellaExceededCount = legionellaRows.filter((r) => {
+    const esito =
+      evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || defaultOrdLimit, false, t) ||
+      r.esitoConformita;
+    return esito === 'superamento';
+  }).length;
+  if (legionellaExceededCount > 0) {
+    const lotAssessment = calculateLotPrevalence(
+      legionellaRows,
+      data.structure.tabellaRiferimento || 'TABELLA_6',
+      data.structure.classePriorita,
+      t
+    );
+    probPoints += lotAssessment.sogliaSuperata ? 2.4 : 1.4;
+    criticalPointsBio.push(
+      lotAssessment.sogliaSuperata
+        ? `SUPERAMENTO soglia prevalenza lotto Legionella (${legionellaExceededCount}/${legionellaRows.length} punti positivi, ${lotAssessment.percentualePositivi.toFixed(1)}%)`
+        : `Positività analitica Legionella spp. su ${legionellaExceededCount} punto/i di prelievo`
+    );
   }
 
   // Stagnation & Dead legs:
@@ -341,10 +494,17 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
     criticalPointsFis.push('Accumuli ACS con spurgo di fondo o disinfezione semestrale assenti');
   }
 
-  // Disinfezione e trattamento:
+  // Disinfezione e trattamento (Sez. 2, Sez. 7, Sez. 8.4):
   if (data.structure.sistemaDisinfezione === 'NO' && totalFrNoPotabile >= 2) {
     probPoints += 0.7;
     criticalPointsGest.push('Assenza di sistema di disinfezione o barriera di controllo alternativa in continuo');
+  }
+  if (
+    data.disinfectionKinetics?.includiNelReport &&
+    data.disinfectionKinetics?.condizioneInefficaciaRilevata
+  ) {
+    probPoints += 0.9;
+    criticalPointsBio.push('Cinetica di disinfezione c × t o pH non efficace rispetto al biofilm');
   }
   if (data.sez7Answers['C1']?.risposta === 'NO' || data.sez7Answers['C2']?.risposta === 'NO') {
     probPoints += 0.6;
@@ -388,7 +548,17 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
   }
 
   // Gestione documentale, GIDI e formazione (D.Lgs. 18/2023 - D.Lgs. 102/2025):
-  if (!data.general.gidi?.denominazioneReferente || data.general.gidi.denominazioneReferente.trim() === '') {
+  const isSurveyCompletelyUnverified =
+    !data.structure.tipologia &&
+    !data.structure.classePriorita &&
+    !VRACU_SCHEMA.section5.some((p) =>
+      p.factors.some((f) => !isUnverifiedState(data.frAnswers[f.code]?.risposta))
+    ) &&
+    !VRACU_SCHEMA.section7.some((item) => !isUnverifiedState(data.sez7Answers[item.cod]?.risposta)) &&
+    legionellaRows.length === 0 &&
+    (data.leadRows || []).filter((r) => r.puntoPrelievo?.trim()).length === 0;
+
+  if (!isSurveyCompletelyUnverified && (!data.general.gidi?.denominazioneReferente || data.general.gidi.denominazioneReferente.trim() === '')) {
     probPoints += 0.5;
     criticalPointsGest.push('Gestore della Distribuzione Idrica Interna (GIDI) non formalmente nominato o registrato');
   }
@@ -454,15 +624,21 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
     badgeClass = 'bg-amber-50 text-amber-800 border-2 border-amber-500 font-bold';
     giudizioSintetico = 'Rischio moderato/controllato ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. La struttura richiede azioni correttive programmate a medio termine e il rafforzamento delle misure preventive ordinarie.';
     azioniPrescritte.push('Programmazione della bonifica o sezionamento a monte dei rami morti e flussaggio settimanale registrato (15-20 min).');
-    azioniPrescritte.push('Verifica e ritaratura del bilanciamento della rete di ricircolo ACS per garantire costantemente ≥ 50 °C a tutte le colonne.');
+    azioniPrescritte.push(`Verifica e ritaratura del bilanciamento della rete di ricircolo ACS per garantire costantemente ≥ ${t.acsRicircoloMinC} °C a tutte le colonne.`);
     azioniPrescritte.push('Pulizia, decalcificazione e sanificazione trimestrale dei terminali (rompigetto e soffioni doccia).');
     azioniPrescritte.push('Aggiornamento e tenuta rigorosa del Registro d\'Igiene e Manutenzione dell\'edificio con registrazione mensile delle temperature.');
     azioniPrescritte.push('Campionamenti periodici di sorveglianza per Legionella spp. con frequenza semestrale.');
   } else {
     livelloRischio = 'BASSO';
-    livelloLabel = `Rischio Basso / Accettabile (${punteggioRischio}/25)`;
-    badgeClass = 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 font-bold';
-    giudizioSintetico = 'Rischio accettabile e sotto controllo ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. L\'impianto presenta condizioni igienico-sanitarie buone e una gestione documentale idonea.';
+    if (isSurveyCompletelyUnverified && !hasOverride) {
+      livelloLabel = `Stima Preliminare (${punteggioRischio}/25 · Dati da verificare)`;
+      badgeClass = 'bg-slate-100 text-slate-800 border-2 border-slate-400 font-bold';
+      giudizioSintetico = 'Valutazione preliminare non ancora consolidata: i parametri di struttura, i fattori di rischio (FR) e i rilievi in sito risultano ancora nello stato "Non verificato". Completare la raccolta dati prima di emettere il giudizio definitivo.';
+    } else {
+      livelloLabel = `Rischio Basso / Accettabile (${punteggioRischio}/25)`;
+      badgeClass = 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 font-bold';
+      giudizioSintetico = 'Rischio accettabile e sotto controllo ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. L\'impianto presenta condizioni igienico-sanitarie buone e una gestione documentale idonea.';
+    }
     azioniPrescritte.push('Mantenimento del Piano di Autocontrollo e applicazione costante delle procedure di sorveglianza ordinaria.');
     azioniPrescritte.push('Monitoraggio mensile delle temperature (mandata, ricircolo, stoccaggio ed erogazione).');
     azioniPrescritte.push('Pulizia e manutenzione ordinaria semestrale di accumuli, filtri e catini del sale.');
@@ -477,8 +653,14 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
     return { score: raw, level };
   };
 
-  const bioH = calcHazardScore(criticalPointsBio.length, totalFrNoPotabile >= 4 ? 3 : 1);
-  const chimH = calcHazardScore(criticalPointsChim.length, 1);
+  const bioH = calcHazardScore(
+    criticalPointsBio.length,
+    legionellaExceededCount > 0 ? 4 : totalFrNoPotabile >= 4 ? 3 : 1
+  );
+  const chimH = calcHazardScore(
+    criticalPointsChim.length,
+    leadSamplingExceeded ? 3 : leadPipesPresent ? 2 : 1
+  );
   const fisH = calcHazardScore(criticalPointsFis.length, deadLegsPresent ? 2 : 1);
   const gestH = calcHazardScore(criticalPointsGest.length, data.structure.registroIgiene === 'NO' ? 2 : 1);
 
@@ -559,39 +741,74 @@ export function calculateIstisanRisk(data: VracuChecklistData): IstisanRiskAsses
     badgeClass,
     azioniPrescritte,
     giudizioSintetico,
-    pericoli
+    pericoli,
+    isPreliminare: isSurveyCompletelyUnverified && !hasOverride
   };
 }
 
-export function getDefaultLegionellaLimit(tabellaRiferimento: string, repartiCritici?: string): string {
-  if (repartiCritici === 'SI' || tabellaRiferimento === 'LIMITE_100_UFC') {
-    return '< 100 UFC/L';
+export function getDefaultLegionellaLimit(
+  tabellaRiferimento: string,
+  repartiCritici?: string,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): string {
+  const t = sanitizeAlertThresholds(thresholds);
+  if (
+    repartiCritici === 'SI' ||
+    tabellaRiferimento === 'LIMITE_100_UFCL' ||
+    tabellaRiferimento === 'LIMITE_100_UFC' ||
+    tabellaRiferimento === 'TABELLA_8'
+  ) {
+    return formatLegionellaLimitLabel(t.legionellaCriticoUfcL);
   }
-  if (tabellaRiferimento === 'TABELLA_8') {
-    return '< 100 UFC/L';
+  return formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+}
+
+function parseThresholdFromLimitString(limiteStr: string | undefined, fallback: number, isLead?: boolean): number {
+  if (!limiteStr) return fallback;
+  if (isLead) {
+    const lMatch = limiteStr.match(/(\d+[.,]?\d*)/);
+    return lMatch ? parseFloat(lMatch[1].replace(',', '.')) : fallback;
   }
-  return '< 1000 UFC/L';
+  const normalizedMatch = limiteStr.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
+  if (!normalizedMatch) return fallback;
+  const rawToken = normalizedMatch[1];
+  const cleaned = /^\d{1,3}(?:\.\d{3})+$/.test(rawToken)
+    ? rawToken.replace(/\./g, '')
+    : rawToken.replace(',', '.');
+  const parsed = parseFloat(cleaned);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 export function evaluateSampleConformity(
   valore: string,
   limiteStr?: string,
-  isLead?: boolean
+  isLead?: boolean,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): 'conforme' | 'superamento' | 'in_attesa' | '' {
   if (!valore || !valore.trim()) {
     return '';
   }
+  const t = sanitizeAlertThresholds(thresholds);
   const v = valore.toLowerCase().trim();
-  if (v === 'in attesa' || v === 'in analisi' || v === 'in corso' || v === 'ndr' || v === '—' || v === '-') {
+  if (
+    v === 'in attesa' ||
+    v === 'in analisi' ||
+    v === 'in corso' ||
+    v === 'ndr' ||
+    v === '—' ||
+    v === '-' ||
+    v.includes('non determinabil') ||
+    v.includes('in attesa')
+  ) {
     return 'in_attesa';
   }
 
   if (
     v.includes('assente') ||
     v.includes('non rilevato') ||
+    v.includes('non rilevabile') ||
     v.includes('negativo') ||
-    v.includes('nd') ||
-    v.includes('n.d.') ||
+    /\bn\.?\s*d\.?\b/.test(v) ||
     v.includes('< lod') ||
     v.includes('<lod') ||
     v === '0' ||
@@ -601,45 +818,48 @@ export function evaluateSampleConformity(
     return 'conforme';
   }
 
+  if (
+    v.includes('superamento') ||
+    v.includes('non conforme') ||
+    v.includes('positiv') ||
+    v.includes('presente')
+  ) {
+    return 'superamento';
+  }
+
   if (v.startsWith('<')) {
     const numPart = v.replace('<', '').trim();
-    const match = numPart.match(/(\d+[.,]?\d*)/);
+    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
     if (match) {
-      const valNum = parseFloat(match[1].replace(',', '.'));
-      let threshold = isLead ? 10 : 1000;
-      if (limiteStr) {
-        if (!isLead && limiteStr.includes('100') && !limiteStr.includes('1000')) {
-          threshold = 100;
-        } else if (isLead) {
-          const lMatch = limiteStr.match(/(\d+[.,]?\d*)/);
-          if (lMatch) threshold = parseFloat(lMatch[1].replace(',', '.'));
-        }
-      }
+      const token = match[1];
+      const cleanedVal = /^\d{1,3}(?:\.\d{3})+$/.test(token)
+        ? token.replace(/\./g, '')
+        : token.replace(',', '.');
+      const valNum = parseFloat(cleanedVal);
+      const fallback = isLead ? 10 : t.legionellaOrdinarioUfcL;
+      const threshold = parseThresholdFromLimitString(limiteStr, fallback, isLead);
       return valNum <= threshold ? 'conforme' : 'superamento';
     }
     return 'conforme';
   }
 
-  const numMatch = v.match(/(\d+[.,]?\d*)/);
+  const numMatch = v.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
   if (!numMatch) {
-    return 'conforme';
+    return '';
   }
 
-  const num = parseFloat(numMatch[1].replace(',', '.'));
+  const numToken = numMatch[1];
+  const numCleaned = /^\d{1,3}(?:\.\d{3})+$/.test(numToken)
+    ? numToken.replace(/\./g, '')
+    : numToken.replace(',', '.');
+  const num = parseFloat(numCleaned);
 
   if (isLead) {
-    let leadThreshold = 10;
-    if (limiteStr) {
-      const lMatch = limiteStr.match(/(\d+[.,]?\d*)/);
-      if (lMatch) leadThreshold = parseFloat(lMatch[1].replace(',', '.'));
-    }
+    const leadThreshold = parseThresholdFromLimitString(limiteStr, 10, true);
     return num > leadThreshold ? 'superamento' : 'conforme';
   }
 
-  let legThreshold = 1000;
-  if (limiteStr && limiteStr.includes('100') && !limiteStr.includes('1000')) {
-    legThreshold = 100;
-  }
+  const legThreshold = parseThresholdFromLimitString(limiteStr, t.legionellaOrdinarioUfcL, false);
   return num >= legThreshold ? 'superamento' : 'conforme';
 }
 
@@ -681,14 +901,21 @@ export function calculateLeadAssessment(rows: LeadSamplingRow[]): LeadSamplingAs
 export function calculateLotPrevalence(
   rows: LegionellaSamplingRow[],
   tabellaRiferimento: string,
-  classePriorita?: string
+  classePriorita?: string,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): LotPrevalenceAssessment {
+  const t = sanitizeAlertThresholds(thresholds);
   const validRows = (rows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
   const totali = validRows.length;
 
+  const isZeroTolerance =
+    tabellaRiferimento === 'LIMITE_100_UFCL' ||
+    tabellaRiferimento === 'LIMITE_100_UFC' ||
+    classePriorita === 'CLASSE_A';
+
   let soglia = 20;
-  if (tabellaRiferimento === 'LIMITE_100_UFC' || classePriorita === 'CLASSE_A') {
-    soglia = 1; // Any sample
+  if (isZeroTolerance) {
+    soglia = 1; // Any positive sample triggers action
   } else if (tabellaRiferimento === 'TABELLA_11') {
     soglia = 30;
   } else {
@@ -708,9 +935,15 @@ export function calculateLotPrevalence(
     };
   }
 
+  const fallbackLimitStr = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
   let positivi = 0;
   for (const r of validRows) {
-    const computedEsito = evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || '< 1000 UFC/L', false);
+    const computedEsito = evaluateSampleConformity(
+      r.valoreRilevato || '',
+      r.limiteRiferimento || fallbackLimitStr,
+      false,
+      t
+    );
     const esito = computedEsito || r.esitoConformita;
     if (esito === 'superamento') {
       positivi++;
@@ -718,19 +951,19 @@ export function calculateLotPrevalence(
   }
 
   const perc = totali > 0 ? Math.round((positivi / totali) * 1000) / 10 : 0;
-  const superata = perc >= soglia;
+  const superata = isZeroTolerance ? positivi > 0 : perc >= soglia;
   const azioni: string[] = [];
 
   if (superata) {
-    if (tabellaRiferimento === 'TABELLA_11' || classePriorita === 'CLASSE_A') {
-      azioni.push('SUPERAMENTO SOGLIA PREVALENZA TABELLA 11 (≥ 30% o presenza in reparto critico): Attivazione immediata delle misure di bonifica straordinaria e shock termico/chimico.');
+    if (tabellaRiferimento === 'TABELLA_11' || isZeroTolerance) {
+      azioni.push('SUPERAMENTO SOGLIA PREVALENZA TABELLA 11 / CLASSE A (≥ 30% o qualsiasi positività in area critica): Attivazione immediata delle misure di bonifica straordinaria e shock termico/chimico.');
       azioni.push('Installazione immediata di filtri antibatterici assoluti (0,2 µm) su tutte le docce e rubinetti di degenza.');
       azioni.push('Revisione urgente del Piano di Sicurezza delle Acque (PSA) e comunicazione formale al Dipartimento di Prevenzione ATS/ASL.');
       azioni.push('Ricampionamento di controllo a 48 ore post-bonifica su tutti i punti del lotto.');
     } else {
       azioni.push(`SUPERAMENTO SOGLIA PREVALENZA TABELLA 6 (≥ 20% campioni positivi): Presenza di contaminazione diffusa del lotto.`);
       azioni.push('Sanificazione immediata del circuito mediante shock termico o disinfezione chimica e bonifica terminali.');
-      azioni.push('Verifica della corretta temperatura di accumulo (≥ 60 °C) e ritorno ricircolo (≥ 50 °C).');
+      azioni.push(`Verifica della corretta temperatura di accumulo (≥ ${t.acsAccumuloMinC} °C) e ritorno ricircolo (≥ ${t.acsRicircoloMinC} °C).`);
       azioni.push('Ripetizione del campionamento su almeno il doppio dei punti entro 30 giorni.');
     }
   } else if (positivi > 0) {
@@ -747,7 +980,9 @@ export function calculateLotPrevalence(
     sogliaSuperata: superata,
     tabellaApplicata: tabellaRiferimento,
     giudizioPrevalenza: superata
-      ? `CRITICITÀ ELEVATA: Prevalenza del lotto ${perc}% (≥ soglia ${soglia}%)`
+      ? isZeroTolerance
+        ? `CRITICITÀ ELEVATA: ${positivi} campione/i positivo/i in area prioritaria (tolleranza zero, ${perc}%)`
+        : `CRITICITÀ ELEVATA: Prevalenza del lotto ${perc}% (≥ soglia ${soglia}%)`
       : positivi > 0
       ? `MONITORAGGIO: Prevalenza del lotto ${perc}% (< soglia ${soglia}%)`
       : 'CONFORME: Nessun campione positivo (0% prevalenza)',
@@ -758,12 +993,28 @@ export function calculateLotPrevalence(
 export function calculateDisinfectionKinetics(
   input: Partial<DisinfectionKinetics>
 ): DisinfectionKinetics {
-  const agente = input.agenteDisinfettante || 'ipoclorito_sodio';
-  const c = input.concentrazioneResiduo ?? 0.2;
-  const t = input.tempoContattoMinuti ?? 30;
+  const agente = input.agenteDisinfettante !== undefined ? input.agenteDisinfettante : 'ipoclorito_sodio';
+  const c = input.concentrazioneResiduo ?? (agente === '' ? 0 : 0.2);
+  const t = input.tempoContattoMinuti ?? (agente === '' ? 0 : 30);
   const ph = input.phRilevato ?? 7.4;
   const temp = input.temperaturaAcqua ?? 20;
   const ct = Math.round(c * t * 100) / 100;
+
+  if (!agente) {
+    return {
+      agenteDisinfettante: '',
+      concentrazioneResiduo: c,
+      tempoContattoMinuti: t,
+      phRilevato: ph,
+      temperaturaAcqua: temp,
+      prodottoCt: 0,
+      frazioneAcidoIpoclorosoPercentuale: 0,
+      condizioneInefficaciaRilevata: false,
+      motivazioneInefficacia: '',
+      raccomandazioneAzione: 'Nessun agente disinfettante selezionato o rilievo non ancora compilato.',
+      includiNelReport: input.includiNelReport ?? false
+    };
+  }
 
   // Fraction of active hypochlorous acid (HClO) = 1 / (1 + 10^(pH - pKa))
   let percAttiva = 100;
@@ -779,7 +1030,7 @@ export function calculateDisinfectionKinetics(
   let inefficace = false;
   let motivazione = '';
 
-  if (agente === 'ipoclorito_sodio') {
+  if (agente === 'ipoclorito_sodio' || agente === 'cloro_gas') {
     if (ph > 7.5 && temp > 30) {
       inefficace = true;
       motivazione = `CRITICITÀ DUPLICE: pH (${ph} > 7.5) riduce la frazione biocida attiva (HClO) al ${percAttiva}%, e la temperatura elevata (${temp} °C > 30 °C) accelera la degradazione rapida del cloro libero residuo, rendendo il trattamento inefficace contro il biofilm di Legionella.`;
@@ -791,7 +1042,7 @@ export function calculateDisinfectionKinetics(
       motivazione = `Temperatura dell'acqua elevata (${temp} °C > 30 °C): il cloro libero evapora e decade rapidamente nelle tubazioni, lasciando i terminali distali privi di copertura residua sufficiente.`;
     } else if (ct < 5) {
       inefficace = true;
-      motivazione = `Prodotto c x t insufficiente (${ct} mg*min/L < 5 mg*min/L per ipoclorito): tempo di contatto o dosaggio non adeguati per la penetrazione nel biofilm.`;
+      motivazione = `Prodotto c x t insufficiente (${ct} mg*min/L < 5 mg*min/L per cloro attivo): tempo di contatto o dosaggio non adeguati per la penetrazione nel biofilm.`;
     }
   } else if (agente === 'biossido_cloro') {
     if (temp > 60) {
@@ -801,11 +1052,19 @@ export function calculateDisinfectionKinetics(
       inefficace = true;
       motivazione = 'Residuo di biossido di cloro < 0.1 mg/L ai terminali distali: concentrazione inferiore alla soglia minima di efficacia anti-Legionella.';
     }
+  } else if (agente === 'perossido_argento') {
+    if (c > 0 && c < 10) {
+      inefficace = true;
+      motivazione = `Residuo di perossido d'idrogeno/argento (${c} mg/L) inferiore al range minimo efficace (10 - 25 mg/L in continuo).`;
+    } else if (ct <= 0) {
+      inefficace = true;
+      motivazione = 'Concentrazione o tempo di contatto nulli per il trattamento perossido/argento.';
+    }
   }
 
   let raccomandazione = '';
   if (inefficace) {
-    if (agente === 'ipoclorito_sodio' && ph > 7.5) {
+    if ((agente === 'ipoclorito_sodio' || agente === 'cloro_gas') && ph > 7.5) {
       raccomandazione = 'Installare dosatore automatico di acido correttore di pH (target 6.8 - 7.2) oppure sostituire la stazione di dosaggio con biossido di cloro in situ (indipendente dal pH).';
     } else {
       raccomandazione = 'Aumentare il tempo di contatto t (volume serbatoio di miscelazione) o ritarare la pompa dosatrice per garantire c x t conforme.';
@@ -934,8 +1193,51 @@ export function evaluateMaterialBiocideCompatibility(
   return result;
 }
 
+export function getThreeStageRiskLevel(score: number): 'BASSO' | 'MEDIO' | 'ALTO' {
+  if (score >= 13) return 'ALTO';
+  if (score >= 7) return 'MEDIO';
+  return 'BASSO';
+}
+
+export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageRiskNode {
+  const p0 = Math.min(5, Math.max(1, Math.round(Number(node.probabilitaIniziale) || 1)));
+  const g0 = Math.min(5, Math.max(1, Math.round(Number(node.gravitaIniziale) || 1)));
+  const cRaw = Math.round(Number(node.efficaciaControlloC) || 1);
+  const c = cRaw === 3 ? 3 : cRaw === 2 ? 2 : 1;
+
+  // Stadio 1: R0 = P0 x G0
+  const rischioIniziale = p0 * g0;
+  const livelloIniziale = getThreeStageRiskLevel(rischioIniziale);
+
+  // Stadio 2: G0 bloccata across all 3 stages; C in {1, 2, 3} abbatte P di 0, 1 o 2
+  const deltaP = c === 3 ? 2 : c === 2 ? 1 : 0;
+  const pRes = Math.max(1, p0 - deltaP);
+  const rischioResiduo = pRes * g0;
+  const livelloResiduo = getThreeStageRiskLevel(rischioResiduo);
+
+  // Stadio 3: R_post = P_post x G0 con P_post = max(1, P_res - 1)
+  const pPost = Math.max(1, pRes - 1);
+  const rischioPostIntervento = pPost * g0;
+  const livelloPostIntervento = getThreeStageRiskLevel(rischioPostIntervento);
+
+  return {
+    ...node,
+    probabilitaIniziale: p0,
+    gravitaIniziale: g0,
+    rischioIniziale,
+    livelloIniziale,
+    efficaciaControlloC: c,
+    probabilitaResidua: pRes,
+    rischioResiduo,
+    livelloResiduo,
+    probabilitaPostIntervento: pPost,
+    rischioPostIntervento,
+    livelloPostIntervento
+  };
+}
+
 export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
-  return [
+  const rawNodes: ThreeStageRiskNode[] = [
     {
       nodoId: 'nodo-1',
       nomeNodo: 'Punto di Consegna e Trattamento Acque (Filtrazione/Addolcimento)',
@@ -943,13 +1245,13 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       probabilitaIniziale: 2,
       gravitaIniziale: 3,
       rischioIniziale: 6,
-      livelloIniziale: 'MEDIO',
+      livelloIniziale: 'BASSO',
       misuraControllo: 'Filtro di sicurezza autopulente 50 µm con manometro differenziale; disinfezione automatica ad ogni rigenerazione addolcitore; campionamento semestrale.',
       efficaciaControlloC: 2,
       rischioResiduo: 3,
       livelloResiduo: 'BASSO',
       azioneMiglioramento: 'Installazione conta-litri volumetrico con allarme blocco rigenerazione.',
-      rischioPostIntervento: 2,
+      rischioPostIntervento: 3,
       livelloPostIntervento: 'BASSO'
     },
     {
@@ -962,10 +1264,10 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       livelloIniziale: 'ALTO',
       misuraControllo: 'Mantenimento temperatura fondo ≥ 60 °C; spurgo settimanale della valvola di fondo; disinfezione semestrale programmata con registrazione.',
       efficaciaControlloC: 3,
-      rischioResiduo: 5,
-      livelloResiduo: 'BASSO',
+      rischioResiduo: 8,
+      livelloResiduo: 'MEDIO',
       azioneMiglioramento: 'Installazione pompa di miscelazione fondo-mandata (destratificatore) per omogeneizzare la temperatura.',
-      rischioPostIntervento: 3,
+      rischioPostIntervento: 4,
       livelloPostIntervento: 'BASSO'
     },
     {
@@ -978,10 +1280,10 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       livelloIniziale: 'MEDIO',
       misuraControllo: 'Pompa di ricircolo in marcia continua 24/7; valvole di bilanciamento termostatico alla base di ciascuna colonna; rilievo mensile temperature di ritorno.',
       efficaciaControlloC: 2,
-      rischioResiduo: 6,
+      rischioResiduo: 8,
       livelloResiduo: 'MEDIO',
       azioneMiglioramento: 'Taratura dinamica delle valvole di ritorno e isolamento termico dei tratti di colonna esposti nei cavedi.',
-      rischioPostIntervento: 3,
+      rischioPostIntervento: 4,
       livelloPostIntervento: 'BASSO'
     },
     {
@@ -994,11 +1296,11 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       livelloIniziale: 'ALTO',
       misuraControllo: 'Procedura documentata di flussaggio settimanale 15-20 min per tutti i terminali poco usati.',
       efficaciaControlloC: 2,
-      rischioResiduo: 8,
+      rischioResiduo: 12,
       livelloResiduo: 'MEDIO',
       azioneMiglioramento: 'Taglio fisico e sezionamento a filo colonna di tutti i rami morti individuati.',
-      rischioPostIntervento: 2,
-      livelloPostIntervento: 'BASSO'
+      rischioPostIntervento: 8,
+      livelloPostIntervento: 'MEDIO'
     },
     {
       nodoId: 'nodo-5',
@@ -1010,10 +1312,10 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       livelloIniziale: 'MEDIO',
       misuraControllo: 'Pulizia e decalcificazione trimestrale di rompigetto e doccette con acido citrico/disinfettante; sostituzione semestrale guarnizioni.',
       efficaciaControlloC: 2,
-      rischioResiduo: 6,
+      rischioResiduo: 8,
       livelloResiduo: 'MEDIO',
       azioneMiglioramento: 'Installazione filtri terminali assoluti 0,2 µm nei reparti degenza ad alto rischio o utenza fragile.',
-      rischioPostIntervento: 2,
+      rischioPostIntervento: 4,
       livelloPostIntervento: 'BASSO'
     },
     {
@@ -1029,10 +1331,12 @@ export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
       rischioResiduo: 5,
       livelloResiduo: 'BASSO',
       azioneMiglioramento: 'Installazione sensore di conducibilità e spurgo automatico in continuo per evitare sovrasaturazione sali.',
-      rischioPostIntervento: 2,
+      rischioPostIntervento: 5,
       livelloPostIntervento: 'BASSO'
     }
   ];
+
+  return rawNodes.map(recalculateThreeStageNode);
 }
 
 export function checkAccessibilityDependencyWarnings(
@@ -1183,7 +1487,11 @@ export function syncPlantPresence(
   return updated;
 }
 
-export function validateSurveyState(data: VracuChecklistData): DiagnosticIssue[] {
+export function validateSurveyState(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): DiagnosticIssue[] {
+  const t = sanitizeAlertThresholds(thresholds);
   const issues: DiagnosticIssue[] = [];
 
   // 1. Ogni riga FR (Sezione 5) ha una risposta selezionata (SI, NO o N.A.)?
@@ -1477,6 +1785,71 @@ export function validateSurveyState(data: VracuChecklistData): DiagnosticIssue[]
   // Check accessibility dependencies
   const accIssues = checkAccessibilityDependencyWarnings(data.sez7Answers);
   issues.push(...accIssues);
+
+  // 6. Check custom alert threshold exceedances for Section 8.1, 8.6 and 8.8
+  for (const row of data.temperatureRows || []) {
+    const puntoLabel = (row.puntoControllo || '').trim() || 'Punto senza nome';
+    const valAcs = parseFloat((row.tempAcs || '').replace(',', '.'));
+    if (!Number.isNaN(valAcs) && valAcs < t.acsErogazioneMinC) {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 8.1',
+        sectionId: 'sec-8',
+        targetId: 'sec-8-temperature',
+        code: 'SOGLIA-ACS',
+        message: `Allerta temperatura ACS in 8.1 (${puntoLabel}): rilevati ${row.tempAcs} °C sotto la soglia impostata (${t.acsErogazioneMinC} °C).`,
+        hint: 'Verificare bilanciamento ricircolo o soglie personalizzate nelle Impostazioni.'
+      });
+    }
+    const valAfs = parseFloat((row.tempAfs || '').replace(',', '.'));
+    if (!Number.isNaN(valAfs) && valAfs > t.afsMaxC) {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 8.1',
+        sectionId: 'sec-8',
+        targetId: 'sec-8-temperature',
+        code: 'SOGLIA-AFS',
+        message: `Allerta temperatura AFS in 8.1 (${puntoLabel}): rilevati ${row.tempAfs} °C oltre la soglia massima (${t.afsMaxC} °C).`,
+        hint: 'Verificare coibentazione o interferenze termiche lungo la rete fredda.'
+      });
+    }
+  }
+
+  if (!data.ricircoloNonPresente) {
+    for (const row of data.ricircoloRows || []) {
+      const colLabel = (row.colonnaMontante || '').trim() || 'Colonna ricircolo';
+      const valRit = parseFloat((row.tempRitorno || '').replace(',', '.'));
+      if (!Number.isNaN(valRit) && valRit < t.acsRicircoloMinC) {
+        issues.push({
+          severity: 'WARNING',
+          section: 'Sezione 8.6',
+          sectionId: 'sec-8',
+          targetId: 'sec-8-ricircolo',
+          code: 'SOGLIA-RICIRCOLO',
+          message: `Allerta ritorno ricircolo in 8.6 (${colLabel}): ${row.tempRitorno} °C inferiore alla soglia (${t.acsRicircoloMinC} °C).`,
+          hint: 'Ritarare valvola di bilanciamento o verificare pompa di ricircolo.'
+        });
+      }
+    }
+  }
+
+  const defaultOrdLegLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  for (const row of data.legionellaRows || []) {
+    if (!row.puntoPrelievo?.trim() && !row.valoreRilevato?.trim()) continue;
+    const lim = row.limiteRiferimento || defaultOrdLegLimit;
+    const esito = evaluateSampleConformity(row.valoreRilevato || '', lim, false, t) || row.esitoConformita;
+    if (esito === 'superamento') {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 8.8',
+        sectionId: 'sec-8',
+        targetId: 'sec-8-legionella',
+        code: 'SOGLIA-LEGIONELLA',
+        message: `Superamento soglia Legionella in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
+        hint: 'Attivare misure correttive e bonifica secondo Tabella di riferimento.'
+      });
+    }
+  }
 
   return issues;
 }
@@ -1778,6 +2151,7 @@ export function createInitialChecklistData(): VracuChecklistData {
       includiNelReport: true
     }),
     threeStageRiskNodes: createDefaultThreeStageNodes(),
+    selectedCorrectiveActions: [],
     surveyId: `survey-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     photos: []
   };
@@ -2402,6 +2776,7 @@ export function createDemoChecklistData(): VracuChecklistData {
   data.threeStageRiskNodes = createDefaultThreeStageNodes();
 
   data.istisanAssessment = calculateIstisanRisk(data);
+  data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
   return data;
 }
 
@@ -2415,10 +2790,14 @@ export function createDemoChecklistData(): VracuChecklistData {
  * - 8.5: Any dead leg row with condition "ramo_morto" on line "ACS" automatically sets
  *   FR.AC.3 = NO in Sez. 5 and populates the note with location and upstream interceptability.
  */
-export function applySection8AutoRules(data: VracuChecklistData): {
+export function applySection8AutoRules(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): {
   updatedData: VracuChecklistData;
   notifications: string[];
 } {
+  const t = sanitizeAlertThresholds(thresholds);
   const notifications: string[] = [];
   const nextFrAnswers = { ...data.frAnswers };
   const nextSez7Answers = { ...data.sez7Answers };
@@ -2433,7 +2812,7 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     return trimmed.replace(/\s*sec(ondi)?$/i, ' s');
   };
 
-  // 1. Evaluate 8.1 temperatureRows
+  // 1. Evaluate 8.1 temperatureRows against configured thresholds
   const b6CriticalNotes: string[] = [];
   const afsCriticalPoints: string[] = [];
 
@@ -2447,10 +2826,10 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     if (rawAcs !== '') {
       const valAcs = parseFloat(rawAcs);
       if (!isNaN(valAcs)) {
-        nextRow.acsConforme = valAcs >= 50.0;
-        if (valAcs < 50.0) {
+        nextRow.acsConforme = valAcs >= t.acsErogazioneMinC;
+        if (valAcs < t.acsErogazioneMinC) {
           b6CriticalNotes.push(
-            `Rilevata T < 50 °C al punto ${puntoName} (${row.tempAcs.trim()} °C dopo ${scorr})`
+            `Rilevata T < ${t.acsErogazioneMinC} °C al punto ${puntoName} (${row.tempAcs.trim()} °C dopo ${scorr})`
           );
         }
       }
@@ -2461,8 +2840,8 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     if (rawAfs !== '') {
       const valAfs = parseFloat(rawAfs);
       if (!isNaN(valAfs)) {
-        nextRow.afsConforme = valAfs <= 20.0;
-        if (valAfs > 20.0) {
+        nextRow.afsConforme = valAfs <= t.afsMaxC;
+        if (valAfs > t.afsMaxC) {
           afsCriticalPoints.push(
             `${puntoName} (${row.tempAfs.trim()} °C dopo ${scorr})`
           );
@@ -2473,7 +2852,7 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     return nextRow;
   });
 
-  // 2. Evaluate 8.6 ricircoloRows
+  // 2. Evaluate 8.6 ricircoloRows against configured recirculation threshold
   const b8CriticalNotes: string[] = [];
   const updatedRicircoloRows = (data.ricircoloRows || []).map((row) => {
     const nextRow = { ...row };
@@ -2484,23 +2863,23 @@ export function applySection8AutoRules(data: VracuChecklistData): {
       nextRow.deltaMandataRitorno = (tMan - tRit).toFixed(1);
     }
     if (!isNaN(tRit) && (row.tempRitorno || '').trim() !== '') {
-      nextRow.esito = tRit >= 50.0 ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
-      if (!data.ricircoloNonPresente && tRit < 50.0) {
+      nextRow.esito = tRit >= t.acsRicircoloMinC ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
+      if (!data.ricircoloNonPresente && tRit < t.acsRicircoloMinC) {
         const colName = (row.colonnaMontante || '').trim() || 'Colonna ricircolo';
         b8CriticalNotes.push(
-          `Rilevata T < 50 °C al punto ${colName} (ritorno ${row.tempRitorno.trim()} °C dopo scorrimento a regime)`
+          `Rilevata T < ${t.acsRicircoloMinC} °C al punto ${colName} (ritorno ${row.tempRitorno.trim()} °C dopo scorrimento a regime)`
         );
       }
     } else if (!data.ricircoloNonPresente && row.esito === 'CRITICO_LT_50') {
       const colName = (row.colonnaMontante || '').trim() || 'Colonna ricircolo';
       b8CriticalNotes.push(
-        `Rilevata T < 50 °C al punto ${colName} (ritorno < 50 °C)`
+        `Rilevata T < ${t.acsRicircoloMinC} °C al punto ${colName} (ritorno < ${t.acsRicircoloMinC} °C)`
       );
     }
     return nextRow;
   });
 
-  // Apply B6 (Sez. 7) if 8.1 has ACS < 50 °C
+  // Apply B6 (Sez. 7) if 8.1 has ACS < threshold
   if (b6CriticalNotes.length > 0) {
     const b6NoteText = b6CriticalNotes.join('; ');
     if (
@@ -2511,11 +2890,11 @@ export function applySection8AutoRules(data: VracuChecklistData): {
         risposta: 'NO',
         rilievoStatoDiFatto: b6NoteText
       };
-      notifications.push('B6 (Sez. 7) impostato a NO per T ACS < 50 °C in Sez. 8.1');
+      notifications.push(`B6 (Sez. 7) impostato a NO per T ACS < ${t.acsErogazioneMinC} °C in Sez. 8.1`);
     }
   }
 
-  // Apply B8 (Sez. 7) if 8.6 has return ACS < 50 °C
+  // Apply B8 (Sez. 7) if 8.6 has return ACS < threshold
   if (b8CriticalNotes.length > 0) {
     const b8NoteText = b8CriticalNotes.join('; ');
     if (
@@ -2526,11 +2905,11 @@ export function applySection8AutoRules(data: VracuChecklistData): {
         risposta: 'NO',
         rilievoStatoDiFatto: b8NoteText
       };
-      notifications.push('B8 (Sez. 7) impostato a NO per T ritorno ricircolo < 50 °C in Sez. 8.6');
+      notifications.push(`B8 (Sez. 7) impostato a NO per T ritorno ricircolo < ${t.acsRicircoloMinC} °C in Sez. 8.6`);
     }
   }
 
-  // Apply FR.AC.6 (Sez. 5) if either 8.1 or 8.6 has ACS < 50 °C
+  // Apply FR.AC.6 (Sez. 5) if either 8.1 or 8.6 has ACS below threshold
   const allAcsCriticalNotes = [...b6CriticalNotes, ...b8CriticalNotes];
   if (allAcsCriticalNotes.length > 0) {
     const combinedAcsNote = allAcsCriticalNotes.join('; ');
@@ -2547,12 +2926,12 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     }
   }
 
-  // Apply FR.AF.5 (Sez. 5) if 8.1 has AFS > 20 °C
+  // Apply FR.AF.5 (Sez. 5) if 8.1 has AFS > threshold
   if (afsCriticalPoints.length > 0) {
     const afsNoteText =
       afsCriticalPoints.length === 1
-        ? `Rilevata T > 20 °C al punto ${afsCriticalPoints[0]}`
-        : `Rilevata T > 20 °C ai punti fuori soglia: ${afsCriticalPoints.join('; ')}`;
+        ? `Rilevata T > ${t.afsMaxC} °C al punto ${afsCriticalPoints[0]}`
+        : `Rilevata T > ${t.afsMaxC} °C ai punti fuori soglia: ${afsCriticalPoints.join('; ')}`;
     if (
       nextFrAnswers['FR.AF.5']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AF.5']?.note !== afsNoteText
@@ -2562,7 +2941,7 @@ export function applySection8AutoRules(data: VracuChecklistData): {
         risposta: 'NO',
         note: afsNoteText
       };
-      notifications.push('FR.AF.5 (Sez. 5) impostato automaticamente a NO con punti AFS > 20 °C');
+      notifications.push(`FR.AF.5 (Sez. 5) impostato automaticamente a NO con punti AFS > ${t.afsMaxC} °C`);
     }
   }
 
@@ -2750,6 +3129,47 @@ export function applySection8AutoRules(data: VracuChecklistData): {
     },
     notifications
   };
+}
+
+export function recalculateSurveyForAlertThresholds(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences,
+  options?: { syncLegionellaRowLimits?: boolean }
+): {
+  updatedData: VracuChecklistData;
+  notifications: string[];
+} {
+  const t = sanitizeAlertThresholds(thresholds);
+  const recommendedLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    t
+  );
+
+  const nextLegionellaRows = (data.legionellaRows || []).map((row) => {
+    const nextLimit =
+      options?.syncLegionellaRowLimits || !row.limiteRiferimento?.trim()
+        ? recommendedLimit
+        : row.limiteRiferimento;
+    const hasValue = !!(row.valoreRilevato && row.valoreRilevato.trim() !== '');
+    const nextEsito = hasValue
+      ? evaluateSampleConformity(row.valoreRilevato || '', nextLimit, false, t)
+      : row.esitoConformita;
+    return {
+      ...row,
+      limiteRiferimento: nextLimit,
+      esitoConformita: nextEsito
+    };
+  });
+
+  const withUpdatedSamples: VracuChecklistData = {
+    ...data,
+    legionellaRows: nextLegionellaRows
+  };
+
+  const { updatedData, notifications } = applySection8AutoRules(withUpdatedSamples, t);
+  updatedData.istisanAssessment = calculateIstisanRisk(updatedData, t);
+  return { updatedData, notifications };
 }
 
 export interface ComponentStatoDiFattoContext {
@@ -3569,5 +3989,199 @@ export function collectUncompiledFields(data: VracuChecklistData): UncompiledFie
 
   return items;
 }
+
+export function getRecommendedCorrectiveActionIds(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): string[] {
+  const t = sanitizeAlertThresholds(thresholds);
+  const recommended = new Set<string>();
+  const fr = data.frAnswers || {};
+  const s7 = data.sez7Answers || {};
+  const s = data.structure;
+
+  // AFS
+  if (fr['FR.AF.1']?.risposta === 'NO' || s7['A9']?.risposta === 'NO' || s7['A10']?.risposta === 'NO') {
+    recommended.add('AC-AFS-01');
+  }
+  if (
+    fr['FR.AF.2']?.risposta === 'NO' ||
+    (data.ramiMortiRows || []).some((r) => r.condizione === 'ramo_morto' && r.linea === 'AFS' && r.ubicazione.trim() !== '')
+  ) {
+    recommended.add('AC-AFS-02');
+  }
+  const hasHighAfsTemp = (data.temperatureRows || []).some((r) => {
+    const tAfs = parseFloat((r.tempAfs || '').replace(',', '.'));
+    return !Number.isNaN(tAfs) && tAfs > t.afsMaxC;
+  });
+  if (fr['FR.AF.4']?.risposta === 'NO' || fr['FR.AF.5']?.risposta === 'NO' || fr['FR.AF.6']?.risposta === 'NO' || hasHighAfsTemp) {
+    recommended.add('AC-AFS-03');
+  }
+  if (s7['A11']?.risposta === 'NO') {
+    recommended.add('AC-AFS-04');
+  }
+
+  // ACS
+  if (fr['FR.AC.1']?.risposta === 'NO' || fr['FR.AC.2']?.risposta === 'NO' || s7['B12']?.risposta === 'NO') {
+    recommended.add('AC-ACS-01');
+  }
+  if (
+    fr['FR.AC.3']?.risposta === 'NO' ||
+    s7['B11']?.risposta === 'NO' ||
+    (data.ramiMortiRows || []).some((r) => r.condizione === 'ramo_morto' && (!r.linea || r.linea === 'ACS') && r.ubicazione.trim() !== '')
+  ) {
+    recommended.add('AC-ACS-02');
+  }
+  const hasLowAcsTemp = (data.temperatureRows || []).some((r) => {
+    const tAcs = parseFloat((r.tempAcs || '').replace(',', '.'));
+    return !Number.isNaN(tAcs) && tAcs < t.acsErogazioneMinC;
+  });
+  if (fr['FR.AC.6']?.risposta === 'NO' || fr['FR.AC.7']?.risposta === 'NO' || s7['B5']?.risposta === 'NO' || s7['B6']?.risposta === 'NO' || hasLowAcsTemp) {
+    recommended.add('AC-ACS-03');
+  }
+  const hasCritRecirc = !data.ricircoloNonPresente && (data.ricircoloRows || []).some((r) => {
+    const tRit = parseFloat((r.tempRitorno || '').replace(',', '.'));
+    if (!Number.isNaN(tRit)) {
+      return tRit < t.acsRicircoloMinC;
+    }
+    return r.esito === 'CRITICO_LT_50';
+  });
+  if (s7['B7']?.risposta === 'NO' || s7['B8']?.risposta === 'NO' || hasCritRecirc || data.hotWater?.ricircoloInFunzione === 'NO') {
+    recommended.add('AC-ACS-04');
+  }
+
+  // Terminali e flussaggi
+  if (s7['D1']?.risposta === 'NO' || s7['D2']?.risposta === 'NO' || s7['D3']?.risposta === 'NO') {
+    recommended.add('AC-TERM-01');
+  }
+  if (fr['FR.AF.3']?.risposta === 'NO' || fr['FR.AC.4']?.risposta === 'NO' || s7['D6']?.risposta === 'NO') {
+    recommended.add('AC-TERM-02');
+  }
+  const defaultOrdLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  const legionellaRows = (data.legionellaRows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
+  const hasLegionellaPos = legionellaRows.some(
+    (r) =>
+      evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || defaultOrdLimit, false, t) === 'superamento' ||
+      r.esitoConformita === 'superamento'
+  );
+  if (hasLegionellaPos && (s.utenzaFragile === 'SI' || s.repartiCriticiPartoAcqua === 'SI' || s.classePriorita === 'CLASSE_A')) {
+    recommended.add('AC-TERM-03');
+  }
+
+  // Disinfezione & trattamento
+  if (s7['C1']?.risposta === 'NO' || s7['C2']?.risposta === 'NO' || s7['C4']?.risposta === 'NO') {
+    recommended.add('AC-DIS-01');
+  }
+  if (
+    s7['C7']?.risposta === 'NO' ||
+    s7['C9']?.risposta === 'NO' ||
+    (data.disinfectionKinetics?.includiNelReport && data.disinfectionKinetics?.condizioneInefficaciaRilevata)
+  ) {
+    recommended.add('AC-DIS-02');
+  }
+  const istisan = calculateIstisanRisk(data, t);
+  if (hasLegionellaPos || istisan.livelloRischio === 'ALTO') {
+    recommended.add('AC-DIS-03');
+  }
+
+  // Materiali & impianti speciali
+  const cwLead = normalizeLeadPipeState(data.coldWater?.presenzaTubazioniPiombo);
+  const hwLead = normalizeLeadPipeState(data.hotWater?.presenzaTubazioniPiombo);
+  const leadExceeded = (data.leadRows || []).some(
+    (r) =>
+      r.esitoConformita === 'superamento' ||
+      evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true) === 'superamento'
+  );
+  if (cwLead === 'accertata' || hwLead === 'accertata' || leadExceeded || s7['D9']?.risposta === 'NO') {
+    recommended.add('AC-SPEC-01');
+  }
+  if (
+    fr['FR.TC.1']?.risposta === 'NO' ||
+    fr['FR.TC.2']?.risposta === 'NO' ||
+    fr['FR.TC.3']?.risposta === 'NO' ||
+    fr['FR.IA.1']?.risposta === 'NO' ||
+    fr['FR.IA.2']?.risposta === 'NO'
+  ) {
+    recommended.add('AC-SPEC-02');
+  }
+  if (
+    fr['FR.RO']?.risposta === 'NO' ||
+    fr['FR.PI']?.risposta === 'NO' ||
+    fr['FR.VI']?.risposta === 'NO' ||
+    fr['FR.IR']?.risposta === 'NO' ||
+    fr['FR.FO']?.risposta === 'NO'
+  ) {
+    recommended.add('AC-SPEC-03');
+  }
+
+  // Gestione, GIDI, analisi & ReMaF
+  const hasAnySurveyInput = !!(
+    data.general?.denominazione?.trim() ||
+    s.tipologia ||
+    s.classePriorita ||
+    Object.values(fr).some((v) => !isUnverifiedState(v?.risposta))
+  );
+  if (
+    s.pianoGestione === 'NO' ||
+    s7['F1']?.risposta === 'NO' ||
+    (hasAnySurveyInput && (!data.general?.gidi?.denominazioneReferente || data.general.gidi.denominazioneReferente.trim() === ''))
+  ) {
+    recommended.add('AC-GEST-01');
+  }
+  if (s.registroIgiene === 'NO' || s7['F2']?.risposta === 'NO' || s.remfa?.archiviazione5Anni === 'NO' || s.remfa?.conformitaDm174 === 'NO') {
+    recommended.add('AC-GEST-02');
+  }
+  if (s.campionamentiEffettuati === 'NO' || s7['F5']?.risposta === 'NO' || hasLegionellaPos || leadExceeded) {
+    recommended.add('AC-GEST-03');
+  }
+
+  return Array.from(recommended);
+}
+
+export function createSelectedActionFromCatalog(
+  item: CorrectiveActionCatalogItem,
+  data: VracuChecklistData
+): SelectedCorrectiveAction {
+  const defaultOwner =
+    data.general?.gidi?.denominazioneReferente?.trim() ||
+    data.general?.referente?.trim() ||
+    'GIDI / Gestore struttura';
+  return {
+    id: item.id,
+    catalogId: item.id,
+    category: item.category,
+    title: item.title,
+    description: item.description,
+    priorita: item.defaultPriorita,
+    responsabile: defaultOwner,
+    scadenza: item.defaultScadenza,
+    evidenzaChiusura: item.defaultEvidenza,
+    isCustom: false
+  };
+}
+
+export function toggleCorrectiveActionInList(
+  current: SelectedCorrectiveAction[],
+  catalogItem: CorrectiveActionCatalogItem,
+  data: VracuChecklistData
+): SelectedCorrectiveAction[] {
+  const exists = current.some((a) => a.catalogId === catalogItem.id || a.id === catalogItem.id);
+  if (exists) {
+    return current.filter((a) => a.catalogId !== catalogItem.id && a.id !== catalogItem.id);
+  }
+  return [...current, createSelectedActionFromCatalog(catalogItem, data)];
+}
+
+export function buildRecommendedCorrectiveActions(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): SelectedCorrectiveAction[] {
+  const recIds = new Set(getRecommendedCorrectiveActionIds(data, thresholds));
+  return CORRECTIVE_ACTIONS_CATALOG.filter((item) => recIds.has(item.id)).map((item) =>
+    createSelectedActionFromCatalog(item, data)
+  );
+}
+
+
 
 

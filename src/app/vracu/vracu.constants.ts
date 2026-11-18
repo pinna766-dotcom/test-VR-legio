@@ -1,4 +1,20 @@
-import { FrPlantConfig, Sez7ItemDef, Sez9ComponentDef, Sez11MatrixRowDef } from './vracu.types';
+import {
+  AlertThresholdsPreferences,
+  CorrectiveActionCatalogItem,
+  FrPlantConfig,
+  Sez7ItemDef,
+  Sez9ComponentDef,
+  Sez11MatrixRowDef
+} from './vracu.types';
+
+export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
+  acsErogazioneMinC: 50,
+  acsRicircoloMinC: 50,
+  acsAccumuloMinC: 60,
+  afsMaxC: 20,
+  legionellaOrdinarioUfcL: 1000,
+  legionellaCriticoUfcL: 100
+};
 
 export const VRACU_SCHEMA = {
   header: {
@@ -535,3 +551,218 @@ export const VRACU_SCHEMA = {
     { grandezza: 'Residuo di disinfettante ai punti distali (mg/l — specificare l’agente)', valoreRilevato: '', puntoNote: '' }
   ]
 };
+
+export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
+  // AFS - Acqua Fredda Sanitaria
+  {
+    id: 'AC-AFS-01',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Pulizia, svuotamento e disinfezione serbatoi di stoccaggio AFS',
+    description: 'Svuotamento completo, rimozione dei sedimenti/depositi visibili, pulizia meccanica delle pareti e disinfezione con registrazione su verbale di intervento (almeno annuale).',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Verbale pulizia serbatoi e rapporto verifica'
+  },
+  {
+    id: 'AC-AFS-02',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Eliminazione o sezionamento a monte dei rami morti AFS',
+    description: 'Intercettazione meccanica e rimozione dei tratti ciechi o dismessi sulla rete AFS il più vicino possibile alla tubazione attiva per eliminare zone di stagnazione.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'As-built idraulico aggiornato / foto intervento'
+  },
+  {
+    id: 'AC-AFS-03',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Coibentazione condutture AFS e contenimento temperatura ≤ 20 °C',
+    description: 'Isolamento termico delle tubazioni AFS esposte a fonti di calore o passanti in cavedi caldi e verifica della temperatura allo stoccaggio ed erogazione (target ≤ 20 °C).',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Scheda verifica termica post-coibentazione'
+  },
+  {
+    id: 'AC-AFS-04',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Installazione o verifica disconnettore idraulico al punto di consegna',
+    description: 'Installazione o manutenzione certificata di disconnettore idraulico controllabile tipo BA a valle del contatore ai sensi D.M. 25/2012 e UNI EN 1717.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Rapporto di collaudo e taratura annuale'
+  },
+
+  // ACS - Acqua Calda Sanitaria
+  {
+    id: 'AC-ACS-01',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Spurgo di fondo mensile e disinfezione semestrale bollitori/accumuli ACS',
+    description: 'Attivazione della procedura di spurgo periodico dal punto più basso dei bollitori e programmazione della disinfezione/decalcificazione semestrale delle serpentine e pareti.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Registro spurghi e scheda sanificazione accumuli'
+  },
+  {
+    id: 'AC-ACS-02',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Bonifica e sezionamento a monte dei rami morti ACS',
+    description: 'Rimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Rapporto d\'intervento idraulico e foto di chiusura'
+  },
+  {
+    id: 'AC-ACS-03',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Regolazione termica accumulo ACS ≥ 60 °C ed erogazione ≥ 50 °C',
+    description: 'Innalzamento del setpoint dei generatori/bollitori ACS per garantire T ≥ 60 °C al fondo dell\'accumulo e ≥ 50 °C ai terminali distali (con valvole miscelatrici antiscottatura ove previste).',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 15 giorni',
+    defaultEvidenza: 'Tabella rilievi temperature di verifica post-taratura'
+  },
+  {
+    id: 'AC-ACS-04',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Bilanciamento idraulico della rete di ricircolo ACS (ritorno ≥ 50 °C)',
+    description: 'Verifica pompe di ricircolo (funzionamento continuo h24), pulizia e ritaratura delle valvole di bilanciamento sulle colonne montanti per garantire T ritorno ≥ 50 °C.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda bilanciamento colonne e ΔT mandata-ritorno'
+  },
+
+  // Terminali e Punti di Erogazione
+  {
+    id: 'AC-TERM-01',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Decalcificazione, pulizia e disinfezione periodica rompigetto e soffioni',
+    description: 'Sostituzione dei terminali incrostati/ossidati e avvio di pulizia/decalcificazione trimestrale programmata di tutti i filtri rompigetto, flessibili e soffioni doccia.',
+    defaultPriorita: 'Ordinaria',
+    defaultScadenza: 'Entro 30 giorni (poi trimestrale)',
+    defaultEvidenza: 'Registro igiene pulizia terminali'
+  },
+  {
+    id: 'AC-TERM-02',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Flussaggio settimanale registrato (15–20 min) dei terminali poco utilizzati',
+    description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Immediata / avvio entro 7 giorni',
+    defaultEvidenza: 'Registro flussaggi settimanali firmato'
+  },
+  {
+    id: 'AC-TERM-03',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Installazione filtri antibatterici terminali assoluti (0,2 µm)',
+    description: 'Applicazione immediata di filtri assoluti 0,2 µm certificati su docce e rubinetti di reparti critici, degenze ad alta vulnerabilità o utenze interessate da positività.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 48 ore',
+    defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio'
+  },
+
+  // Trattamento, Filtrazione e Disinfezione
+  {
+    id: 'AC-DIS-01',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Manutenzione filtri sedimenti e sanificazione/taratura addolcitori',
+    description: 'Pulizia o sostituzione cartucce filtranti sature, verifica caduta di pressione ΔP, pulizia catino sale e disinfezione automatica resine addolcitore (durezza target 15–20 °f).',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Scheda manutenzione filtri e addolcitore'
+  },
+  {
+    id: 'AC-DIS-02',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Taratura dosaggio biocida e ottimizzazione cinetica c × t / pH',
+    description: 'Regolazione proporzionale del sistema di disinfezione in continuo (biossido di cloro/ipoclorito), verifica sonde pH e monitoraggio residuo ai terminali distali (≥ 0,2 mg/L).',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Rapporto taratura centralina e misure residuo distali'
+  },
+  {
+    id: 'AC-DIS-03',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Bonifica straordinaria impianto mediante shock termico o iperclorazione',
+    description: 'Esecuzione di trattamento di disinfezione straordinaria secondo protocolli delle Linee Guida ISS 2015 con tracciatura temporale e successivo campionamento di verifica.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 7 giorni',
+    defaultEvidenza: 'Verbale di bonifica straordinaria e referti di rientro'
+  },
+
+  // Materiali, Piombo e Impianti Speciali
+  {
+    id: 'AC-SPEC-01',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Piano sostituzione condutture in piombo o tratti zincati corrosi',
+    description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi al D.M. 174/2004.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 60–180 giorni',
+    defaultEvidenza: 'Progetto sostituzione, certificati DM 174/2004 e rianalisi Pb'
+  },
+  {
+    id: 'AC-SPEC-02',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Sanificazione e controllo torri evaporative / sezioni umidificazione UTA',
+    description: 'Pulizia stagionale, disinfezione vasche, controllo separatori di gocce, disconnessione linee in fermo stagionale e rispetto iscrizione al catasto regionale torri.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
+    defaultEvidenza: 'Verbali sanificazione UTA/Torri e iscrizione catasto'
+  },
+  {
+    id: 'AC-SPEC-03',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico circuiti speciali (riuniti, vasche, fontane, irrigazione)',
+    description: 'Attivazione di flussaggio e disinfezione dedicata per riuniti odontoiatrici, vasche idromassaggio (Tab. 8), fontane ornamentali e fasce notturne per irrigazione a pioggia.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Schede di controllo dedicate per singolo impianto'
+  },
+
+  // Gestione, GIDI, Analisi e Documentazione
+  {
+    id: 'AC-GEST-01',
+    category: 'gestione',
+    categoryLabel: 'Gestione, PSA & Analisi',
+    title: 'Formalizzazione nomina GIDI e redazione/aggiornamento Piano PSA',
+    description: 'Nomina formale del Gestore della Distribuzione Idrica Interna (D.Lgs. 18/2023) e approvazione/revisione del Piano di Sicurezza dell\'Acqua e Autocontrollo Legionella.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Atto di nomina GIDI firmato e PSA protocollato'
+  },
+  {
+    id: 'AC-GEST-02',
+    category: 'gestione',
+    categoryLabel: 'Gestione, PSA & Analisi',
+    title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale ReMaF (5 anni)',
+    description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni DM 174/2004 e rapporti di prova).',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 15 giorni',
+    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale ReMaF'
+  },
+  {
+    id: 'AC-GEST-03',
+    category: 'gestione',
+    categoryLabel: 'Gestione, PSA & Analisi',
+    title: 'Piano di campionamento analitico (Legionella / Pb) e formazione operatori',
+    description: 'Pianificazione ed esecuzione dei campionamenti di verifica presso laboratorio accreditato (UNI EN ISO 11731 / Pb primo getto) e formazione documentata del personale addetto.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Rapporti di prova accreditati e attestati formazione'
+  }
+];
+

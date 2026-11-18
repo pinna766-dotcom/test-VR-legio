@@ -30,6 +30,7 @@ export interface IstisanRiskAssessment {
   azioniPrescritte: string[];
   giudizioSintetico: string;
   pericoli: IstisanHazardVector[];
+  isPreliminare?: boolean;
 }
 
 export interface RiskEvaluation {
@@ -404,9 +405,11 @@ export interface ThreeStageRiskNode {
   livelloIniziale: 'BASSO' | 'MEDIO' | 'ALTO';
   misuraControllo: string;
   efficaciaControlloC: number;
+  probabilitaResidua?: number;
   rischioResiduo: number;
   livelloResiduo: 'BASSO' | 'MEDIO' | 'ALTO';
   azioneMiglioramento: string;
+  probabilitaPostIntervento?: number;
   rischioPostIntervento: number;
   livelloPostIntervento: 'BASSO' | 'MEDIO' | 'ALTO';
 }
@@ -523,7 +526,44 @@ export interface VracuChecklistData {
   // Matrice del rischio a 3 stadi (PSA / ISTISAN 22/32)
   threeStageRiskNodes?: ThreeStageRiskNode[];
 
+  // Azioni correttive selezionate per il piano d'intervento e report finale
+  selectedCorrectiveActions?: SelectedCorrectiveAction[];
+
   lastSavedTimestamp?: string;
+}
+
+export type CorrectiveActionCategory =
+  | 'afs'
+  | 'acs'
+  | 'terminali'
+  | 'disinfezione'
+  | 'speciali'
+  | 'gestione';
+
+export type CorrectiveActionPriority = 'Alta / Urgente' | 'Media' | 'Ordinaria';
+
+export interface CorrectiveActionCatalogItem {
+  id: string;
+  category: CorrectiveActionCategory;
+  categoryLabel: string;
+  title: string;
+  description: string;
+  defaultPriorita: CorrectiveActionPriority;
+  defaultScadenza: string;
+  defaultEvidenza: string;
+}
+
+export interface SelectedCorrectiveAction {
+  id: string;
+  catalogId?: string;
+  category: CorrectiveActionCategory | 'custom';
+  title: string;
+  description: string;
+  priorita: CorrectiveActionPriority;
+  responsabile: string;
+  scadenza: string;
+  evidenzaChiusura: string;
+  isCustom?: boolean;
 }
 
 export interface VracuPhoto {
@@ -584,3 +624,14 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
+
+export interface AlertThresholdsPreferences {
+  acsErogazioneMinC: number;
+  acsRicircoloMinC: number;
+  acsAccumuloMinC: number;
+  afsMaxC: number;
+  legionellaOrdinarioUfcL: number;
+  legionellaCriticoUfcL: number;
+  updatedAt?: string;
+}
+

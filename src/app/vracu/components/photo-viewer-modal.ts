@@ -147,9 +147,15 @@ export class PhotoViewerModal {
   }
 
   deletePhoto(id: string): void {
-    if (confirm('Sei sicuro di voler eliminare questa fotografia?')) {
-      this.vracuService.removePhoto(id);
-      this.closeModal.emit();
-    }
+    this.vracuService.openConfirmModal({
+      title: 'Elimina Fotografia',
+      message: 'Sei sicuro di voler eliminare questa fotografia dal fascicolo?',
+      confirmLabel: 'Elimina Foto',
+      isDanger: true,
+      onConfirm: () => {
+        this.vracuService.removePhoto(id);
+        this.closeModal.emit();
+      }
+    });
   }
 }

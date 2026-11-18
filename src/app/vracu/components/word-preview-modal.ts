@@ -725,7 +725,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessuna azione correttiva straordinaria richiesta; mantenere programma ordinario.</p>
+              <p class="text-xs text-slate-600 italic">Nessuna azione correttiva selezionata nella checklist delle azioni correttive; mantenere programma ordinario.</p>
             }
 
             <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">9.2–9.4 Manutenzione, monitoraggio, frequenze</h3>

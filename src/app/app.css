@@ -141,7 +141,7 @@ html {
 }
 
 /* Variation 1 Scoped Overrides */
-.variation1-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.variation1-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.no-pro-chrome),
 .variation1-wrapper textarea,
 .variation1-wrapper select {
   background-color: #FFFFFF !important;
@@ -154,7 +154,7 @@ html {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.variation1-wrapper input:focus,
+.variation1-wrapper input:not(.no-pro-chrome):focus,
 .variation1-wrapper textarea:focus,
 .variation1-wrapper select:focus {
   outline: none !important;
