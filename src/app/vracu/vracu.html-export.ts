@@ -1,6 +1,6 @@
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
 import { VRACU_SCHEMA } from './vracu.constants';
-import { formatFourStateLabel, formatLeadPipeLabel, isUnverifiedState } from './vracu.logic';
+import { calculateSamplingPointsPlan, evaluateTmvMaintenance, formatFourStateLabel, formatLeadPipeLabel, isUnverifiedState } from './vracu.logic';
 
 export function generateStandaloneHtml(
   data: VracuChecklistData,
@@ -320,6 +320,77 @@ export function generateStandaloneHtml(
       </table>
     </div>
 
+    <!-- Sezione 8-ter - Check-list Manutenzione TMV e Miscelatori -->
+    ${(() => {
+      const tmvEval = evaluateTmvMaintenance(data);
+      const tmvColor = tmvEval.rischioTmvLivello === 'ALTO' ? '#b91c1c' : tmvEval.rischioTmvLivello === 'MEDIO' ? '#b45309' : '#15803d';
+      const tmvChecklist = data.tmvAudit?.checklist || {};
+      const tmvDevices = data.tmvAudit?.devices || [];
+      return `
+    <div class="card">
+      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>SEZIONE 8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori</span>
+        <span style="color:${tmvColor};font-size:12px;">${tmvEval.rischioTmvLivello} · ΔP +${tmvEval.deltaProbPoints.toFixed(2)}</span>
+      </div>
+      <div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
+        <strong>Correlazione Matrice di Rischio:</strong> ${tmvEval.correlationSummary}
+      </div>
+      ${tmvEval.presente === 'SI' ? `
+      <table>
+        <thead>
+          <tr>
+            <th style="width:70px;">Codice</th>
+            <th>Verifica Manutentiva TMV / Miscelatori</th>
+            <th style="width:90px;text-align:center;">Esito</th>
+            <th>Note / Evidenze</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${VRACU_SCHEMA.tmvChecklist.map((def) => {
+            const st = tmvChecklist[def.id];
+            const ans = st?.risposta || 'NON_VERIFICATO';
+            return `<tr>
+              <td style="font-family:monospace;font-weight:700;">${def.code}</td>
+              <td><strong>${def.title}</strong></td>
+              <td style="text-align:center;font-weight:700;color:${ans === 'NO' ? '#b91c1c' : ans === 'SI' ? '#15803d' : '#475569'};">${ans}</td>
+              <td style="font-size:11px;color:var(--muted);">${st?.note || '-'}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      ${tmvDevices.length > 0 ? `
+      <div style="margin-top:12px;">
+        <div style="font-weight:700;font-size:11px;margin-bottom:6px;">Dispositivi TMV Censiti (${tmvDevices.length}):</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Ubicazione</th>
+              <th style="width:70px;">T ACS</th>
+              <th style="width:70px;">T AFS</th>
+              <th style="width:80px;">T Misc.</th>
+              <th style="width:80px;">Tratto valle</th>
+              <th style="width:90px;text-align:center;">Esito</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tmvDevices.map((d, i) => {
+              const ev = tmvEval.deviceEvaluations[i];
+              return `<tr>
+                <td style="font-weight:600;">${d.ubicazione || '-'}</td>
+                <td>${d.tempAcsMonteC ? d.tempAcsMonteC + ' °C' : '-'}</td>
+                <td>${d.tempAfsMonteC ? d.tempAfsMonteC + ' °C' : '-'}</td>
+                <td>${d.tempMiscelataC ? d.tempMiscelataC + ' °C' : '-'}</td>
+                <td>${d.lunghezzaTrattoValleM ? d.lunghezzaTrattoValleM + ' m' : '-'}</td>
+                <td style="text-align:center;font-weight:700;">${ev?.esito || '-'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>` : ''}
+      ` : `<div style="font-size:11px;color:var(--muted);font-style:italic;">Stato TMV: ${tmvEval.rischioTmvLabel}${data.tmvAudit?.naMotivo ? ' — ' + data.tmvAudit.naMotivo : ''}</div>`}
+    </div>`;
+    })()}
+
     <!-- Sezione 8.1 - Misure Temperature -->
     <div class="card">
       <div class="card-title">SEZIONE 8.1 · Rilievi Termici ai Punti di Controllo</div>
@@ -376,6 +447,12 @@ export function generateStandaloneHtml(
     <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
     <div class="card">
       <div class="card-title">SEZIONE 8.8 · Punti di Prelievo, Prevalenza del Lotto e Piombo (Pb)</div>
+      ${(() => {
+        const sp = calculateSamplingPointsPlan(data);
+        return `<div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
+          <strong>Dimensionamento automatico piano di campionamento:</strong> Minimo normativo <strong>${sp.totaleMinimoNormativo}</strong> punti · Totale consigliato <strong>${sp.totaleConsigliato}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}, Criticità: ${sp.totaleCriticitaRilievi}) · Frequenza consigliata: <strong>${sp.frequenzaMonitoraggio}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb): <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
+        </div>`;
+      })()}
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">
         Laboratorio incaricato: <strong>${data.legionellaHeader?.laboratorio || 'Non indicato'}</strong> · Data consegna: <strong>${data.legionellaHeader?.dataConsegna || '-'}</strong> · Rapporti attesi: <strong>${data.legionellaHeader?.rapportiAttesiEntro || '-'}</strong>
       </div>

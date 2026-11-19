@@ -14,8 +14,13 @@ import {
   MaterialBiocideCompatibilityItem,
   PlantPresenceFourState,
   RiskEvaluation,
+  SamplingCalculatorConfig,
+  SamplingPointsPlan,
   SelectedCorrectiveAction,
   ThreeStageRiskNode,
+  TmvAuditData,
+  TmvDeviceRow,
+  TmvMaintenanceEvaluation,
   UncompiledFieldItem,
   VracuChecklistData,
   VracuPhoto,
@@ -25,6 +30,7 @@ import {
 import {
   applySection8AutoRules,
   applyStructuralTemplate,
+  applyTmvCorrelationToThreeStageNodes,
   areAlertThresholdsDefault,
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
@@ -34,12 +40,17 @@ import {
   calculateLeadAssessment,
   calculateLotPrevalence,
   calculatePlantRisk,
+  calculateSamplingPointsPlan,
   collectUncompiledFields,
   createBlankResetChecklistData,
+  createDefaultSamplingCalculatorConfig,
   createDefaultThreeStageNodes,
+  createDefaultTmvAuditData,
   createDemoChecklistData,
   createInitialChecklistData,
+  deriveSamplingInputsFromSurvey,
   evaluateMaterialBiocideCompatibility,
+  evaluateTmvMaintenance,
   getDefaultLegionellaLimit,
   getRecommendedCorrectiveActionIds,
   isUnverifiedState,
@@ -48,6 +59,7 @@ import {
   recalculateThreeStageNode,
   sanitizeAlertThresholds,
   syncPlantPresence,
+  syncRecommendedPointsToSection88,
   toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
@@ -151,6 +163,8 @@ export class VracuService {
       'sec-6': true,
       'sec-7': true,
       'sec-8': true,
+      'sec-campionamento': true,
+      'sec-tmv': true,
       'sec-9': true,
       'sec-10': true,
       'sec-azioni': true,
@@ -223,6 +237,16 @@ export class VracuService {
   // Valutazione campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023)
   readonly leadAssessment = computed<LeadSamplingAssessment>(() => {
     return calculateLeadAssessment(this.data().leadRows || []);
+  });
+
+  // Calcolo automatico del numero e della tipologia di punti di campionamento (LG 2015 / ISTISAN 22/32 / D.Lgs. 18/2023)
+  readonly samplingPlan = computed<SamplingPointsPlan>(() => {
+    return calculateSamplingPointsPlan(this.data(), this.alertThresholds());
+  });
+
+  // Valutazione e correlazione Check-list manutenzione valvole termostatiche (TMV) e miscelatori
+  readonly tmvEvaluation = computed<TmvMaintenanceEvaluation>(() => {
+    return evaluateTmvMaintenance(this.data(), this.alertThresholds());
   });
 
   // Compatibilità materiali-biocidi (Sezione 2 e Sezione 3 vs Sezione 8.4)
@@ -1032,6 +1056,50 @@ export class VracuService {
     if (!Array.isArray(data.selectedCorrectiveActions)) {
       data.selectedCorrectiveActions = [];
     }
+    data.samplingCalculator = {
+      ...createDefaultSamplingCalculatorConfig(),
+      ...(data.samplingCalculator || {})
+    };
+    const defaultTmv = createDefaultTmvAuditData();
+    const rawTmv = data.tmvAudit;
+    if (!rawTmv) {
+      data.tmvAudit = defaultTmv;
+    } else {
+      const normalizedChecklist = { ...defaultTmv.checklist };
+      for (const item of VRACU_SCHEMA.tmvChecklist) {
+        const existing = rawTmv.checklist?.[item.id];
+        if (existing) {
+          normalizedChecklist[item.id] = {
+            id: item.id,
+            risposta: existing.risposta || 'NON_VERIFICATO',
+            note: existing.note || '',
+            dataVerifica: existing.dataVerifica || ''
+          };
+        }
+      }
+      data.tmvAudit = {
+        presente: rawTmv.presente || 'NON_VERIFICATO',
+        naMotivo: rawTmv.naMotivo || '',
+        checklist: normalizedChecklist,
+        devices: Array.isArray(rawTmv.devices)
+          ? rawTmv.devices.map((row) => ({
+              id: row.id || `tmv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              ubicazione: row.ubicazione || '',
+              tipologia: row.tipologia || 'doccia_miscelatore',
+              tempAcsMonteC: row.tempAcsMonteC || '',
+              tempAfsMonteC: row.tempAfsMonteC || '',
+              tempMiscelataC: row.tempMiscelataC || '',
+              lunghezzaTrattoValleM: row.lunghezzaTrattoValleM || '',
+              valvoleRitegno: row.valvoleRitegno || 'NON_VERIFICATO',
+              puliziaFiltri: row.puliziaFiltri || 'NON_VERIFICATO',
+              testFailSafe: row.testFailSafe || 'NON_VERIFICATO',
+              dataUltimaManutenzione: row.dataUltimaManutenzione || '',
+              note: row.note || ''
+            }))
+          : [],
+        noteGenerali: rawTmv.noteGenerali || ''
+      };
+    }
     const activeThresholds = this.alertThresholds ? this.alertThresholds() : DEFAULT_ALERT_THRESHOLDS;
     data.istisanAssessment = calculateIstisanRisk(data, activeThresholds);
   }
@@ -1090,6 +1158,89 @@ export class VracuService {
         }
       };
     });
+  }
+
+  updateSamplingCalculator(partial: Partial<SamplingCalculatorConfig>): void {
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          ...partial
+        }
+      };
+    });
+  }
+
+  switchSamplingCalculatorMode(manual: boolean): void {
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      if (manual) {
+        const autoInputs = deriveSamplingInputsFromSurvey({
+          ...d,
+          samplingCalculator: { ...current, usaParametriAutomatici: true }
+        });
+        return {
+          ...d,
+          samplingCalculator: {
+            ...current,
+            usaParametriAutomatici: false,
+            postiLetto: current.postiLetto ?? autoInputs.postiLetto,
+            numeroUnitaCamere: current.numeroUnitaCamere ?? autoInputs.numeroUnitaCamere,
+            numeroPiani: current.numeroPiani ?? autoInputs.numeroPiani,
+            numeroImpiantiAcs: autoInputs.numeroImpiantiAcs,
+            numeroBollitoriAcs: autoInputs.numeroBollitoriAcs,
+            numeroColonneRicircolo: autoInputs.numeroColonneRicircolo,
+            reteRicircoloPresente: autoInputs.reteRicircoloPresente,
+            numeroImpiantiAfs: autoInputs.numeroImpiantiAfs,
+            numeroSerbatoiAfs: autoInputs.numeroSerbatoiAfs,
+            numeroTorriEvaporative: autoInputs.numeroTorriEvaporative,
+            numeroUtaAcqua: autoInputs.numeroUtaAcqua,
+            numeroVascheIdromassaggio: autoInputs.numeroVascheIdromassaggio,
+            numeroRiunitiPiscineFontane: autoInputs.numeroRiunitiPiscineFontane,
+            repartiCriticiPresenti: autoInputs.repartiCriticiPresenti,
+            includiPiomboDls18: current.includiPiomboDls18 ?? autoInputs.includiPiomboDls18
+          }
+        };
+      }
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          usaParametriAutomatici: true
+        }
+      };
+    });
+    this.showSaveNotification(
+      manual
+        ? 'Modalità manuale attiva: puoi personalizzare il numero di impianti e componenti.'
+        : 'Modalità automatica ripristinata: i parametri seguono i rilievi delle Sezioni 2, 3, 5 e 8.'
+    );
+  }
+
+  applyCalculatedSamplingPointsToSection88(mode: 'append_missing' | 'replace_empty' = 'append_missing'): void {
+    const plan = this.samplingPlan();
+    let addedLeg = 0;
+    let addedPb = 0;
+    this.data.update((d) => {
+      const synced = syncRecommendedPointsToSection88(d, plan, mode);
+      addedLeg = synced.addedLegionellaCount;
+      addedPb = synced.addedLeadCount;
+      return {
+        ...d,
+        legionellaRows: synced.updatedLegionellaRows,
+        leadRows: synced.updatedLeadRows
+      };
+    });
+    if (addedLeg === 0 && addedPb === 0) {
+      this.showSaveNotification('Tutti i punti calcolati risultano già presenti in Sezione 8.8.');
+    } else {
+      const parts: string[] = [];
+      if (addedLeg > 0) parts.push(`${addedLeg} punti Legionella`);
+      if (addedPb > 0) parts.push(`${addedPb} punti Piombo (Pb)`);
+      this.showSaveNotification(`Sincronizzati in Sezione 8.8: ${parts.join(' e ')}.`);
+    }
   }
 
   setData(updater: (prev: VracuChecklistData) => VracuChecklistData): void {
@@ -2107,6 +2258,140 @@ export class VracuService {
     } finally {
       this.isGeneratingCap5.set(false);
     }
+  }
+
+  // --- CHECK-LIST MANUTENZIONE TMV E MISCELATORI (SEZ. 8-TER) ---
+  private updateTmvAuditState(updater: (current: TmvAuditData) => TmvAuditData): void {
+    this.data.update((d) => {
+      const currentTmv = d.tmvAudit || createDefaultTmvAuditData();
+      const nextTmv = updater(currentTmv);
+      const nextData: VracuChecklistData = {
+        ...d,
+        tmvAudit: nextTmv
+      };
+      nextData.istisanAssessment = calculateIstisanRisk(nextData, this.alertThresholds());
+      return nextData;
+    });
+  }
+
+  setTmvPresence(presente: FourState): void {
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      presente
+    }));
+  }
+
+  updateTmvNaMotivo(naMotivo: string): void {
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      naMotivo
+    }));
+    this.data.update((d) => ({
+      ...d,
+      naMotivi: {
+        ...(d.naMotivi || {}),
+        tmv_presente: naMotivo
+      }
+    }));
+  }
+
+  updateTmvChecklistItem(itemId: string, risposta?: FourState, note?: string): void {
+    this.updateTmvAuditState((tmv) => {
+      const prevItem = tmv.checklist?.[itemId] || { id: itemId, risposta: 'NON_VERIFICATO', note: '' };
+      const nextRisposta: FourState = risposta ?? prevItem.risposta ?? 'NON_VERIFICATO';
+      return {
+        ...tmv,
+        presente: tmv.presente === 'NON_VERIFICATO' && nextRisposta !== 'NON_VERIFICATO' ? 'SI' : tmv.presente,
+        checklist: {
+          ...tmv.checklist,
+          [itemId]: {
+            ...prevItem,
+            id: itemId,
+            risposta: nextRisposta,
+            note: note !== undefined ? note : prevItem.note
+          }
+        }
+      };
+    });
+  }
+
+  markAllTmvChecksCompliant(): void {
+    this.updateTmvAuditState((tmv) => {
+      const nextChecklist = { ...tmv.checklist };
+      for (const def of VRACU_SCHEMA.tmvChecklist) {
+        const prev = nextChecklist[def.id];
+        nextChecklist[def.id] = {
+          id: def.id,
+          risposta: 'SI',
+          note: prev?.note || 'Verifica manutenzione/taratura conforme.'
+        };
+      }
+      return {
+        ...tmv,
+        presente: 'SI',
+        checklist: nextChecklist
+      };
+    });
+    this.showSaveNotification('Tutte le 8 voci TMV impostate su "Sì (Conforme)".');
+  }
+
+  addTmvDeviceRow(): void {
+    const newRow: TmvDeviceRow = {
+      id: `tmv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      ubicazione: '',
+      tipologia: 'doccia_miscelatore',
+      tempAcsMonteC: '',
+      tempAfsMonteC: '',
+      tempMiscelataC: '',
+      lunghezzaTrattoValleM: '',
+      valvoleRitegno: 'NON_VERIFICATO',
+      puliziaFiltri: 'NON_VERIFICATO',
+      testFailSafe: 'NON_VERIFICATO',
+      dataUltimaManutenzione: '',
+      note: ''
+    };
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      presente: tmv.presente === 'NON_VERIFICATO' ? 'SI' : tmv.presente,
+      devices: [...(tmv.devices || []), newRow]
+    }));
+  }
+
+  updateTmvDeviceRow(rowId: string, patch: Partial<TmvDeviceRow>): void {
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      devices: (tmv.devices || []).map((row) => (row.id === rowId ? { ...row, ...patch } : row))
+    }));
+  }
+
+  removeTmvDeviceRow(rowId: string): void {
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      devices: (tmv.devices || []).filter((row) => row.id !== rowId)
+    }));
+  }
+
+  updateTmvGeneralNotes(noteGenerali: string): void {
+    this.updateTmvAuditState((tmv) => ({
+      ...tmv,
+      noteGenerali
+    }));
+  }
+
+  applyTmvCorrelationToMatrix(): void {
+    this.data.update((d) => {
+      const updatedNodes = applyTmvCorrelationToThreeStageNodes(d, this.alertThresholds());
+      const next: VracuChecklistData = {
+        ...d,
+        threeStageRiskNodes: updatedNodes
+      };
+      next.istisanAssessment = calculateIstisanRisk(next, this.alertThresholds());
+      return next;
+    });
+    const ev = this.tmvEvaluation();
+    this.showSaveNotification(
+      `Correlazione TMV applicata al Nodo 5 della Matrice PSA 3-Stadi (P₀=${ev.suggestedThreeStageP0}, C=${ev.suggestedThreeStageC}).`
+    );
   }
 
   showSaveNotification(msg: string, type: 'success' | 'error' | 'warning' = 'success'): void {

@@ -607,6 +607,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             'Le indagini analitiche integrano la valutazione del rischio e verificano l’efficacia delle misure di controllo; il campionamento non sostituisce la conoscenza dell’impianto né il piano di autocontrollo.'
           ),
           pHeading2('7.2–7.4 Piano, punti e modalità di campionamento'),
+          pBody(m.cap7.dimensionamentoCampionamento),
           m.cap7.pianoCampionamento.length > 0
             ? createStyledTable(
                 ['ID campione', 'Punto / sistema', 'Data e modalità', 'Analisi richiesta', 'Laboratorio', 'Note'],

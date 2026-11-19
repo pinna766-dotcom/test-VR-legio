@@ -31,6 +31,7 @@ export interface IstisanRiskAssessment {
   giudizioSintetico: string;
   pericoli: IstisanHazardVector[];
   isPreliminare?: boolean;
+  tmvEvaluation?: TmvMaintenanceEvaluation;
 }
 
 export interface RiskEvaluation {
@@ -529,7 +530,203 @@ export interface VracuChecklistData {
   // Azioni correttive selezionate per il piano d'intervento e report finale
   selectedCorrectiveActions?: SelectedCorrectiveAction[];
 
+  // Calcolatore automatico numero punti di campionamento (LG 2015 / ISTISAN 22-32 / D.Lgs. 18/2023)
+  samplingCalculator?: SamplingCalculatorConfig;
+
+  // Check-list verifica manutenzione valvole termostatiche (TMV) e miscelatori (Sez. 8-ter)
+  tmvAudit?: TmvAuditData;
+
   lastSavedTimestamp?: string;
+}
+
+export type TmvDeviceType =
+  | 'centralizzato'
+  | 'sotto_lavabo'
+  | 'doccia_miscelatore'
+  | 'gruppo_termostatico_reparto'
+  | 'altro';
+
+export interface TmvChecklistItemDef {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  severityWeight: 1 | 2 | 3;
+  normativeRef: string;
+  matrixDomain: 'microbiologico' | 'fisico' | 'gestionale';
+}
+
+export interface TmvChecklistItemState {
+  id: string;
+  risposta: FourState;
+  note: string;
+  dataVerifica?: string;
+}
+
+export interface TmvDeviceRow {
+  id: string;
+  ubicazione: string;
+  tipologia: TmvDeviceType;
+  tempAcsMonteC: string;
+  tempAfsMonteC: string;
+  tempMiscelataC: string;
+  lunghezzaTrattoValleM: string;
+  valvoleRitegno: FourState;
+  puliziaFiltri: FourState;
+  testFailSafe: FourState;
+  dataUltimaManutenzione: string;
+  note: string;
+}
+
+export interface TmvAuditData {
+  presente: FourState;
+  naMotivo?: string;
+  checklist: Record<string, TmvChecklistItemState>;
+  devices: TmvDeviceRow[];
+  noteGenerali?: string;
+}
+
+export type TmvRiskLevel = 'BASSO' | 'MEDIO' | 'ALTO' | 'NON_VERIFICATO' | 'NON_PRESENTE';
+
+export interface TmvDeviceEvaluation {
+  id: string;
+  ubicazione: string;
+  esito: 'CONFORME' | 'ATTENZIONE' | 'CRITICO' | 'DA_COMPILARE';
+  anomalie: string[];
+}
+
+export interface TmvMaintenanceEvaluation {
+  presente: FourState;
+  totalChecklistItems: number;
+  siCount: number;
+  noCount: number;
+  naCount: number;
+  unverifiedCount: number;
+  noCodes: string[];
+  deviceCount: number;
+  conformingDevices: number;
+  attentionDevices: number;
+  criticalDevices: number;
+  deviceEvaluations: TmvDeviceEvaluation[];
+  rischioTmvLivello: TmvRiskLevel;
+  rischioTmvLabel: string;
+  deltaProbPoints: number;
+  bumpGravityToFive: boolean;
+  suggestedThreeStageP0: number;
+  suggestedThreeStageC: 1 | 2 | 3;
+  bioImpacts: string[];
+  fisImpacts: string[];
+  gestImpacts: string[];
+  recommendedActionIds: string[];
+  correlationSummary: string;
+}
+
+export interface SamplingCalculatorConfig {
+  usaParametriAutomatici: boolean;
+  numeroImpiantiAcs: number;
+  numeroBollitoriAcs: number;
+  reteRicircoloPresente: boolean;
+  numeroColonneRicircolo: number;
+  numeroImpiantiAfs: number;
+  numeroSerbatoiAfs: number;
+  postiLetto: number;
+  numeroUnitaCamere: number;
+  numeroPiani: number;
+  repartiCriticiPresenti: boolean;
+  numeroTorriEvaporative: number;
+  numeroUtaAcqua: number;
+  numeroVascheIdromassaggio: number;
+  numeroRiunitiPiscineFontane: number;
+  copriTutteColonne: boolean;
+  includiPuntiCriticiRilievi: boolean;
+  includiPiomboDls18: boolean;
+  noteMetodologiche?: string;
+}
+
+export interface RecommendedSamplingPoint {
+  id: string;
+  codice: string;
+  categoria: 'ACS' | 'AFS' | 'IMPIANTI_SPECIALI' | 'CRITICITA';
+  categoriaLabel: string;
+  etichettaPunto: string;
+  circuito: 'ACS' | 'AFS' | '';
+  tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento';
+  configurazione: 'con_terminale' | 'senza_terminale';
+  parametroRicercato: 'legionella_spp' | 'legionella_pneumophila_sg1' | 'legionella_pneumophila_sg2_14';
+  limiteRiferimento: string;
+  obbligatorioNorma: boolean;
+  motivazione: string;
+}
+
+export interface SamplingCalculationLine {
+  id: string;
+  categoria: 'ACS' | 'AFS' | 'IMPIANTI_SPECIALI' | 'CRITICITA' | 'PIOMBO';
+  titolo: string;
+  formula: string;
+  punti: number;
+  riferimentoNormativo: string;
+  obbligatorio: boolean;
+}
+
+export type SamplingRegime = 'SOLO_ACS' | 'SOLO_AFS' | 'ACS_E_AFS' | 'SPECIALE';
+
+export interface SamplingQuickSummaryItem {
+  id: string;
+  zonaOPunto: string;
+  puntiElenco: string[];
+  regime: SamplingRegime;
+  regimeLabel: string;
+  puntiAcs: number;
+  puntiAfs: number;
+  puntiSpeciali: number;
+  puntiPb: number;
+  totalePunti: number;
+  indicazioneOperativa: string;
+}
+
+export interface SamplingGlobalSummary {
+  regimeGlobale: 'ACS_E_AFS' | 'SOLO_ACS' | 'SOLO_AFS' | 'NESSUNO';
+  titoloRegimeGlobale: string;
+  descrizioneRegimeGlobale: string;
+  zoneSoloAcs: number;
+  puntiSoloAcs: number;
+  zoneSoloAfs: number;
+  puntiSoloAfs: number;
+  puntiSoloAfsPb: number;
+  zoneEntrambiAcsAfs: number;
+  puntiEntrambiAcs: number;
+  puntiEntrambiAfs: number;
+  zoneSpeciali: number;
+  puntiSpeciali: number;
+  vociRiepilogo: SamplingQuickSummaryItem[];
+}
+
+export interface SamplingPointsPlan {
+  effectiveInputs: SamplingCalculatorConfig;
+  minimoNormativoAcs: number;
+  estensioniDimensioneAcs: number;
+  totaleAcs: number;
+  minimoNormativoAfs: number;
+  estensioniDimensioneAfs: number;
+  totaleAfs: number;
+  totaleImpiantiSpeciali: number;
+  totaleCriticitaRilievi: number;
+  totaleMinimoNormativo: number;
+  totaleConsigliato: number;
+  puntiPiomboConsigliati: number;
+  motivazionePiombo: string;
+  tabellaApplicata: string;
+  frequenzaMonitoraggio: string;
+  motivazioneFrequenza: string;
+  puntiInseritiSez88: number;
+  puntiPiomboInseritiSez88: number;
+  coperturaPercentuale: number;
+  scostamentoMinimo: number;
+  scostamentoConsigliato: number;
+  vociCalcolo: SamplingCalculationLine[];
+  puntiConsigliati: RecommendedSamplingPoint[];
+  avvertenzeNormative: string[];
+  riepilogoRapido: SamplingGlobalSummary;
 }
 
 export type CorrectiveActionCategory =

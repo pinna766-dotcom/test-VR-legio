@@ -48,6 +48,8 @@ import { ReportPreviewModal } from './vracu/components/report-preview-modal';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
 import { SettingsModal } from './vracu/components/settings-modal';
+import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
+import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 
 @Component({
   selector: 'app-root',
@@ -68,7 +70,9 @@ import { SettingsModal } from './vracu/components/settings-modal';
     ReportPreviewModal,
     WordPreviewModal,
     ResetConfirmModal,
-    SettingsModal
+    SettingsModal,
+    SamplingCalculatorSection,
+    TmvChecklistSection
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
@@ -103,6 +107,8 @@ export class App {
     { id: 'sec-6', label: '6. Livelli di Rischio', icon: 'analytics' },
     { id: 'sec-7', label: '7. Rilievi per Componente', icon: 'fact_check' },
     { id: 'sec-8', label: '8. Misure di Campo', icon: 'straighten' },
+    { id: 'sec-campionamento', label: '8-bis. Calcolo Punti Campionamento', icon: 'calculate' },
+    { id: 'sec-tmv', label: '8-ter. Check-list TMV e Miscelatori', icon: 'thermostat' },
     { id: 'sec-9', label: '9. Stato Corretto e di Fatto', icon: 'compare' },
     { id: 'sec-10', label: '10. Note e Firme', icon: 'draw' },
     { id: 'sec-azioni', label: 'Azioni Correttive', icon: 'playlist_add_check' },
@@ -126,6 +132,23 @@ export class App {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, 30);
+  }
+
+  scrollToSectionElement(sectionId: string, elementId: string): void {
+    const targetStep = this.getStepForSection(sectionId);
+    if (this.activeStep() !== targetStep) {
+      this.activeStep.set(targetStep);
+    }
+    this.vracuService.activeSection.set(sectionId);
+    if (this.vracuService.isSectionCollapsed(sectionId)) {
+      this.vracuService.setSectionCollapsed(sectionId, false);
+    }
+    setTimeout(() => {
+      const el = document.getElementById(elementId) || document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
   }
 
   toggleSection(sectionId: string): void {
@@ -901,7 +924,7 @@ export class App {
     { step: 1, title: 'Struttura e GIDI', sections: ['sec-0', 'sec-1', 'sec-2'], icon: 'domain' },
     { step: 2, title: 'Impianti e Rilievi', sections: ['sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
-    { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-9'], icon: 'straighten' },
+    { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-campionamento', 'sec-tmv', 'sec-9'], icon: 'straighten' },
     { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
   ];
 
@@ -1117,6 +1140,15 @@ export class App {
       const hasTemp = d.temperatureRows.some((r) => !!(r.puntoControllo || r.tempAcs || r.tempAfs));
       const hasFlow = d.portataRows.some((r) => !!(r.terminale || r.portataSingola || r.portataContemporanea));
       return hasTemp || hasFlow ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-campionamento') {
+      return this.vracuService.samplingPlan().scostamentoMinimo >= 0 ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-tmv') {
+      const ev = this.vracuService.tmvEvaluation();
+      if (ev.rischioTmvLivello === 'ALTO') return 'error';
+      if (ev.rischioTmvLivello === 'BASSO' || ev.rischioTmvLivello === 'NON_PRESENTE') return 'complete';
+      return 'in_progress';
     }
     if (sectionId === 'sec-9') {
       const compiled9 = Object.values(d.sez9Components || {}).filter(

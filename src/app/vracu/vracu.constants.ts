@@ -4,7 +4,8 @@ import {
   FrPlantConfig,
   Sez7ItemDef,
   Sez9ComponentDef,
-  Sez11MatrixRowDef
+  Sez11MatrixRowDef,
+  TmvChecklistItemDef
 } from './vracu.types';
 
 export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
@@ -549,7 +550,82 @@ export const VRACU_SCHEMA = {
     { grandezza: 'Tempo di risalita della temperatura ACS al terminale distale (s)', valoreRilevato: '', puntoNote: '' },
     { grandezza: 'Temperatura al fondo dell’accumulo, punto più freddo (°C)', valoreRilevato: '', puntoNote: '' },
     { grandezza: 'Residuo di disinfettante ai punti distali (mg/l — specificare l’agente)', valoreRilevato: '', puntoNote: '' }
-  ]
+  ],
+
+  tmvChecklist: [
+    {
+      id: 'TMV-1',
+      code: 'TMV-1',
+      title: 'Censimento e identificazione univoca TMV / miscelatori',
+      description: 'Tutte le valvole termostatiche miscelatrici (TMV2/TMV3 centralizzate, di reparto o punto d\'uso) sono censite su planimetria con codice identificativo univoco e schema di servizio.',
+      severityWeight: 1,
+      normativeRef: 'Sez. 7 B10 · Linee Guida 7 maggio 2015 § 3.2',
+      matrixDomain: 'gestionale'
+    },
+    {
+      id: 'TMV-2',
+      code: 'TMV-2',
+      title: 'Temperatura alimentazione ACS a monte ≥ soglia (≥ 50 °C)',
+      description: 'L\'acqua calda sanitaria in ingresso al corpo miscelatore raggiunge stabilmente ≥ 50 °C (o soglia impostata), prevenendo l\'ingresso di acqua tiepida a rischio proliferazione.',
+      severityWeight: 3,
+      normativeRef: 'Linee Guida 7 maggio 2015 · D.Lgs. 18/2023',
+      matrixDomain: 'microbiologico'
+    },
+    {
+      id: 'TMV-3',
+      code: 'TMV-3',
+      title: 'Temperatura alimentazione AFS a monte ≤ soglia (≤ 20 °C)',
+      description: 'L\'ingresso di acqua fredda sanitaria al miscelatore permane ≤ 20 °C senza pre-riscaldamento da cavedi o bypass termici da ritorno ACS.',
+      severityWeight: 2,
+      normativeRef: 'Linee Guida 7 maggio 2015 · ISTISAN 22/32',
+      matrixDomain: 'microbiologico'
+    },
+    {
+      id: 'TMV-4',
+      code: 'TMV-4',
+      title: 'Taratura temperatura acqua miscelata in uscita (38–43 °C)',
+      description: 'La temperatura miscelata erogata è tarata e stabile nell\'intervallo di sicurezza antiscottatura (38–43 °C; max 41 °C per docce/utenza fragile) senza derive termiche.',
+      severityWeight: 2,
+      normativeRef: 'UNI EN 1111 · UNI EN 1287 · NHS/TMV3',
+      matrixDomain: 'fisico'
+    },
+    {
+      id: 'TMV-5',
+      code: 'TMV-5',
+      title: 'Lunghezza tratto a valle contenuta (≤ 2,0 m / assenza ristagno tiepido)',
+      description: 'La tubazione a valle del miscelatore verso doccetta o rubinetto ha lunghezza ≤ 2,0 m (preferibilmente integrata o < 0,5 m) evitando volumi d\'acqua tiepida (35–42 °C) stagnanti.',
+      severityWeight: 3,
+      normativeRef: 'Sez. 7 B10 · Linee Guida 7 maggio 2015 · ISTISAN 22/32',
+      matrixDomain: 'fisico'
+    },
+    {
+      id: 'TMV-6',
+      code: 'TMV-6',
+      title: 'Tenuta valvole di ritegno / non ritorno (assenza bypass ACS ↔ AFS)',
+      description: 'Le valvole di ritegno sugli ingressi ACS e AFS garantiscono tenuta idraulica impedendo trafilamenti, ritorni di acqua calda nella rete fredda e cali termici nella mandata.',
+      severityWeight: 3,
+      normativeRef: 'UNI EN 1717 · UNI EN 1111 · UNI EN 1287',
+      matrixDomain: 'microbiologico'
+    },
+    {
+      id: 'TMV-7',
+      code: 'TMV-7',
+      title: 'Pulizia, decalcificazione filtri a rete e ispezione cartuccia',
+      description: 'Filtri a rete/Y a monte e cartucce termostatiche smontati, puliti da incrostazioni calcaree e biofilm e disinfettati secondo programma almeno semestrale/annuale.',
+      severityWeight: 2,
+      normativeRef: 'Linee Guida 7 maggio 2015 § 4 · Registro Manutenzione',
+      matrixDomain: 'gestionale'
+    },
+    {
+      id: 'TMV-8',
+      code: 'TMV-8',
+      title: 'Verifica test di blocco fail-safe e tracciabilità nel Registro d\'Igiene',
+      description: 'Eseguito test periodico di interruzione immediata del flusso su chiusura AFS (fail-safe) con esito documentato su scheda tecnica e archiviazione nel Registro d\'Igiene.',
+      severityWeight: 3,
+      normativeRef: 'TMV2 / TMV3 · D.Lgs. 18/2023 Art. 9',
+      matrixDomain: 'gestionale'
+    }
+  ] as TmvChecklistItemDef[]
 };
 
 export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
@@ -667,6 +743,26 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio'
+  },
+  {
+    id: 'AC-TERM-TMV-01',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Manutenzione, pulizia filtri e sostituzione valvole di ritegno TMV / miscelatori',
+    description: 'Smontaggio, decalcificazione e disinfezione cartucce termostatiche e filtri a rete TMV con verifica/sostituzione delle valvole di ritegno per impedire bypass ACS↔AFS e sviluppo biofilm.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni (poi semestrale)',
+    defaultEvidenza: 'Check-list manutenzione TMV firmata e schede per dispositivo'
+  },
+  {
+    id: 'AC-TERM-TMV-02',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Taratura termostatica TMV, test fail-safe e riduzione tratto a valle (≤ 2 m)',
+    description: 'Ritaratura temperatura miscelata (38–43 °C), verifica blocco fail-safe su assenza AFS ed eliminazione/accorciamento dei tratti a valle > 2,0 m (acqua tiepida stagnante).',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Verbale taratura e test fail-safe + rilievo lunghezze a valle'
   },
 
   // Trattamento, Filtrazione e Disinfezione

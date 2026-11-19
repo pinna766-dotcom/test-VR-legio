@@ -10,6 +10,7 @@ import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculatePlantRisk,
+  evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
   isUnverifiedState
@@ -633,6 +634,21 @@ function buildSheet1DatiSintesi(
       styleCell(row.getCell(4), { border: thinBorder() });
     }
   }
+
+  ws.addRow([]);
+  const tmvEval = evaluateTmvMaintenance(data);
+  addSectionTitle(ws, 'SEZIONE 8-TER · CORRELAZIONE CHECK-LIST TMV E MISCELATORI CON MATRICE DI RISCHIO', 6, PALETTE.sectionSubBg);
+  const tmvRow = ws.addRow([
+    'Livello Rischio TMV:',
+    isTemplate ? '[ ] BASSO  [ ] MEDIO  [ ] ALTO' : tmvEval.rischioTmvLabel,
+    'Impatto ISTISAN (ΔP):',
+    isTemplate ? '+0.00' : `+${tmvEval.deltaProbPoints.toFixed(2)} p.ti (P₀ Nodo 5: ${tmvEval.suggestedThreeStageP0}, C=${tmvEval.suggestedThreeStageC})`
+  ]);
+  tmvRow.height = 24;
+  styleCell(tmvRow.getCell(1), { bold: true, border: thinBorder() });
+  styleCell(tmvRow.getCell(2), { bold: true, border: thinBorder() });
+  styleCell(tmvRow.getCell(3), { bold: true, border: thinBorder() });
+  styleCell(tmvRow.getCell(4), { border: thinBorder(), wrapText: true });
 }
 
 function buildSheet2FattoriRischio(wb: ExcelJS.Workbook, data: VracuChecklistData, isTemplate: boolean): void {

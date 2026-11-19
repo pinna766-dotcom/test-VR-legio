@@ -4,6 +4,8 @@ import {
   calculateLeadAssessment,
   calculateLotPrevalence,
   calculatePlantRisk,
+  calculateSamplingPointsPlan,
+  evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
   isUnverifiedState,
@@ -169,6 +171,7 @@ export interface WordReportModel {
     rischioResiduo: string;
   };
   cap7: {
+    dimensionamentoCampionamento: string;
     pianoCampionamento: WordSamplingPlanRow[];
     metodoAnalitico: string;
     risultati: WordSamplingResultRow[];
@@ -853,6 +856,16 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       });
     }
   }
+  const tmvEval = evaluateTmvMaintenance(data);
+  if (tmvEval.presente === 'SI' && (tmvEval.noCount > 0 || tmvEval.criticalDevices > 0 || tmvEval.attentionDevices > 0)) {
+    criticitaRiscontrate.push({
+      id: 'SEZ8-TER-TMV',
+      evidenza: tmvEval.correlationSummary,
+      fonte: 'Check-list TMV e Miscelatori',
+      rilevanza: tmvEval.rischioTmvLivello === 'ALTO' ? 'Alta (proliferazione / fail-safe)' : 'Media (manutenzione TMV)',
+      approfondimento: tmvEval.recommendedActionIds.join(', ') || 'Taratura 38-43 °C, pulizia filtri e verifica ritegno'
+    });
+  }
 
   // Chapter 6
   const formatNoCodes = (r: RiskEvaluation) =>
@@ -967,6 +980,18 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     });
   }
 
+  const samplingPlan = calculateSamplingPointsPlan(data);
+  const dimensionamentoCampionamento =
+    `Dimensionamento automatico punti di campionamento (${samplingPlan.tabellaApplicata === 'TABELLA_11' ? 'Tabella 11 — Locali Prioritari / Sanitari' : 'Tabella 6 — Altre Strutture'}): ` +
+    `regime operativo "${samplingPlan.riepilogoRapido.titoloRegimeGlobale}"; ` +
+    `minimo normativo obbligatorio ${samplingPlan.totaleMinimoNormativo} punti, totale consigliato ${samplingPlan.totaleConsigliato} punti Legionella ` +
+    `(ACS: ${samplingPlan.totaleAcs}, AFS: ${samplingPlan.totaleAfs}, Impianti speciali: ${samplingPlan.totaleImpiantiSpeciali}, Criticità da rilievi: ${samplingPlan.totaleCriticitaRilievi}). ` +
+    `Frequenza di monitoraggio consigliata: ${samplingPlan.frequenzaMonitoraggio}. ` +
+    `Punti effettivamente inseriti in Sez. 8.8: ${samplingPlan.puntiInseritiSez88}/${samplingPlan.totaleConsigliato} (${samplingPlan.coperturaPercentuale}%).` +
+    (samplingPlan.puntiPiomboConsigliati > 0
+      ? ` Previsti inoltre ${samplingPlan.puntiPiomboConsigliati} punti separati per Piombo (Pb) a primo getto (D.Lgs. 18/2023).`
+      : '');
+
   const assenzaDatiAnalitici = pianoCampionamento.length === 0;
   const interpretazioneEsito = assenzaDatiAnalitici
     ? 'Non sono disponibili risultati analitici riferibili al periodo della presente valutazione; il campionamento microbiologico/chimico è da pianificare o confermare nel programma di autocontrollo. Tale assenza non costituisce prova di assenza di Legionella.'
@@ -1036,9 +1061,18 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     {
       code: '8.4',
       title: '8.4 Terminali e punti di erogazione',
-      intro: 'Definire pulizia, disincrostazione, verifica e gestione di terminali poco usati o con formazione di aerosol.',
-      description: getCap8Text('terminali'),
-      applicabileText: 'Frequenza: Pulizia/decalcificazione trimestrale; sostituzione semestrale rompigetto e guarnizioni'
+      intro: 'Definire pulizia, disincrostazione, verifica e gestione di terminali poco usati o con formazione di aerosol, inclusa la manutenzione delle valvole termostatiche miscelatrici (TMV).',
+      description: [
+        getCap8Text('terminali'),
+        tmvEval.presente === 'SI'
+          ? `Check-list manutenzione TMV/miscelatori: ${tmvEval.rischioTmvLabel} (${tmvEval.siCount}/${tmvEval.totalChecklistItems} check Sì, ${tmvEval.deviceCount} dispositivi censiti; impatto matrice ISTISAN ΔP=+${tmvEval.deltaProbPoints.toFixed(2)}).`
+          : tmvEval.presente === 'NO' || tmvEval.presente === 'NA'
+          ? `Valvole termostatiche (TMV): ${tmvEval.rischioTmvLabel}.`
+          : ''
+      ]
+        .filter(Boolean)
+        .join(' '),
+      applicabileText: 'Frequenza: Pulizia/decalcificazione trimestrale; taratura, pulizia filtri e test fail-safe TMV almeno semestrale/annuale'
     },
     {
       code: '8.5',
@@ -1114,7 +1148,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
   // Chapter 10
   const sintesiEvidenze = [
     `Sopralluogo eseguito il ${dateRef} presso "${gen.denominazione || 'Struttura in esame'}" da ${gen.tecnico || 'Tecnico incaricato'}.`,
-    `Rilievi raccolti: ${VRACU_SCHEMA.section7.length} verifiche ispettive/documentali (Sez. 7: ${s7No} anomalie), ${rilieviStrumentali.length} rilievi strumentali (Sez. 8), ${pianoCampionamento.length} punti di campionamento analitico, ${photos.length} foto allegate.`,
+    `Rilievi raccolti: ${VRACU_SCHEMA.section7.length} verifiche ispettive/documentali (Sez. 7: ${s7No} anomalie), ${rilieviStrumentali.length} rilievi strumentali (Sez. 8), Check-list TMV: ${tmvEval.rischioTmvLabel}, ${pianoCampionamento.length} punti di campionamento analitico, ${photos.length} foto allegate.`,
     diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.',
     data.annotazioniLibere ? `Annotazioni aggiuntive di sopralluogo: ${data.annotazioniLibere}` : ''
   ]
@@ -1181,6 +1215,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
         : `Il rischio residuo complessivo stimato risulta ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Affinché la stima resti valida è necessario mantenere operativi i controlli mensili delle temperature, il bilanciamento del ricircolo e i flussaggi programmati.`
     },
     cap7: {
+      dimensionamentoCampionamento,
       pianoCampionamento,
       metodoAnalitico: `Laboratorio incaricato: ${labName}. Campionamento microbiologico per Legionella spp. secondo UNI EN ISO 11731 (modalità prelievo indicata per singolo punto) e determinazione chimica Piombo (Pb) secondo D.Lgs. 18/2023 a primo getto.`,
       risultati,

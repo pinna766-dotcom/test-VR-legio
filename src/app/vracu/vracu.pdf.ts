@@ -5,6 +5,8 @@ import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculatePlantRisk,
+  calculateSamplingPointsPlan,
+  evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
   isUnverifiedState
@@ -812,7 +814,15 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.setTextColor(30, 41, 59);
   doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)', margin, currentY);
 
-  currentY += 2;
+  const samplingPlan = calculateSamplingPointsPlan(data);
+  currentY += 4;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  doc.setTextColor(71, 85, 105);
+  const dimText = `Dimensionamento automatico: minimo normativo ${samplingPlan.totaleMinimoNormativo} p.ti · consigliati ${samplingPlan.totaleConsigliato} p.ti (ACS ${samplingPlan.totaleAcs}, AFS ${samplingPlan.totaleAfs}, Speciali ${samplingPlan.totaleImpiantiSpeciali}, Criticità ${samplingPlan.totaleCriticitaRilievi}) · Frequenza: ${samplingPlan.frequenzaMonitoraggio}`;
+  const dimLines = doc.splitTextToSize(dimText, contentWidth);
+  doc.text(dimLines, margin, currentY);
+  currentY += dimLines.length * 3.2 + 1.5;
 
   const legRows = data.legionellaRows
     .filter((r) => r.puntoPrelievo)
@@ -836,6 +846,47 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
     margin: { left: margin, right: margin }
   });
+
+  // 8-ter Check-list TMV e Miscelatori
+  const tmvEval = evaluateTmvMaintenance(data);
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  if (currentY > pageHeight - 55) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori', margin, currentY);
+  currentY += 4;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  doc.setTextColor(71, 85, 105);
+  const tmvSumLines = doc.splitTextToSize(`${tmvEval.rischioTmvLabel} — ${tmvEval.correlationSummary}`, contentWidth);
+  doc.text(tmvSumLines, margin, currentY);
+  currentY += tmvSumLines.length * 3.2 + 1.5;
+
+  if (tmvEval.presente === 'SI') {
+    const tmvRows = VRACU_SCHEMA.tmvChecklist.map((def) => {
+      const st = data.tmvAudit?.checklist?.[def.id];
+      return [
+        def.code,
+        def.title,
+        st?.risposta || 'NON_VERIFICATO',
+        st?.note || '—'
+      ];
+    });
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Cod.', 'Verifica TMV / Miscelatori', 'Esito', 'Note']],
+      body: tmvRows,
+      theme: 'grid',
+      styles: { fontSize: 6.2, cellPadding: 1.2 },
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+      margin: { left: margin, right: margin }
+    });
+  }
 
   // --- NEW PAGE FOR SEZIONE 9: SINTESI STATO CORRETTO E STATO DI FATTO ---
   doc.addPage();

@@ -592,6 +592,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
               <p>Le indagini analitiche integrano la valutazione del rischio e verificano l’efficacia delle misure di controllo; il campionamento non sostituisce la conoscenza dell’impianto né il piano di autocontrollo.</p>
 
               <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">7.2–7.4 Piano, punti e modalità di campionamento</h3>
+              <p class="p-2.5 bg-slate-50 border border-slate-200 rounded text-slate-800">{{ m.cap7.dimensionamentoCampionamento }}</p>
             </div>
 
             @if (m.cap7.pianoCampionamento.length > 0) {

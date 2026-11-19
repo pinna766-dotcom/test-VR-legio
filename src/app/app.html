@@ -997,7 +997,7 @@
       </div>
 
       <!-- MAIN CONTENT CONTAINER -->
-      <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-8">
+      <main class="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-8 space-y-8">
 
     <!-- SEZIONE 0: BANNER INFORMATIVO METODOLOGICO -->
     <section id="sec-0" [class.hidden]="!isSectionVisible('sec-0')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-4">
@@ -4211,6 +4211,55 @@
           </div>
         </div>
 
+        <!-- CORRELAZIONE CHECK-LIST MANUTENZIONE TMV E MISCELATORI -->
+        @let tmvEval = vracuService.tmvEvaluation();
+        <div class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1 flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <mat-icon class="text-slate-800 text-base! shrink-0">thermostat</mat-icon>
+                  <h4 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 m-0">
+                    Correlazione Check-list Manutenzione TMV e Miscelatori (Sez. 8-ter)
+                  </h4>
+                </div>
+                <span
+                  [class]="tmvEval.rischioTmvLivello === 'ALTO'
+                    ? 'px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 text-[11px] font-bold font-mono shrink-0'
+                    : tmvEval.rischioTmvLivello === 'MEDIO'
+                    ? 'px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold font-mono shrink-0'
+                    : tmvEval.rischioTmvLivello === 'BASSO' || tmvEval.rischioTmvLivello === 'NON_PRESENTE'
+                    ? 'px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold font-mono shrink-0'
+                    : 'px-2 py-0.5 rounded bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-semibold font-mono shrink-0'"
+                >
+                  {{ tmvEval.rischioTmvLivello }} · ΔP +{{ tmvEval.deltaProbPoints.toFixed(2) }}
+                </span>
+              </div>
+              <p class="text-xs text-stone-600 leading-relaxed">
+                {{ tmvEval.correlationSummary }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                (click)="vracuService.applyTmvCorrelationToMatrix()"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer flex items-center gap-1.5 transition-colors"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">sync</mat-icon>
+                <span>Sincronizza Nodo 5 (3 Stadi)</span>
+              </button>
+              <button
+                type="button"
+                (click)="setSection('sec-tmv')"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 border border-stone-300 hover:bg-stone-100 cursor-pointer flex items-center gap-1.5 transition-colors"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">tune</mat-icon>
+                <span>Apri Sez. 8-ter (TMV)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- MATRICE DEL RISCHIO A 3 STADI (INIZIALE, RESIDUO, RIVALUTATO POST-INTERVENTO) -->
         <div class="p-5 bg-white rounded-xl border border-stone-200 shadow-xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
@@ -5735,6 +5784,45 @@
           </div>
         </div>
 
+        <!-- Barra Riepilogo Calcolo Automatico Punti Campionamento -->
+        @let sp88 = vracuService.samplingPlan();
+        <div class="flex flex-wrap items-center justify-between gap-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs">
+          <div class="flex items-start gap-2 text-emerald-950">
+            <mat-icon class="text-emerald-700 text-base! shrink-0 mt-0.5">calculate</mat-icon>
+            <div class="space-y-0.5">
+              <div>
+                Calcolo automatico: consigliati <strong class="font-mono tabular-nums text-emerald-950">{{ sp88.totaleConsigliato }}</strong> punti
+                (min. normativo <strong class="font-mono tabular-nums">{{ sp88.totaleMinimoNormativo }}</strong>) ·
+                Inseriti in tabella: <strong class="font-mono tabular-nums">{{ sp88.puntiInseritiSez88 }}</strong>
+              </div>
+              <div class="text-[11px] text-emerald-900 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <strong class="uppercase">{{ sp88.riepilogoRapido.titoloRegimeGlobale }}</strong>
+                <span class="font-mono tabular-nums">
+                  (Calda ACS: {{ sp88.totaleAcs }} · Fredda AFS: {{ sp88.totaleAfs }}@if (sp88.totaleImpiantiSpeciali > 0) { · Speciali: {{ sp88.totaleImpiantiSpeciali }}})
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              (click)="vracuService.applyCalculatedSamplingPointsToSection88('append_missing')"
+              class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">sync_alt</mat-icon>
+              <span>Popola Punti Mancanti</span>
+            </button>
+            <button
+              type="button"
+              (click)="setSection('sec-campionamento')"
+              class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white text-emerald-950 border border-emerald-300 hover:bg-emerald-100 transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">calculate</mat-icon>
+              <span>Apri Calcolatore Completo</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Table 8.8.A - Legionella spp. -->
         <div class="border border-stone-200 rounded-xl overflow-x-auto text-xs">
           <table class="w-full text-left divide-y divide-stone-200 min-w-[1000px]">
@@ -5992,6 +6080,76 @@
           </div>
         </div>
       </div>
+      }
+    </section>
+
+    <!-- SEZIONE 8-BIS: CALCOLATORE AUTOMATICO PUNTI DI CAMPIONAMENTO -->
+    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="scroll-mt-24 bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-4 flex-1">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="px-2 h-7 rounded-lg bg-slate-900 text-white inline-flex items-center justify-center text-xs font-mono shrink-0 whitespace-nowrap">8-bis</span>
+              <span>SEZIONE 8-BIS · Calcolo Automatico Punti di Campionamento (LG 2015 · ISTISAN 22/32 · D.Lgs. 18/2023)</span>
+            </h2>
+            <p class="text-xs text-stone-500 mt-1">
+              Determinazione automatica del numero minimo obbligatorio, delle estensioni dimensionali (posti letto / camere / colonne) e dei punti critici da campionare.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold font-mono tabular-nums bg-slate-100 text-slate-900 border border-stone-300">
+              {{ vracuService.samplingPlan().totaleConsigliato }} Punti Consigliati (Min. {{ vracuService.samplingPlan().totaleMinimoNormativo }})
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-campionamento')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-campionamento')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-campionamento') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-campionamento') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+
+      @if (!isCollapsed('sec-campionamento')) {
+        <app-sampling-calculator-section (jumpToSec88)="scrollToSectionElement('sec-8', 'sec-8-legionella')" />
+      }
+    </section>
+
+    <!-- SEZIONE 8-TER: CHECK-LIST MANUTENZIONE VALVOLE TERMOSTATICHE (TMV) E MISCELATORI -->
+    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="scroll-mt-24 bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-6">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-4 flex-1">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="px-2 h-7 rounded-lg bg-slate-900 text-white inline-flex items-center justify-center text-xs font-mono shrink-0 whitespace-nowrap">8-ter</span>
+              <span>SEZIONE 8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori</span>
+            </h2>
+            <p class="text-xs text-stone-500 mt-1">
+              Verifica tecnica di taratura, filtri, valvole di ritegno, test fail-safe e tratto tiepido a valle, con correlazione diretta sulle Matrici di Rischio ISTISAN 5×5 e PSA a 3 Stadi.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold font-mono tabular-nums bg-slate-100 text-slate-900 border border-stone-300">
+              {{ vracuService.tmvEvaluation().rischioTmvLivello }} (ΔP +{{ vracuService.tmvEvaluation().deltaProbPoints.toFixed(2) }})
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-tmv')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-tmv')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-tmv') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-tmv') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+
+      @if (!isCollapsed('sec-tmv')) {
+        <app-tmv-checklist-section (jumpToRiskMatrix)="setSection('sec-6')" />
       }
     </section>
 
