@@ -115,10 +115,10 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
       </nav>
 
       <!-- Scrollable A4 Document Canvas -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
+      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
         @let m = model();
         <article
-          class="bg-white text-slate-800 w-full max-w-[210mm] shadow-xl rounded-sm p-6 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top space-y-8"
+          class="bg-white text-slate-800 w-full max-w-[210mm] h-fit shadow-xl rounded-sm p-6 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top space-y-8"
           [style.transform]="'scale(' + zoomLevel() + ')'"
         >
           <!-- Running Header Simulation -->
@@ -490,23 +490,37 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
               <table class="w-full text-[11px] border-collapse tabular-nums">
                 <thead>
                   <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Impianto</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 text-center">SI</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 text-center">NO (+1)</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 text-center">N.A.</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Codici NO</th>
-                    <th class="px-2.5 py-2 font-semibold">Livello Attribuito</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700">Impianto</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">SI</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">NO (+1)</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">N.A.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">Non verif.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">Compl.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-slate-700">Codici NO</th>
+                    <th class="px-2 py-2 font-semibold">Livello / Stato</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (f of m.cap6.fattoriRischioAllegato12; track f.impianto; let odd = $odd) {
                     <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                      <td class="px-2.5 py-1.5 font-medium text-slate-900 border-r border-slate-200">{{ f.impianto }}</td>
-                      <td class="px-2.5 py-1.5 text-center text-emerald-700 font-semibold border-r border-slate-200">{{ f.si }}</td>
-                      <td class="px-2.5 py-1.5 text-center text-red-700 font-semibold border-r border-slate-200">{{ f.no }}</td>
-                      <td class="px-2.5 py-1.5 text-center text-slate-500 border-r border-slate-200">{{ f.na }}</td>
-                      <td class="px-2.5 py-1.5 font-mono text-slate-700 border-r border-slate-200">{{ f.codiciNo }}</td>
-                      <td class="px-2.5 py-1.5 font-semibold text-slate-900">{{ f.esito }}</td>
+                      <td class="px-2 py-1.5 font-medium text-slate-900 border-r border-slate-200">{{ f.impianto }}</td>
+                      <td class="px-2 py-1.5 text-center text-emerald-700 font-semibold border-r border-slate-200">{{ f.si }}</td>
+                      <td class="px-2 py-1.5 text-center text-red-700 font-semibold border-r border-slate-200">{{ f.no }}</td>
+                      <td class="px-2 py-1.5 text-center text-slate-500 border-r border-slate-200">{{ f.na }}</td>
+                      <td class="px-2 py-1.5 text-center font-semibold border-r border-slate-200" [class]="f.nonVerificato > 0 ? 'text-amber-800 bg-amber-50/70' : 'text-slate-500'">{{ f.nonVerificato }}</td>
+                      <td class="px-2 py-1.5 text-center font-mono text-slate-700 border-r border-slate-200">{{ f.completamentoPercentuale }}%</td>
+                      <td class="px-2 py-1.5 font-mono text-slate-700 border-r border-slate-200">{{ f.codiciNo }}</td>
+                      <td class="px-2 py-1.5">
+                        <div class="font-semibold" [class]="f.livelloDefinitivoImpossibile ? 'text-slate-800' : 'text-slate-900'">{{ f.esito }}</div>
+                        @if (f.livelloDefinitivoImpossibile) {
+                          <div class="text-[10px] text-amber-800 mt-0.5">
+                            @if (f.livelloProvvisorio) {
+                              <span>Provvisorio: {{ f.livelloProvvisorio }} · </span>
+                            }
+                            <span>{{ f.motivoImpossibilita }}</span>
+                          </div>
+                        }
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -523,63 +537,110 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
             <!-- Summary ISTISAN Box -->
             <div class="p-3.5 rounded border border-slate-300 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums">
-              <div class="space-y-0.5">
-                <div class="font-bold text-slate-900">Sintesi ISTISAN 22/32 (Matrice R = P × G)</div>
+              <div class="space-y-1 flex-1 min-w-0">
+                <div class="font-bold text-slate-900">Sintesi ISTISAN 22/32 · Tabella 6 (Supporto Tecnico)</div>
+                <div class="text-slate-700">{{ m.cap6.istisanSummary.worstEventSummary }}</div>
                 <div class="text-slate-700">{{ m.cap6.istisanSummary.giudizioSintetico }}</div>
+                @if (m.cap6.istisanSummary.isIncompleta) {
+                  <div class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-semibold">
+                    {{ m.cap6.istisanSummary.livelloLabel }} — {{ m.cap6.istisanSummary.motiviIncompletezza.join(' · ') }}
+                  </div>
+                }
               </div>
               <div class="flex items-center gap-3 shrink-0">
                 <div class="text-right">
-                  <div class="text-[11px] text-slate-500">P = {{ m.cap6.istisanSummary.probabilita }}/5 · G₀ = {{ m.cap6.istisanSummary.gravita }}/5</div>
-                  <div class="text-base font-bold text-slate-950">{{ m.cap6.istisanSummary.punteggio }} / 25</div>
+                  <div class="text-[11px] text-slate-500">
+                    P = {{ m.cap6.istisanSummary.probabilita ?? '—' }}/5 · G = {{ m.cap6.istisanSummary.gravita ?? '—' }}/5
+                  </div>
+                  <div class="text-base font-bold text-slate-950">
+                    {{ m.cap6.istisanSummary.punteggio !== null ? m.cap6.istisanSummary.punteggio + ' / 25' : 'Incompleto' }}
+                  </div>
                 </div>
-                <span [class]="m.cap6.istisanSummary.livello === 'ALTO'
-                  ? 'px-3 py-1 rounded-md font-bold text-xs bg-red-100 text-red-800 border border-red-200'
+                <span [class]="m.cap6.istisanSummary.livello === 'ELEVATO'
+                  ? 'px-3 py-1 rounded-md font-bold text-xs bg-red-100 text-red-900 border border-red-300'
+                  : m.cap6.istisanSummary.livello === 'ALTO'
+                  ? 'px-3 py-1 rounded-md font-bold text-xs bg-orange-100 text-orange-900 border border-orange-300'
                   : m.cap6.istisanSummary.livello === 'MEDIO'
                   ? 'px-3 py-1 rounded-md font-bold text-xs bg-amber-100 text-amber-800 border border-amber-200'
-                  : 'px-3 py-1 rounded-md font-bold text-xs bg-emerald-100 text-emerald-800 border border-emerald-200'">
+                  : m.cap6.istisanSummary.livello === 'BASSO'
+                  ? 'px-3 py-1 rounded-md font-bold text-xs bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : 'px-3 py-1 rounded-md font-bold text-xs bg-slate-200 text-slate-800 border border-slate-300'">
                   {{ m.cap6.istisanSummary.livello }}
                 </span>
               </div>
             </div>
 
-            <div class="overflow-x-auto border border-slate-300 rounded">
-              <table class="w-full text-[11px] border-collapse tabular-nums">
-                <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Sistema / ID</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Pericolo o evento</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">R₀ (P₀×G₀)</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Misure presenti (C)</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">R_res (P_res×G₀)</th>
-                    <th class="px-2.5 py-2 font-semibold">Priorità / azione (R_post)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of m.cap6.tabellaValutazione; track row.sistemaId; let odd = $odd) {
-                    <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                      <td class="px-2.5 py-1.5 font-semibold text-slate-900 border-r border-slate-200">{{ row.sistemaId }}</td>
-                      <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ row.pericoloEvento }}</td>
-                      <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ row.evidenzaFonte }}</td>
-                      <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ row.misurePresenti }}</td>
-                      <td class="px-2.5 py-1.5 font-medium text-slate-900 border-r border-slate-200">{{ row.valutazioneMotivata }}</td>
-                      <td class="px-2.5 py-1.5 text-slate-700">{{ row.prioritaAzione }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+            <!-- Schede analitiche a 15 campi per singolo evento pericoloso -->
+            <div class="space-y-3">
+              @if (m.cap6.tabellaValutazione.length === 0) {
+                <div class="p-3.5 rounded border border-slate-300 bg-slate-50 text-xs text-slate-700 italic">
+                  Nessun evento pericoloso ancora censito nella valutazione a tre stadi (ISTISAN 22/32). Gli eventuali esempi dimostrativi della piattaforma sono esclusi dalla relazione Word e dal DVR reale.
+                </div>
+              } @else {
+                @for (row of m.cap6.tabellaValutazione; track row.sistemaId; let idx = $index) {
+                  <div class="border border-slate-300 rounded overflow-hidden">
+                    <div class="px-3 py-2 bg-[#0F293A] text-white flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span class="font-bold">{{ idx + 1 }}. {{ row.sistemaComponente }}</span>
+                      <span class="px-2 py-0.5 rounded bg-white/15 font-mono text-[10px]">{{ row.statoCompletezza }}</span>
+                    </div>
+                    <table class="w-full text-[11px] border-collapse">
+                      <tbody>
+                        <tr class="border-t border-slate-200 bg-white">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 w-44 border-r border-slate-200">Pericolo</th>
+                          <td class="px-2.5 py-1.5 text-slate-900 border-r border-slate-200">{{ row.pericolo }}</td>
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 w-40 border-r border-slate-200">Evento pericoloso</th>
+                          <td class="px-2.5 py-1.5 text-slate-900">{{ row.eventoPericoloso }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-slate-50/40">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Evidenza</th>
+                          <td class="px-2.5 py-1.5 text-slate-800" colspan="3">{{ row.evidenza }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-white tabular-nums">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">P iniziale · G iniziale</th>
+                          <td class="px-2.5 py-1.5 text-slate-900 font-mono border-r border-slate-200">P iniziale: {{ row.pIniziale }} · G iniziale: {{ row.gIniziale }}</td>
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">R iniziale</th>
+                          <td class="px-2.5 py-1.5 font-bold text-slate-900">{{ row.rIniziale }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-slate-50/40">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Misure di controllo</th>
+                          <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">{{ row.misureControllo }}</td>
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Validazione</th>
+                          <td class="px-2.5 py-1.5 text-slate-800">{{ row.validazione }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-white tabular-nums">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">P rivalutata · G rivalutata</th>
+                          <td class="px-2.5 py-1.5 text-slate-900 font-mono border-r border-slate-200">P rivalutata: {{ row.pRivalutata }} · G rivalutata: {{ row.gRivalutata }}</td>
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">R rivalutato</th>
+                          <td class="px-2.5 py-1.5 font-bold text-slate-900">{{ row.rRivalutato }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-slate-50/40">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Azioni di miglioramento</th>
+                          <td class="px-2.5 py-1.5 text-slate-800" colspan="3">{{ row.azioniMiglioramento }}</td>
+                        </tr>
+                        <tr class="border-t border-slate-200 bg-white">
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Responsabile · Scadenza</th>
+                          <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">Responsabile: {{ row.responsabile }} · Scadenza: {{ row.scadenza }}</td>
+                          <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">Rischio atteso</th>
+                          <td class="px-2.5 py-1.5 font-semibold text-slate-900">{{ row.rischioAtteso }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              }
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
               <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.6 Criticità e priorità</h3>
               <p>{{ m.cap6.criticitaPriorita }}</p>
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.7 Rischio residuo</h3>
+              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.7 Rischio residuo e ruolo professionale</h3>
               <p>{{ m.cap6.rischioResiduo }}</p>
             </div>
 
             <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Giudizio professionale:</strong>
-              La classificazione finale dei rischi è verificata sulla base dell’intero quadro delle evidenze raccolte in sito e delle condizioni specifiche di vulnerabilità dell’utenza.
+              <strong class="text-[#0F4C5C]">Supporto tecnico e responsabilità professionale:</strong>
+              {{ m.cap6.istisanSummary.notaMetodologicaIstisan }} L’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato dal professionista incaricato.
             </div>
           </section>
 

@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
 import { VRACU_SCHEMA } from '../vracu.constants';
-import { formatFourStateLabel } from '../vracu.logic';
+import {
+  formatControlEffectivenessLabel,
+  formatFourStateLabel,
+  getIstisanLevelShortCode
+} from '../vracu.logic';
+import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
 
 @Component({
   selector: 'app-report-preview-modal',
@@ -190,18 +195,20 @@ import { formatFourStateLabel } from '../vracu.logic';
           </section>
 
           <!-- SEZIONE 2: Identificazione Struttura & Classificazione -->
+          @let pInfo = vracuService.priorityClassification();
           <section class="mb-6 pb-5 border-b border-stone-200">
             <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
-              SEZIONE 2 · Identificazione della struttura (rif. § 4.4 VRACU)
+              SEZIONE 2 · Identificazione della struttura (rif. § 4.4 VRACU · All. VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
             </h2>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-3">
               <div class="p-2 bg-stone-50 border border-stone-200 rounded">
                 <div class="text-[10px] text-stone-500 font-medium uppercase">Tipologia</div>
-                <div class="font-bold text-stone-900 capitalize">{{ vracuService.data().structure.tipologia || '—' }}</div>
+                <div class="font-bold text-stone-900">{{ pInfo.tipologiaStrutturaLabel }}</div>
               </div>
               <div class="p-2 bg-stone-50 border border-stone-200 rounded">
-                <div class="text-[10px] text-stone-500 font-medium uppercase">Classe di Priorità (All. VIII)</div>
-                <div class="font-bold text-blue-900">{{ vracuService.data().structure.classePriorita || 'Non assegnata' }}</div>
+                <div class="text-[10px] text-stone-500 font-medium uppercase">Classe Normativa (All. VIII)</div>
+                <div class="font-bold text-blue-900">{{ pInfo.classeLabel }}</div>
+                <div class="text-[10px] text-stone-500">{{ pInfo.confermataDaTecnico ? 'Confermata dal tecnico' : 'Da confermare' }}</div>
               </div>
               <div class="p-2 bg-stone-50 border border-stone-200 rounded">
                 <div class="text-[10px] text-stone-500 font-medium uppercase">Tabella di Riferimento</div>
@@ -211,6 +218,20 @@ import { formatFourStateLabel } from '../vracu.logic';
                 <div class="text-[10px] text-stone-500 font-medium uppercase">Esercizio</div>
                 <div class="font-bold text-stone-900 capitalize">{{ vracuService.data().structure.periodoEsercizio === 'annuale' ? 'Annuale' : vracuService.data().structure.periodoEsercizio === 'stagionale' ? 'Stagionale' : formatState(vracuService.data().structure.periodoEsercizio, 'periodoEsercizio') }}</div>
               </div>
+            </div>
+
+            <div class="p-2.5 mb-2.5 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-800 space-y-1">
+              <div><strong>Riferimento normativo:</strong> {{ pInfo.riferimentoNormativo }}</div>
+              <div><strong>Obblighi applicabili:</strong> {{ pInfo.obblighiApplicabili.join(' · ') || '—' }}</div>
+              @if (pInfo.raccomandazioni.length > 0) {
+                <div><strong>Raccomandazioni:</strong> {{ pInfo.raccomandazioni.join(' · ') }}</div>
+              }
+              @if (pInfo.condizioniParticolari.length > 0) {
+                <div class="text-amber-900"><strong>Condizioni particolari:</strong> {{ pInfo.condizioniParticolari.join(' ') }}</div>
+              }
+              @if (pInfo.motivazioneRegistrata) {
+                <div><strong>Motivazione classificazione:</strong> {{ pInfo.motivazioneRegistrata }}</div>
+              }
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-700 bg-stone-50 p-2.5 rounded border border-stone-200">
@@ -229,68 +250,42 @@ import { formatFourStateLabel } from '../vracu.logic';
               Il livello si attribuisce separatamente per ciascun impianto; non si effettua la media né la somma tra impianti differenti.
             </p>
 
-            <table class="w-full text-xs border border-stone-300 border-collapse mb-4">
+            <table class="w-full text-[11px] border border-stone-300 border-collapse mb-4">
               <thead>
                 <tr class="bg-stone-100 border-b border-stone-300 text-stone-700 text-left">
                   <th class="p-2 border-r border-stone-300">Impianto Idrico</th>
                   <th class="p-2 text-center border-r border-stone-300">SI</th>
                   <th class="p-2 text-center border-r border-stone-300">NO (+1)</th>
                   <th class="p-2 text-center border-r border-stone-300">N.A.</th>
-                  <th class="p-2 border-r border-stone-300">Codici NO Rilevati</th>
-                  <th class="p-2 text-center">Livello di Rischio Attribuito</th>
+                  <th class="p-2 text-center border-r border-stone-300">Non verif.</th>
+                  <th class="p-2 text-center border-r border-stone-300">Compl.</th>
+                  <th class="p-2 border-r border-stone-300">Codici NO</th>
+                  <th class="p-2 text-center">Livello / Stato</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-200 text-stone-900">
-                <tr>
-                  <td class="p-2 font-bold border-r border-stone-300">Acqua Fredda Sanitaria (FR.AF)</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAf().siCount }}</td>
-                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAf().noCount }}</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAf().naCount }}</td>
-                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAf().noCodes.join(', ') || 'Nessuno' }}</td>
-                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAf().badgeClass">
-                    {{ vracuService.riskAf().levelLabel }}
-                  </td>
-                </tr>
-                <tr>
-                  <td class="p-2 font-bold border-r border-stone-300">Acqua Calda Sanitaria (FR.AC)</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAc().siCount }}</td>
-                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAc().noCount }}</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAc().naCount }}</td>
-                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAc().noCodes.join(', ') || 'Nessuno' }}</td>
-                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAc().badgeClass">
-                    {{ vracuService.riskAc().levelLabel }}
-                  </td>
-                </tr>
-                <tr>
-                  <td class="p-2 font-bold border-r border-stone-300">Torri Evaporative (FR.TC)</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskTc().siCount }}</td>
-                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskTc().noCount }}</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskTc().naCount }}</td>
-                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskTc().noCodes.join(', ') || 'Nessuno' }}</td>
-                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskTc().badgeClass">
-                    {{ vracuService.riskTc().levelLabel }}
-                  </td>
-                </tr>
-                <tr>
-                  <td class="p-2 font-bold border-r border-stone-300">Impianti Aeraulici - UTA (FR.IA)</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskIa().siCount }}</td>
-                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskIa().noCount }}</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskIa().naCount }}</td>
-                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskIa().noCodes.join(', ') || 'Nessuno' }}</td>
-                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskIa().badgeClass">
-                    {{ vracuService.riskIa().levelLabel }}
-                  </td>
-                </tr>
-                <tr>
-                  <td class="p-2 font-bold border-r border-stone-300">Altri Impianti Idrici</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAltri().siCount }}</td>
-                  <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ vracuService.riskAltri().noCount }}</td>
-                  <td class="p-2 text-center border-r border-stone-300">{{ vracuService.riskAltri().naCount }}</td>
-                  <td class="p-2 border-r border-stone-300 font-mono text-[11px]">{{ vracuService.riskAltri().noCodes.join(', ') || 'Nessuno' }}</td>
-                  <td class="p-2 text-center font-bold text-xs" [class]="vracuService.riskAltri().badgeClass">
-                    {{ vracuService.riskAltri().levelLabel }}
-                  </td>
-                </tr>
+                @for (row of allegato12SummaryRows(); track row.title) {
+                  <tr>
+                    <td class="p-2 font-bold border-r border-stone-300">{{ row.title }}</td>
+                    <td class="p-2 text-center border-r border-stone-300">{{ row.eval.siCount }}</td>
+                    <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ row.eval.noCount }}</td>
+                    <td class="p-2 text-center border-r border-stone-300">{{ row.eval.naCount }}</td>
+                    <td class="p-2 text-center font-semibold border-r border-stone-300" [class]="row.eval.nonVerificatoCount > 0 ? 'text-amber-800 bg-amber-50/70' : 'text-stone-500'">{{ row.eval.nonVerificatoCount }}</td>
+                    <td class="p-2 text-center font-mono border-r border-stone-300">{{ row.eval.completionPercentage }}%</td>
+                    <td class="p-2 border-r border-stone-300 font-mono text-[10px]">{{ row.eval.noCodes.join(', ') || (row.eval.nonVerificatoCount > 0 ? 'Verifica incompleta' : 'Nessuno') }}</td>
+                    <td class="p-2 text-center text-[11px]" [class]="row.eval.badgeClass">
+                      <div class="font-bold">{{ row.eval.levelLabel }}</div>
+                      @if (row.eval.definitiveLevelImpossible) {
+                        <div class="text-[10px] font-normal mt-0.5 text-amber-900">
+                          @if (row.eval.provisionalLevelLabel) {
+                            <span>Provv.: {{ row.eval.provisionalLevelLabel }} · </span>
+                          }
+                          <span>Livello definitivo non attribuibile</span>
+                        </div>
+                      }
+                    </td>
+                  </tr>
+                }
               </tbody>
             </table>
           </section>
@@ -304,58 +299,80 @@ import { formatFourStateLabel } from '../vracu.logic';
               <span class="text-[11px] font-semibold text-stone-600">Rapporti ISTISAN 22/32 · D.Lgs. 18/2023 - 102/2025</span>
             </div>
             <p class="text-[11px] text-stone-600 mb-3">
-              Valutazione per nodo della catena idrica: Rischio Iniziale (R₀ = P₀ × G₀), Efficacia Barriere / Controllo (C: 1-3), Rischio Residuo (R_res) e Rischio Rivalutato post-bonifica (R_post).
+              Valutazione per evento pericoloso: Fase 1 Rischio Iniziale (R₀ = P₀ × G₀), Fase 2 Verifica Misure Esistenti con evidenze, Fase 3A Rivalutazione Manuale (R_riv = P_riv × G_riv, senza abbattimenti automatici) e Fase 3B Rischio Atteso Previsionale post-intervento (R_att).
             </p>
 
-            <table class="w-full text-xs border border-stone-300 border-collapse mb-3">
-              <thead>
-                <tr class="bg-stone-100 border-b border-stone-300 text-stone-800 text-left">
-                  <th class="p-2 border-r border-stone-300">Nodo Impiantistico</th>
-                  <th class="p-2 text-center border-r border-stone-300">R₀ (Iniziale)</th>
-                  <th class="p-2 text-center border-r border-stone-300">Fattore C</th>
-                  <th class="p-2 text-center border-r border-stone-300">R_res (Residuo)</th>
-                  <th class="p-2 border-r border-stone-300">Azione di Miglioramento</th>
-                  <th class="p-2 text-center">R_post (Atteso)</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-stone-200 text-stone-900">
-                @for (nodo of vracuService.data().threeStageRiskNodes || []; track nodo.nodoId) {
-                  <tr>
-                    <td class="p-2 border-r border-stone-300">
-                      <div class="font-bold text-stone-900">{{ nodo.nomeNodo }}</div>
-                      <div class="text-[10px] text-stone-600 line-clamp-1">{{ nodo.descrizionePericolo }}</div>
-                    </td>
-                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
-                      <span [class]="nodo.livelloIniziale === 'ALTO' ? 'text-red-600' : nodo.livelloIniziale === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
-                        {{ nodo.rischioIniziale }}/25 ({{ nodo.livelloIniziale }})
-                      </span>
-                    </td>
-                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
-                      C={{ nodo.efficaciaControlloC }}
-                    </td>
-                    <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
-                      <span [class]="nodo.livelloResiduo === 'ALTO' ? 'text-red-600' : nodo.livelloResiduo === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
-                        {{ nodo.rischioResiduo }}/25 ({{ nodo.livelloResiduo }})
-                      </span>
-                      <div class="text-[10px] font-normal text-stone-500">
-                        {{ nodo.probabilitaResidua ?? nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
-                      </div>
-                    </td>
-                    <td class="p-2 border-r border-stone-300 text-[11px] text-stone-700">
-                      {{ nodo.azioneMiglioramento }}
-                    </td>
-                    <td class="p-2 text-center font-mono font-bold">
-                      <span [class]="nodo.livelloPostIntervento === 'ALTO' ? 'text-red-600' : nodo.livelloPostIntervento === 'MEDIO' ? 'text-amber-600' : 'text-emerald-700'">
-                        {{ nodo.rischioPostIntervento }}/25 ({{ nodo.livelloPostIntervento }})
-                      </span>
-                      <div class="text-[10px] font-normal text-stone-500">
-                        {{ nodo.probabilitaPostIntervento ?? nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
-                      </div>
-                    </td>
+            @if (realThreeStageNodes().length === 0) {
+              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs text-stone-600 italic">
+                Nessun evento pericoloso ancora censito nella valutazione a tre stadi. Gli esempi dimostrativi non vengono inclusi nel report reale.
+              </div>
+            } @else {
+              <table class="w-full text-[11px] border border-stone-300 border-collapse mb-3">
+                <thead>
+                  <tr class="bg-stone-100 border-b border-stone-300 text-stone-800 text-left">
+                    <th class="p-2 border-r border-stone-300">Evento / Sistema</th>
+                    <th class="p-2 text-center border-r border-stone-300">R₀ (Iniziale)</th>
+                    <th class="p-2 border-r border-stone-300">Misure &amp; Validazione (Fase 2)</th>
+                    <th class="p-2 text-center border-r border-stone-300">R_riv (Rivalutato)</th>
+                    <th class="p-2 border-r border-stone-300">Azione di Miglioramento</th>
+                    <th class="p-2 text-center">R_att (Previsionale)</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody class="divide-y divide-stone-200 text-stone-900">
+                  @for (nodo of realThreeStageNodes(); track nodo.nodoId) {
+                    <tr>
+                      <td class="p-2 border-r border-stone-300">
+                        <div class="font-bold text-stone-900">{{ nodo.nomeNodo || 'Evento pericoloso' }}</div>
+                        <div class="text-[10px] text-stone-600">{{ nodo.eventoPericoloso || nodo.descrizionePericolo || 'Da definire' }}</div>
+                      </td>
+                      <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                        <span [class]="getIstisanTextClass(nodo.livelloIniziale)">
+                          {{ nodo.rischioIniziale !== null ? nodo.rischioIniziale + '/25 (' + getIstisanLevelShort(nodo.livelloIniziale) + ')' : 'Incompleto' }}
+                        </span>
+                        @if (nodo.probabilitaIniziale && nodo.gravitaIniziale) {
+                          <div class="text-[10px] font-normal text-stone-500">
+                            {{ nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
+                          </div>
+                        }
+                      </td>
+                      <td class="p-2 border-r border-stone-300 text-[10px] text-stone-700">
+                        <div class="font-semibold text-stone-900">{{ getControlEffLabel(nodo.giudizioEfficaciaMisura) }}</div>
+                        <div>{{ nodo.misuraControllo || 'Nessuna misura dichiarata' }}</div>
+                        @if (formatNodeEvidences(nodo)) {
+                          <div class="text-stone-500 mt-0.5">Evidenze: {{ formatNodeEvidences(nodo) }}</div>
+                        }
+                      </td>
+                      <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                        <span [class]="getIstisanTextClass(nodo.livelloResiduo)">
+                          {{ nodo.rischioResiduo !== null ? nodo.rischioResiduo + '/25 (' + getIstisanLevelShort(nodo.livelloResiduo) + ')' : 'Incompleto' }}
+                        </span>
+                        @if (nodo.probabilitaRivalutata && nodo.gravitaRivalutata) {
+                          <div class="text-[10px] font-normal text-stone-500">
+                            {{ nodo.probabilitaRivalutata }} × {{ nodo.gravitaRivalutata }}
+                          </div>
+                        }
+                      </td>
+                      <td class="p-2 border-r border-stone-300 text-[10px] text-stone-700">
+                        {{ nodo.azioneMiglioramento || 'Da pianificare' }}
+                      </td>
+                      <td class="p-2 text-center font-mono font-bold">
+                        <span [class]="getIstisanTextClass(nodo.livelloPostIntervento)">
+                          {{ nodo.rischioPostIntervento !== null ? nodo.rischioPostIntervento + '/25 (' + getIstisanLevelShort(nodo.livelloPostIntervento) + ')' : 'Da pianificare' }}
+                        </span>
+                        @if (nodo.probabilitaPostIntervento && nodo.gravitaPostIntervento) {
+                          <div class="text-[10px] font-normal text-stone-500">
+                            {{ nodo.probabilitaPostIntervento }} × {{ nodo.gravitaPostIntervento }}
+                          </div>
+                        }
+                        @if (nodo.rischioAttesoNonAncoraRaggiunto && nodo.rischioPostIntervento !== null) {
+                          <div class="text-[9px] font-normal text-amber-800">Previsione non raggiunta</div>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
           </section>
 
           <!-- SEZIONE 8.4: CINETICA DI DISINFEZIONE (se inclusa) -->
@@ -652,8 +669,43 @@ export class ReportPreviewModal {
     window.print();
   }
 
+  readonly allegato12SummaryRows = computed(() => [
+    { title: 'Acqua Fredda Sanitaria (FR.AF)', eval: this.vracuService.riskAf() },
+    { title: 'Acqua Calda Sanitaria (FR.AC)', eval: this.vracuService.riskAc() },
+    { title: 'Torri Evaporative (FR.TC)', eval: this.vracuService.riskTc() },
+    { title: 'Impianti Aeraulici - UTA (FR.IA)', eval: this.vracuService.riskIa() },
+    { title: 'Altri Impianti Idrici (FR.ALTRI)', eval: this.vracuService.riskAltri() }
+  ]);
+
+  readonly realThreeStageNodes = computed(() =>
+    (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)
+  );
+
   formatState(val: unknown, naKey?: string): string {
     const motivo = naKey ? this.vracuService.data().naMotivi?.[naKey] : undefined;
     return formatFourStateLabel(val, motivo);
+  }
+
+  getControlEffLabel(eff: ControlMeasureEffectiveness | null | undefined): string {
+    return formatControlEffectivenessLabel(eff);
+  }
+
+  getIstisanLevelShort(level: IstisanRiskLevel): string {
+    return getIstisanLevelShortCode(level);
+  }
+
+  formatNodeEvidences(nodo: { evidenzaDocumentaleMisura?: string; evidenzaStrumentaleMisura?: string }): string {
+    return [nodo.evidenzaDocumentaleMisura, nodo.evidenzaStrumentaleMisura]
+      .map((s) => (s || '').trim())
+      .filter((s) => s.length > 0)
+      .join(' · ');
+  }
+
+  getIstisanTextClass(level: IstisanRiskLevel): string {
+    if (level === 'ELEVATO') return 'text-red-700';
+    if (level === 'ALTO') return 'text-orange-700';
+    if (level === 'MEDIO') return 'text-amber-700';
+    if (level === 'BASSO') return 'text-emerald-700';
+    return 'text-slate-600';
   }
 }

@@ -2,7 +2,8 @@
   <div class="max-w-[1500px] w-full mx-auto flex-1 flex flex-col">
 
   <!-- TOP APP BAR: LEGIONELLADVR PRO -->
-  <header class="bg-[#101520] text-white p-5 sm:p-6 rounded-2xl mb-4 shadow-lg print:hidden flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+  <header class="bg-[#101520] text-white p-5 sm:p-6 rounded-2xl mb-4 shadow-lg print:hidden flex flex-col gap-3.5">
+    <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
     <div>
       <div class="flex flex-wrap items-center gap-2 mb-1">
         <span class="text-[11px] font-bold tracking-widest uppercase text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/30 whitespace-nowrap shrink-0">
@@ -17,6 +18,46 @@
 
     <!-- Right Actions Group -->
     <div class="flex flex-wrap items-center gap-2">
+      <!-- Primary Workspace Switcher: Sopralluogo Attivo vs Gestione & Archivio -->
+      <div class="inline-flex items-center p-0.5 bg-white/10 border border-white/15 rounded-xl text-xs shrink-0" role="group" aria-label="Modalità di lavoro VRACU">
+        <button
+          type="button"
+          (click)="setAppViewMode('survey')"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer whitespace-nowrap"
+          [class.bg-white]="appViewMode() === 'survey'"
+          [class.text-slate-900]="appViewMode() === 'survey'"
+          [class.text-slate-200]="appViewMode() !== 'survey'"
+          [class.hover:text-white]="appViewMode() !== 'survey'"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">edit_document</mat-icon>
+          <span>Sopralluogo</span>
+        </button>
+        <button
+          type="button"
+          (click)="setAppViewMode('management')"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer whitespace-nowrap"
+          [class.bg-emerald-500]="appViewMode() === 'management'"
+          [class.text-slate-950]="appViewMode() === 'management'"
+          [class.text-slate-200]="appViewMode() !== 'management'"
+          [class.hover:text-white]="appViewMode() !== 'management'"
+          title="Dashboard generale, archivio clienti/strutture, confronti, NC, azioni, scadenze, analitica, manutenzioni e revisioni DVR"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">hub</mat-icon>
+          <span>Gestione &amp; Archivio</span>
+          @if (managementService.urgentDeadlinesBadgeCount() > 0) {
+            <span
+              class="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
+              [class.bg-slate-900]="appViewMode() === 'management'"
+              [class.text-white]="appViewMode() === 'management'"
+              [class.bg-amber-400]="appViewMode() !== 'management'"
+              [class.text-slate-950]="appViewMode() !== 'management'"
+            >
+              {{ managementService.urgentDeadlinesBadgeCount() }}
+            </span>
+          }
+        </button>
+      </div>
+
       <!-- Connection State Badge -->
       <span
         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border whitespace-nowrap shrink-0"
@@ -189,9 +230,10 @@
         }
       </div>
     </div>
+    </div>
 
     <!-- Active Survey Context Bar -->
-    <div class="w-full flex items-center justify-between text-xs text-slate-300 border-t border-white/10 pt-2.5 mt-1 flex-wrap gap-2">
+    <div class="w-full flex items-center justify-between text-xs text-slate-300 border-t border-white/10 pt-2.5 flex-wrap gap-2">
       <div class="flex items-center gap-2">
         <span class="text-emerald-400 font-bold uppercase tracking-wider text-[10px]">Struttura / Fascicolo:</span>
         <span class="text-white font-semibold">{{ vracuService.data().general.denominazione || 'Nuovo Sopralluogo' }}</span>
@@ -212,6 +254,10 @@
   </header>
 
   <input #fileInputEl type="file" accept=".json,application/json" (change)="onFileSelected($event)" class="hidden" />
+
+  @if (appViewMode() === 'management') {
+    <app-vracu-management-hub (returnToSurvey)="setAppViewMode('survey')" />
+  } @else {
 
   <!-- 5-STEP HORIZONTAL PROGRESS BAR (TOP OF WORKSPACE) -->
   <div id="workspace-step-bar" class="bg-white border border-slate-200/90 rounded-2xl p-4 mb-4 shadow-xs print:hidden">
@@ -589,7 +635,9 @@
           class="flex items-center gap-1.5 cursor-pointer bg-slate-50 px-2.5 py-1 rounded-lg border hover:bg-slate-100 transition-colors shrink-0"
           [class.border-emerald-500]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
           [class.border-amber-500]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-          [class.border-red-500]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+          [class.border-orange-500]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+          [class.border-red-600]="vracuService.istisanRisk().livelloRischio === 'ELEVATO'"
+          [class.border-slate-400]="vracuService.istisanRisk().livelloRischio === 'INCOMPLETO'"
           title="Clicca per aprire la Sezione 6 e visualizzare la Matrice ISTISAN 22/32"
         >
           <span class="text-slate-700 text-[11px] font-semibold flex items-center gap-1">
@@ -598,17 +646,13 @@
           </span>
           <span
             class="px-2 py-0.5 rounded text-[11px] font-bold border"
-            [class.bg-emerald-50]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-            [class.text-emerald-800]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-            [class.border-emerald-300]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-            [class.bg-amber-50]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-            [class.text-amber-800]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-            [class.border-amber-300]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-            [class.bg-red-50]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-            [class.text-red-800]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-            [class.border-red-300]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+            [class]="getIstisanBadgeClasses(vracuService.istisanRisk().livelloRischio)"
           >
-            {{ vracuService.istisanRisk().livelloRischio }} ({{ vracuService.istisanRisk().punteggioRischio }}/25)
+            @if (vracuService.istisanRisk().livelloRischio === 'INCOMPLETO' || vracuService.istisanRisk().punteggioRischio === null) {
+              INCOMPLETO
+            } @else {
+              {{ vracuService.istisanRisk().livelloRischio }} ({{ vracuService.istisanRisk().punteggioRischio }}/25)
+            }
           </span>
         </button>
       </div>
@@ -1606,55 +1650,236 @@
           </label>
         </div>
 
-        <!-- CLASSI DI PRIORITÀ A-E (ALLEGATO VIII D.LGS. 18/2023 & D.LGS. 102/2025) -->
-        <div id="field-structure-priorita" class="p-4 bg-slate-50/80 rounded-xl border border-slate-300/80 space-y-3">
-          <div class="flex items-center justify-between">
+        <!-- CLASSI DI PRIORITÀ ALLEGATO VIII (D.LGS. 18/2023 MOD. D.LGS. 102/2025) -->
+        @let priorityInfo = vracuService.priorityClassification();
+        <div id="field-structure-priorita" class="p-4 bg-slate-50/90 rounded-xl border border-slate-300 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-              <mat-icon class="text-sm! w-4! h-4! text-indigo-600">category</mat-icon>
-              Classe di Priorità dell'Edificio (Allegato VIII D.Lgs. 18/2023 e D.Lgs. 19 giugno 2025 n. 102)
+              <mat-icon class="text-sm! w-4! h-4! text-indigo-700">category</mat-icon>
+              Classificazione Edificio Prioritario (D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Allegato VIII)
             </div>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200">
-              Obblighi differenziati
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              @if (priorityInfo.confermataDaTecnico) {
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 inline-flex items-center gap-1">
+                  <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">verified</mat-icon>
+                  Verificata dal tecnico
+                </span>
+              } @else {
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
+                  <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">pending_actions</mat-icon>
+                  Da verificare e confermare
+                </span>
+              }
+            </div>
           </div>
 
-          <div class="space-y-1.5">
-            <label class="font-semibold text-slate-700 block">
-              Seleziona la Classe di Priorità dell'immobile (conferma la natura degli adempimenti):
-            </label>
-            <select
-              [value]="vracuService.data().structure.classePriorita || ''"
-              (change)="vracuService.updateStructure('classePriorita', $any($event.target).value)"
-              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs font-medium focus:ring-2 focus:ring-blue-600 focus:outline-hidden"
-            >
-              <option value="">-- Seleziona Classe di Priorità (Allegato VIII) --</option>
-              @for (pc of priorityClasses; track pc.id) {
-                <option [value]="pc.id">
-                  {{ pc.title }} [{{ pc.obligation }}]
-                </option>
-              }
-            </select>
-          </div>
-
-          <!-- Dettaglio descrittivo e badge obbligo per la classe selezionata -->
-          @if (vracuService.data().structure.classePriorita) {
-            <div class="p-3 bg-white rounded-lg border border-slate-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              @for (pc of priorityClasses; track pc.id) {
-                @if (pc.id === vracuService.data().structure.classePriorita) {
-                  <div class="space-y-0.5">
-                    <span class="font-bold text-slate-900">{{ pc.title }}</span>
-                    <p class="text-[11px] text-slate-500 leading-relaxed">{{ pc.subtext }}</p>
-                  </div>
-                  <div class="shrink-0">
-                    <span class="px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wide uppercase inline-flex items-center gap-1 border {{ pc.badgeClass }}">
-                      <mat-icon class="text-xs! w-3.5! h-3.5!">gavel</mat-icon>
-                      {{ pc.obligation }}
-                    </span>
-                  </div>
-                }
-              }
+          <!-- Avviso compatibilità storica se migrata da CLASSE_E -->
+          @if (priorityInfo.migrataDaStoricoClasseE) {
+            <div class="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-950 flex items-start gap-2">
+              <mat-icon class="text-base! w-4! h-4! text-amber-700 shrink-0 mt-0.5">history</mat-icon>
+              <div>
+                <strong>Migrazione da sopralluogo pregresso:</strong>
+                il valore storico <code class="font-mono font-semibold">CLASSE_E</code> non è previsto dall'Allegato VIII del D.Lgs. 18/2023 (mod. D.Lgs. 102/2025) ed è stato convertito nello stato interno <code class="font-mono font-semibold">NON_CLASSIFICATO</code>. Verificare e confermare la tipologia corretta della struttura.
+              </div>
             </div>
           }
+
+          <!-- Selezione tipologia specifica Allegato VIII e Classe assegnata -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <label for="select-priority-subtype" class="font-semibold text-slate-700 block">
+                1. Tipologia specifica della struttura (Allegato VIII):
+              </label>
+              <select
+                id="select-priority-subtype"
+                [value]="vracuService.data().structure.sottotipoPrioritario || ''"
+                (change)="vracuService.selectPrioritySubtype($any($event.target).value)"
+                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs font-medium focus:ring-2 focus:ring-blue-600 focus:outline-hidden"
+              >
+                <option value="" [selected]="!(vracuService.data().structure.sottotipoPrioritario)">-- Seleziona la tipologia della struttura (Allegato VIII) --</option>
+                @for (sub of prioritySubtypes; track sub.id) {
+                  <option [value]="sub.id" [selected]="vracuService.data().structure.sottotipoPrioritario === sub.id">
+                    {{ sub.label }} → {{ sub.classeProposta === 'NON_PRIORITARIO' ? 'Non prioritario (stato interno)' : sub.classeProposta.replace('CLASSE_', 'Classe ') }}
+                  </option>
+                }
+              </select>
+              <p class="text-[11px] text-slate-500">
+                La classe proposta deriva dalla tipologia normativa dell'edificio (non dal solo numero di posti letto).
+              </p>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="select-priority-class" class="font-semibold text-slate-700 block">
+                2. Classe normativa Allegato VIII (verifica / scelta del tecnico):
+              </label>
+              <select
+                id="select-priority-class"
+                [value]="priorityInfo.classeNormativa || ''"
+                (change)="vracuService.setManualPriorityClass($any($event.target).value)"
+                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs font-medium focus:ring-2 focus:ring-blue-600 focus:outline-hidden"
+              >
+                <option value="" [selected]="!priorityInfo.classeNormativa">-- Seleziona Classe Allegato VIII o stato interno --</option>
+                <optgroup label="Classi normative Allegato VIII (D.Lgs. 18/2023 mod. D.Lgs. 102/2025)">
+                  @for (pc of priorityClasses; track pc.id) {
+                    <option [value]="pc.id" [selected]="priorityInfo.classeNormativa === pc.id">{{ pc.title }}</option>
+                  }
+                </optgroup>
+                <optgroup label="Stati interni non normativi (fuori Allegato VIII A–D)">
+                  @for (ic of internalNonPriorityClasses; track ic.id) {
+                    <option [value]="ic.id" [selected]="priorityInfo.classeNormativa === ic.id">{{ ic.title }}</option>
+                  }
+                </optgroup>
+              </select>
+              @if (priorityInfo.classeProposta) {
+                <div class="text-[11px] text-slate-600 flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200">
+                  <span>
+                    Proposta automatica:
+                    <strong class="text-slate-900">{{ priorityInfo.classeProposta === 'NON_PRIORITARIO' ? 'Non prioritario (stato interno)' : priorityInfo.classeProposta.replace('CLASSE_', 'Classe ') }}</strong>
+                  </span>
+                  @if (priorityInfo.classificazioneModificataManualmente) {
+                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold text-[10px]">
+                      Scelta manuale diversa dalla proposta
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+
+          <!-- Condizione particolare Istituti Penitenziari (Classe C con eventuale deroga azioni Classe D) -->
+          @if (priorityInfo.sottotipoId === 'istituto_penitenziario' || priorityInfo.penitenziarioDerogaClasseD) {
+            <div class="p-3 bg-sky-50 border border-sky-300 rounded-lg space-y-2 text-xs text-sky-950">
+              <div class="font-bold flex items-center gap-1.5">
+                <mat-icon class="text-sm! w-4! h-4! text-sky-700">policy</mat-icon>
+                Condizione particolare Istituti Penitenziari (Nota Allegato VIII)
+              </div>
+              <p class="text-[11px] leading-relaxed">
+                Gli istituti penitenziari sono classificati in <strong>Classe C</strong>. La nota dell'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la <strong>Classe D</strong> quando quelle della Classe C non risultino sostenibili con mezzi appropriati.
+              </p>
+              <label class="flex items-start gap-2 cursor-pointer font-medium">
+                <input
+                  type="checkbox"
+                  [checked]="!!vracuService.data().structure.penitenziarioDerogaClasseD"
+                  (change)="vracuService.togglePenitentiaryFallbackClasseD($any($event.target).checked)"
+                  class="mt-0.5"
+                />
+                <span>
+                  Applica almeno le azioni previste per la Classe D (classificazione normativa mantenuta in Classe C; motivare nel campo sottostante la non sostenibilità con mezzi appropriati).
+                </span>
+              </label>
+            </div>
+          }
+
+          <!-- Motivazione della classificazione e conferma manuale del tecnico -->
+          <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label for="input-priority-motivation" class="font-semibold text-slate-800 block">
+                3. Motivazione della classificazione e conferma del professionista:
+              </label>
+              <div class="flex items-center gap-2">
+                @if (!priorityInfo.confermataDaTecnico) {
+                  <button
+                    type="button"
+                    id="btn-confirm-priority-class"
+                    (click)="vracuService.confirmPriorityClassification()"
+                    class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <mat-icon class="text-sm! w-4! h-4! leading-none!">check_circle</mat-icon>
+                    Conferma classificazione
+                  </button>
+                } @else {
+                  <span class="text-[11px] text-emerald-800 font-semibold">
+                    Confermata il {{ vracuService.data().structure.classePrioritaDataVerifica || 'sopralluogo' }}
+                  </span>
+                  <button
+                    type="button"
+                    (click)="vracuService.revokePriorityConfirmation()"
+                    class="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 font-medium rounded-lg text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">edit</mat-icon>
+                    Riapri verifica
+                  </button>
+                }
+              </div>
+            </div>
+            <textarea
+              id="input-priority-motivation"
+              rows="3"
+              [value]="vracuService.data().structure.classePrioritaMotivazione || ''"
+              (input)="vracuService.updateStructure('classePrioritaMotivazione', $any($event.target).value)"
+              placeholder="Registra la motivazione tecnica/normativa della classificazione (obbligatoria soprattutto in caso di scelta manuale o applicazione nota penitenziari)..."
+              class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-lg text-xs text-slate-800 focus:ring-2 focus:ring-blue-600 focus:outline-hidden"
+            ></textarea>
+          </div>
+
+          <!-- Riepilogo strutturato: Classe normativa, Tipologia, Obblighi, Raccomandazioni, Riferimento normativo, Condizioni particolari -->
+          <div class="p-3.5 bg-white rounded-lg border border-slate-200 space-y-3 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pb-2.5 border-b border-stone-200">
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Classe normativa</div>
+                <div class="font-bold text-slate-900 mt-0.5">{{ priorityInfo.classeLabel }}</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Tipologia della struttura</div>
+                <div class="font-semibold text-slate-800 mt-0.5">{{ priorityInfo.tipologiaStrutturaLabel }}</div>
+              </div>
+              <div class="md:col-span-2">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Riferimento normativo</div>
+                <div class="font-medium text-indigo-900 mt-0.5">{{ priorityInfo.riferimentoNormativo }}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                <div class="font-bold text-slate-900 flex items-center gap-1.5 text-[11px] uppercase tracking-wide">
+                  <mat-icon class="text-sm! w-4! h-4! shrink-0 text-slate-700">gavel</mat-icon>
+                  Obblighi applicabili
+                </div>
+                @if (priorityInfo.obblighiApplicabili.length > 0) {
+                  <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-700">
+                    @for (ob of priorityInfo.obblighiApplicabili; track $index) {
+                      <li>{{ ob }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-[11px] text-stone-500 italic">Selezionare una classe per visualizzare gli obblighi applicabili.</p>
+                }
+              </div>
+
+              <div class="p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-1.5">
+                <div class="font-bold text-emerald-950 flex items-center gap-1.5 text-[11px] uppercase tracking-wide">
+                  <mat-icon class="text-sm! w-4! h-4! shrink-0 text-emerald-700">recommend</mat-icon>
+                  Raccomandazioni tecniche (non obblighi generali)
+                </div>
+                @if (priorityInfo.raccomandazioni.length > 0) {
+                  <ul class="list-disc pl-4 space-y-1 text-[11px] text-emerald-950">
+                    @for (rec of priorityInfo.raccomandazioni; track $index) {
+                      <li>{{ rec }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-[11px] text-stone-500 italic">Nessuna raccomandazione aggiuntiva.</p>
+                }
+              </div>
+            </div>
+
+            @if (priorityInfo.condizioniParticolari.length > 0) {
+              <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1">
+                <div class="font-bold text-amber-950 text-[11px] uppercase tracking-wide flex items-center gap-1.5">
+                  <mat-icon class="text-sm! w-4! h-4! shrink-0 text-amber-700">info</mat-icon>
+                  Condizioni particolari
+                </div>
+                @for (cond of priorityInfo.condizioniParticolari; track $index) {
+                  <p class="text-[11px] text-amber-950 leading-relaxed">{{ cond }}</p>
+                }
+              </div>
+            }
+
+            <div class="p-2.5 rounded-lg bg-stone-100 border border-stone-200 text-[11px] text-stone-700 flex items-start gap-2">
+              <mat-icon class="text-sm! w-4! h-4! text-stone-600 shrink-0 mt-0.5">balance</mat-icon>
+              <span>{{ priorityInfo.notaDistinzioneRischio }}</span>
+            </div>
+          </div>
         </div>
 
         <!-- SOGLIE E TABELLE SPECIFICHE DI RIFERIMENTO -->
@@ -1696,7 +1921,7 @@
                 Presenza di reparti critici nosocomiali (terapie intensive, oncologia, neonatologia), acque termali o vasche parto:
               </span>
               <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 shrink-0">
-                Target restrittivo: Assenza (&lt; 100 UFC/L)
+                Target restrittivo: Assenza (&lt; LoD; &lt; 100 UFC/L — Escl. Tab. 11)
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-4">
@@ -3495,7 +3720,7 @@
 
       <!-- Negative formulation callout banner -->
       <div class="p-4 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs text-indigo-950 flex items-start gap-3">
-        <mat-icon class="text-indigo-600 mt-0.5">help_outline</mat-icon>
+        <mat-icon class="text-indigo-600 mt-0.5 shrink-0">help_outline</mat-icon>
         <div>
           <span class="font-bold block text-indigo-900 mb-0.5">Attenzione alle domande con formulazione in negativo ("ASSENZA di..."):</span>
           <p class="leading-relaxed">
@@ -3510,16 +3735,27 @@
         @for (plant of schema.section5; track plant.id) {
           <div class="border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
             <!-- Plant Header -->
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+            @let evalPlant = (plant.id === 'FR_AF' ? vracuService.riskAf() :
+                             plant.id === 'FR_AC' ? vracuService.riskAc() :
+                             plant.id === 'FR_TC' ? vracuService.riskTc() :
+                             plant.id === 'FR_IA' ? vracuService.riskIa() : vracuService.riskAltri());
+            <div class="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full"
+                      [class.bg-emerald-400]="evalPlant.level === 'VERDE'"
+                      [class.bg-amber-400]="evalPlant.level === 'GIALLO'"
+                      [class.bg-red-400]="evalPlant.level === 'ROSSO'"
+                      [class.bg-stone-400]="evalPlant.level === 'NON_PRESENTE'"
+                      [class.bg-slate-400]="evalPlant.level === 'NON_VALUTABILE'"></span>
                 <h3 class="font-bold text-xs sm:text-sm tracking-wide uppercase">{{ plant.title }}</h3>
               </div>
-              <div class="flex items-center gap-2 text-xs">
-                @let evalPlant = (plant.id === 'FR_AF' ? vracuService.riskAf() :
-                                 plant.id === 'FR_AC' ? vracuService.riskAc() :
-                                 plant.id === 'FR_TC' ? vracuService.riskTc() :
-                                 plant.id === 'FR_IA' ? vracuService.riskIa() : vracuService.riskAltri());
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+                  SI: {{ evalPlant.siCount }} · NO: {{ evalPlant.noCount }} · N.A.: {{ evalPlant.naCount }} · Non verif.: {{ evalPlant.nonVerificatoCount }}
+                </span>
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+                  Compl.: {{ evalPlant.completionPercentage }}%
+                </span>
                 <span class="px-2.5 py-0.5 rounded text-[11px] font-bold border"
                       [class.bg-emerald-950]="evalPlant.level === 'VERDE'"
                       [class.text-emerald-300]="evalPlant.level === 'VERDE'"
@@ -3531,15 +3767,28 @@
                       [class.text-red-300]="evalPlant.level === 'ROSSO'"
                       [class.border-red-700]="evalPlant.level === 'ROSSO'"
                       [class.bg-stone-800]="evalPlant.level === 'NON_PRESENTE'"
-                      [class.text-stone-400]="evalPlant.level === 'NON_PRESENTE'"
+                      [class.text-stone-300]="evalPlant.level === 'NON_PRESENTE'"
                       [class.border-stone-700]="evalPlant.level === 'NON_PRESENTE'"
                       [class.bg-slate-800]="evalPlant.level === 'NON_VALUTABILE'"
-                      [class.text-slate-300]="evalPlant.level === 'NON_VALUTABILE'"
+                      [class.text-slate-200]="evalPlant.level === 'NON_VALUTABILE'"
                       [class.border-slate-600]="evalPlant.level === 'NON_VALUTABILE'">
-                  {{ evalPlant.levelLabel }} (NO: {{ evalPlant.noCount }})
+                  {{ evalPlant.levelLabel }}
                 </span>
               </div>
             </div>
+            @if (evalPlant.definitiveLevelImpossible) {
+              <div class="px-4 sm:px-5 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-start sm:items-center gap-1.5 font-semibold">
+                  <mat-icon class="text-sm! w-4! h-4! text-amber-700 shrink-0 mt-0.5 sm:mt-0">pending_actions</mat-icon>
+                  <span>{{ evalPlant.definitiveLevelImpossibleReason }}</span>
+                </div>
+                @if (evalPlant.provisionalLevelLabel) {
+                  <span class="px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-900 font-semibold">
+                    Livello provvisorio: {{ evalPlant.provisionalLevelLabel }}
+                  </span>
+                }
+              </div>
+            }
 
             <!-- Table of Factors -->
             <div class="divide-y divide-stone-200 text-xs">
@@ -3701,7 +3950,7 @@
     </section>
 
     <!-- SEZIONE 6: RIEPILOGO ESITI E ATTRIBUZIONE DEL LIVELLO DI RISCHIO -->
-    <section id="sec-6" [class.hidden]="!isSectionVisible('sec-6')" class="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-5">
+    <section id="sec-6" [class.hidden]="!isSectionVisible('sec-6')" class="bg-white rounded-2xl p-3 sm:p-6 border border-stone-200 shadow-xs space-y-5 overflow-x-hidden">
       <div class="border-b border-slate-200/80 pb-4 flex items-center justify-between">
         <div>
           <span class="label-text">Sezione 06</span>
@@ -3722,189 +3971,80 @@
       </div>
 
       @if (!isCollapsed('sec-6')) {
-      <!-- Risk Table -->
-      <div class="border border-stone-200 rounded-xl overflow-hidden text-xs">
-        <table class="w-full text-left divide-y divide-stone-200">
+      <!-- Risk Table Allegato 12 LG 2015 (separata dalla matrice ISTISAN 22/32) -->
+      <div class="border border-stone-200 rounded-xl overflow-x-auto text-xs">
+        <table class="w-full min-w-[780px] text-left divide-y divide-stone-200">
           <thead class="bg-slate-900 text-white font-bold uppercase tracking-wider text-[11px]">
             <tr>
-              <th class="p-3">Impianto Valutato</th>
-              <th class="p-3 text-center">Totale «NO»</th>
-              <th class="p-3 text-center">Totale «SI»</th>
-              <th class="p-3 text-center">Totale «N.A.»</th>
-              <th class="p-3">Elenco Codici «NO» Riscontrati</th>
-              <th class="p-3 text-right">Livello di Rischio Attribuito</th>
+              <th class="p-3">Impianto Valutato (Allegato 12 LG 2015)</th>
+              <th class="p-3 text-center">SI</th>
+              <th class="p-3 text-center">NO (+1)</th>
+              <th class="p-3 text-center">N.A.</th>
+              <th class="p-3 text-center">Non verif.</th>
+              <th class="p-3 text-center">Compl.</th>
+              <th class="p-3">Codici «NO»</th>
+              <th class="p-3 text-right">Livello Attribuito / Stato</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-stone-200 bg-white">
-            <!-- AFS -->
-            <tr class="hover:bg-stone-50">
-              <td class="p-3 font-bold text-slate-900">
-                Acqua fredda sanitaria (FR.AF)
-                <span class="block text-[11px] font-normal text-stone-500">6 voci totali (≤1 = Verde, 2-4 = Giallo, ≥5 = Rosso)</span>
-              </td>
-              <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ vracuService.riskAf().noCount }}</td>
-              <td class="p-3 text-center font-mono text-emerald-700">{{ vracuService.riskAf().siCount }}</td>
-              <td class="p-3 text-center font-mono text-stone-500">{{ vracuService.riskAf().naCount }}</td>
-              <td class="p-3 font-mono text-red-700">
-                {{ vracuService.riskAf().noCodes.length > 0 ? vracuService.riskAf().noCodes.join(', ') : 'Nessuna criticità' }}
-              </td>
-              <td class="p-3 text-right">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
-                      [class.bg-slate-100]="vracuService.riskAf().level === 'NON_VALUTABILE'"
-                      [class.text-slate-700]="vracuService.riskAf().level === 'NON_VALUTABILE'"
-                      [class.border-slate-300]="vracuService.riskAf().level === 'NON_VALUTABILE'"
-                      [class.bg-emerald-100]="vracuService.riskAf().level === 'VERDE'"
-                      [class.text-emerald-900]="vracuService.riskAf().level === 'VERDE'"
-                      [class.border-emerald-300]="vracuService.riskAf().level === 'VERDE'"
-                      [class.bg-amber-100]="vracuService.riskAf().level === 'GIALLO'"
-                      [class.text-amber-900]="vracuService.riskAf().level === 'GIALLO'"
-                      [class.border-amber-300]="vracuService.riskAf().level === 'GIALLO'"
-                      [class.bg-red-100]="vracuService.riskAf().level === 'ROSSO'"
-                      [class.text-red-900]="vracuService.riskAf().level === 'ROSSO'"
-                      [class.border-red-300]="vracuService.riskAf().level === 'ROSSO'">
-                  {{ vracuService.riskAf().levelLabel }}
-                </span>
-              </td>
-            </tr>
-
-            <!-- ACS -->
-            <tr class="hover:bg-stone-50">
-              <td class="p-3 font-bold text-slate-900">
-                Acqua calda sanitaria (FR.AC)
-                <span class="block text-[11px] font-normal text-stone-500">7 voci totali (≤1 = Verde, 2-4 = Giallo, ≥5 = Rosso)</span>
-              </td>
-              <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ vracuService.riskAc().noCount }}</td>
-              <td class="p-3 text-center font-mono text-emerald-700">{{ vracuService.riskAc().siCount }}</td>
-              <td class="p-3 text-center font-mono text-stone-500">{{ vracuService.riskAc().naCount }}</td>
-              <td class="p-3 font-mono text-red-700">
-                {{ vracuService.riskAc().noCodes.length > 0 ? vracuService.riskAc().noCodes.join(', ') : 'Nessuna criticità' }}
-              </td>
-              <td class="p-3 text-right">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
-                      [class.bg-slate-100]="vracuService.riskAc().level === 'NON_VALUTABILE'"
-                      [class.text-slate-700]="vracuService.riskAc().level === 'NON_VALUTABILE'"
-                      [class.border-slate-300]="vracuService.riskAc().level === 'NON_VALUTABILE'"
-                      [class.bg-emerald-100]="vracuService.riskAc().level === 'VERDE'"
-                      [class.text-emerald-900]="vracuService.riskAc().level === 'VERDE'"
-                      [class.border-emerald-300]="vracuService.riskAc().level === 'VERDE'"
-                      [class.bg-amber-100]="vracuService.riskAc().level === 'GIALLO'"
-                      [class.text-amber-900]="vracuService.riskAc().level === 'GIALLO'"
-                      [class.border-amber-300]="vracuService.riskAc().level === 'GIALLO'"
-                      [class.bg-red-100]="vracuService.riskAc().level === 'ROSSO'"
-                      [class.text-red-900]="vracuService.riskAc().level === 'ROSSO'"
-                      [class.border-red-300]="vracuService.riskAc().level === 'ROSSO'">
-                  {{ vracuService.riskAc().levelLabel }}
-                </span>
-              </td>
-            </tr>
-
-            <!-- Torri evaporative -->
-            <tr class="hover:bg-stone-50">
-              <td class="p-3 font-bold text-slate-900">
-                Torri evaporative (FR.TC)
-                <span class="block text-[11px] font-normal text-stone-500">3 voci totali (≤1 = Verde, 2 = Giallo, 3 = Rosso)</span>
-                <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-200">
-                  Tabella 7 LG 2015 · Scorporata da PSA Potabilità
-                </span>
-              </td>
-              <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ vracuService.riskTc().noCount }}</td>
-              <td class="p-3 text-center font-mono text-emerald-700">{{ vracuService.riskTc().siCount }}</td>
-              <td class="p-3 text-center font-mono text-stone-500">{{ vracuService.riskTc().naCount }}</td>
-              <td class="p-3 font-mono text-red-700">
-                {{ vracuService.riskTc().noCodes.length > 0 ? vracuService.riskTc().noCodes.join(', ') : 'Nessuna criticità' }}
-              </td>
-              <td class="p-3 text-right">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
-                      [class.bg-stone-100]="vracuService.riskTc().level === 'NON_PRESENTE'"
-                      [class.text-stone-700]="vracuService.riskTc().level === 'NON_PRESENTE'"
-                      [class.border-stone-300]="vracuService.riskTc().level === 'NON_PRESENTE'"
-                      [class.bg-slate-100]="vracuService.riskTc().level === 'NON_VALUTABILE'"
-                      [class.text-slate-700]="vracuService.riskTc().level === 'NON_VALUTABILE'"
-                      [class.border-slate-300]="vracuService.riskTc().level === 'NON_VALUTABILE'"
-                      [class.bg-emerald-100]="vracuService.riskTc().level === 'VERDE'"
-                      [class.text-emerald-900]="vracuService.riskTc().level === 'VERDE'"
-                      [class.border-emerald-300]="vracuService.riskTc().level === 'VERDE'"
-                      [class.bg-amber-100]="vracuService.riskTc().level === 'GIALLO'"
-                      [class.text-amber-900]="vracuService.riskTc().level === 'GIALLO'"
-                      [class.border-amber-300]="vracuService.riskTc().level === 'GIALLO'"
-                      [class.bg-red-100]="vracuService.riskTc().level === 'ROSSO'"
-                      [class.text-red-900]="vracuService.riskTc().level === 'ROSSO'"
-                      [class.border-red-300]="vracuService.riskTc().level === 'ROSSO'">
-                  {{ vracuService.riskTc().levelLabel }}
-                </span>
-              </td>
-            </tr>
-
-            <!-- Impianti aeraulici -->
-            <tr class="hover:bg-stone-50">
-              <td class="p-3 font-bold text-slate-900">
-                Impianti aeraulici (FR.IA)
-                <span class="block text-[11px] font-normal text-stone-500">2 voci totali (0 = Verde, 1 = Giallo, 2 = Rosso)</span>
-                <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
-                  Escluso da PSA Potabile · Valutato per Legionella
-                </span>
-              </td>
-              <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ vracuService.riskIa().noCount }}</td>
-              <td class="p-3 text-center font-mono text-emerald-700">{{ vracuService.riskIa().siCount }}</td>
-              <td class="p-3 text-center font-mono text-stone-500">{{ vracuService.riskIa().naCount }}</td>
-              <td class="p-3 font-mono text-red-700">
-                {{ vracuService.riskIa().noCodes.length > 0 ? vracuService.riskIa().noCodes.join(', ') : 'Nessuna criticità' }}
-              </td>
-              <td class="p-3 text-right">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
-                      [class.bg-stone-100]="vracuService.riskIa().level === 'NON_PRESENTE'"
-                      [class.text-stone-700]="vracuService.riskIa().level === 'NON_PRESENTE'"
-                      [class.border-stone-300]="vracuService.riskIa().level === 'NON_PRESENTE'"
-                      [class.bg-slate-100]="vracuService.riskIa().level === 'NON_VALUTABILE'"
-                      [class.text-slate-700]="vracuService.riskIa().level === 'NON_VALUTABILE'"
-                      [class.border-slate-300]="vracuService.riskIa().level === 'NON_VALUTABILE'"
-                      [class.bg-emerald-100]="vracuService.riskIa().level === 'VERDE'"
-                      [class.text-emerald-900]="vracuService.riskIa().level === 'VERDE'"
-                      [class.border-emerald-300]="vracuService.riskIa().level === 'VERDE'"
-                      [class.bg-amber-100]="vracuService.riskIa().level === 'GIALLO'"
-                      [class.text-amber-900]="vracuService.riskIa().level === 'GIALLO'"
-                      [class.border-amber-300]="vracuService.riskIa().level === 'GIALLO'"
-                      [class.bg-red-100]="vracuService.riskIa().level === 'ROSSO'"
-                      [class.text-red-900]="vracuService.riskIa().level === 'ROSSO'"
-                      [class.border-red-300]="vracuService.riskIa().level === 'ROSSO'">
-                  {{ vracuService.riskIa().levelLabel }}
-                </span>
-              </td>
-            </tr>
-
-            <!-- Altri impianti idrici -->
-            <tr class="hover:bg-stone-50">
-              <td class="p-3 font-bold text-slate-900">
-                Altri impianti idrici (Riuniti, Piscine, Idromassaggi, Irrigazione, Fontane)
-                <span class="block text-[11px] font-normal text-stone-500">0 = Verde, ≥1 = Rosso (Giallo non previsto)</span>
-                <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-900 border border-teal-200">
-                  Idromassaggi: Tabella 8 · Riuniti/Fontane/Irrigazione: LG 2015 · Esclusi da PSA Potabile
-                </span>
-              </td>
-              <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ vracuService.riskAltri().noCount }}</td>
-              <td class="p-3 text-center font-mono text-emerald-700">{{ vracuService.riskAltri().siCount }}</td>
-              <td class="p-3 text-center font-mono text-stone-500">{{ vracuService.riskAltri().naCount }}</td>
-              <td class="p-3 font-mono text-red-700">
-                {{ vracuService.riskAltri().noCodes.length > 0 ? vracuService.riskAltri().noCodes.join(', ') : 'Nessuna criticità' }}
-              </td>
-              <td class="p-3 text-right">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
-                      [class.bg-stone-100]="vracuService.riskAltri().level === 'NON_PRESENTE'"
-                      [class.text-stone-700]="vracuService.riskAltri().level === 'NON_PRESENTE'"
-                      [class.border-stone-300]="vracuService.riskAltri().level === 'NON_PRESENTE'"
-                      [class.bg-slate-100]="vracuService.riskAltri().level === 'NON_VALUTABILE'"
-                      [class.text-slate-700]="vracuService.riskAltri().level === 'NON_VALUTABILE'"
-                      [class.border-slate-300]="vracuService.riskAltri().level === 'NON_VALUTABILE'"
-                      [class.bg-emerald-100]="vracuService.riskAltri().level === 'VERDE'"
-                      [class.text-emerald-900]="vracuService.riskAltri().level === 'VERDE'"
-                      [class.border-emerald-300]="vracuService.riskAltri().level === 'VERDE'"
-                      [class.bg-red-100]="vracuService.riskAltri().level === 'ROSSO'"
-                      [class.text-red-900]="vracuService.riskAltri().level === 'ROSSO'"
-                      [class.border-red-300]="vracuService.riskAltri().level === 'ROSSO'">
-                  {{ vracuService.riskAltri().levelLabel }}
-                </span>
-              </td>
-            </tr>
+            @for (row of allegato12SummaryRows(); track row.id) {
+              <tr class="hover:bg-stone-50 align-top">
+                <td class="p-3 font-bold text-slate-900">
+                  {{ row.title }}
+                  <span class="block text-[11px] font-normal text-stone-500">{{ row.thresholds }}</span>
+                  @if (row.scopeBadge) {
+                    <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border" [class]="row.scopeBadgeClass">
+                      {{ row.scopeBadge }}
+                    </span>
+                  }
+                </td>
+                <td class="p-3 text-center font-mono font-semibold text-emerald-700">{{ row.eval.siCount }}</td>
+                <td class="p-3 text-center font-mono font-bold text-red-600 bg-red-50/30 text-sm">{{ row.eval.noCount }}</td>
+                <td class="p-3 text-center font-mono text-stone-500">{{ row.eval.naCount }}</td>
+                <td class="p-3 text-center font-mono font-semibold"
+                    [class.text-amber-800]="row.eval.nonVerificatoCount > 0"
+                    [class.bg-amber-50]="row.eval.nonVerificatoCount > 0"
+                    [class.text-stone-400]="row.eval.nonVerificatoCount === 0">
+                  {{ row.eval.nonVerificatoCount }}
+                </td>
+                <td class="p-3 text-center font-mono font-bold text-slate-700">
+                  {{ row.eval.completionPercentage }}%
+                </td>
+                <td class="p-3 font-mono"
+                    [class.text-red-700]="row.eval.noCodes.length > 0"
+                    [class.text-stone-500]="row.eval.noCodes.length === 0">
+                  {{ row.eval.noCodes.length > 0 ? row.eval.noCodes.join(', ') : (row.eval.nonVerificatoCount > 0 ? 'Verifica incompleta' : 'Nessuna criticità') }}
+                </td>
+                <td class="p-3 text-right space-y-1">
+                  <span class="px-3 py-1 rounded-full text-xs font-bold border inline-block"
+                        [class.bg-stone-100]="row.eval.level === 'NON_PRESENTE'"
+                        [class.text-stone-700]="row.eval.level === 'NON_PRESENTE'"
+                        [class.border-stone-300]="row.eval.level === 'NON_PRESENTE'"
+                        [class.bg-slate-100]="row.eval.level === 'NON_VALUTABILE'"
+                        [class.text-slate-800]="row.eval.level === 'NON_VALUTABILE'"
+                        [class.border-slate-300]="row.eval.level === 'NON_VALUTABILE'"
+                        [class.bg-emerald-100]="row.eval.level === 'VERDE'"
+                        [class.text-emerald-900]="row.eval.level === 'VERDE'"
+                        [class.border-emerald-300]="row.eval.level === 'VERDE'"
+                        [class.bg-amber-100]="row.eval.level === 'GIALLO'"
+                        [class.text-amber-900]="row.eval.level === 'GIALLO'"
+                        [class.border-amber-300]="row.eval.level === 'GIALLO'"
+                        [class.bg-red-100]="row.eval.level === 'ROSSO'"
+                        [class.text-red-900]="row.eval.level === 'ROSSO'"
+                        [class.border-red-300]="row.eval.level === 'ROSSO'">
+                    {{ row.eval.levelLabel }}
+                  </span>
+                  @if (row.eval.definitiveLevelImpossible) {
+                    <div class="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 text-left max-w-xs ml-auto">
+                      @if (row.eval.provisionalLevelLabel) {
+                        <div class="font-bold">Livello provvisorio: {{ row.eval.provisionalLevelLabel }}</div>
+                      }
+                      <div>{{ row.eval.definitiveLevelImpossibleReason }}</div>
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
           </tbody>
         </table>
       </div>
@@ -3937,69 +4077,82 @@
       <!-- RIQUADRO LIVELLO DI RISCHIO RILEVATO — RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 -->
       <!-- ========================================================================= -->
       <div id="istisan-risk-box"
-           class="p-6 rounded-2xl border-2 transition-all shadow-sm space-y-6"
-           [class.bg-emerald-50/50]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
+           class="p-3 sm:p-6 rounded-2xl border-2 transition-all shadow-sm space-y-5 sm:space-y-6 overflow-x-hidden"
            [class.border-emerald-500]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-           [class.bg-amber-50/60]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
            [class.border-amber-500]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-           [class.bg-red-50/70]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-           [class.border-red-500]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
+           [class.border-orange-500]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+           [class.border-red-600]="vracuService.istisanRisk().livelloRischio === 'ELEVATO'"
+           [class.border-slate-400]="vracuService.istisanRisk().livelloRischio === 'INCOMPLETO'">
 
         <!-- Header of ISTISAN Box -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-stone-200/80 pb-4">
-          <div class="flex items-center gap-3">
-            <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-xs"
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0"
                   [class.bg-emerald-600]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
                   [class.bg-amber-600]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                  [class.bg-red-600]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
+                  [class.bg-orange-600]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+                  [class.bg-red-600]="vracuService.istisanRisk().livelloRischio === 'ELEVATO'"
+                  [class.bg-slate-600]="vracuService.istisanRisk().livelloRischio === 'INCOMPLETO'">
               <mat-icon class="text-xl!">shield</mat-icon>
             </span>
-            <div>
-              <div class="flex items-center gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900 text-white">
                   D.Lgs. 18/2023 · Art. 9
                 </span>
-                <span class="text-xs font-semibold text-stone-500">Rapporti ISTISAN 22/32</span>
+                <span class="text-xs font-semibold text-stone-500">Rapporti ISTISAN 22/32 · Tabella 6</span>
               </div>
-              <h3 class="text-lg font-black text-slate-900 tracking-tight mt-0.5">
-                Valutazione del Rischio Globale di Sistema Idrico (PSA)
+              <h3 class="text-base sm:text-lg font-black text-slate-900 tracking-tight mt-0.5">
+                Supporto Tecnico alla Valutazione del Rischio per Evento Pericoloso (PSA)
               </h3>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 text-xs">
-            <span class="font-medium text-stone-600">Metodo:</span>
+          <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+            <span class="font-medium text-stone-600">Matrice:</span>
             <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
-              Rischio = P × G (1 - 25)
+              ISTISAN 22/32 P × G (B · M · A · E)
             </span>
           </div>
         </div>
 
+        <!-- COMPLETENESS SAFEGUARD BANNER -->
+        @if (vracuService.istisanRisk().isIncompleta) {
+          <div class="p-3 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
+            <div class="flex items-center gap-2 font-black uppercase tracking-wide text-amber-900">
+              <mat-icon class="text-base! text-amber-700 shrink-0">pending_actions</mat-icon>
+              <span>{{ vracuService.istisanRisk().completezzaLabel }}</span>
+            </div>
+            <p class="text-[11px] text-amber-900">
+              Un sopralluogo o un evento pericoloso incompleto non viene mai classificato automaticamente come «Rischio Basso». Completare le evidenze e le attribuzioni manuali richieste:
+            </p>
+            <ul class="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
+              @for (motivo of vracuService.istisanRisk().motiviIncompletezza; track $index) {
+                <li>{{ motivo }}</li>
+              }
+            </ul>
+          </div>
+        }
+
         <!-- MAIN EXECUTIVE RISK VERDICT BANNER -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
           <!-- Left: Big Status Card -->
-          <div class="lg:col-span-7 bg-white rounded-xl p-5 border border-stone-200 shadow-xs flex flex-col justify-between space-y-4">
+          <div class="lg:col-span-7 min-w-0 bg-white rounded-xl p-3.5 sm:p-5 border border-stone-200 shadow-xs flex flex-col justify-between space-y-4">
             <div>
               <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
-                Esito Complessivo Valutazione del Rischio
+                Sintesi Rappresentativa degli Eventi Valutati (Supporto al Professionista)
               </span>
 
               <!-- Grand Badge -->
               <div class="flex items-center gap-3">
                 <div class="p-3 rounded-xl border flex items-center justify-center"
-                     [class.bg-emerald-100]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-                     [class.text-emerald-800]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-                     [class.border-emerald-300]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-                     [class.bg-amber-100]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                     [class.text-amber-800]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                     [class.border-amber-300]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                     [class.bg-red-100]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-                     [class.text-red-800]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-                     [class.border-red-300]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
+                     [class]="getIstisanBadgeClasses(vracuService.istisanRisk().livelloRischio)">
                   @if (vracuService.istisanRisk().livelloRischio === 'BASSO') {
                     <mat-icon class="text-3xl! w-8! h-8! leading-none!">verified</mat-icon>
                   } @else if (vracuService.istisanRisk().livelloRischio === 'MEDIO') {
                     <mat-icon class="text-3xl! w-8! h-8! leading-none!">warning</mat-icon>
+                  } @else if (vracuService.istisanRisk().livelloRischio === 'INCOMPLETO') {
+                    <mat-icon class="text-3xl! w-8! h-8! leading-none!">hourglass_empty</mat-icon>
                   } @else {
                     <mat-icon class="text-3xl! w-8! h-8! leading-none!">report_problem</mat-icon>
                   }
@@ -4009,24 +4162,23 @@
                   <h4 class="text-xl sm:text-2xl font-black tracking-tight"
                       [class.text-emerald-700]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
                       [class.text-amber-700]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                      [class.text-red-700]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
-                    LIVELLO DI RISCHIO: {{ vracuService.istisanRisk().livelloRischio }}
+                      [class.text-orange-700]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+                      [class.text-red-700]="vracuService.istisanRisk().livelloRischio === 'ELEVATO'"
+                      [class.text-slate-700]="vracuService.istisanRisk().livelloRischio === 'INCOMPLETO'">
+                    @if (vracuService.istisanRisk().livelloRischio === 'INCOMPLETO') {
+                      {{ incompleteEvaluationMessage }}
+                    } @else {
+                      LIVELLO MASSIMO RILEVATO: {{ vracuService.istisanRisk().livelloRischio }}
+                    }
                   </h4>
-                  <div class="flex items-center gap-2 mt-1">
-                    <span class="text-xs font-semibold px-2 py-0.5 rounded-full"
-                          [class.bg-emerald-100]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-                          [class.text-emerald-900]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
-                          [class.bg-amber-100]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                          [class.text-amber-900]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                          [class.bg-red-100]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
-                          [class.text-red-900]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border"
+                          [class]="getIstisanBadgeClasses(vracuService.istisanRisk().livelloRischio)">
                       {{ vracuService.istisanRisk().livelloLabel }}
                     </span>
-                    @if (vracuService.istisanRisk().isPreliminare) {
-                      <span class="text-[10px] bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full border border-slate-300">
-                        Stima Preliminare (dati da verificare)
-                      </span>
-                    }
+                    <span class="text-[10px] bg-stone-100 text-stone-700 font-bold px-2 py-0.5 rounded-full border border-stone-300">
+                      Eventi valutati: {{ vracuService.istisanRisk().eventiEvaluatiCount }}/{{ vracuService.istisanRisk().eventiTotaliCount }}
+                    </span>
                     @if (vracuService.istisanRisk().hasOverride) {
                       <span class="text-[10px] bg-indigo-100 text-indigo-900 font-bold px-2 py-0.5 rounded-full border border-indigo-200">
                         Override Tecnico Attivo
@@ -4042,61 +4194,92 @@
               <div class="space-y-0.5">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">Probabilità (P)</span>
                 <span class="text-lg font-black text-slate-900 font-mono">
-                  {{ vracuService.istisanRisk().probabilitaEffettiva }} <span class="text-xs font-normal text-stone-500">/ 5</span>
+                  {{ vracuService.istisanRisk().probabilitaEffettiva ?? '—' }} <span class="text-xs font-normal text-stone-500">/ 5</span>
                 </span>
                 <span class="text-[10px] text-stone-500 block">
-                  {{ vracuService.istisanRisk().probabilitaEffettiva === 1 ? 'Rara / Bassa' :
-                     vracuService.istisanRisk().probabilitaEffettiva === 2 ? 'Improbabile' :
-                     vracuService.istisanRisk().probabilitaEffettiva === 3 ? 'Media / Possibile' :
-                     vracuService.istisanRisk().probabilitaEffettiva === 4 ? 'Alta / Probabile' : 'Molto Alta' }}
+                  @if (vracuService.istisanRisk().probabilitaEffettiva === null) {
+                    Da attribuire
+                  } @else if (vracuService.istisanRisk().probabilitaEffettiva === 1) {
+                    Molto Bassa / Rara
+                  } @else if (vracuService.istisanRisk().probabilitaEffettiva === 2) {
+                    Bassa / Improbabile
+                  } @else if (vracuService.istisanRisk().probabilitaEffettiva === 3) {
+                    Media / Possibile
+                  } @else if (vracuService.istisanRisk().probabilitaEffettiva === 4) {
+                    Alta / Probabile
+                  } @else {
+                    Molto Alta / Frequente
+                  }
                 </span>
               </div>
 
               <div class="space-y-0.5 border-x border-stone-200 px-2">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">Gravità (G)</span>
                 <span class="text-lg font-black text-slate-900 font-mono">
-                  {{ vracuService.istisanRisk().gravitaEffettiva }} <span class="text-xs font-normal text-stone-500">/ 5</span>
+                  {{ vracuService.istisanRisk().gravitaEffettiva ?? '—' }} <span class="text-xs font-normal text-stone-500">/ 5</span>
                 </span>
                 <span class="text-[10px] text-stone-500 block truncate" [title]="vracuService.data().structure.tipologia">
-                  {{ vracuService.istisanRisk().gravitaEffettiva >= 5 ? 'Critica / Sanitaria' :
-                     vracuService.istisanRisk().gravitaEffettiva === 4 ? 'Elevata / Recettivo' :
-                     vracuService.istisanRisk().gravitaEffettiva === 3 ? 'Moderata' : 'Minore' }}
+                  @if (vracuService.istisanRisk().gravitaEffettiva === null) {
+                    Da attribuire
+                  } @else if (vracuService.istisanRisk().gravitaEffettiva! >= 5) {
+                    Molto Elevata / Critica
+                  } @else if (vracuService.istisanRisk().gravitaEffettiva === 4) {
+                    Elevata
+                  } @else if (vracuService.istisanRisk().gravitaEffettiva === 3) {
+                    Moderata
+                  } @else if (vracuService.istisanRisk().gravitaEffettiva === 2) {
+                    Lieve
+                  } @else {
+                    Trascurabile
+                  }
                 </span>
               </div>
 
               <div class="space-y-0.5">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">Punteggio (R)</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">Rischio (R = P×G)</span>
                 <span class="text-xl font-black font-mono"
                       [class.text-emerald-700]="vracuService.istisanRisk().livelloRischio === 'BASSO'"
                       [class.text-amber-700]="vracuService.istisanRisk().livelloRischio === 'MEDIO'"
-                      [class.text-red-700]="vracuService.istisanRisk().livelloRischio === 'ALTO'">
-                  {{ vracuService.istisanRisk().punteggioRischio }} <span class="text-xs font-normal text-stone-500">/ 25</span>
+                      [class.text-orange-700]="vracuService.istisanRisk().livelloRischio === 'ALTO'"
+                      [class.text-red-700]="vracuService.istisanRisk().livelloRischio === 'ELEVATO'"
+                      [class.text-slate-600]="vracuService.istisanRisk().livelloRischio === 'INCOMPLETO'">
+                  {{ vracuService.istisanRisk().punteggioRischio ?? '—' }} <span class="text-xs font-normal text-stone-500">/ 25</span>
                 </span>
                 <span class="text-[10px] text-stone-500 block font-mono">
-                  {{ vracuService.istisanRisk().probabilitaEffettiva }} × {{ vracuService.istisanRisk().gravitaEffettiva }}
+                  {{ vracuService.istisanRisk().probabilitaEffettiva ?? '—' }} × {{ vracuService.istisanRisk().gravitaEffettiva ?? '—' }}
                 </span>
               </div>
             </div>
 
-            <!-- Giudizio Sintetico -->
-            <div class="p-3 bg-white rounded-lg border border-stone-200 text-xs text-stone-700 leading-relaxed">
-              <strong class="text-slate-900 block font-semibold mb-1">Giudizio Sintetico di Sicurezza:</strong>
-              {{ vracuService.istisanRisk().giudizioSintetico }}
+            <!-- Worst Event & Synthesis -->
+            <div class="p-3 bg-white rounded-lg border border-stone-200 text-xs text-stone-700 leading-relaxed space-y-1.5">
+              <div class="text-[11px] font-semibold text-slate-800">
+                {{ vracuService.istisanRisk().worstEventSummary }}
+              </div>
+              <div>
+                <strong class="text-slate-900 font-semibold">Nota di Sintesi:</strong>
+                {{ vracuService.istisanRisk().giudizioSintetico }}
+              </div>
+              <div class="text-[10px] text-stone-500 pt-1 border-t border-stone-100">
+                {{ vracuService.istisanRisk().notaMetodologicaIstisan }}
+              </div>
             </div>
           </div>
 
-          <!-- Right: Visual 5x5 Matrix (Rapporti ISTISAN 22/32) -->
-          <div class="lg:col-span-5 bg-white rounded-xl p-5 border border-stone-200 shadow-xs flex flex-col justify-between space-y-3">
-            <div class="flex items-center justify-between">
+          <!-- Right: Visual 5x5 Matrix (Rapporti ISTISAN 22/32 Tabella 6) -->
+          <div class="lg:col-span-5 min-w-0 bg-white rounded-xl p-3.5 sm:p-5 border border-stone-200 shadow-xs flex flex-col justify-between space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-1">
               <span class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <mat-icon class="text-sm! w-4! h-4! text-slate-700">grid_4x4</mat-icon>
-                Matrice di Rischio ISTISAN 22/32 (5 × 5)
+                Matrice ISTISAN 22/32 · Tabella 6
               </span>
-              <span class="text-[10px] font-mono text-stone-500">Cella attiva: (G={{ vracuService.istisanRisk().gravitaEffettiva }}, P={{ vracuService.istisanRisk().probabilitaEffettiva }})</span>
+              <span class="text-[10px] font-mono text-stone-500">
+                Cella attiva: (P={{ vracuService.istisanRisk().probabilitaEffettiva ?? '—' }}, G={{ vracuService.istisanRisk().gravitaEffettiva ?? '—' }})
+              </span>
             </div>
 
-            <!-- 5x5 Grid Table -->
-            <div class="overflow-x-auto">
+            <!-- 5x5 Grid Table: rows = P (5 -> 1), cols = G (1 -> 5) or rows = G, cols = P matching Tabella 6 -->
+            <div class="overflow-x-auto max-w-full">
               <table class="w-full text-center border-collapse">
                 <thead>
                   <tr>
@@ -4109,15 +4292,15 @@
                 <tbody>
                   @for (row of matrixGravitaLevels; track row.level) {
                     <tr>
-                      <td class="p-1 text-[9px] font-semibold text-stone-600 text-right pr-2">G{{ row.level }}</td>
+                      <td class="p-1 text-[9px] font-semibold text-stone-600 text-right pr-1.5 sm:pr-2">G{{ row.level }}</td>
                       @for (col of matrixProbabilitaLevels; track col.level) {
-                        <td class="p-1">
+                        <td class="p-0.5">
                           <div
-                            class="w-8 h-7 mx-auto rounded flex items-center justify-center text-[10px] transition-transform duration-200 cursor-default"
+                            class="w-10 sm:w-11 h-7 mx-auto rounded flex items-center justify-center text-[10px] font-mono transition-transform duration-200 cursor-default"
                             [class]="getMatrixCellClass(row.level, col.level, vracuService.istisanRisk().gravitaEffettiva, vracuService.istisanRisk().probabilitaEffettiva)"
-                            [title]="'Gravità ' + row.level + ' x Probabilità ' + col.level + ' = Punteggio ' + (row.level * col.level)"
+                            [title]="'P=' + col.level + ' × G=' + row.level + ' = ' + (row.level * col.level) + ' · Classe Tab.6: ' + getMatrixCellCode(row.level, col.level)"
                           >
-                            {{ row.level * col.level }}
+                            {{ row.level * col.level }} {{ getMatrixCellCode(row.level, col.level) }}
                           </div>
                         </td>
                       }
@@ -4127,51 +4310,52 @@
               </table>
             </div>
 
-            <!-- Matrix Legend -->
-            <div class="flex items-center justify-between text-[10px] text-stone-600 border-t border-stone-100 pt-2">
-              <div class="flex items-center gap-1">
-                <span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span>
-                <span>1-6 Basso</span>
+            <!-- Matrix Legend (4 classes B, M, A, E) -->
+            <div class="space-y-1 border-t border-stone-100 pt-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-700 font-semibold">
+                <div class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span>
+                  <span>B = Basso</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span>
+                  <span>M = Medio</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded bg-orange-500 inline-block"></span>
+                  <span>A = Alto</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded bg-red-600 inline-block"></span>
+                  <span>E = Elevato</span>
+                </div>
               </div>
-              <div class="flex items-center gap-1">
-                <span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span>
-                <span>7-12 Medio</span>
-              </div>
-              <div class="flex items-center gap-1">
-                <span class="w-2.5 h-2.5 rounded bg-red-500 inline-block"></span>
-                <span>13-25 Alto</span>
-              </div>
+              <p class="text-[10px] text-stone-500 leading-tight">
+                Classificazione da combinazione esatta (P, G) di Tabella 6 ISTISAN 22/32 (es. P=1×G=5=5 → A; P=5×G=1=5 → M).
+              </p>
             </div>
           </div>
         </div>
 
-        <!-- BREAKDOWN OF THE 4 HAZARD VECTORS (ISTISAN 22/32) -->
+        <!-- BREAKDOWN OF THE 4 HAZARD DOMAINS (EVIDENCE INVENTORY, NO WEIGHTED SUM) -->
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
               <mat-icon class="text-sm! w-4! h-4! text-indigo-700">insights</mat-icon>
-              Analisi per Vettore di Pericolo (Rapporti ISTISAN 22/32 § 4.3 & D.Lgs. 18/2023)
+              Inventario Rilievi per Dominio di Pericolo (ISTISAN 22/32 · Evidenze di Sopralluogo)
             </h4>
-            <span class="text-[11px] text-stone-500">Classificazione multi-fattoriale del rischio</span>
+            <span class="text-[11px] text-stone-500">Conteggio non conformità accertate in campo (senza somme ponderate)</span>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             @for (pericolo of vracuService.istisanRisk().pericoli; track pericolo.id) {
-              <div class="p-3.5 bg-white rounded-xl border border-stone-200 shadow-2xs space-y-2.5 flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center justify-between gap-1 mb-1">
+              <div class="p-3.5 bg-white rounded-xl border border-stone-200 shadow-2xs space-y-2.5 flex flex-col justify-between min-w-0">
+                <div class="space-y-1.5">
+                  <div class="flex flex-col items-start gap-1.5">
                     <span class="font-bold text-xs text-slate-900 leading-tight">{{ pericolo.title }}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0"
-                          [class.bg-emerald-100]="pericolo.level === 'BASSO'"
-                          [class.text-emerald-800]="pericolo.level === 'BASSO'"
-                          [class.border-emerald-300]="pericolo.level === 'BASSO'"
-                          [class.bg-amber-100]="pericolo.level === 'MEDIO'"
-                          [class.text-amber-800]="pericolo.level === 'MEDIO'"
-                          [class.border-amber-300]="pericolo.level === 'MEDIO'"
-                          [class.bg-red-100]="pericolo.level === 'ALTO'"
-                          [class.text-red-800]="pericolo.level === 'ALTO'"
-                          [class.border-red-300]="pericolo.level === 'ALTO'">
-                      {{ pericolo.level }} ({{ pericolo.score }}/5)
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border max-w-full truncate"
+                          [class]="getIstisanBadgeClasses(pericolo.level)">
+                      {{ pericolo.level }} ({{ pericolo.score }} rilievi)
                     </span>
                   </div>
                   <p class="text-[11px] text-stone-500 leading-normal">{{ pericolo.description }}</p>
@@ -4180,7 +4364,7 @@
                 <div class="p-2 bg-stone-50 rounded-lg border border-stone-200 text-[11px] space-y-1">
                   <span class="font-semibold text-stone-700 block text-[10px] uppercase">Rilievi correlati:</span>
                   <ul class="list-disc list-inside space-y-0.5 text-stone-600">
-                    @for (crit of pericolo.criticalPoints; track crit) {
+                    @for (crit of pericolo.criticalPoints; track $index) {
                       <li class="leading-tight">{{ crit }}</li>
                     }
                   </ul>
@@ -4191,16 +4375,16 @@
         </div>
 
         <!-- PRESCRIBED ACTIONS ACCORDING TO D.LGS. 18/2023 -->
-        <div class="p-4 bg-white rounded-xl border border-stone-200 shadow-2xs space-y-2.5">
+        <div class="p-3.5 sm:p-4 bg-white rounded-xl border border-stone-200 shadow-2xs space-y-2.5">
           <div class="flex items-center gap-2">
-            <mat-icon class="text-sm! w-4! h-4! text-slate-800">assignment_turned_in</mat-icon>
+            <mat-icon class="text-sm! w-4! h-4! text-slate-800 shrink-0">assignment_turned_in</mat-icon>
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-900">
-              Misure Correttive e Prescrizioni Obbligatorie (D.Lgs. 18/2023 per Rischio {{ vracuService.istisanRisk().livelloRischio }})
+              Indicazioni Tecniche di Gestione e Azioni di Riferimento ({{ getIstisanLevelLabel(vracuService.istisanRisk().livelloRischio) }})
             </h4>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-            @for (azione of vracuService.istisanRisk().azioniPrescritte; track azione; let idx = $index) {
+            @for (azione of vracuService.istisanRisk().azioniPrescritte; track $index; let idx = $index) {
               <div class="flex items-start gap-2 p-2 rounded-lg bg-stone-50 border border-stone-200 text-stone-800">
                 <span class="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
                   {{ idx + 1 }}
@@ -4232,7 +4416,7 @@
                     ? 'px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold font-mono shrink-0'
                     : 'px-2 py-0.5 rounded bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-semibold font-mono shrink-0'"
                 >
-                  {{ tmvEval.rischioTmvLivello }} · ΔP +{{ tmvEval.deltaProbPoints.toFixed(2) }}
+                  {{ tmvEval.rischioTmvLivello }} · {{ tmvEval.noCount }} NO · {{ tmvEval.criticalDevices }} crit.
                 </span>
               </div>
               <p class="text-xs text-stone-600 leading-relaxed">
@@ -4246,7 +4430,7 @@
                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer flex items-center gap-1.5 transition-colors"
               >
                 <mat-icon class="text-sm! w-4! h-4! leading-none!">sync</mat-icon>
-                <span>Sincronizza Nodo 5 (3 Stadi)</span>
+                <span>Sincronizza Evidenze Nodo 5</span>
               </button>
               <button
                 type="button"
@@ -4260,140 +4444,617 @@
           </div>
         </div>
 
-        <!-- MATRICE DEL RISCHIO A 3 STADI (INIZIALE, RESIDUO, RIVALUTATO POST-INTERVENTO) -->
-        <div class="p-5 bg-white rounded-xl border border-stone-200 shadow-xs space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+        <!-- VALUTAZIONE PER SINGOLO EVENTO PERICOLOSO (ISTISAN 22/32 · FASI 1, 2, 3A E PREVISIONE 3B) -->
+        <div class="p-3 sm:p-5 bg-white rounded-xl border border-stone-200 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
             <div>
               <div class="flex items-center gap-2">
                 <mat-icon class="text-indigo-600 text-base!">table_chart</mat-icon>
                 <h4 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 m-0">
-                  Matrice del Rischio a 3 Stadi · Piano di Sicurezza dell'Acqua (PSA)
+                  Valutazione per Singolo Evento Pericoloso · ISTISAN 22/32 (Tabella 6)
                 </h4>
               </div>
               <p class="text-xs text-stone-500 mt-0.5">
-                Valutazione semi-quantitativa conforme a <strong>Rapporti ISTISAN 22/32</strong>: Rischio Iniziale (R₀ = P₀ × G₀), Efficacia Barriere (C: 1, 2, 3), Rischio Residuo (R_res) e Rischio Rivalutato post-miglioramento (R_post).
+                Per ciascun evento compilare: (1) <strong>Rischio Iniziale</strong> P × G con evidenze e motivazione; (2) <strong>Misure Esistenti</strong> con verifica reale e giudizio di efficacia; (3A) <strong>Rivalutazione Manuale</strong> P e G (senza abbattimenti automatici); (3B) <strong>Rischio Atteso Previsionale</strong> da azioni di miglioramento.
               </p>
             </div>
-            <span class="text-[10px] font-bold px-2.5 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200">
-              6 Nodi della Filiera Idrica
-            </span>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <span class="text-[10px] font-bold px-2.5 py-1 rounded bg-indigo-50 text-indigo-900 border border-indigo-200">
+                {{ realThreeStageNodes().length }} Eventi Censiti
+              </span>
+              <button
+                type="button"
+                (click)="vracuService.addThreeStageRiskNode()"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">add_circle_outline</mat-icon>
+                <span>Aggiungi Evento Pericoloso</span>
+              </button>
+            </div>
           </div>
 
-          <div class="overflow-x-auto text-xs">
-            <table class="w-full text-left border border-stone-200 divide-y divide-stone-200 min-w-[780px]">
-              <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[10px] tracking-wider">
-                <tr>
-                  <th class="p-2.5 w-[22%]">Nodo Idrico & Pericolo</th>
-                  <th class="p-2.5 w-28 text-center">R₀ (Iniziale)</th>
-                  <th class="p-2.5 w-44 text-center">Fattore Controllo C</th>
-                  <th class="p-2.5 w-28 text-center">R_res (Residuo)</th>
-                  <th class="p-2.5">Azione di Miglioramento</th>
-                  <th class="p-2.5 w-28 text-center">R_post (Atteso)</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-stone-200 bg-white">
-                @for (node of vracuService.data().threeStageRiskNodes || []; track node.nodoId) {
-                  <tr class="hover:bg-stone-50 transition-colors">
-                    <td class="p-2.5">
-                      <div class="font-bold text-slate-900 leading-snug">{{ node.nomeNodo }}</div>
-                      <div class="text-[11px] text-stone-500 mt-0.5 leading-tight">{{ node.descrizionePericolo }}</div>
-                    </td>
-                    <!-- R0: P0 x G0 -->
-                    <td class="p-2 text-center">
-                      <div class="flex items-center justify-center gap-1">
+          <div class="space-y-4">
+            @if (realThreeStageNodes().length === 0) {
+              <div class="p-6 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50/70 text-center space-y-3">
+                <div class="w-10 h-10 rounded-full bg-slate-100 border border-stone-200 text-slate-700 flex items-center justify-center mx-auto">
+                  <mat-icon>playlist_add</mat-icon>
+                </div>
+                <div class="space-y-1 max-w-xl mx-auto">
+                  <h5 class="text-sm font-bold text-slate-900">Nessun nodo di rischio precompilato</h5>
+                  <p class="text-xs text-stone-600 leading-relaxed">
+                    Per evitare automatismi impropri, un nuovo sopralluogo parte senza pericoli, punteggi, misure o azioni precompilati. Inserisci solo gli eventi pericolosi realmente pertinenti all'impianto ispezionato.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    (click)="vracuService.addThreeStageRiskNode()"
+                    class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <mat-icon class="text-sm! w-4! h-4! leading-none!">add_circle_outline</mat-icon>
+                    <span>Aggiungi il Primo Evento Pericoloso</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="toggleDidacticExamples()"
+                    class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-stone-300 hover:bg-stone-100 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <mat-icon class="text-sm! w-4! h-4! leading-none!">school</mat-icon>
+                    <span>{{ showDidacticExamples() ? 'Nascondi Esempi Dimostrativi' : 'Consulta Esempi Dimostrativi' }}</span>
+                  </button>
+                </div>
+              </div>
+            }
+
+            @for (node of realThreeStageNodes(); track node.nodoId; let idx = $index) {
+              <div class="rounded-xl border border-stone-300 bg-stone-50/40 overflow-hidden">
+                <!-- Event Header -->
+                <div class="px-4 py-3 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <span class="w-6 h-6 rounded-md bg-slate-900 text-white text-[11px] font-bold font-mono flex items-center justify-center shrink-0">
+                      {{ idx + 1 }}
+                    </span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {{ node.nomeNodo || 'Evento pericoloso' }}
+                    </span>
+                    <span
+                      class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                      [class]="node.valutazioneCompleta ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-amber-50 text-amber-900 border-amber-300'"
+                    >
+                      {{ node.valutazioneCompleta ? 'COMPLETO' : 'DA COMPLETARE' }}
+                    </span>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span class="px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloIniziale)">
+                      R₀: {{ node.rischioIniziale !== null ? node.rischioIniziale + ' (' + getIstisanLevelShort(node.livelloIniziale) + ')' : '—' }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloResiduo)">
+                      R_riv: {{ node.rischioResiduo !== null ? node.rischioResiduo + ' (' + getIstisanLevelShort(node.livelloResiduo) + ')' : '—' }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloPostIntervento)">
+                      R_att: {{ node.rischioPostIntervento !== null ? node.rischioPostIntervento + ' (' + getIstisanLevelShort(node.livelloPostIntervento) + ')' : '—' }}
+                    </span>
+                    <button
+                      type="button"
+                      (click)="vracuService.removeThreeStageRiskNode(node.nodoId)"
+                      class="p-1 rounded text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200 cursor-pointer transition-colors"
+                      title="Rimuovi questo evento pericoloso"
+                    >
+                      <mat-icon class="text-sm! w-4! h-4! leading-none!">delete_outline</mat-icon>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="p-2.5 sm:p-4 space-y-3 sm:space-y-4 text-xs">
+                  <!-- FASE 1: VALUTAZIONE DEL RISCHIO INIZIALE -->
+                  <div class="p-2.5 sm:p-3.5 bg-white rounded-lg border border-stone-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                      <span class="text-[11px] font-black uppercase tracking-wider text-slate-900">
+                        1 · Identificazione e Rischio Iniziale (P × G)
+                      </span>
+                      <span class="text-[11px] font-bold font-mono px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloIniziale)">
+                        {{ node.rischioIniziale !== null ? 'R = ' + node.probabilitaIniziale + ' × ' + node.gravitaIniziale + ' = ' + node.rischioIniziale + ' · ' + getIstisanLevelLabel(node.livelloIniziale) : 'P e G iniziali da attribuire' }}
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Sistema interessato:</label>
+                        <input
+                          type="text"
+                          [value]="node.sistemaInteressato || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { sistemaInteressato: $any($event.target).value })"
+                          placeholder="Es. Rete ACS e Ricircolo"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Componente:</label>
+                        <input
+                          type="text"
+                          [value]="node.componente || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { componente: $any($event.target).value })"
+                          placeholder="Es. Bollitori accumulo / Terminali"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Pericolo:</label>
+                        <input
+                          type="text"
+                          [value]="node.pericolo || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { pericolo: $any($event.target).value })"
+                          placeholder="Es. Biologico (Legionella spp.)"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Evento pericoloso:</label>
+                        <input
+                          type="text"
+                          [value]="node.eventoPericoloso || node.descrizionePericolo || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { eventoPericoloso: $any($event.target).value, descrizionePericolo: $any($event.target).value })"
+                          placeholder="Descrizione specifica dell'evento..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Fonte del pericolo:</label>
+                        <input
+                          type="text"
+                          [value]="node.fontePericolo || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { fontePericolo: $any($event.target).value })"
+                          placeholder="Es. Biofilm / stagnazione 25–45 °C"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Modalità di esposizione:</label>
+                        <input
+                          type="text"
+                          [value]="node.modalitaEsposizione || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { modalitaEsposizione: $any($event.target).value })"
+                          placeholder="Es. Inalazione aerosol / ingestione"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div class="md:col-span-4 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Evidenza documentale o strumentale:</label>
+                        <input
+                          type="text"
+                          [value]="node.evidenzaIniziale || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { evidenzaIniziale: $any($event.target).value })"
+                          placeholder="Rilievo termometrico, RdP, schema idrico..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="md:col-span-2 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">P iniziale (1–5):</label>
                         <select
-                          [value]="'' + node.probabilitaIniziale"
-                          (change)="vracuService.updateThreeStageNode(node.nodoId, { probabilitaIniziale: +$any($event.target).value })"
-                          class="px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono font-bold"
-                          title="Probabilità Iniziale P0 (1-5)"
+                          [value]="node.probabilitaIniziale ? '' + node.probabilitaIniziale : ''"
+                          (change)="vracuService.updateThreeStageNode(node.nodoId, { probabilitaIniziale: parseOptionalScore($any($event.target).value) })"
+                          class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
                         >
-                          <option value="1" [selected]="node.probabilitaIniziale === 1">P=1</option>
-                          <option value="2" [selected]="node.probabilitaIniziale === 2">P=2</option>
-                          <option value="3" [selected]="node.probabilitaIniziale === 3">P=3</option>
-                          <option value="4" [selected]="node.probabilitaIniziale === 4">P=4</option>
-                          <option value="5" [selected]="node.probabilitaIniziale === 5">P=5</option>
+                          <option value="" [selected]="!node.probabilitaIniziale">— Scegli P —</option>
+                          <option value="1" [selected]="node.probabilitaIniziale === 1">1 · Molto bassa</option>
+                          <option value="2" [selected]="node.probabilitaIniziale === 2">2 · Bassa</option>
+                          <option value="3" [selected]="node.probabilitaIniziale === 3">3 · Media</option>
+                          <option value="4" [selected]="node.probabilitaIniziale === 4">4 · Alta</option>
+                          <option value="5" [selected]="node.probabilitaIniziale === 5">5 · Molto alta</option>
                         </select>
-                        <span class="text-stone-400">×</span>
+                      </div>
+                      <div class="md:col-span-2 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">G iniziale (1–5):</label>
                         <select
-                          [value]="'' + node.gravitaIniziale"
-                          (change)="vracuService.updateThreeStageNode(node.nodoId, { gravitaIniziale: +$any($event.target).value })"
-                          class="px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono font-bold"
-                          title="Gravità Iniziale G0 (1-5)"
+                          [value]="node.gravitaIniziale ? '' + node.gravitaIniziale : ''"
+                          (change)="vracuService.updateThreeStageNode(node.nodoId, { gravitaIniziale: parseOptionalScore($any($event.target).value) })"
+                          class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
                         >
-                          <option value="1" [selected]="node.gravitaIniziale === 1">G=1</option>
-                          <option value="2" [selected]="node.gravitaIniziale === 2">G=2</option>
-                          <option value="3" [selected]="node.gravitaIniziale === 3">G=3</option>
-                          <option value="4" [selected]="node.gravitaIniziale === 4">G=4</option>
-                          <option value="5" [selected]="node.gravitaIniziale === 5">G=5</option>
+                          <option value="" [selected]="!node.gravitaIniziale">— Scegli G —</option>
+                          <option value="1" [selected]="node.gravitaIniziale === 1">1 · Trascurabile</option>
+                          <option value="2" [selected]="node.gravitaIniziale === 2">2 · Lieve</option>
+                          <option value="3" [selected]="node.gravitaIniziale === 3">3 · Moderata</option>
+                          <option value="4" [selected]="node.gravitaIniziale === 4">4 · Elevata</option>
+                          <option value="5" [selected]="node.gravitaIniziale === 5">5 · Molto elevata</option>
                         </select>
                       </div>
-                      <div class="mt-1 text-xs font-mono font-black"
-                           [class.text-red-700]="node.livelloIniziale === 'ALTO'"
-                           [class.text-amber-700]="node.livelloIniziale === 'MEDIO'"
-                           [class.text-emerald-700]="node.livelloIniziale === 'BASSO'">
-                        R₀ = {{ node.rischioIniziale }} ({{ node.livelloIniziale }})
+                      <div class="md:col-span-4 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Motivazione punteggi iniziali P e G:</label>
+                        <input
+                          type="text"
+                          [value]="node.motivazioneIniziale || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { motivazioneIniziale: $any($event.target).value })"
+                          placeholder="Motivazione tecnica dell'attribuzione P e G..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
                       </div>
-                    </td>
-                    <!-- Fattore C -->
-                    <td class="p-2 text-center">
-                      <select
-                        [value]="'' + node.efficaciaControlloC"
-                        (change)="vracuService.updateThreeStageNode(node.nodoId, { efficaciaControlloC: +$any($event.target).value })"
-                        class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-semibold"
-                        title="Fattore di Controllo C (1: barriere deboli, 2: controlli standard, 3: barriere robuste)"
-                      >
-                        <option value="1" [selected]="node.efficaciaControlloC === 1">C = 1 (Debole / Assente)</option>
-                        <option value="2" [selected]="node.efficaciaControlloC === 2">C = 2 (Moderato / Ordinario)</option>
-                        <option value="3" [selected]="node.efficaciaControlloC === 3">C = 3 (Robusto / Convalidato)</option>
-                      </select>
-                      <div class="text-[10px] text-stone-500 mt-1 leading-tight line-clamp-2 text-left" [title]="node.misuraControllo">
-                        {{ node.misuraControllo }}
+                    </div>
+                  </div>
+
+                  <!-- FASE 2: VALUTAZIONE DELLE MISURE DI CONTROLLO ESISTENTI -->
+                  <div class="p-2.5 sm:p-3.5 bg-white rounded-lg border border-stone-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                      <span class="text-[11px] font-black uppercase tracking-wider text-slate-900">
+                        2 · Verifica Misure di Controllo Esistenti (Validazione Evidenze)
+                      </span>
+                      @let hasRecordedEvidence = !!(node.evidenzaDocumentaleMisura?.trim() || node.evidenzaStrumentaleMisura?.trim()) && !!node.ultimaVerificaMisura?.trim();
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded border"
+                              [class]="node.efficaciaConEvidenza
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : hasRecordedEvidence && (node.misuraValidazioneAvvisi?.length || 0) === 0
+                                ? 'bg-sky-50 text-sky-900 border-sky-200'
+                                : 'bg-amber-50 text-amber-900 border-amber-200'">
+                          {{ node.efficaciaConEvidenza
+                            ? 'Efficacia validata con evidenze'
+                            : hasRecordedEvidence && (node.misuraValidazioneAvvisi?.length || 0) === 0
+                            ? 'Evidenze registrate'
+                            : 'Evidenza da documentare' }}
+                        </span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-stone-100 text-stone-800 border border-stone-300">
+                          Giudizio: {{ getControlEffLabel(node.giudizioEfficaciaMisura) }}
+                        </span>
                       </div>
-                    </td>
-                    <!-- R_res -->
-                    <td class="p-2 text-center">
-                      <span class="px-2 py-1 rounded text-xs font-mono font-bold block"
-                            [class.bg-red-100]="node.livelloResiduo === 'ALTO'"
-                            [class.text-red-800]="node.livelloResiduo === 'ALTO'"
-                            [class.bg-amber-100]="node.livelloResiduo === 'MEDIO'"
-                            [class.text-amber-800]="node.livelloResiduo === 'MEDIO'"
-                            [class.bg-emerald-100]="node.livelloResiduo === 'BASSO'"
-                            [class.text-emerald-800]="node.livelloResiduo === 'BASSO'">
-                        {{ node.rischioResiduo }} ({{ node.livelloResiduo }})
-                      </span>
-                      <span class="text-[10px] font-mono text-stone-500 block mt-0.5">
-                        P={{ node.probabilitaResidua ?? node.probabilitaIniziale }} × G₀={{ node.gravitaIniziale }}
-                      </span>
-                    </td>
-                    <!-- Azione di Miglioramento -->
-                    <td class="p-2">
-                      <input
-                        type="text"
-                        [value]="node.azioneMiglioramento"
-                        (input)="vracuService.updateThreeStageNode(node.nodoId, { azioneMiglioramento: $any($event.target).value })"
-                        placeholder="Intervento di bonifica o mitigazione..."
-                        class="w-full px-2 py-1 bg-stone-50 border rounded text-xs"
-                      />
-                    </td>
-                    <!-- R_post -->
-                    <td class="p-2 text-center">
-                      <span class="px-2 py-1 rounded text-xs font-mono font-bold block"
-                            [class.bg-red-100]="node.livelloPostIntervento === 'ALTO'"
-                            [class.text-red-800]="node.livelloPostIntervento === 'ALTO'"
-                            [class.bg-amber-100]="node.livelloPostIntervento === 'MEDIO'"
-                            [class.text-amber-800]="node.livelloPostIntervento === 'MEDIO'"
-                            [class.bg-emerald-100]="node.livelloPostIntervento === 'BASSO'"
-                            [class.text-emerald-800]="node.livelloPostIntervento === 'BASSO'">
-                        {{ node.rischioPostIntervento }} ({{ node.livelloPostIntervento }})
-                      </span>
-                      <span class="text-[10px] font-mono text-stone-500 block mt-0.5">
-                        P={{ node.probabilitaPostIntervento ?? node.probabilitaIniziale }} × G₀={{ node.gravitaIniziale }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Misura di controllo esistente:</label>
+                        <input
+                          type="text"
+                          [value]="node.misuraControllo || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { misuraControllo: $any($event.target).value })"
+                          placeholder="Es. Controllo termico / disinfezione..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1 md:col-span-2">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Descrizione operativa della misura:</label>
+                        <input
+                          type="text"
+                          [value]="node.descrizioneMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { descrizioneMisura: $any($event.target).value })"
+                          placeholder="Modalità di esecuzione, set-point e punti di applicazione..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Evidenza documentale:</label>
+                        <input
+                          type="text"
+                          [value]="node.evidenzaDocumentaleMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { evidenzaDocumentaleMisura: $any($event.target).value })"
+                          placeholder="Registro igiene, verbali, RdP..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Evidenza strumentale:</label>
+                        <input
+                          type="text"
+                          [value]="node.evidenzaStrumentaleMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { evidenzaStrumentaleMisura: $any($event.target).value })"
+                          placeholder="Misure T °C, biocida residuo..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Ultima verifica:</label>
+                        <input
+                          type="date"
+                          [value]="node.ultimaVerificaMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { ultimaVerificaMisura: $any($event.target).value })"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Frequenza monitoraggio:</label>
+                        <input
+                          type="text"
+                          [value]="node.frequenzaMonitoraggioMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { frequenzaMonitoraggioMisura: $any($event.target).value })"
+                          placeholder="Settimanale / Mensile / Semestrale"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                      <div class="md:col-span-3 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Responsabile misura:</label>
+                        <input
+                          type="text"
+                          [value]="node.responsabileMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { responsabileMisura: $any($event.target).value })"
+                          placeholder="GIDI / Manutentore"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div class="md:col-span-3 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Giudizio di efficacia:</label>
+                        <select
+                          [value]="node.giudizioEfficaciaMisura || 'NON_VERIFICATA'"
+                          (change)="vracuService.updateThreeStageNode(node.nodoId, { giudizioEfficaciaMisura: $any($event.target).value })"
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-semibold"
+                        >
+                          <option value="NON_VERIFICATA" [selected]="!node.giudizioEfficaciaMisura || node.giudizioEfficaciaMisura === 'NON_VERIFICATA'">Non verificata</option>
+                          <option value="EFFICACE" [selected]="node.giudizioEfficaciaMisura === 'EFFICACE'">Efficace</option>
+                          <option value="PARZIALMENTE_EFFICACE" [selected]="node.giudizioEfficaciaMisura === 'PARZIALMENTE_EFFICACE'">Parzialmente efficace</option>
+                          <option value="INEFFICACE" [selected]="node.giudizioEfficaciaMisura === 'INEFFICACE'">Inefficace</option>
+                        </select>
+                      </div>
+                      <div class="md:col-span-6 space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Motivazione del giudizio di efficacia:</label>
+                        <input
+                          type="text"
+                          [value]="node.motivazioneGiudizioMisura || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { motivazioneGiudizioMisura: $any($event.target).value })"
+                          placeholder="Esito verifiche su campo, tenuta set-point, eventuali scostamenti..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    @if ((node.misuraValidazioneAvvisi?.length || 0) > 0) {
+                      <div class="p-2.5 rounded-lg bg-red-50 border border-red-300 text-red-900 text-[11px] flex items-start gap-2">
+                        <mat-icon class="text-sm! w-4! h-4! text-red-700 shrink-0 mt-0.5">error_outline</mat-icon>
+                        <div class="space-y-0.5">
+                          @for (avv of node.misuraValidazioneAvvisi || []; track $index) {
+                            <div class="font-semibold">{{ avv }}</div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+
+                  <!-- FASE 3A & 3B: RIVALUTAZIONE MANUALE & PREVISIONE MIGLIORAMENTO -->
+                  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <!-- FASE 3A -->
+                    <div class="p-2.5 sm:p-3.5 bg-white rounded-lg border border-stone-200 space-y-2.5 min-w-0">
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                        <span class="text-[11px] font-black uppercase tracking-wider text-slate-900">
+                          3A · Rivalutazione Manuale Dopo Verifiche
+                        </span>
+                        <span class="text-[11px] font-bold font-mono px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloResiduo)">
+                          {{ node.rischioResiduo !== null ? 'R_riv = ' + node.rischioResiduo + ' · ' + getIstisanLevelLabel(node.livelloResiduo) : 'Da rivalutare' }}
+                        </span>
+                      </div>
+
+                      <p class="text-[10px] text-stone-500 leading-tight">
+                        Attribuzione diretta del tecnico dopo la verifica delle misure (nessun coefficiente automatico di abbattimento).
+                      </p>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">P rivalutata (1–5):</label>
+                          <select
+                            [value]="node.probabilitaRivalutata ? '' + node.probabilitaRivalutata : ''"
+                            (change)="vracuService.updateThreeStageNode(node.nodoId, { probabilitaRivalutata: parseOptionalScore($any($event.target).value) })"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
+                          >
+                            <option value="" [selected]="!node.probabilitaRivalutata">— Scegli P —</option>
+                            <option value="1" [selected]="node.probabilitaRivalutata === 1">1 · Molto bassa</option>
+                            <option value="2" [selected]="node.probabilitaRivalutata === 2">2 · Bassa</option>
+                            <option value="3" [selected]="node.probabilitaRivalutata === 3">3 · Media</option>
+                            <option value="4" [selected]="node.probabilitaRivalutata === 4">4 · Alta</option>
+                            <option value="5" [selected]="node.probabilitaRivalutata === 5">5 · Molto alta</option>
+                          </select>
+                        </div>
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">G rivalutata (1–5):</label>
+                          <select
+                            [value]="node.gravitaRivalutata ? '' + node.gravitaRivalutata : ''"
+                            (change)="vracuService.updateThreeStageNode(node.nodoId, { gravitaRivalutata: parseOptionalScore($any($event.target).value) })"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
+                          >
+                            <option value="" [selected]="!node.gravitaRivalutata">— Scegli G —</option>
+                            <option value="1" [selected]="node.gravitaRivalutata === 1">1 · Trascurabile</option>
+                            <option value="2" [selected]="node.gravitaRivalutata === 2">2 · Lieve</option>
+                            <option value="3" [selected]="node.gravitaRivalutata === 3">3 · Moderata</option>
+                            <option value="4" [selected]="node.gravitaRivalutata === 4">4 · Elevata</option>
+                            <option value="5" [selected]="node.gravitaRivalutata === 5">5 · Molto elevata</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Evidenze a supporto della rivalutazione:</label>
+                        <input
+                          type="text"
+                          [value]="node.evidenzeRivalutazione || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { evidenzeRivalutazione: $any($event.target).value })"
+                          placeholder="RdP recenti, trend temperature, riscontri documentali..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Motivazione della rivalutazione P e G:</label>
+                        <input
+                          type="text"
+                          [value]="node.motivazioneRivalutazione || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { motivazioneRivalutazione: $any($event.target).value })"
+                          placeholder="Motivazione dell'esito rivalutato..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <!-- FASE 3B -->
+                    <div class="p-2.5 sm:p-3.5 bg-white rounded-lg border border-stone-200 space-y-2.5 min-w-0">
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                        <span class="text-[11px] font-black uppercase tracking-wider text-slate-900">
+                          3B · Azioni di Miglioramento &amp; Rischio Atteso
+                        </span>
+                        <span class="text-[11px] font-bold font-mono px-2 py-0.5 rounded border" [class]="getIstisanBadgeClasses(node.livelloPostIntervento)">
+                          {{ node.rischioPostIntervento !== null ? 'R_att = ' + node.rischioPostIntervento + ' · ' + getIstisanLevelLabel(node.livelloPostIntervento) : 'Da pianificare' }}
+                        </span>
+                      </div>
+
+                      <div class="space-y-1">
+                        <label class="font-semibold text-stone-700 block text-[11px]">Azioni di miglioramento programmate / eseguite:</label>
+                        <input
+                          type="text"
+                          [value]="node.azioneMiglioramento || ''"
+                          (input)="vracuService.updateThreeStageNode(node.nodoId, { azioneMiglioramento: $any($event.target).value })"
+                          placeholder="Intervento di bonifica, manutenzione o mitigazione..."
+                          class="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                        />
+                      </div>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">Responsabile:</label>
+                          <input
+                            type="text"
+                            [value]="node.responsabileMiglioramento || ''"
+                            (input)="vracuService.updateThreeStageNode(node.nodoId, { responsabileMiglioramento: $any($event.target).value })"
+                            placeholder="GIDI / Resp. Tecnico"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                          />
+                        </div>
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">Scadenza:</label>
+                          <input
+                            type="text"
+                            [value]="node.scadenzaMiglioramento || ''"
+                            (input)="vracuService.updateThreeStageNode(node.nodoId, { scadenzaMiglioramento: $any($event.target).value })"
+                            placeholder="Es. Entro 30 gg / Data"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs"
+                          />
+                        </div>
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">Stato attuazione:</label>
+                          <select
+                            [value]="node.statoAttuazioneMiglioramento || 'PROGRAMMATA'"
+                            (change)="vracuService.updateThreeStageNode(node.nodoId, { statoAttuazioneMiglioramento: $any($event.target).value })"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-semibold"
+                          >
+                            <option value="PROGRAMMATA" [selected]="!node.statoAttuazioneMiglioramento || node.statoAttuazioneMiglioramento === 'PROGRAMMATA'">Programmata</option>
+                            <option value="IN_CORSO" [selected]="node.statoAttuazioneMiglioramento === 'IN_CORSO'">In corso</option>
+                            <option value="REALIZZATA_VERIFICATA" [selected]="node.statoAttuazioneMiglioramento === 'REALIZZATA_VERIFICATA'">Realizzata e verificata</option>
+                            <option value="NON_PREVISTA" [selected]="node.statoAttuazioneMiglioramento === 'NON_PREVISTA'">Non prevista</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">P attesa post-intervento:</label>
+                          <select
+                            [value]="node.probabilitaPostIntervento ? '' + node.probabilitaPostIntervento : ''"
+                            (change)="vracuService.updateThreeStageNode(node.nodoId, { probabilitaPostIntervento: parseOptionalScore($any($event.target).value) })"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
+                          >
+                            <option value="" [selected]="!node.probabilitaPostIntervento">— P attesa —</option>
+                            <option value="1" [selected]="node.probabilitaPostIntervento === 1">1 · Molto bassa</option>
+                            <option value="2" [selected]="node.probabilitaPostIntervento === 2">2 · Bassa</option>
+                            <option value="3" [selected]="node.probabilitaPostIntervento === 3">3 · Media</option>
+                            <option value="4" [selected]="node.probabilitaPostIntervento === 4">4 · Alta</option>
+                            <option value="5" [selected]="node.probabilitaPostIntervento === 5">5 · Molto alta</option>
+                          </select>
+                        </div>
+                        <div class="space-y-1">
+                          <label class="font-semibold text-stone-700 block text-[11px]">G attesa post-intervento:</label>
+                          <select
+                            [value]="node.gravitaPostIntervento ? '' + node.gravitaPostIntervento : ''"
+                            (change)="vracuService.updateThreeStageNode(node.nodoId, { gravitaPostIntervento: parseOptionalScore($any($event.target).value) })"
+                            class="w-full px-2 py-1.5 bg-stone-50 border border-stone-300 rounded-md text-xs font-mono font-bold"
+                          >
+                            <option value="" [selected]="!node.gravitaPostIntervento">— G attesa —</option>
+                            <option value="1" [selected]="node.gravitaPostIntervento === 1">1 · Trascurabile</option>
+                            <option value="2" [selected]="node.gravitaPostIntervento === 2">2 · Lieve</option>
+                            <option value="3" [selected]="node.gravitaPostIntervento === 3">3 · Moderata</option>
+                            <option value="4" [selected]="node.gravitaPostIntervento === 4">4 · Elevata</option>
+                            <option value="5" [selected]="node.gravitaPostIntervento === 5">5 · Molto elevata</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      @if (node.rischioAttesoNonAncoraRaggiunto && node.rischioPostIntervento !== null) {
+                        <div class="p-2 rounded-md bg-slate-100 border border-slate-300 text-[10px] text-slate-800 font-semibold">
+                          Valore previsionale non ancora raggiunto: l'azione è in stato «{{ node.statoAttuazioneMiglioramento || 'PROGRAMMATA' }}» e non rappresenta il rischio residuo effettivo fino a verifica di attuazione.
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  @if (!node.valutazioneCompleta && (node.campiMancantiValutazione?.length || 0) > 0) {
+                    <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                      <strong>Elementi mancanti per completare questo evento:</strong>
+                      {{ node.campiMancantiValutazione!.join(' · ') }}
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- SEZIONE SEPARATA: ESEMPI DIMOSTRATIVI (SOLA CONSULTAZIONE · ESCLUSI DA WORD E DVR REALE) -->
+          <div id="sec-esempi-dimostrativi" class="mt-4 rounded-xl border border-slate-300 bg-slate-50/90 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <mat-icon class="text-slate-700 text-base! w-4! h-4!">school</mat-icon>
+                <div>
+                  <h5 class="text-xs font-black uppercase tracking-wider text-slate-900 m-0">
+                    ESEMPI DIMOSTRATIVI
+                  </h5>
+                  <p class="text-[11px] text-slate-600 m-0">
+                    Riferimenti didattici separati · NON vengono mai inclusi nel documento Word, nel PDF né nel DVR reale.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="toggleDidacticExamples()"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-200/60 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                [attr.aria-expanded]="showDidacticExamples()"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ showDidacticExamples() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                <span>{{ showDidacticExamples() ? 'Nascondi Esempi' : 'Mostra Esempi (' + vracuService.didacticThreeStageExamples.length + ')' }}</span>
+              </button>
+            </div>
+
+            @if (showDidacticExamples()) {
+              <div class="p-4 space-y-3 text-xs">
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-[11px] flex items-start gap-2">
+                  <mat-icon class="text-sm! w-4! h-4! text-amber-700 shrink-0 mt-0.5">info</mat-icon>
+                  <span>
+                    <strong>Sola consultazione metodologica:</strong> gli esempi seguenti mostrano come compilare in modo distinto Fase 1 (R₀), Fase 2 (evidenze reali sulle misure esistenti), Fase 3A (rivalutazione manuale R_riv senza abbattimenti automatici) e Fase 3B (rischio atteso previsionale R_att). Non fanno parte del sopralluogo corrente.
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  @for (ex of vracuService.didacticThreeStageExamples; track ex.nodoId) {
+                    <div class="p-3.5 rounded-lg bg-white border border-slate-200 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                        <span class="font-bold text-slate-900">{{ ex.nomeNodo }}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 uppercase">
+                          Esempio Didattico
+                        </span>
+                      </div>
+                      <div class="space-y-1 text-[11px] text-slate-700">
+                        <div><strong>Pericolo / Evento:</strong> {{ ex.pericolo }} — {{ ex.eventoPericoloso }}</div>
+                        <div><strong>Fase 1 · Rischio Iniziale (R₀):</strong> {{ ex.probabilitaIniziale }} × {{ ex.gravitaIniziale }} = <strong>{{ ex.rischioIniziale }}/25</strong> ({{ getIstisanLevelLabel(ex.livelloIniziale) }}) — <em>{{ ex.evidenzaIniziale }}</em></div>
+                        <div><strong>Fase 2 · Misura &amp; Evidenze:</strong> {{ ex.misuraControllo }} · Giudizio: <strong>{{ getControlEffLabel(ex.giudizioEfficaciaMisura) }}</strong> · Evidenze: {{ ex.evidenzaDocumentaleMisura || ex.evidenzaStrumentaleMisura }}</div>
+                        <div><strong>Fase 3A · Rischio Rivalutato (R_riv):</strong> {{ ex.probabilitaRivalutata }} × {{ ex.gravitaRivalutata }} = <strong>{{ ex.rischioResiduo }}/25</strong> ({{ getIstisanLevelLabel(ex.livelloResiduo) }})</div>
+                        <div><strong>Fase 3B · Miglioramento &amp; Rischio Atteso (R_att):</strong> {{ ex.azioneMiglioramento }} → <strong>{{ ex.rischioPostIntervento }}/25</strong> ({{ getIstisanLevelLabel(ex.livelloPostIntervento) }}, previsionale)</div>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           </div>
         </div>
 
@@ -4407,18 +5068,18 @@
                 (change)="updateIstisanOverride({ attivaOverride: $any($event.target).checked })"
                 class="rounded text-slate-900 focus:ring-slate-900"
               />
-              <span>Abilita Override Tecnico Valutatore (adeguamento motivato dei parametri P e G)</span>
+              <span>Abilita Giudizio Tecnico di Sintesi (adeguamento motivato P e G rappresentativi di sistema)</span>
             </label>
             <span class="text-[10px] text-stone-500 italic">
-              {{ vracuService.data().istisanOverride?.attivaOverride ? 'Override abilitato' : 'Calcolo automatico standard' }}
+              {{ vracuService.data().istisanOverride?.attivaOverride ? 'Adeguamento attivo' : 'Derivazione da evento più critico' }}
             </span>
           </div>
 
           @if (vracuService.data().istisanOverride?.attivaOverride) {
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-stone-200">
               <div class="space-y-1">
-                <label class="font-semibold text-stone-700 block">Probabilità (P) override:</label>
-                @let ovP = vracuService.data().istisanOverride?.probabilita || vracuService.istisanRisk().probabilitaCalcolata;
+                <label class="font-semibold text-stone-700 block">Probabilità (P) di sintesi:</label>
+                @let ovP = vracuService.data().istisanOverride?.probabilita || vracuService.istisanRisk().probabilitaCalcolata || 3;
                 <select
                   [value]="'' + ovP"
                   (change)="updateIstisanOverride({ probabilita: +$any($event.target).value })"
@@ -4433,18 +5094,18 @@
               </div>
 
               <div class="space-y-1">
-                <label class="font-semibold text-stone-700 block">Gravità (G) override:</label>
-                @let ovG = vracuService.data().istisanOverride?.gravita || vracuService.istisanRisk().gravitaCalcolata;
+                <label class="font-semibold text-stone-700 block">Gravità (G) di sintesi:</label>
+                @let ovG = vracuService.data().istisanOverride?.gravita || vracuService.istisanRisk().gravitaCalcolata || 3;
                 <select
                   [value]="'' + ovG"
                   (change)="updateIstisanOverride({ gravita: +$any($event.target).value })"
                   class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
                 >
-                  <option value="1" [selected]="ovG === 1">1 - Insignificante / Trascurabile</option>
-                  <option value="2" [selected]="ovG === 2">2 - Minore (attività a bassa esposizione)</option>
-                  <option value="3" [selected]="ovG === 3">3 - Moderata (uso collettivo generico)</option>
-                  <option value="4" [selected]="ovG === 4">4 - Elevata (strutture recettive / terme)</option>
-                  <option value="5" [selected]="ovG === 5">5 - Critica (ospedali / RSA / utenza fragile)</option>
+                  <option value="1" [selected]="ovG === 1">1 - Trascurabile</option>
+                  <option value="2" [selected]="ovG === 2">2 - Lieve (bassa esposizione)</option>
+                  <option value="3" [selected]="ovG === 3">3 - Moderata (uso collettivo)</option>
+                  <option value="4" [selected]="ovG === 4">4 - Elevata (strutture ricettive / terme)</option>
+                  <option value="5" [selected]="ovG === 5">5 - Molto Elevata (sanitarie / utenza fragile)</option>
                 </select>
               </div>
 
@@ -4454,7 +5115,7 @@
                   type="text"
                   [value]="vracuService.data().istisanOverride?.motivo || ''"
                   (input)="updateIstisanOverride({ motivo: $any($event.target).value })"
-                  placeholder="Giustificazione tecnica per organi di vigilanza..."
+                  placeholder="Giustificazione tecnica per il professionista / DVR..."
                   class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
                 />
               </div>
@@ -5771,11 +6432,11 @@
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" (click)="applyDefaultLegionellaLimitToAll(formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL))" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white text-stone-800 border border-stone-300 hover:bg-stone-100 transition-colors cursor-pointer shadow-2xs">
-              Applica {{ formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL) }} a tutti
+            <button type="button" (click)="applyDefaultLegionellaLimitToAll(getRecommendedLegionellaLimit())" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white text-stone-800 border border-stone-300 hover:bg-stone-100 transition-colors cursor-pointer shadow-2xs">
+              Applica {{ getRecommendedLegionellaLimit() }} a tutti
             </button>
-            <button type="button" (click)="applyDefaultLegionellaLimitToAll(formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL))" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 transition-colors cursor-pointer shadow-2xs">
-              Reparti critici ({{ formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL) }})
+            <button type="button" (click)="applyDefaultLegionellaLimitToAll(getRecommendedCriticalLimit())" class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 transition-colors cursor-pointer shadow-2xs">
+              Reparti critici / parto ({{ getRecommendedCriticalLimit() }})
             </button>
             <button type="button" (click)="openSettingsModal()" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1">
               <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">settings</mat-icon>
@@ -5784,21 +6445,92 @@
           </div>
         </div>
 
+        <!-- Contesto Analitico LG 2015 (Casi, Conferma, LoD metodo) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs">
+          <div>
+            <label for="legionella-casi-select" class="block text-[11px] font-bold text-stone-700 mb-1">
+              Presenza di casi segnalati (LG 2015)
+            </label>
+            <select
+              id="legionella-casi-select"
+              [value]="vracuService.data().structure.legionellaCasiSegnalati || 'NON_VERIFICATO'"
+              (change)="updateLegionellaCasi($any($event.target).value)"
+              class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-900"
+            >
+              <option value="NON_VERIFICATO">Non verificato / Da accertare</option>
+              <option value="NO">Assenza di casi (0 casi associati)</option>
+              <option value="SI">Presenza di almeno 1 caso associato</option>
+            </select>
+          </div>
+          <div>
+            <label for="legionella-conferma-select" class="block text-[11px] font-bold text-stone-700 mb-1">
+              Stato conferma risultato analitico
+            </label>
+            <select
+              id="legionella-conferma-select"
+              [value]="vracuService.data().structure.legionellaConfermaEsito || 'NON_SPECIFICATO'"
+              (change)="updateLegionellaConferma($any($event.target).value)"
+              class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-900"
+            >
+              <option value="NON_SPECIFICATO">Non specificato</option>
+              <option value="primo_rilievo">Primo rilievo (da confermare)</option>
+              <option value="confermato">Risultato confermato al ricampionamento</option>
+              <option value="non_confermato">Non confermato al ricampionamento</option>
+            </select>
+          </div>
+          <div>
+            <label for="legionella-lod-input" class="block text-[11px] font-bold text-stone-700 mb-1">
+              LoD metodo laboratorio (UFC/L · opzionale)
+            </label>
+            <input
+              id="legionella-lod-input"
+              type="number"
+              min="1"
+              step="1"
+              [value]="vracuService.data().structure.legionellaMetodoLoDUfcL ?? ''"
+              (input)="updateLegionellaLod($any($event.target).value)"
+              placeholder="es. 10 o 100 (&lt; 100 UFC/L)"
+              class="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono text-stone-900"
+            />
+          </div>
+        </div>
+
         <!-- Barra Riepilogo Calcolo Automatico Punti Campionamento -->
         @let sp88 = vracuService.samplingPlan();
-        <div class="flex flex-wrap items-center justify-between gap-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs">
-          <div class="flex items-start gap-2 text-emerald-950">
-            <mat-icon class="text-emerald-700 text-base! shrink-0 mt-0.5">calculate</mat-icon>
+        <div
+          class="flex flex-wrap items-center justify-between gap-2.5 p-3 border rounded-xl text-xs"
+          [class.bg-amber-50/80]="sp88.configurazioneIncompleta"
+          [class.border-amber-300]="sp88.configurazioneIncompleta"
+          [class.bg-emerald-50/70]="!sp88.configurazioneIncompleta"
+          [class.border-emerald-200]="!sp88.configurazioneIncompleta"
+        >
+          <div class="flex items-start gap-2" [class.text-amber-950]="sp88.configurazioneIncompleta" [class.text-emerald-950]="!sp88.configurazioneIncompleta">
+            <mat-icon class="text-base! shrink-0 mt-0.5" [class.text-amber-700]="sp88.configurazioneIncompleta" [class.text-emerald-700]="!sp88.configurazioneIncompleta">
+              {{ sp88.configurazioneIncompleta ? 'warning_amber' : 'calculate' }}
+            </mat-icon>
             <div class="space-y-0.5">
-              <div>
-                Calcolo automatico: consigliati <strong class="font-mono tabular-nums text-emerald-950">{{ sp88.totaleConsigliato }}</strong> punti
-                (min. normativo <strong class="font-mono tabular-nums">{{ sp88.totaleMinimoNormativo }}</strong>) ·
-                Inseriti in tabella: <strong class="font-mono tabular-nums">{{ sp88.puntiInseritiSez88 }}</strong>
-              </div>
-              <div class="text-[11px] text-emerald-900 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              @if (sp88.configurazioneIncompleta) {
+                <div class="font-bold">
+                  Configurazione impianto incompleta in Sez. 3: nessun minimo automatico forzato ({{ sp88.campiConfigurazioneIncompleti.length }} campi da confermare).
+                </div>
+              } @else if (sp88.impiantiAssenti) {
+                <div class="font-bold">
+                  Nessun impianto idrico/speciale dichiarato attivo: 0 punti di campionamento pianificati.
+                </div>
+              } @else {
+                <div>
+                  Piano attivo: <strong class="font-mono tabular-nums">{{ sp88.totalePianificatiAttivi }}</strong> punti
+                  (<strong class="font-mono tabular-nums">{{ sp88.totaleMinimoNormativo }}</strong> min. fonte ·
+                  <strong class="font-mono tabular-nums">{{ sp88.totaleRaccomandatoAggiuntivo }}</strong> racc. LG ·
+                  <strong class="font-mono tabular-nums">{{ sp88.totaleAggiuntiviTecnico }}</strong> agg. tecnico@if (sp88.totaleEsclusi > 0) { · <strong class="font-mono tabular-nums">{{ sp88.totaleEsclusi }}</strong> esclusi}) ·
+                  In Sez. 8.8: <strong class="font-mono tabular-nums">{{ sp88.puntiInseritiSez88 }}</strong> righe
+                  (<strong class="font-mono tabular-nums">{{ sp88.campioniRealmentePrelevati }}</strong> prelevati / <strong class="font-mono tabular-nums">{{ sp88.campioniConReferto }}</strong> con referto)
+                </div>
+              }
+              <div class="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 opacity-90">
                 <strong class="uppercase">{{ sp88.riepilogoRapido.titoloRegimeGlobale }}</strong>
                 <span class="font-mono tabular-nums">
-                  (Calda ACS: {{ sp88.totaleAcs }} · Fredda AFS: {{ sp88.totaleAfs }}@if (sp88.totaleImpiantiSpeciali > 0) { · Speciali: {{ sp88.totaleImpiantiSpeciali }}})
+                  (ACS: {{ sp88.totaleAcs }} · AFS: {{ sp88.totaleAfs }}@if (sp88.totaleImpiantiSpeciali > 0) { · Speciali: {{ sp88.totaleImpiantiSpeciali }}})
                 </span>
               </div>
             </div>
@@ -5806,11 +6538,12 @@
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              (click)="vracuService.applyCalculatedSamplingPointsToSection88('append_missing')"
-              class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors cursor-pointer flex items-center gap-1"
+              [disabled]="sp88.totalePianificatiAttivi === 0"
+              (click)="vracuService.applyCalculatedSamplingPointsToSection88('append_missing', 'all_active')"
+              class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer flex items-center gap-1"
             >
               <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">sync_alt</mat-icon>
-              <span>Popola Punti Mancanti</span>
+              <span>Programma Punti Piano</span>
             </button>
             <button
               type="button"
@@ -5825,10 +6558,11 @@
 
         <!-- Table 8.8.A - Legionella spp. -->
         <div class="border border-stone-200 rounded-xl overflow-x-auto text-xs">
-          <table class="w-full text-left divide-y divide-stone-200 min-w-[1000px]">
+          <table class="w-full text-left divide-y divide-stone-200 min-w-[1140px]">
             <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[11px]">
               <tr>
                 <th class="p-2.5">Identificazione univoca del punto</th>
+                <th class="p-2.5 w-36">Ambito / Impianto</th>
                 <th class="p-2.5 w-24">Circuito</th>
                 <th class="p-2.5 w-32">Tipologia prelievo</th>
                 <th class="p-2.5 w-20 text-center">T (°C)</th>
@@ -5845,6 +6579,15 @@
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
                     <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                  </td>
+                  <td class="p-2">
+                    <select [value]="row.impiantoAssociato || ''" (change)="onLegionellaFieldChange(idx, 'impiantoAssociato', $any($event.target).value)" class="w-full px-1.5 py-1 bg-stone-50 border rounded text-[11px] font-medium">
+                      <option value="">Auto (struttura)</option>
+                      <option value="IMPIANTO_IDRICO">Impianto idrico (Tab. 6 / 11)</option>
+                      <option value="TORRE_EVAPORATIVA">Torre evaporativa (Tab. 7)</option>
+                      <option value="VASCA_IDROMASSAGGIO">Vasca idromassaggio (Tab. 8)</option>
+                      <option value="REPARTO_CRITICO_PARTO">Reparto critico / Parto (&lt; LoD)</option>
+                    </select>
                   </td>
                   <td class="p-2">
                     <select [value]="row.circuito" (change)="onLegionellaFieldChange(idx, 'circuito', $any($event.target).value)" class="w-full px-1.5 py-1 bg-stone-50 border rounded text-xs">
@@ -5885,10 +6628,10 @@
                   </td>
                   <td class="p-2">
                     <div class="space-y-1">
-                      <input type="text" [value]="row.limiteRiferimento || ''" (input)="onLegionellaFieldChange(idx, 'limiteRiferimento', $any($event.target).value)" placeholder="es. < 1000 UFC/L" class="w-full px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono text-stone-700" />
+                      <input type="text" [value]="row.limiteRiferimento || ''" (input)="onLegionellaFieldChange(idx, 'limiteRiferimento', $any($event.target).value)" placeholder="es. ≤ 100 UFC/L" class="w-full px-1.5 py-0.5 bg-stone-50 border rounded text-[11px] font-mono text-stone-700" />
                       <div class="flex items-center gap-1 text-[10px]">
-                        <button type="button" (click)="setLegionellaRowLimit(idx, formatLegLimit(vracuService.alertThresholds().legionellaOrdinarioUfcL))" class="px-1.5 py-0.2 rounded border bg-stone-100 hover:bg-stone-200 cursor-pointer text-stone-700">{{ vracuService.alertThresholds().legionellaOrdinarioUfcL }}</button>
-                        <button type="button" (click)="setLegionellaRowLimit(idx, formatLegLimit(vracuService.alertThresholds().legionellaCriticoUfcL))" class="px-1.5 py-0.2 rounded border bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 cursor-pointer">{{ vracuService.alertThresholds().legionellaCriticoUfcL }} (critico)</button>
+                        <button type="button" (click)="setLegionellaRowLimit(idx, getRecommendedLegionellaLimit())" class="px-1.5 py-0.2 rounded border bg-stone-100 hover:bg-stone-200 cursor-pointer text-stone-700">Std</button>
+                        <button type="button" (click)="setLegionellaRowLimit(idx, getRecommendedCriticalLimit())" class="px-1.5 py-0.2 rounded border bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 cursor-pointer">&lt; LoD</button>
                       </div>
                     </div>
                   </td>
@@ -5921,63 +6664,194 @@
           </table>
         </div>
 
-        <!-- PREVALENZA DEL LOTTO (% campioni positivi sul totale e soglie di attivazione 20% Tab. 6 e 30% Tab. 11) -->
-        <div class="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-3 mt-3">
+        <!-- VALUTAZIONE ANALITICA MULTI-TABELLA LG 2015 (Tab. 6, 7, 8, 11 ed Esclusione < LoD) -->
+        @let evalMulti = vracuService.analyticalEvaluation();
+        @let evMain = evalMulti.valutazionePrincipale;
+        <div id="analytical-evaluation-panel" class="p-4 bg-purple-50/70 border border-purple-200 rounded-xl space-y-3 mt-3">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-purple-200 pb-2.5">
             <div class="flex items-center gap-2">
               <mat-icon class="text-purple-700 text-base!">analytics</mat-icon>
-              <h4 class="font-bold text-xs uppercase tracking-wider text-purple-950 m-0">
-                Prevalenza del Lotto Microbiologico (Linee Guida 7 maggio 2015 · D.Lgs. 18/2023 - 102/2025)
-              </h4>
+              <div>
+                <h4 class="font-bold text-xs uppercase tracking-wider text-purple-950 m-0">
+                  {{ evMain.tabellaTitolo }}
+                </h4>
+                <p class="text-[11px] text-purple-900/80 m-0">
+                  Motore analitico per tipologia d'impianto (Linee Guida 7 maggio 2015 · {{ evMain.fasciaLabel }})
+                </p>
+              </div>
             </div>
             <span class="px-2.5 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase border"
-                  [class.bg-emerald-100]="!vracuService.lotPrevalence().sogliaSuperata"
-                  [class.text-emerald-800]="!vracuService.lotPrevalence().sogliaSuperata"
-                  [class.border-emerald-300]="!vracuService.lotPrevalence().sogliaSuperata"
-                  [class.bg-red-100]="vracuService.lotPrevalence().sogliaSuperata"
-                  [class.text-red-800]="vracuService.lotPrevalence().sogliaSuperata"
-                  [class.border-red-300]="vracuService.lotPrevalence().sogliaSuperata">
-              {{ vracuService.lotPrevalence().giudizioPrevalenza }}
+                  [class.bg-emerald-100]="evMain.severitaEsito === 'CONFORME'"
+                  [class.text-emerald-800]="evMain.severitaEsito === 'CONFORME'"
+                  [class.border-emerald-300]="evMain.severitaEsito === 'CONFORME'"
+                  [class.bg-amber-100]="evMain.severitaEsito === 'ATTENZIONE' || evMain.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                  [class.text-amber-900]="evMain.severitaEsito === 'ATTENZIONE' || evMain.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                  [class.border-amber-300]="evMain.severitaEsito === 'ATTENZIONE' || evMain.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                  [class.bg-red-100]="evMain.severitaEsito === 'CRITICO' || evMain.severitaEsito === 'AZIONE_RICHIESTA'"
+                  [class.text-red-800]="evMain.severitaEsito === 'CRITICO' || evMain.severitaEsito === 'AZIONE_RICHIESTA'"
+                  [class.border-red-300]="evMain.severitaEsito === 'CRITICO' || evMain.severitaEsito === 'AZIONE_RICHIESTA'"
+                  [class.bg-stone-100]="evMain.severitaEsito === 'IN_ATTESA'"
+                  [class.text-stone-700]="evMain.severitaEsito === 'IN_ATTESA'"
+                  [class.border-stone-300]="evMain.severitaEsito === 'IN_ATTESA'">
+              {{ evMain.severitaEsito }}
             </span>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div class="p-2.5 bg-white rounded-lg border border-purple-200">
-              <span class="text-[10px] text-stone-500 font-medium block">Punti Campionati</span>
-              <span class="text-base font-bold text-stone-900">{{ vracuService.lotPrevalence().totaleCampioni }}</span>
+              <span class="text-[10px] text-stone-500 font-medium block">Campioni Validi / Totali</span>
+              <span class="text-base font-bold font-mono tabular-nums text-stone-900">{{ evMain.numeroCampioniValidi }} / {{ evMain.numeroCampioniTotali }}</span>
             </div>
             <div class="p-2.5 bg-white rounded-lg border border-purple-200">
               <span class="text-[10px] text-stone-500 font-medium block">Campioni Positivi</span>
-              <span class="text-base font-bold text-red-600">{{ vracuService.lotPrevalence().positiviConta }}</span>
+              <span class="text-base font-bold font-mono tabular-nums text-red-600">{{ evMain.numeroCampioniPositivi }}</span>
             </div>
             <div class="p-2.5 bg-white rounded-lg border border-purple-200">
-              <span class="text-[10px] text-stone-500 font-medium block">Prevalenza Rilevata</span>
-              <span class="text-base font-bold font-mono"
-                    [class.text-red-600]="vracuService.lotPrevalence().sogliaSuperata"
-                    [class.text-emerald-700]="!vracuService.lotPrevalence().sogliaSuperata">
-                {{ vracuService.lotPrevalence().percentualePositivi }}%
+              <span class="text-[10px] text-stone-500 font-medium block">Prevalenza Positività</span>
+              <span class="text-base font-bold font-mono tabular-nums"
+                    [class.text-red-600]="evMain.sogliaPrevalenzaSuperata"
+                    [class.text-emerald-700]="!evMain.sogliaPrevalenzaSuperata">
+                {{ evMain.percentualePositivita }}%
               </span>
             </div>
             <div class="p-2.5 bg-white rounded-lg border border-purple-200">
-              <span class="text-[10px] text-stone-500 font-medium block">Soglia di Allarme / Azione</span>
-              <span class="text-base font-bold text-purple-900 font-mono">
-                ≥ {{ vracuService.lotPrevalence().sogliaAttivazione }}%
-                <span class="text-[10px] font-normal text-stone-500">({{ vracuService.data().structure.tabellaRiferimento }})</span>
-              </span>
+              <span class="text-[10px] text-stone-500 font-medium block">Fascia Concentrazione</span>
+              <span class="text-xs font-bold text-purple-950 block mt-0.5">{{ evMain.fasciaLabel }}</span>
             </div>
           </div>
 
-          <!-- Azioni prescritte in base alla prevalenza -->
-          @if (vracuService.lotPrevalence().azioniRichieste.length > 0) {
+          <div class="p-3 bg-white rounded-lg border border-purple-200 text-xs text-stone-800 leading-relaxed">
+            {{ evMain.esitoInterpretazione }}
+          </div>
+
+          @if (evMain.richiedeValutazioneManuale && evMain.motivoValutazioneManuale) {
+            <div class="p-3 bg-amber-50 border border-amber-400 rounded-lg text-xs text-amber-950 flex items-start gap-2">
+              <mat-icon class="text-amber-700 text-base! shrink-0 mt-0.5">warning</mat-icon>
+              <div>
+                <strong class="block uppercase tracking-wide text-[11px]">Valutazione manuale del professionista richiesta</strong>
+                <p class="m-0 mt-0.5 text-[11px]">{{ evMain.motivoValutazioneManuale }}</p>
+              </div>
+            </div>
+          }
+
+          @if (evMain.vascaDettaglio) {
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              <div class="p-3 bg-white rounded-lg border border-purple-200 space-y-1">
+                <span class="font-bold text-purple-950 block text-[11px] uppercase">1. Verifica delle misure di controllo</span>
+                <ul class="list-disc list-inside space-y-1 text-stone-700 text-[11px]">
+                  @for (m of evMain.vascaDettaglio.verificaMisureControllo; track $index) {
+                    <li>{{ m }}</li>
+                  }
+                </ul>
+              </div>
+              <div class="p-3 bg-white rounded-lg border border-purple-200 space-y-1">
+                <span class="font-bold text-purple-950 block text-[11px] uppercase">2. Necessità di ricampionamento</span>
+                <p class="m-0 text-[11px] text-stone-700">{{ evMain.vascaDettaglio.necessitaRicampionamento.dettaglio }}</p>
+              </div>
+              <div class="p-3 bg-white rounded-lg border border-purple-200 space-y-1">
+                <span class="font-bold text-purple-950 block text-[11px] uppercase">3. Necessità di revisione della valutazione</span>
+                <p class="m-0 text-[11px] text-stone-700">{{ evMain.vascaDettaglio.necessitaRevisioneValutazione.dettaglio }}</p>
+              </div>
+              <div class="p-3 rounded-lg border space-y-1"
+                   [class.bg-red-50]="evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata"
+                   [class.border-red-300]="evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata"
+                   [class.bg-white]="!evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata"
+                   [class.border-purple-200]="!evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata">
+                <span class="font-bold block text-[11px] uppercase"
+                      [class.text-red-900]="evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata"
+                      [class.text-purple-950]="!evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata">
+                  4. Sospensione utilizzo e personale qualificato
+                </span>
+                <p class="m-0 text-[11px] text-stone-800">{{ evMain.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio }}</p>
+              </div>
+            </div>
+          } @else if (evMain.azioniControllo.length > 0) {
             <div class="p-3 bg-white rounded-lg border border-purple-200 text-xs space-y-1">
-              <span class="font-bold text-purple-950 block">Protocollo operativo di intervento sul lotto:</span>
+              <span class="font-bold text-purple-950 block">Azioni di controllo e verifica conseguenti:</span>
               <ul class="list-disc list-inside space-y-1 text-stone-700 text-[11px]">
-                @for (azione of vracuService.lotPrevalence().azioniRichieste; track azione) {
+                @for (azione of evMain.azioniControllo; track $index) {
                   <li>{{ azione }}</li>
                 }
               </ul>
             </div>
           }
+
+          @if (evMain.raccomandazioniTecniche.length > 0) {
+            <div class="p-2.5 bg-white/80 rounded-lg border border-stone-200 text-[11px] text-stone-700 space-y-1">
+              <span class="font-bold text-stone-800 block">Raccomandazioni tecniche ordinarie:</span>
+              <ul class="list-disc list-inside space-y-0.5">
+                @for (racc of evMain.raccomandazioniTecniche; track $index) {
+                  <li>{{ racc }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (evMain.avvertenze.length > 0) {
+            <div class="p-2.5 bg-amber-50/80 rounded-lg border border-amber-200 text-[11px] text-amber-950 space-y-1">
+              <span class="font-bold block">Avvertenze ed esclusioni normative:</span>
+              <ul class="list-disc list-inside space-y-0.5">
+                @for (avv of evMain.avvertenze; track $index) {
+                  <li>{{ avv }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (evalMulti.valutazioniSecondarie.length > 0) {
+            <div class="pt-2 border-t border-purple-200 space-y-2">
+              <span class="font-bold text-[11px] uppercase tracking-wider text-purple-950 block">
+                Valutazioni separate per ulteriori impianti/ambiti censiti ({{ evalMulti.valutazioniSecondarie.length }})
+              </span>
+              @for (sec of evalMulti.valutazioniSecondarie; track sec.tabellaApplicata) {
+                <div class="p-3 bg-white rounded-lg border border-purple-200 text-xs space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <strong class="text-purple-950">{{ sec.tabellaTitolo }} · {{ sec.fasciaLabel }}</strong>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"
+                          [class.bg-emerald-100]="sec.severitaEsito === 'CONFORME'"
+                          [class.text-emerald-800]="sec.severitaEsito === 'CONFORME'"
+                          [class.border-emerald-300]="sec.severitaEsito === 'CONFORME'"
+                          [class.bg-amber-100]="sec.severitaEsito === 'ATTENZIONE' || sec.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                          [class.text-amber-900]="sec.severitaEsito === 'ATTENZIONE' || sec.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                          [class.border-amber-300]="sec.severitaEsito === 'ATTENZIONE' || sec.severitaEsito === 'VALUTAZIONE_MANUALE'"
+                          [class.bg-red-100]="sec.severitaEsito === 'CRITICO' || sec.severitaEsito === 'AZIONE_RICHIESTA'"
+                          [class.text-red-800]="sec.severitaEsito === 'CRITICO' || sec.severitaEsito === 'AZIONE_RICHIESTA'"
+                          [class.border-red-300]="sec.severitaEsito === 'CRITICO' || sec.severitaEsito === 'AZIONE_RICHIESTA'"
+                          [class.bg-stone-100]="sec.severitaEsito === 'IN_ATTESA'"
+                          [class.text-stone-700]="sec.severitaEsito === 'IN_ATTESA'"
+                          [class.border-stone-300]="sec.severitaEsito === 'IN_ATTESA'">{{ sec.severitaEsito }}</span>
+                  </div>
+                  <p class="m-0 text-[11px] text-stone-700">
+                    Validi: <strong>{{ sec.numeroCampioniValidi }}/{{ sec.numeroCampioniTotali }}</strong> · Positivi: <strong>{{ sec.numeroCampioniPositivi }} ({{ sec.percentualePositivita }}%)</strong> — {{ sec.esitoInterpretazione }}
+                  </p>
+                  @if (sec.richiedeValutazioneManuale && sec.motivoValutazioneManuale) {
+                    <div class="p-2 bg-amber-50 border border-amber-300 rounded text-[11px] text-amber-950">
+                      <strong>Valutazione manuale richiesta:</strong> {{ sec.motivoValutazioneManuale }}
+                    </div>
+                  }
+                  @if (sec.vascaDettaglio) {
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px] text-stone-700 pt-1">
+                      <div><strong>Verifica:</strong> {{ sec.vascaDettaglio.verificaMisureControllo[0] }}</div>
+                      <div><strong>Ricampionamento:</strong> {{ sec.vascaDettaglio.necessitaRicampionamento.dettaglio }}</div>
+                      <div><strong>Revisione VR:</strong> {{ sec.vascaDettaglio.necessitaRevisioneValutazione.dettaglio }}</div>
+                      <div><strong>Sospensione / Personale qualificato:</strong> {{ sec.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio }}</div>
+                    </div>
+                  } @else if (sec.azioniControllo.length > 0) {
+                    <ul class="list-disc list-inside space-y-0.5 text-[11px] text-stone-700">
+                      @for (azione of sec.azioniControllo; track $index) {
+                        <li>{{ azione }}</li>
+                      }
+                    </ul>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-500 pt-1">
+            <span>{{ evMain.riferimentoNormativo }}</span>
+            <span>Supporto tecnico alla valutazione: non sostituisce il giudizio del professionista.</span>
+          </div>
         </div>
 
         <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
@@ -6093,13 +6967,20 @@
               <span>SEZIONE 8-BIS · Calcolo Automatico Punti di Campionamento (LG 2015 · ISTISAN 22/32 · D.Lgs. 18/2023)</span>
             </h2>
             <p class="text-xs text-stone-500 mt-1">
-              Determinazione automatica del numero minimo obbligatorio, delle estensioni dimensionali (posti letto / camere / colonne) e dei punti critici da campionare.
+              Distinzione esplicita tra minimo previsto dalla fonte tecnica, punti raccomandati dalle linee guida e punti aggiuntivi/esclusioni motivate dal tecnico, separando il piano dai campioni realmente prelevati.
             </p>
           </div>
+          @let spHdr = vracuService.samplingPlan();
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <span class="px-2.5 py-1 rounded-md text-xs font-bold font-mono tabular-nums bg-slate-100 text-slate-900 border border-stone-300">
-              {{ vracuService.samplingPlan().totaleConsigliato }} Punti Consigliati (Min. {{ vracuService.samplingPlan().totaleMinimoNormativo }})
-            </span>
+            @if (spHdr.configurazioneIncompleta) {
+              <span class="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                Config. Incompleta ({{ spHdr.campiConfigurazioneIncompleti.length }} campi)
+              </span>
+            } @else {
+              <span class="px-2.5 py-1 rounded-md text-xs font-bold font-mono tabular-nums bg-slate-100 text-slate-900 border border-stone-300">
+                Min. {{ spHdr.totaleMinimoNormativo }} · Racc. {{ spHdr.totaleRaccomandatoAggiuntivo }} · Agg. {{ spHdr.totaleAggiuntiviTecnico }} · Prelevati {{ spHdr.campioniRealmentePrelevati }}
+              </span>
+            }
           </div>
         </div>
         <button
@@ -6133,7 +7014,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <span class="px-2.5 py-1 rounded-md text-xs font-bold font-mono tabular-nums bg-slate-100 text-slate-900 border border-stone-300">
-              {{ vracuService.tmvEvaluation().rischioTmvLivello }} (ΔP +{{ vracuService.tmvEvaluation().deltaProbPoints.toFixed(2) }})
+              {{ vracuService.tmvEvaluation().rischioTmvLivello }} ({{ vracuService.tmvEvaluation().noCount }} NO · {{ vracuService.tmvEvaluation().criticalDevices }} crit.)
             </span>
           </div>
         </div>
@@ -6516,6 +7397,53 @@
           </div>
         </div>
       </div>
+      }
+    </section>
+
+    <!-- REGISTRO NON CONFORMITÀ DEL SOPRALLUOGO ATTIVO -->
+    <section id="sec-nc" [class.hidden]="!isSectionVisible('sec-nc')" class="bg-white rounded-2xl p-4 sm:p-6 border border-stone-200 shadow-xs space-y-5">
+      <div class="border-b border-stone-200 pb-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-rose-700 text-white flex items-center justify-center shrink-0">
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">report_problem</mat-icon>
+              </span>
+              <span>REGISTRO NON CONFORMITÀ · Aggregazione Automatica del Sopralluogo</span>
+            </h2>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
+                  [class.bg-rose-100]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.text-rose-900]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.border-rose-300]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.bg-emerald-100]="managementService.activeSurveyOpenNcCount() === 0"
+                  [class.text-emerald-900]="managementService.activeSurveyOpenNcCount() === 0"
+                  [class.border-emerald-300]="managementService.activeSurveyOpenNcCount() === 0">
+              {{ managementService.activeSurveyNonConformities().length }} rilevate · {{ managementService.activeSurveyOpenNcCount() }} aperte/in gestione
+            </span>
+          </div>
+          <p class="text-xs text-stone-500 mt-1">
+            Raccoglie in tempo reale tutte le criticità e non conformità del sopralluogo corrente (Sez. 2, 5, 6, 7, 8, 8-ter e analitica) con registro cronologico delle note di avanzamento condiviso con l'archivio gestionale.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-nc')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-600 hover:text-slate-900 hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-1 border border-stone-200 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-nc')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-nc') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-nc') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+
+      @if (!isCollapsed('sec-nc')) {
+        <app-non-conformities-register
+          [records]="managementService.activeSurveyNonConformities()"
+          scopeMode="active_survey"
+          [showHeader]="false"
+          maxHeightClass="max-h-[720px]"
+          (jumpToSection)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)"
+        />
       }
     </section>
 
@@ -7324,6 +8252,8 @@
     </div> <!-- close content column -->
   </div> <!-- close layout with aside sidebar -->
 
+  } <!-- end @else survey workspace -->
+
   <!-- FOOTER VARIATION 1 -->
   <footer class="mt-16 mb-8 text-center text-slate-400 text-xs font-medium print:hidden">
     VRACU Digital Tool · Validazione Tecnica conforme a ISTISAN 22/32 · D.Lgs. 18/2023
@@ -7433,6 +8363,11 @@
         </div>
       </div>
     </div>
+  }
+
+  <!-- ARCHIVE DELETION CONFIRMATION MODAL WITH OPTIONAL JSON BACKUP -->
+  @if (managementService.pendingArchiveDeletion()) {
+    <app-archive-delete-confirm-modal />
   }
 
 </div>

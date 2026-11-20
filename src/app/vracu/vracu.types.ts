@@ -5,32 +5,53 @@ export type PlantPresenceFourState = 'presente' | 'assente' | 'na' | 'non_verifi
 
 export type RiskLevel = 'VERDE' | 'GIALLO' | 'ROSSO' | 'NON_PRESENTE' | 'NON_VALUTABILE';
 
-export type IstisanRiskLevel = 'BASSO' | 'MEDIO' | 'ALTO';
+export type IstisanMatrixRiskLevel = 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO';
+export type IstisanRiskLevel = IstisanMatrixRiskLevel | 'INCOMPLETO';
+
+export type ControlMeasureEffectiveness =
+  | 'EFFICACE'
+  | 'PARZIALMENTE_EFFICACE'
+  | 'INEFFICACE'
+  | 'NON_VERIFICATA';
+
+export type ImprovementImplementationStatus =
+  | 'PROGRAMMATA'
+  | 'IN_CORSO'
+  | 'REALIZZATA_VERIFICATA'
+  | 'NON_PREVISTA';
 
 export interface IstisanHazardVector {
   id: 'microbiologico' | 'chimico' | 'fisico' | 'gestionale';
   title: string;
   description: string;
-  score: number; // 1 to 5
+  score: number; // Numero rilievi/evidenze o livello dominio (senza somma ponderata non documentata)
   level: IstisanRiskLevel;
   criticalPoints: string[];
 }
 
 export interface IstisanRiskAssessment {
-  probabilitaCalcolata: number; // 1 - 5
-  gravitaCalcolata: number;     // 1 - 5
-  probabilitaEffettiva: number; // 1 - 5 (con override se impostato)
-  gravitaEffettiva: number;     // 1 - 5 (con override se impostato)
+  probabilitaCalcolata: number | null; // 1 - 5 da peggior evento valutato (o null se incompleto/non valutato)
+  gravitaCalcolata: number | null;     // 1 - 5 da peggior evento valutato (o null se incompleto/non valutato)
+  probabilitaEffettiva: number | null; // 1 - 5 (con override tecnico se impostato)
+  gravitaEffettiva: number | null;     // 1 - 5 (con override tecnico se impostato)
   hasOverride: boolean;
   motivoOverride: string;
-  punteggioRischio: number;     // P * G (1 - 25)
-  livelloRischio: IstisanRiskLevel;
-  livelloLabel: string;        // 'Rischio Basso (1 - 6)', 'Rischio Medio (7 - 12)', 'Rischio Alto (13 - 25)'
+  punteggioRischio: number | null;     // P * G (1 - 25), oppure null se non valutato
+  livelloRischio: IstisanRiskLevel;    // 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO' | 'INCOMPLETO'
+  livelloLabel: string;
   badgeClass: string;
   azioniPrescritte: string[];
   giudizioSintetico: string;
   pericoli: IstisanHazardVector[];
   isPreliminare?: boolean;
+  isIncompleta: boolean;
+  completezzaLabel: string;
+  motiviIncompletezza: string[];
+  eventiEvaluatiCount: number;
+  eventiTotaliCount: number;
+  eventiIncompletiCount: number;
+  worstEventSummary: string;
+  notaMetodologicaIstisan: string;
   tmvEvaluation?: TmvMaintenanceEvaluation;
 }
 
@@ -38,11 +59,28 @@ export interface RiskEvaluation {
   siCount: number;
   noCount: number;
   naCount: number;
+  /** Numero di risposte in stato NON_VERIFICATO (o assenti/vuote). Non sono mai conteggiate come SI. */
+  nonVerificatoCount: number;
+  /** Alias retrocompatibile di nonVerificatoCount. */
   unansweredCount: number;
+  /** Numero di voci applicabili dell'impianto (totalItems - naCount). */
+  applicableCount: number;
+  /** Numero di voci applicabili già verificate (siCount + noCount). */
+  answeredApplicableCount: number;
   totalItems: number;
+  /** Percentuale di completamento 0..100 (100 solo quando nonVerificatoCount === 0). */
+  completionPercentage: number;
   noCodes: string[];
   level: RiskLevel;
-  levelLabel: string; // '1 / 3 verde', '2 / 3 giallo', '3 / 3 rosso'
+  levelLabel: string; // '1 / 3 verde', '2 / 3 giallo', '3 / 3 rosso' (solo se definitivo)
+  /** True solo quando tutte le voci applicabili sono verificate o l'impianto è definitivamente assente/N.A. */
+  isDefinitive: boolean;
+  /** Livello provvisorio sulle sole voci applicabili già verificate, quando la checklist è incompleta. */
+  provisionalLevel: 'VERDE' | 'GIALLO' | 'ROSSO' | null;
+  provisionalLevelLabel: string | null;
+  /** True quando mancano risposte applicabili (o la presenza impianto non è verificata) e non è possibile attribuire un livello definitivo. */
+  definitiveLevelImpossible: boolean;
+  definitiveLevelImpossibleReason: string | null;
   badgeClass: string;
 }
 
@@ -95,7 +133,81 @@ export interface GeneralData {
   gidi: GidiData;
 }
 
-export type PriorityClass = 'CLASSE_A' | 'CLASSE_B' | 'CLASSE_C' | 'CLASSE_D' | 'CLASSE_E' | '';
+export type NormativePriorityClass = 'CLASSE_A' | 'CLASSE_B' | 'CLASSE_C' | 'CLASSE_D';
+export type InternalNonPriorityClass = 'NON_CLASSIFICATO' | 'NON_PRIORITARIO';
+/**
+ * Classi normative Allegato VIII (CLASSE_A..CLASSE_D) e stati interni non normativi.
+ * L'eventuale valore storico 'CLASSE_E' presente in vecchi sopralluoghi salvati
+ * viene migrato automaticamente in ingresso verso 'NON_CLASSIFICATO'.
+ */
+export type PriorityClass = NormativePriorityClass | InternalNonPriorityClass | '';
+
+export type PriorityStructureSubtype =
+  | 'sanitaria_con_ricovero'
+  | 'sanitaria_senza_ricovero'
+  | 'ricettiva_alberghiera'
+  | 'campeggio'
+  | 'istituto_penitenziario'
+  | 'nave'
+  | 'stazione'
+  | 'aeroporto'
+  | 'ristorazione_pubblica_collettiva'
+  | 'mensa_aziendale'
+  | 'mensa_scolastica'
+  | 'caserma'
+  | 'istituto_istruzione_sport'
+  | 'palestra_centro_sportivo_fitness'
+  | 'centro_benessere_spa'
+  | 'altra_collettiva'
+  | 'non_prioritario'
+  | '';
+
+export interface PriorityClassDef {
+  id: NormativePriorityClass;
+  shortCode: 'A' | 'B' | 'C' | 'D';
+  title: string;
+  subtext: string;
+  obligation: string;
+  obblighiApplicabili: readonly string[];
+  raccomandazioni: readonly string[];
+  riferimentoNormativo: string;
+  condizioniParticolari?: string;
+  gidiObbligatorio: true;
+  badgeClass: string;
+}
+
+export interface PriorityStructureSubtypeDef {
+  id: Exclude<PriorityStructureSubtype, ''>;
+  label: string;
+  macroTipologiaSuggerita: StructureIdentification['tipologia'];
+  classeProposta: NormativePriorityClass | 'NON_PRIORITARIO';
+  riferimentoNormativo: string;
+  noteClassificazione: string;
+  condizioniParticolari?: string;
+}
+
+export interface PriorityClassificationSummary {
+  classeNormativa: NormativePriorityClass | InternalNonPriorityClass | '';
+  classeLabel: string;
+  isPrioritariaAllegatoVIII: boolean;
+  sottotipoId: PriorityStructureSubtype;
+  tipologiaStrutturaLabel: string;
+  classeProposta: NormativePriorityClass | 'NON_PRIORITARIO' | '';
+  classePropostaLabel: string;
+  propostaMotivazioneAutomatica: string;
+  confermataDaTecnico: boolean;
+  classificazioneModificataManualmente: boolean;
+  motivazioneRegistrata: string;
+  obblighiApplicabili: string[];
+  raccomandazioni: string[];
+  riferimentoNormativo: string;
+  condizioniParticolari: string[];
+  gidiRichiesto: boolean;
+  penitenziarioDerogaClasseD: boolean;
+  migrataDaStoricoClasseE: boolean;
+  classePrioritaStorica?: string;
+  notaDistinzioneRischio: string;
+}
 
 export interface RemfaRequirements {
   conformitaDm174: FourState;
@@ -108,8 +220,18 @@ export interface StructureIdentification {
   tipologia: 'collettivo' | 'industriale' | 'nosocomiale' | 'recettivo' | 'termale' | 'altro' | '';
   tipologiaAltro: string;
   classePriorita?: PriorityClass;
+  sottotipoPrioritario?: PriorityStructureSubtype;
+  classePrioritaProposta?: NormativePriorityClass | 'NON_PRIORITARIO' | '';
+  classePrioritaConfermata?: boolean;
+  classePrioritaMotivazione?: string;
+  classePrioritaDataVerifica?: string;
+  classePrioritaStorica?: string;
+  penitenziarioDerogaClasseD?: boolean;
   tabellaRiferimento?: 'TABELLA_6' | 'TABELLA_7' | 'TABELLA_8' | 'TABELLA_11' | 'LIMITE_100_UFCL' | '';
   repartiCriticiPartoAcqua?: FourState;
+  legionellaCasiSegnalati?: AnalyticalCasesState | '';
+  legionellaConfermaEsito?: AnalyticalConfirmationState | '';
+  legionellaMetodoLoDUfcL?: number | null;
   remfa?: RemfaRequirements;
   localiSanitariInImmobile: FourState;
   localiSanitariQuali: string;
@@ -309,8 +431,16 @@ export interface OtherMeasurementRow {
   puntoNote: string;
 }
 
+export type SampleSystemScope =
+  | 'IMPIANTO_IDRICO'
+  | 'TORRE_EVAPORATIVA'
+  | 'VASCA_IDROMASSAGGIO'
+  | 'REPARTO_CRITICO_PARTO'
+  | '';
+
 export interface LegionellaSamplingRow {
   id: string;
+  planPointId?: string;
   puntoPrelievo: string;
   circuito: 'ACS' | 'AFS' | '';
   tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento' | '';
@@ -318,8 +448,10 @@ export interface LegionellaSamplingRow {
   configurazione: 'con_terminale' | 'senza_terminale' | '';
   parametroRicercato?: 'legionella_pneumophila_sg1' | 'legionella_pneumophila_sg2_14' | 'legionella_spp' | '';
   valoreRilevato?: string; // UFC/L
-  limiteRiferimento?: string; // e.g. < 1000 UFC/L, < 100 UFC/L
+  limiteRiferimento?: string; // e.g. ≤ 100 UFC/L, < LoD
   esitoConformita?: 'conforme' | 'superamento' | 'in_attesa' | '';
+  impiantoAssociato?: SampleSystemScope;
+  metodoLoDUfcL?: number | null;
 }
 
 export interface LeadSamplingRow {
@@ -385,6 +517,126 @@ export interface DisinfectionKinetics {
   includiNelReport: boolean;
 }
 
+export type AnalyticalTableId =
+  | 'TABELLA_6'
+  | 'TABELLA_7'
+  | 'TABELLA_8'
+  | 'TABELLA_11'
+  | 'CRITICI_PARTO_ACQUA';
+
+export type AnalyticalCasesState = 'SI' | 'NO' | 'NON_VERIFICATO';
+
+export type AnalyticalConfirmationState =
+  | 'primo_rilievo'
+  | 'confermato'
+  | 'non_confermato'
+  | 'NON_SPECIFICATO';
+
+export type Table6BandId =
+  | 'SINO_100'
+  | 'TRA_101_1000'
+  | 'TRA_1001_10000'
+  | 'OLTRE_10000'
+  | 'NESSUN_CAMPIONE_VALIDO';
+
+export type Table7BandId =
+  | 'SINO_1000'
+  | 'TRA_1001_10000'
+  | 'TRA_10001_100000'
+  | 'OLTRE_100000'
+  | 'NESSUN_CAMPIONE_VALIDO';
+
+export type Table8BandId =
+  | 'SINO_100'
+  | 'TRA_101_1000'
+  | 'OLTRE_1000'
+  | 'NESSUN_CAMPIONE_VALIDO';
+
+export type Table11BandId =
+  | 'SINO_100'
+  | 'TRA_101_1000'
+  | 'TRA_1001_10000'
+  | 'OLTRE_10000'
+  | 'NESSUN_CAMPIONE_VALIDO';
+
+export type CriticalLodBandId =
+  | 'NON_RILEVABILE_LT_LOD'
+  | 'RILEVATA_GE_LOD'
+  | 'LOD_NON_DETERMINATO'
+  | 'NESSUN_CAMPIONE_VALIDO';
+
+export type AnalyticalBandId =
+  | Table6BandId
+  | Table7BandId
+  | Table8BandId
+  | Table11BandId
+  | CriticalLodBandId;
+
+export interface Table8SeparatedActions {
+  verificaMisureControllo: string[];
+  necessitaRicampionamento: {
+    richiesto: boolean;
+    dettaglio: string;
+  };
+  necessitaRevisioneValutazione: {
+    richiesto: boolean;
+    dettaglio: string;
+  };
+  sospensioneUtilizzoGestioneQualificata: {
+    richiestaSospensioneImmediata: boolean;
+    condizioniRiapertura?: string;
+    dettaglio: string;
+  };
+}
+
+export interface AnalyticalEvaluationInput {
+  rows: LegionellaSamplingRow[];
+  presenzaCasi?: AnalyticalCasesState | boolean;
+  confermaRisultato?: AnalyticalConfirmationState | boolean;
+  metodoLoDUfcL?: number | null;
+}
+
+export interface AnalyticalTableEvaluation {
+  tabellaApplicata: AnalyticalTableId;
+  tabellaTitolo: string;
+  fasciaConcentrazione: AnalyticalBandId;
+  fasciaLabel: string;
+  concentrazioneMassimaRilevataUfcL: number | null;
+  numeroCampioniTotali: number;
+  numeroCampioniValidi: number;
+  numeroCampioniInAttesa: number;
+  numeroCampioniPositivi: number;
+  percentualePositivita: number;
+  presenzaCasi: AnalyticalCasesState;
+  confermaRisultato: AnalyticalConfirmationState;
+  sogliaPrevalenzaRiferimento?: number;
+  sogliaPrevalenzaSuperata: boolean;
+  paritaEsattaSogliaPrevalenza?: boolean;
+  richiedeValutazioneManuale: boolean;
+  motivoValutazioneManuale?: string;
+  esitoInterpretazione: string;
+  severitaEsito:
+    | 'CONFORME'
+    | 'ATTENZIONE'
+    | 'AZIONE_RICHIESTA'
+    | 'CRITICO'
+    | 'VALUTAZIONE_MANUALE'
+    | 'IN_ATTESA';
+  azioniControllo: string[];
+  raccomandazioniTecniche: string[];
+  avvertenze: string[];
+  riferimentoNormativo: string;
+  vascaDettaglio?: Table8SeparatedActions;
+  distribuzioneFasce?: Record<string, number>;
+}
+
+export interface MultiPlantAnalyticalEvaluation {
+  valutazionePrincipale: AnalyticalTableEvaluation;
+  valutazioniSecondarie: AnalyticalTableEvaluation[];
+  notaSelezioneTabella: string;
+  conflittoTabellaImpianto: boolean;
+}
+
 export interface LotPrevalenceAssessment {
   totaleCampioni: number;
   positiviConta: number;
@@ -394,25 +646,71 @@ export interface LotPrevalenceAssessment {
   tabellaApplicata: string;
   giudizioPrevalenza: string;
   azioniRichieste: string[];
+  richiedeValutazioneManuale?: boolean;
+  analyticalEvaluation?: AnalyticalTableEvaluation;
 }
 
 export interface ThreeStageRiskNode {
   nodoId: string;
+  // Fase 1 — Identificazione e Rischio Iniziale
+  sistemaInteressato?: string;
+  componente?: string;
+  pericolo?: string;
+  eventoPericoloso?: string;
+  fontePericolo?: string;
+  modalitaEsposizione?: string;
+  evidenzaIniziale?: string;
   nomeNodo: string;
   descrizionePericolo: string;
-  probabilitaIniziale: number;
-  gravitaIniziale: number;
-  rischioIniziale: number;
-  livelloIniziale: 'BASSO' | 'MEDIO' | 'ALTO';
+  probabilitaIniziale: number | null;
+  gravitaIniziale: number | null;
+  motivazioneIniziale?: string;
+  rischioIniziale: number | null;
+  livelloIniziale: IstisanRiskLevel;
+  // Fase 2 — Valutazione delle misure di controllo esistenti
   misuraControllo: string;
-  efficaciaControlloC: number;
-  probabilitaResidua?: number;
-  rischioResiduo: number;
-  livelloResiduo: 'BASSO' | 'MEDIO' | 'ALTO';
+  descrizioneMisura?: string;
+  evidenzaDocumentaleMisura?: string;
+  evidenzaStrumentaleMisura?: string;
+  ultimaVerificaMisura?: string;
+  frequenzaMonitoraggioMisura?: string;
+  responsabileMisura?: string;
+  giudizioEfficaciaMisura?: ControlMeasureEffectiveness;
+  motivazioneGiudizioMisura?: string;
+  /** True solo se il giudizio EFFICACE è supportato da evidenza documentale/strumentale, data verifica e motivazione. */
+  efficaciaConEvidenza?: boolean;
+  misuraValidazioneAvvisi?: string[];
+  /** @deprecated Campo storico mantenuto solo per migrazione; non applica abbattimenti automatici. */
+  efficaciaControlloC?: number;
+  // Fase 3A — Rivalutazione del rischio (attribuita manualmente dal tecnico, senza riduzioni automatiche)
+  probabilitaRivalutata?: number | null;
+  gravitaRivalutata?: number | null;
+  motivazioneRivalutazione?: string;
+  evidenzeRivalutazione?: string;
+  /** Punteggio e livello rivalutato (Fase 3A) mantenuti distinti dal rischio iniziale (Fase 1) e atteso (Fase 3B). */
+  rischioRivalutato?: number | null;
+  livelloRivalutato?: IstisanRiskLevel;
+  /** Alias di compatibilità per probabilitaRivalutata / rischioRivalutato / livelloRivalutato */
+  probabilitaResidua?: number | null;
+  rischioResiduo: number | null;
+  livelloResiduo: IstisanRiskLevel;
+  // Fase 3B — Rischio atteso dopo le azioni di miglioramento (valutazione previsionale)
   azioneMiglioramento: string;
-  probabilitaPostIntervento?: number;
-  rischioPostIntervento: number;
-  livelloPostIntervento: 'BASSO' | 'MEDIO' | 'ALTO';
+  responsabileMiglioramento?: string;
+  scadenzaMiglioramento?: string;
+  statoAttuazioneMiglioramento?: ImprovementImplementationStatus;
+  probabilitaPostIntervento?: number | null;
+  gravitaPostIntervento?: number | null;
+  motivazioneRischioAtteso?: string;
+  rischioPostIntervento: number | null;
+  livelloPostIntervento: IstisanRiskLevel;
+  rischioAttesoNonAncoraRaggiunto?: boolean;
+  // Completezza per singolo evento
+  valutazioneCompleta?: boolean;
+  campiMancantiValutazione?: string[];
+  etichettaCompletezza?: string;
+  /** Marcatore interno per gli esempi didattici: gli esempi non vanno mai inclusi nel DVR né nel Word. */
+  isExample?: boolean;
 }
 
 export interface MaterialBiocideCompatibilityItem {
@@ -621,6 +919,31 @@ export interface TmvMaintenanceEvaluation {
   correlationSummary: string;
 }
 
+export type SamplingPlanCategory = 'minimo' | 'raccomandato' | 'aggiuntivo';
+export type SamplingPointRole = 'minimo_impianto' | 'sentinella' | 'speciale' | 'tecnico';
+export type SamplingPointStatus = 'programmato' | 'eseguito' | 'escluso';
+
+export interface CustomSamplingPointInput {
+  id: string;
+  codice?: string;
+  sistema: 'ACS' | 'AFS' | 'IMPIANTI_SPECIALI' | 'ALTRO';
+  ubicazione: string;
+  circuito: 'ACS' | 'AFS' | '';
+  tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento';
+  configurazione: 'con_terminale' | 'senza_terminale';
+  parametroRicercato: 'legionella_spp' | 'legionella_pneumophila_sg1' | 'legionella_pneumophila_sg2_14';
+  limiteRiferimento: string;
+  motivazione: string;
+  fonteNormativaTecnica?: string;
+  noteTecnico?: string;
+}
+
+export interface SamplingPointTechnicianOverride {
+  escluso?: boolean;
+  motivoEsclusione?: string;
+  noteTecnico?: string;
+}
+
 export interface SamplingCalculatorConfig {
   usaParametriAutomatici: boolean;
   numeroImpiantiAcs: number;
@@ -641,26 +964,44 @@ export interface SamplingCalculatorConfig {
   includiPuntiCriticiRilievi: boolean;
   includiPiomboDls18: boolean;
   noteMetodologiche?: string;
+  /** Punti aggiuntivi definiti dal tecnico con motivazione esplicita */
+  puntiAggiuntiviTecnico?: CustomSamplingPointInput[];
+  /** Override per esclusioni motivate e note del tecnico sui singoli punti (chiave: point.id) */
+  overridePuntiTecnico?: Record<string, SamplingPointTechnicianOverride>;
 }
 
 export interface RecommendedSamplingPoint {
   id: string;
   codice: string;
+  sistema: string;
+  ubicazione: string;
   categoria: 'ACS' | 'AFS' | 'IMPIANTI_SPECIALI' | 'CRITICITA';
   categoriaLabel: string;
+  /** Distinzione fondamentale: 'minimo' (fonte normativa/tecnica), 'raccomandato' (linea guida), 'aggiuntivo' (tecnico) */
+  categoriaPiano: SamplingPlanCategory;
+  /** Distinzione tra punto minimo d'impianto (mandata/ricircolo/fondo) e punto sentinella (terminale rappresentativo) */
+  ruoloPunto: SamplingPointRole;
   etichettaPunto: string;
   circuito: 'ACS' | 'AFS' | '';
   tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento';
   configurazione: 'con_terminale' | 'senza_terminale';
   parametroRicercato: 'legionella_spp' | 'legionella_pneumophila_sg1' | 'legionella_pneumophila_sg2_14';
   limiteRiferimento: string;
+  /** True SOLO se categoriaPiano === 'minimo' (espressamente richiesto dalla fonte) */
   obbligatorioNorma: boolean;
   motivazione: string;
+  fonteNormativaTecnica: string;
+  /** Stato operativo: 'programmato' | 'eseguito' | 'escluso' */
+  stato: SamplingPointStatus;
+  motivoEsclusione?: string;
+  noteTecnico: string;
+  isCustomTecnico?: boolean;
 }
 
 export interface SamplingCalculationLine {
   id: string;
   categoria: 'ACS' | 'AFS' | 'IMPIANTI_SPECIALI' | 'CRITICITA' | 'PIOMBO';
+  categoriaPiano: SamplingPlanCategory;
   titolo: string;
   formula: string;
   punti: number;
@@ -703,6 +1044,11 @@ export interface SamplingGlobalSummary {
 
 export interface SamplingPointsPlan {
   effectiveInputs: SamplingCalculatorConfig;
+  /** True se in modalità automatica mancano dati di configurazione impianto essenziali in Sez. 3 */
+  configurazioneIncompleta: boolean;
+  campiConfigurazioneIncompleti: string[];
+  /** Stato impianti rilevati */
+  impiantiAssenti: boolean;
   minimoNormativoAcs: number;
   estensioniDimensioneAcs: number;
   totaleAcs: number;
@@ -711,16 +1057,40 @@ export interface SamplingPointsPlan {
   totaleAfs: number;
   totaleImpiantiSpeciali: number;
   totaleCriticitaRilievi: number;
+  /** 1. Numero minimo effettivamente previsto dalla fonte (punti attivi, al netto di eventuali esclusioni) */
   totaleMinimoNormativo: number;
+  /** Minimo teorico dalla fonte prima di eventuali esclusioni motivate del tecnico */
+  totaleMinimoFonteTeorico: number;
+  /** 2. Campioni raccomandati dalla linea guida (in aggiunta al minimo, attivi) */
+  totaleRaccomandatoAggiuntivo: number;
+  /** 3. Campioni aggiuntivi individuati dal tecnico con motivazione (attivi) */
+  totaleAggiuntiviTecnico: number;
+  /** Totale punti esclusi con motivazione dal tecnico */
+  totaleEsclusi: number;
+  /** Totale punti attivi nel piano (minimo + raccomandato + aggiuntivo tecnico). Alias retrocompatibile di totalePianificatiAttivi */
   totaleConsigliato: number;
+  totalePianificatiAttivi: number;
+  /** Distinzione ruolo: punti minimi d'impianto (mandata, ricircolo, fondo accumuli/serbatoi) vs punti sentinella */
+  totalePuntiMinimiImpianto: number;
+  totalePuntiSentinella: number;
   puntiPiomboConsigliati: number;
   motivazionePiombo: string;
   tabellaApplicata: string;
   frequenzaMonitoraggio: string;
   motivazioneFrequenza: string;
+  /** Righe inserite/pianificate nella tabella 8.8 (possono essere ancora in attesa di prelievo) */
   puntiInseritiSez88: number;
+  /** Campioni effettivamente prelevati/eseguiti in Sez. 8.8 (con temperatura, valore rilevato o esito definitivo) */
+  campioniRealmentePrelevati: number;
+  /** Campioni in Sez. 8.8 con referto analitico compilato */
+  campioniConReferto: number;
+  /** Punti del piano nello stato 'eseguito' */
+  puntiPianoEseguiti: number;
+  /** Punti del piano nello stato 'programmato' */
+  puntiPianoProgrammati: number;
   puntiPiomboInseritiSez88: number;
   coperturaPercentuale: number;
+  coperturaEseguitiPercentuale: number;
   scostamentoMinimo: number;
   scostamentoConsigliato: number;
   vociCalcolo: SamplingCalculationLine[];

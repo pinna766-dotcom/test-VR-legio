@@ -6,6 +6,8 @@ import {
   calculateIstisanRisk,
   calculatePlantRisk,
   calculateSamplingPointsPlan,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
@@ -160,13 +162,15 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
 
   // --- SEZIONE 2: IDENTIFICAZIONE DELLA STRUTTURA ---
   const tipologiaLabelMap: Record<string, string> = {
-    collettivo: 'Ad uso collettivo (Tabella 6)',
-    industriale: 'Industriale (Tabella 6)',
-    nosocomiale: 'Nosocomiale o sanitaria (ospedale, casa di cura, RSA, ambulatorio) → TABELLA 11',
-    recettivo: 'Recettivo (albergo, campeggio, B&B) (Tabella 6)',
-    termale: 'Termale (Tabella 6)',
+    collettivo: 'Ad uso collettivo',
+    industriale: 'Industriale',
+    nosocomiale: 'Nosocomiale o sanitaria (ospedale, casa di cura, RSA, ambulatorio)',
+    recettivo: 'Recettivo (albergo, campeggio, B&B)',
+    termale: 'Termale',
     altro: 'Altro'
   };
+
+  const priorityInfo = evaluateStructurePriorityClassification(data);
 
   autoTable(doc, {
     startY: currentY,
@@ -174,9 +178,17 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     body: [
       [
         { content: 'Tipologia di struttura:', styles: { fontStyle: 'bold', cellWidth: 40 } },
-        { content: tipologiaLabelMap[data.structure.tipologia] || data.structure.tipologia || '—', styles: { cellWidth: 55 } },
-        { content: 'Classe Priorità All. VIII:', styles: { fontStyle: 'bold', cellWidth: 40 } },
-        { content: `${data.structure.classePriorita || 'Non assegnata'} (Tab: ${data.structure.tabellaRiferimento || 'Non assegnata'})`, styles: { cellWidth: 47, fontStyle: 'bold' } }
+        { content: priorityInfo.tipologiaStrutturaLabel || tipologiaLabelMap[data.structure.tipologia] || '—', styles: { cellWidth: 55 } },
+        { content: 'Classe Normativa All. VIII:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        { content: `${priorityInfo.classeLabel} (Tab: ${data.structure.tabellaRiferimento || 'Non assegnata'}) · ${priorityInfo.confermataDaTecnico ? 'Confermata' : 'Da confermare'}`, styles: { cellWidth: 47, fontStyle: 'bold' } }
+      ],
+      [
+        { content: 'Obblighi e Raccomandazioni:', styles: { fontStyle: 'bold' } },
+        { content: `Obblighi: ${priorityInfo.obblighiApplicabili.join('; ') || '—'}${priorityInfo.raccomandazioni.length > 0 ? ' | Raccomandazioni: ' + priorityInfo.raccomandazioni.join('; ') : ''}`, colSpan: 3 }
+      ],
+      [
+        { content: 'Riferimento / Motivazione:', styles: { fontStyle: 'bold' } },
+        { content: `${priorityInfo.riferimentoNormativo}${priorityInfo.motivazioneRegistrata ? ' — Motivazione: ' + priorityInfo.motivazioneRegistrata : ''}${priorityInfo.condizioniParticolari.length > 0 ? ' — Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : ''}`, colSpan: 3 }
       ],
       [
         { content: 'Locali sanitari in immobile non sanitario:', styles: { fontStyle: 'bold' } },
@@ -452,54 +464,39 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     return [71, 85, 105];
   };
 
+  const formatPdfRiskEsito = (ev: typeof riskAf): string => {
+    if (ev.definitiveLevelImpossible) {
+      return ev.provisionalLevelLabel
+        ? `NON ATTRIBUIBILE (${ev.completionPercentage}%)\nProvv.: ${ev.provisionalLevelLabel}`
+        : `NON ATTRIBUIBILE (${ev.completionPercentage}%)`;
+    }
+    return ev.levelLabel;
+  };
+
+  const buildPdfRiskRow = (label: string, ev: typeof riskAf) => [
+    { content: label, styles: { fontStyle: 'bold' as const } },
+    { content: String(ev.siCount), styles: { halign: 'center' as const } },
+    { content: String(ev.noCount), styles: { halign: 'center' as const, fontStyle: 'bold' as const, textColor: ev.noCount > 0 ? [185, 28, 28] as [number, number, number] : [30, 41, 59] as [number, number, number] } },
+    { content: String(ev.naCount), styles: { halign: 'center' as const } },
+    { content: String(ev.nonVerificatoCount), styles: { halign: 'center' as const, fontStyle: ev.nonVerificatoCount > 0 ? 'bold' as const : 'normal' as const, textColor: ev.nonVerificatoCount > 0 ? [180, 83, 9] as [number, number, number] : [71, 85, 105] as [number, number, number] } },
+    { content: `${ev.completionPercentage}%`, styles: { halign: 'center' as const } },
+    { content: ev.noCodes.length > 0 ? ev.noCodes.join(', ') : (ev.nonVerificatoCount > 0 ? 'Verifica incompleta' : 'Nessuna criticità'), styles: { textColor: ev.noCodes.length > 0 ? [185, 28, 28] as [number, number, number] : [71, 85, 105] as [number, number, number] } },
+    { content: formatPdfRiskEsito(ev), styles: { fontStyle: 'bold' as const, halign: 'center' as const, fillColor: getRiskRowBg(ev.level), textColor: getRiskRowText(ev.level) } }
+  ];
+
   autoTable(doc, {
     startY: currentY,
-    head: [['Impianto Valutato', 'Totale NO', 'Totale SI', 'Totale N.A.', 'Codici con Criticità («NO»)', 'Livello di Rischio Attribuito']],
+    head: [['Impianto Valutato', 'SI', 'NO (+1)', 'N.A.', 'Non verif.', 'Compl.', 'Codici «NO»', 'Livello Attribuito / Stato']],
     body: [
-      [
-        { content: 'Acqua fredda sanitaria (FR.AF — 6 voci)', styles: { fontStyle: 'bold' } },
-        { content: String(riskAf.noCount), styles: { halign: 'center', fontStyle: 'bold', textColor: riskAf.noCount > 0 ? [185, 28, 28] : [30, 41, 59] } },
-        { content: String(riskAf.siCount), styles: { halign: 'center' } },
-        { content: String(riskAf.naCount), styles: { halign: 'center' } },
-        { content: riskAf.noCodes.length > 0 ? riskAf.noCodes.join(', ') : 'Nessuna criticità', styles: { textColor: riskAf.noCodes.length > 0 ? [185, 28, 28] : [71, 85, 105] } },
-        { content: riskAf.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAf.level), textColor: getRiskRowText(riskAf.level) } }
-      ],
-      [
-        { content: 'Acqua calda sanitaria (FR.AC — 7 voci)', styles: { fontStyle: 'bold' } },
-        { content: String(riskAc.noCount), styles: { halign: 'center', fontStyle: 'bold', textColor: riskAc.noCount > 0 ? [185, 28, 28] : [30, 41, 59] } },
-        { content: String(riskAc.siCount), styles: { halign: 'center' } },
-        { content: String(riskAc.naCount), styles: { halign: 'center' } },
-        { content: riskAc.noCodes.length > 0 ? riskAc.noCodes.join(', ') : 'Nessuna criticità', styles: { textColor: riskAc.noCodes.length > 0 ? [185, 28, 28] : [71, 85, 105] } },
-        { content: riskAc.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAc.level), textColor: getRiskRowText(riskAc.level) } }
-      ],
-      [
-        { content: 'Torri evaporative (FR.TC — 3 voci)', styles: { fontStyle: 'bold' } },
-        { content: String(riskTc.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
-        { content: String(riskTc.siCount), styles: { halign: 'center' } },
-        { content: String(riskTc.naCount), styles: { halign: 'center' } },
-        { content: riskTc.noCodes.length > 0 ? riskTc.noCodes.join(', ') : 'Nessuna criticità' },
-        { content: riskTc.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskTc.level), textColor: getRiskRowText(riskTc.level) } }
-      ],
-      [
-        { content: 'Impianti aeraulici (FR.IA — 2 voci)', styles: { fontStyle: 'bold' } },
-        { content: String(riskIa.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
-        { content: String(riskIa.siCount), styles: { halign: 'center' } },
-        { content: String(riskIa.naCount), styles: { halign: 'center' } },
-        { content: riskIa.noCodes.length > 0 ? riskIa.noCodes.join(', ') : 'Nessuna criticità' },
-        { content: riskIa.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskIa.level), textColor: getRiskRowText(riskIa.level) } }
-      ],
-      [
-        { content: 'Altri impianti idrici (Riuniti, Piscine, Idromassaggio, Irrigazione, Fontane)', styles: { fontStyle: 'bold' } },
-        { content: String(riskAltri.noCount), styles: { halign: 'center', fontStyle: 'bold' } },
-        { content: String(riskAltri.siCount), styles: { halign: 'center' } },
-        { content: String(riskAltri.naCount), styles: { halign: 'center' } },
-        { content: riskAltri.noCodes.length > 0 ? riskAltri.noCodes.join(', ') : 'Nessuna criticità' },
-        { content: riskAltri.levelLabel, styles: { fontStyle: 'bold', halign: 'center', fillColor: getRiskRowBg(riskAltri.level), textColor: getRiskRowText(riskAltri.level) } }
-      ]
+      buildPdfRiskRow('Acqua fredda sanitaria (FR.AF — 6 voci)', riskAf),
+      buildPdfRiskRow('Acqua calda sanitaria (FR.AC — 7 voci)', riskAc),
+      buildPdfRiskRow('Torri evaporative (FR.TC — 3 voci)', riskTc),
+      buildPdfRiskRow('Impianti aeraulici (FR.IA — 2 voci)', riskIa),
+      buildPdfRiskRow('Altri impianti idrici (FR.ALTRI — 5 voci)', riskAltri)
     ],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 1.8 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    styles: { fontSize: 6.6, cellPadding: 1.5 },
+    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
 
@@ -508,7 +505,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(6.8);
   doc.setTextColor(100, 116, 139);
-  doc.text('Nota tassativa: Il livello di rischio si attribuisce separatamente per ciascun impianto; non si fa la media e non si somma il totale.', margin, currentY);
+  doc.text('Nota tassativa Allegato 12 LG 2015: Il livello si attribuisce separatamente per impianto (distinto dalla matrice ISTISAN 22/32). In presenza di voci non verificate non è attribuibile un livello definitivo.', margin, currentY);
 
   // --- VALUTAZIONE DEL RISCHIO RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 ---
   const istisan = calculateIstisanRisk(data);
@@ -527,36 +524,40 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   currentY += 3;
 
   const istisanBg: [number, number, number] =
-    istisan.livelloRischio === 'ALTO' ? [254, 226, 226] :
-    istisan.livelloRischio === 'MEDIO' ? [254, 243, 199] : [236, 253, 245];
+    istisan.livelloRischio === 'ELEVATO' ? [254, 226, 226] :
+    istisan.livelloRischio === 'ALTO' ? [255, 237, 213] :
+    istisan.livelloRischio === 'MEDIO' ? [254, 243, 199] :
+    istisan.livelloRischio === 'BASSO' ? [236, 253, 245] : [241, 245, 249];
   const istisanText: [number, number, number] =
-    istisan.livelloRischio === 'ALTO' ? [185, 28, 28] :
-    istisan.livelloRischio === 'MEDIO' ? [180, 83, 9] : [4, 120, 87];
+    istisan.livelloRischio === 'ELEVATO' ? [185, 28, 28] :
+    istisan.livelloRischio === 'ALTO' ? [194, 65, 12] :
+    istisan.livelloRischio === 'MEDIO' ? [180, 83, 9] :
+    istisan.livelloRischio === 'BASSO' ? [4, 120, 87] : [71, 85, 105];
 
   autoTable(doc, {
     startY: currentY,
     head: [[
-      { content: 'Metodo Semi-Quantitativo ISTISAN 22/32: Rischio (R) = Probabilità (P) x Gravità (G)', colSpan: 4 }
+      { content: 'Matrice ISTISAN 22/32 Tabella 6 (Supporto Tecnico): P x G -> Basso / Medio / Alto / Elevato', colSpan: 4 }
     ]],
     body: [
       [
-        { content: 'Probabilità di accadimento (P):', styles: { fontStyle: 'bold', cellWidth: 50 } },
-        { content: `Livello ${istisan.probabilitaEffettiva} / 5 ${istisan.hasOverride ? '(con override)' : '(calcolata dai rilievi)'}`, styles: { cellWidth: 45 } },
-        { content: 'Gravità / Vulnerabilità (G):', styles: { fontStyle: 'bold', cellWidth: 45 } },
-        { content: `Livello ${istisan.gravitaEffettiva} / 5 ${data.structure.tipologia === 'nosocomiale' || data.structure.utenzaFragile === 'SI' ? '(Utenza ad elevata vulnerabilità)' : ''}`, styles: { cellWidth: 42 } }
+        { content: 'Probabilità (P):', styles: { fontStyle: 'bold', cellWidth: 50 } },
+        { content: istisan.probabilitaEffettiva !== null ? `Livello ${istisan.probabilitaEffettiva} / 5 ${istisan.hasOverride ? '(giudizio di sintesi)' : '(da evento più critico)'}` : 'Da attribuire', styles: { cellWidth: 45 } },
+        { content: 'Gravità (G):', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: istisan.gravitaEffettiva !== null ? `Livello ${istisan.gravitaEffettiva} / 5` : 'Da attribuire', styles: { cellWidth: 42 } }
       ],
       [
-        { content: 'Punteggio di Rischio Complessivo (R):', styles: { fontStyle: 'bold' } },
-        { content: `${istisan.punteggioRischio} / 25  (P: ${istisan.probabilitaEffettiva} x G: ${istisan.gravitaEffettiva})`, styles: { fontStyle: 'bold' } },
-        { content: 'Livello di Rischio Rilevato:', styles: { fontStyle: 'bold' } },
+        { content: 'Rischio (R = P x G):', styles: { fontStyle: 'bold' } },
+        { content: istisan.punteggioRischio !== null ? `${istisan.punteggioRischio} / 25  (P: ${istisan.probabilitaEffettiva} x G: ${istisan.gravitaEffettiva})` : 'Valutazione incompleta', styles: { fontStyle: 'bold' } },
+        { content: 'Esito Matrice:', styles: { fontStyle: 'bold' } },
         {
           content: istisan.livelloLabel,
           styles: { fontStyle: 'bold', fillColor: istisanBg, textColor: istisanText, halign: 'center' }
         }
       ],
       [
-        { content: 'Giudizio sintetico di sicurezza:', styles: { fontStyle: 'bold' } },
-        { colSpan: 3, content: istisan.giudizioSintetico }
+        { content: 'Nota di sintesi:', styles: { fontStyle: 'bold' } },
+        { colSpan: 3, content: `${istisan.worstEventSummary} ${istisan.giudizioSintetico}` }
       ]
     ],
     theme: 'grid',
@@ -570,21 +571,21 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   const hazardRows = istisan.pericoli.map((p) => [
     { content: p.title, styles: { fontStyle: 'bold', cellWidth: 62 } },
     {
-      content: `${p.level} (${p.score}/5)`,
+      content: `${p.level} (${p.score} rilievi)`,
       styles: {
         halign: 'center',
         fontStyle: 'bold',
-        cellWidth: 24,
-        fillColor: p.level === 'ALTO' ? [254, 226, 226] : p.level === 'MEDIO' ? [254, 243, 199] : [236, 253, 245],
-        textColor: p.level === 'ALTO' ? [185, 28, 28] : p.level === 'MEDIO' ? [180, 83, 9] : [4, 120, 87]
+        cellWidth: 28,
+        fillColor: p.level === 'ELEVATO' ? [254, 226, 226] : p.level === 'ALTO' ? [255, 237, 213] : p.level === 'MEDIO' ? [254, 243, 199] : p.level === 'BASSO' ? [236, 253, 245] : [241, 245, 249],
+        textColor: p.level === 'ELEVATO' ? [185, 28, 28] : p.level === 'ALTO' ? [194, 65, 12] : p.level === 'MEDIO' ? [180, 83, 9] : p.level === 'BASSO' ? [4, 120, 87] : [71, 85, 105]
       }
     },
-    { content: p.criticalPoints.join('; '), styles: { cellWidth: 96 } }
+    { content: p.criticalPoints.join('; '), styles: { cellWidth: 92 } }
   ]);
 
   autoTable(doc, {
     startY: currentY,
-    head: [['Pericolo Identificato (ISTISAN 22/32)', 'Livello', 'Punti Critici Rilevati in Sito']],
+    head: [['Dominio di Pericolo (ISTISAN 22/32)', 'Esito', 'Rilievi e Punti Critici Accertati']],
     body: hazardRows as RowInput[],
     theme: 'grid',
     styles: { fontSize: 6.8, cellPadding: 1.4 },
@@ -819,7 +820,11 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
-  const dimText = `Dimensionamento automatico: minimo normativo ${samplingPlan.totaleMinimoNormativo} p.ti · consigliati ${samplingPlan.totaleConsigliato} p.ti (ACS ${samplingPlan.totaleAcs}, AFS ${samplingPlan.totaleAfs}, Speciali ${samplingPlan.totaleImpiantiSpeciali}, Criticità ${samplingPlan.totaleCriticitaRilievi}) · Frequenza: ${samplingPlan.frequenzaMonitoraggio}`;
+  const dimText = samplingPlan.configurazioneIncompleta
+    ? `Piano di campionamento: configurazione Sez. 3 incompleta (${samplingPlan.campiConfigurazioneIncompleti.length} campi da confermare) — nessun minimo forzato.`
+    : samplingPlan.impiantiAssenti
+      ? `Piano di campionamento: nessun impianto attivo dichiarato (0 punti pianificati).`
+      : `Piano di campionamento: min. fonte ${samplingPlan.totaleMinimoNormativo} · racc. LG ${samplingPlan.totaleRaccomandatoAggiuntivo} · agg. tecnico ${samplingPlan.totaleAggiuntiviTecnico}${samplingPlan.totaleEsclusi > 0 ? ` · esclusi ${samplingPlan.totaleEsclusi}` : ''} · piano attivo ${samplingPlan.totalePianificatiAttivi} p.ti (ACS ${samplingPlan.totaleAcs}, AFS ${samplingPlan.totaleAfs}, Speciali ${samplingPlan.totaleImpiantiSpeciali}) · Prelevati reali: ${samplingPlan.campioniRealmentePrelevati} · Frequenza: ${samplingPlan.frequenzaMonitoraggio}`;
   const dimLines = doc.splitTextToSize(dimText, contentWidth);
   doc.text(dimLines, margin, currentY);
   currentY += dimLines.length * 3.2 + 1.5;
@@ -846,6 +851,37 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
     margin: { left: margin, right: margin }
   });
+
+  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data);
+  const allAnalytical = [analyticalMulti.valutazionePrincipale, ...analyticalMulti.valutazioniSecondarie];
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+  for (const ev of allAnalytical) {
+    if (currentY > pageHeight - 40) {
+      doc.addPage();
+      currentY = 16;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(30, 41, 59);
+    doc.text(`${ev.tabellaTitolo} — ${ev.fasciaLabel} [${ev.severitaEsito}]`, margin, currentY);
+    currentY += 3.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.6);
+    doc.setTextColor(71, 85, 105);
+    const evParts = [
+      `Validi: ${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}, Positivi: ${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%), Casi: ${ev.presenzaCasi}, Conferma: ${ev.confermaRisultato}.`,
+      ev.esitoInterpretazione,
+      ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `VALUTAZIONE MANUALE: ${ev.motivoValutazioneManuale}` : '',
+      ev.vascaDettaglio
+        ? `Verifica: ${ev.vascaDettaglio.verificaMisureControllo.join(' ')} | Ricampionamento: ${ev.vascaDettaglio.necessitaRicampionamento.dettaglio} | Revisione VR: ${ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio} | Sospensione/Personale qualificato: ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}`
+        : ev.azioniControllo.length > 0
+          ? `Azioni: ${ev.azioniControllo.join(' ')}`
+          : ''
+    ].filter(Boolean).join(' ');
+    const evLines = doc.splitTextToSize(evParts, contentWidth);
+    doc.text(evLines, margin, currentY);
+    currentY += evLines.length * 3.1 + 2;
+  }
 
   // 8-ter Check-list TMV e Miscelatori
   const tmvEval = evaluateTmvMaintenance(data);

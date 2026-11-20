@@ -29,7 +29,7 @@ import {
                 Presenza e Verifica Manutenzione TMV / Miscelatori (Sez. 7 B10 · LG 2015 · UNI EN 1111/1287)
               </div>
               <p class="text-[11px] text-stone-600 mt-0.5 max-w-3xl">
-                I miscelatori termostatici generano acqua tiepida (38–43 °C) nell'intervallo ideale di proliferazione di <em>Legionella</em>: ogni non conformità manutentiva (tratto a valle &gt; 2 m, filtri intasati, trafilamento ritegno o test fail-safe assente) incrementa automaticamente il punteggio della Matrice di Rischio ISTISAN 5×5 e aggiorna il Nodo 5 della Matrice PSA a 3 Stadi.
+                I miscelatori termostatici generano acqua tiepida (38–43 °C) nell'intervallo ideale di proliferazione di <em>Legionella</em>: ogni non conformità manutentiva (tratto a valle &gt; 2 m, filtri intasati, trafilamento ritegno o test fail-safe assente) viene tracciata e sincronizzata come evidenza sull'evento Terminali (Nodo 5) in Sezione 6 per la valutazione motivata del tecnico.
               </p>
             </div>
           </div>
@@ -122,25 +122,25 @@ import {
           </div>
         </div>
 
-        <!-- KPI 2: Contributo Matrice ISTISAN 5x5 -->
+        <!-- KPI 2: Matrice ISTISAN 22/32 -->
         <div class="p-4 rounded-xl border border-slate-900 bg-slate-900 text-white flex flex-col justify-between gap-2">
           <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-300 font-semibold">
-            <span>Matrice ISTISAN 5×5</span>
+            <span>Matrice ISTISAN 22/32</span>
             <mat-icon class="text-base! text-amber-400">analytics</mat-icon>
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <div>
-              <span class="text-2xl font-black font-mono tabular-nums">
-                +{{ evaluation().deltaProbPoints.toFixed(2) }}
+              <span class="text-xl font-black font-mono tabular-nums">
+                {{ evaluation().noCount }} NO
               </span>
-              <span class="text-xs text-slate-300 ml-1">p.ti Prob.</span>
+              <span class="text-xs text-slate-300 ml-1">· {{ evaluation().criticalDevices }} crit.</span>
             </div>
             <div class="text-right">
               <div class="text-xs font-mono tabular-nums font-bold text-emerald-300">
-                R = {{ istisan().punteggioRischio }}/25
+                R = {{ istisan().punteggioRischio !== null ? istisan().punteggioRischio + '/25' : 'Incompleto' }}
               </div>
               <div class="text-[10px] text-slate-300">
-                P={{ istisan().probabilitaEffettiva }} × G={{ istisan().gravitaEffettiva }}
+                P={{ istisan().probabilitaEffettiva ?? '—' }} × G={{ istisan().gravitaEffettiva ?? '—' }}
               </div>
             </div>
           </div>
@@ -150,18 +150,18 @@ import {
           </div>
         </div>
 
-        <!-- KPI 3: Correlazione Matrice PSA 3 Stadi (Nodo 5) -->
+        <!-- KPI 3: Evidenze Evento Terminali (Nodo 5) -->
         <div class="p-4 rounded-xl border border-stone-200 bg-white flex flex-col justify-between gap-2">
           <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-stone-500 font-semibold">
-            <span>Nodo 5 PSA 3-Stadi</span>
+            <span>Evidenze Nodo 5 (Sez. 6)</span>
             <mat-icon class="text-base! text-slate-700">table_chart</mat-icon>
           </div>
           <div class="flex items-baseline gap-3 font-mono tabular-nums">
             <div class="text-sm font-bold text-slate-900">
-              P₀ sug.: <span class="text-lg font-black">{{ evaluation().suggestedThreeStageP0 }}/5</span>
+              Check: <span class="text-base font-black">{{ evaluation().siCount }} Sì / {{ evaluation().noCount }} No</span>
             </div>
-            <div class="text-sm font-bold text-slate-900">
-              Barriera C: <span class="text-lg font-black">{{ evaluation().suggestedThreeStageC }}/3</span>
+            <div class="text-xs font-semibold text-stone-500">
+              ({{ evaluation().unverifiedCount }} N.V.)
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-100">
@@ -171,7 +171,7 @@ import {
               class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1 transition-colors"
             >
               <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">sync</mat-icon>
-              <span>Applica a Matrice 3 Stadi</span>
+              <span>Sincronizza Evidenze Nodo 5</span>
             </button>
             <button
               type="button"
@@ -232,7 +232,7 @@ import {
                 <span>Check-list Verifiche Manutentive TMV e Miscelatori (8 Punti di Controllo)</span>
               </h3>
               <p class="text-[11px] text-stone-500 mt-0.5">
-                «Sì» = requisito conforme · «No» = non conformità con impatto diretto sui vettori Microbiologico / Fisico / Gestionale e sul calcolo probabilità P.
+                «Sì» = requisito conforme · «No» = non conformità con impatto documentale sui vettori Microbiologico / Fisico / Gestionale a supporto della verifica in Sezione 6.
               </p>
             </div>
             <button
@@ -275,7 +275,7 @@ import {
                           ? 'px-1.5 py-0.5 rounded bg-amber-100 border border-amber-200 text-[10px] font-bold text-amber-800'
                           : 'px-1.5 py-0.5 rounded bg-stone-100 border border-stone-200 text-[10px] font-semibold text-stone-700'"
                       >
-                        Peso: {{ item.severityWeight === 3 ? 'Critico (+0.55)' : item.severityWeight === 2 ? 'Medio (+0.40)' : 'Base (+0.25)' }}
+                        Rilevanza: {{ item.severityWeight === 3 ? 'Critica' : item.severityWeight === 2 ? 'Media' : 'Ordinaria' }}
                       </span>
                     </div>
                     <p class="text-xs text-stone-600 leading-relaxed">{{ item.description }}</p>

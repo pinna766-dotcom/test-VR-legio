@@ -2,18 +2,23 @@ import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculateLeadAssessment,
-  calculateLotPrevalence,
   calculatePlantRisk,
   calculateSamplingPointsPlan,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
+  formatControlEffectivenessLabel,
   formatFourStateLabel,
+  formatImprovementStatusLabel,
   formatLeadPipeLabel,
+  getIstisanLevelDisplayLabel,
+  INCOMPLETE_EVALUATION_MESSAGE,
   isUnverifiedState,
   normalizeLeadPipeState,
   recalculateThreeStageNode,
   validateSurveyState
 } from './vracu.logic';
-import { PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
+import { IstisanRiskLevel, PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
 
 export interface WordMetadataRow {
   label: string;
@@ -60,11 +65,23 @@ export interface WordCriticalityRow {
 
 export interface WordRiskMatrixRow {
   sistemaId: string;
-  pericoloEvento: string;
-  evidenzaFonte: string;
-  misurePresenti: string;
-  valutazioneMotivata: string;
-  prioritaAzione: string;
+  sistemaComponente: string;
+  pericolo: string;
+  eventoPericoloso: string;
+  evidenza: string;
+  pIniziale: string;
+  gIniziale: string;
+  rIniziale: string;
+  misureControllo: string;
+  validazione: string;
+  pRivalutata: string;
+  gRivalutata: string;
+  rRivalutato: string;
+  azioniMiglioramento: string;
+  responsabile: string;
+  scadenza: string;
+  rischioAtteso: string;
+  statoCompletezza: string;
 }
 
 export interface WordSamplingPlanRow {
@@ -154,17 +171,27 @@ export interface WordReportModel {
       si: number;
       no: number;
       na: number;
+      nonVerificato: number;
+      completamentoPercentuale: number;
       codiciNo: string;
+      livelloProvvisorio: string;
+      livelloDefinitivoImpossibile: boolean;
+      motivoImpossibilita: string;
       esito: string;
     }[];
     misurePreventiveEsistenti: string;
     metodoRisultatoIntro: string;
     istisanSummary: {
-      probabilita: number;
-      gravita: number;
-      punteggio: number;
-      livello: string;
+      probabilita: number | null;
+      gravita: number | null;
+      punteggio: number | null;
+      livello: IstisanRiskLevel;
+      livelloLabel: string;
       giudizioSintetico: string;
+      isIncompleta: boolean;
+      motiviIncompletezza: string[];
+      worstEventSummary: string;
+      notaMetodologicaIstisan: string;
     };
     tabellaValutazione: WordRiskMatrixRow[];
     criticitaPriorita: string;
@@ -254,11 +281,8 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
   const riskAltri = calculatePlantRisk('FR_ALTRI', data.frAnswers, otherPresence);
 
   const istisan = calculateIstisanRisk(data);
-  const lotPrevalence = calculateLotPrevalence(
-    data.legionellaRows || [],
-    struct.tabellaRiferimento || 'TABELLA_6',
-    struct.classePriorita
-  );
+  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data);
+  const priorityInfo = evaluateStructurePriorityClassification(data);
   const leadAssessment = calculateLeadAssessment(data.leadRows || []);
   const diagnostics = validateSurveyState(data);
 
@@ -332,10 +356,22 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
 
   // Chapter 2
   const refTableDef = VRACU_SCHEMA.referenceTables.find((t) => t.id === struct.tabellaRiferimento);
-  const priorityDef = VRACU_SCHEMA.priorityClasses.find((p) => p.id === struct.classePriorita);
 
   const normeTecnicheApplicabili = [
-    priorityDef ? `Classificazione edificio D.Lgs. 18/2023 (Allegato VIII): ${priorityDef.title} — ${priorityDef.obligation}.` : '',
+    `Classificazione edificio (${priorityInfo.riferimentoNormativo}): ${priorityInfo.classeLabel} — Tipologia: ${priorityInfo.tipologiaStrutturaLabel}.`,
+    priorityInfo.obblighiApplicabili.length > 0
+      ? `Obblighi applicabili: ${priorityInfo.obblighiApplicabili.join('; ')}.`
+      : '',
+    priorityInfo.raccomandazioni.length > 0
+      ? `Raccomandazioni tecniche: ${priorityInfo.raccomandazioni.join('; ')}.`
+      : '',
+    priorityInfo.condizioniParticolari.length > 0
+      ? `Condizioni particolari: ${priorityInfo.condizioniParticolari.join(' ')}`
+      : '',
+    priorityInfo.motivazioneRegistrata
+      ? `Motivazione registrata (${priorityInfo.confermataDaTecnico ? 'verificata e confermata dal tecnico' : 'in attesa di conferma tecnica'}): ${priorityInfo.motivazioneRegistrata}`
+      : '',
+    priorityInfo.notaDistinzioneRischio,
     refTableDef ? `Soglie microbiologiche di riferimento: ${refTableDef.title} (${refTableDef.description}).` : '',
     `ReMaF (D.M. 174/2004): conformità dichiarata ${formatFourStateLabel(struct.remfa?.conformitaDm174, na['conformitaDm174'])}; biocidi autorizzati Reg. (UE) 528/2012: ${struct.remfa?.tipoBiocida || 'non specificato / da verificare'}.`,
     `Disconnessione idraulica (D.M. 25/2012, UNI EN 1717, UNI EN 12729): verifica punto di consegna A11 = ${formatTriLabel(data.sez7Answers['A11']?.risposta)}.`
@@ -384,8 +420,8 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     { label: 'Denominazione / ragione sociale', value: gen.denominazione || 'Non specificata' },
     { label: 'Indirizzo e sede', value: gen.indirizzoCompleto || 'Non specificato' },
     {
-      label: 'Tipologia attività',
-      value: `${struct.tipologia || 'Non specificata'}${struct.tipologiaAltro ? ` (${struct.tipologiaAltro})` : ''} · ${priorityDef?.title || 'Priorità da definire'}`
+      label: 'Tipologia attività & Classe Allegato VIII',
+      value: `${priorityInfo.tipologiaStrutturaLabel} · ${priorityInfo.classeLabel} (${priorityInfo.confermataDaTecnico ? 'confermata' : 'da confermare'})`
     },
     { label: 'Proprietà / gestione (Committente)', value: gen.committente || 'Non specificata' },
     { label: 'Referente della struttura', value: gen.referente || 'Non specificato' }
@@ -425,7 +461,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       : 'Presenza di locali sanitari interni all’immobile: informazione non ancora verificata.';
 
   const attivitaEdificio = [
-    `Struttura classificata come "${struct.tipologia || 'non definita'}" (${priorityDef?.subtext || 'destinazione d’uso da verificare'}).`,
+    `Struttura classificata come "${priorityInfo.tipologiaStrutturaLabel}" (${priorityInfo.classeLabel}; riferimento: ${priorityInfo.riferimentoNormativo}).`,
     `Epoca prevalente di costruzione / rifacimento dell’impianto idrico: ${!isUnverifiedState(cw.epocaCostruzioneEdificio) ? cw.epocaCostruzioneEdificio : 'non ancora verificata'}.`,
     cwLeadSentence,
     hwLeadSentence,
@@ -869,71 +905,117 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
 
   // Chapter 6
   const formatNoCodes = (r: RiskEvaluation) =>
-    r.level === 'NON_VALUTABILE'
-      ? 'Non ancora valutato'
-      : r.level === 'NON_PRESENTE'
+    r.level === 'NON_PRESENTE'
       ? 'Non applicabile'
-      : r.noCodes.join(', ') || 'Nessuno';
+      : r.noCodes.length > 0
+      ? r.noCodes.join(', ')
+      : r.definitiveLevelImpossible
+      ? 'Nessuno sulle voci verificate (incompleto)'
+      : 'Nessuno';
+
+  const buildAllegato12WordRow = (impianto: string, r: RiskEvaluation) => ({
+    impianto,
+    si: r.siCount,
+    no: r.noCount,
+    na: r.naCount,
+    nonVerificato: r.nonVerificatoCount,
+    completamentoPercentuale: r.completionPercentage,
+    codiciNo: formatNoCodes(r),
+    livelloProvvisorio: r.provisionalLevelLabel || '—',
+    livelloDefinitivoImpossibile: r.definitiveLevelImpossible,
+    motivoImpossibilita: r.definitiveLevelImpossibleReason || '',
+    esito: r.definitiveLevelImpossible
+      ? `${r.levelLabel}${r.provisionalLevelLabel ? ' · Provvisorio: ' + r.provisionalLevelLabel : ''}`
+      : r.levelLabel
+  });
 
   const fattoriRischioAllegato12 = [
-    {
-      impianto: 'Acqua Fredda Sanitaria (FR.AF)',
-      si: riskAf.siCount,
-      no: riskAf.noCount,
-      na: riskAf.naCount,
-      codiciNo: formatNoCodes(riskAf),
-      esito: riskAf.levelLabel
-    },
-    {
-      impianto: 'Acqua Calda Sanitaria (FR.AC)',
-      si: riskAc.siCount,
-      no: riskAc.noCount,
-      na: riskAc.naCount,
-      codiciNo: formatNoCodes(riskAc),
-      esito: riskAc.levelLabel
-    },
-    {
-      impianto: 'Torri Evaporative (FR.TC)',
-      si: riskTc.siCount,
-      no: riskTc.noCount,
-      na: riskTc.naCount,
-      codiciNo: formatNoCodes(riskTc),
-      esito: riskTc.levelLabel
-    },
-    {
-      impianto: 'Impianti Aeraulici / UTA (FR.IA)',
-      si: riskIa.siCount,
-      no: riskIa.noCount,
-      na: riskIa.naCount,
-      codiciNo: formatNoCodes(riskIa),
-      esito: riskIa.levelLabel
-    },
-    {
-      impianto: 'Altri Impianti Idrici (FR.ALTRI)',
-      si: riskAltri.siCount,
-      no: riskAltri.noCount,
-      na: riskAltri.naCount,
-      codiciNo: formatNoCodes(riskAltri),
-      esito: riskAltri.levelLabel
-    }
+    buildAllegato12WordRow('Acqua Fredda Sanitaria (FR.AF)', riskAf),
+    buildAllegato12WordRow('Acqua Calda Sanitaria (FR.AC)', riskAc),
+    buildAllegato12WordRow('Torri Evaporative (FR.TC)', riskTc),
+    buildAllegato12WordRow('Impianti Aeraulici / UTA (FR.IA)', riskIa),
+    buildAllegato12WordRow('Altri Impianti Idrici (FR.ALTRI)', riskAltri)
   ];
 
-  const tabellaValutazione: WordRiskMatrixRow[] = (data.threeStageRiskNodes || []).map((raw) => {
+  // Gli esempi dimostrativi (isExample === true) non sono MAI inclusi nel documento Word né nel DVR reale.
+  const tabellaValutazione: WordRiskMatrixRow[] = (data.threeStageRiskNodes || [])
+    .filter((raw) => !raw?.isExample)
+    .map((raw) => {
     const n = recalculateThreeStageNode(raw);
-    const pRes = n.probabilitaResidua ?? Math.max(1, n.probabilitaIniziale - (n.efficaciaControlloC === 3 ? 2 : n.efficaciaControlloC === 2 ? 1 : 0));
-    const pPost = n.probabilitaPostIntervento ?? Math.max(1, pRes - 1);
+    const sistemaComponente = [n.sistemaInteressato, n.componente].filter(Boolean).join(' — ') || n.nomeNodo;
+    const pInizStr = n.probabilitaIniziale ? String(n.probabilitaIniziale) : '—';
+    const gInizStr = n.gravitaIniziale ? String(n.gravitaIniziale) : '—';
+    const rInizStr =
+      n.rischioIniziale !== null
+        ? `${n.rischioIniziale}/25 (${getIstisanLevelDisplayLabel(n.livelloIniziale)})`
+        : INCOMPLETE_EVALUATION_MESSAGE;
+
+    const evidenzaParts = [
+      n.evidenzaIniziale ? `Evidenza: ${n.evidenzaIniziale}` : '',
+      n.fontePericolo ? `Fonte: ${n.fontePericolo}` : '',
+      n.modalitaEsposizione ? `Esposizione: ${n.modalitaEsposizione}` : '',
+      n.motivazioneIniziale ? `Motivazione P/G: ${n.motivazioneIniziale}` : ''
+    ].filter(Boolean);
+
+    const misureParts = [
+      n.misuraControllo || 'Nessuna misura specificata',
+      n.descrizioneMisura ? `Descrizione: ${n.descrizioneMisura}` : '',
+      n.frequenzaMonitoraggioMisura ? `Freq.: ${n.frequenzaMonitoraggioMisura}` : '',
+      n.responsabileMisura ? `Resp.: ${n.responsabileMisura}` : ''
+    ].filter(Boolean);
+
+    const validazioneParts = [
+      `Giudizio: ${formatControlEffectivenessLabel(n.giudizioEfficaciaMisura)}`,
+      n.evidenzaDocumentaleMisura ? `Doc.: ${n.evidenzaDocumentaleMisura}` : '',
+      n.evidenzaStrumentaleMisura ? `Strum.: ${n.evidenzaStrumentaleMisura}` : '',
+      n.ultimaVerificaMisura ? `Ultima verifica: ${n.ultimaVerificaMisura}` : '',
+      n.motivazioneGiudizioMisura ? `Motivazione: ${n.motivazioneGiudizioMisura}` : '',
+      ...(n.misuraValidazioneAvvisi || [])
+    ].filter(Boolean);
+
+    const pRivStr = n.probabilitaRivalutata ? String(n.probabilitaRivalutata) : '—';
+    const gRivStr = n.gravitaRivalutata ? String(n.gravitaRivalutata) : '—';
+    const rRivBase =
+      n.rischioResiduo !== null
+        ? `${n.rischioResiduo}/25 (${getIstisanLevelDisplayLabel(n.livelloResiduo)})`
+        : INCOMPLETE_EVALUATION_MESSAGE;
+    const rRivDetails = [n.evidenzeRivalutazione, n.motivazioneRivalutazione].filter(Boolean).join(' · ');
+
+    const rAttBase =
+      n.rischioPostIntervento !== null
+        ? `P=${n.probabilitaPostIntervento}×G=${n.gravitaPostIntervento}=${n.rischioPostIntervento}/25 (${getIstisanLevelDisplayLabel(n.livelloPostIntervento)})`
+        : 'Da definire';
+    const provisionalNote =
+      n.rischioPostIntervento !== null && n.rischioAttesoNonAncoraRaggiunto
+        ? ` [Previsione non ancora raggiunta — stato: ${formatImprovementStatusLabel(n.statoAttuazioneMiglioramento)}]`
+        : n.rischioPostIntervento !== null
+        ? ` [${formatImprovementStatusLabel(n.statoAttuazioneMiglioramento)}]`
+        : '';
+
     return {
       sistemaId: `${n.nodoId.toUpperCase()} · ${n.nomeNodo}`,
-      pericoloEvento: n.descrizionePericolo,
-      evidenzaFonte: `P₀=${n.probabilitaIniziale}, G₀=${n.gravitaIniziale} → R₀=${n.rischioIniziale} (${n.livelloIniziale})`,
-      misurePresenti: `${n.misuraControllo} [Controllo C=${n.efficaciaControlloC}]`,
-      valutazioneMotivata: `P_res=${pRes} × G₀=${n.gravitaIniziale} → R_res=${n.rischioResiduo}/25 (${n.livelloResiduo}) · G₀ bloccata`,
-      prioritaAzione: `${n.azioneMiglioramento} → P_post=${pPost} × G₀=${n.gravitaIniziale} → R_post=${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})`
+      sistemaComponente,
+      pericolo: n.pericolo || 'Non specificato',
+      eventoPericoloso: n.eventoPericoloso || n.descrizionePericolo || 'Non specificato',
+      evidenza: evidenzaParts.join(' · ') || 'Evidenza da completare',
+      pIniziale: pInizStr,
+      gIniziale: gInizStr,
+      rIniziale: rInizStr,
+      misureControllo: misureParts.join(' · '),
+      validazione: validazioneParts.join(' · '),
+      pRivalutata: pRivStr,
+      gRivalutata: gRivStr,
+      rRivalutato: rRivDetails ? `${rRivBase} (${rRivDetails})` : rRivBase,
+      azioniMiglioramento: n.azioneMiglioramento || 'Nessuna azione registrata',
+      responsabile: n.responsabileMiglioramento || 'Da assegnare',
+      scadenza: n.scadenzaMiglioramento || 'Da pianificare',
+      rischioAtteso: `${rAttBase}${provisionalNote}`,
+      statoCompletezza: n.etichettaCompletezza || (n.valutazioneCompleta ? 'COMPLETA' : INCOMPLETE_EVALUATION_MESSAGE)
     };
   });
 
   const criticitaPriorita = istisan.pericoli
-    .map((p) => `${p.title} (${p.score}/5 - ${p.level}): ${p.criticalPoints.length > 0 ? p.criticalPoints.join('; ') : p.description}`)
+    .map((p) => `${p.title} (${p.level}, ${p.score} rilievi): ${p.criticalPoints.length > 0 ? p.criticalPoints.join('; ') : p.description}`)
     .join(' | ');
 
   // Chapter 7
@@ -950,7 +1032,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       dataModalita: `${sampleDate} · ${r.tipologiaPrelievo || 'dopo_scorrimento'} (${r.configurazione || 'con_terminale'})${r.tempPrelievo ? `, T=${r.tempPrelievo}°C` : ''}`,
       analisiRichiesta: r.parametroRicercato || 'Legionella spp. (ISO 11731)',
       laboratorio: labName,
-      note: `Limite rif.: ${r.limiteRiferimento || '< 1000 UFC/L'}`
+      note: `Limite rif.: ${r.limiteRiferimento || '≤ 100 UFC/L'}${r.impiantoAssociato ? ` · Ambito: ${r.impiantoAssociato}` : ''}`
     });
     risultati.push({
       idCampione: sampleId,
@@ -981,25 +1063,61 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
   }
 
   const samplingPlan = calculateSamplingPointsPlan(data);
-  const dimensionamentoCampionamento =
-    `Dimensionamento automatico punti di campionamento (${samplingPlan.tabellaApplicata === 'TABELLA_11' ? 'Tabella 11 — Locali Prioritari / Sanitari' : 'Tabella 6 — Altre Strutture'}): ` +
-    `regime operativo "${samplingPlan.riepilogoRapido.titoloRegimeGlobale}"; ` +
-    `minimo normativo obbligatorio ${samplingPlan.totaleMinimoNormativo} punti, totale consigliato ${samplingPlan.totaleConsigliato} punti Legionella ` +
-    `(ACS: ${samplingPlan.totaleAcs}, AFS: ${samplingPlan.totaleAfs}, Impianti speciali: ${samplingPlan.totaleImpiantiSpeciali}, Criticità da rilievi: ${samplingPlan.totaleCriticitaRilievi}). ` +
-    `Frequenza di monitoraggio consigliata: ${samplingPlan.frequenzaMonitoraggio}. ` +
-    `Punti effettivamente inseriti in Sez. 8.8: ${samplingPlan.puntiInseritiSez88}/${samplingPlan.totaleConsigliato} (${samplingPlan.coperturaPercentuale}%).` +
-    (samplingPlan.puntiPiomboConsigliati > 0
-      ? ` Previsti inoltre ${samplingPlan.puntiPiomboConsigliati} punti separati per Piombo (Pb) a primo getto (D.Lgs. 18/2023).`
-      : '');
+  const mainEval = analyticalMulti.valutazionePrincipale;
+  const dimensionamentoCampionamento = samplingPlan.configurazioneIncompleta
+    ? `Piano di campionamento incompleto: configurazione impiantistica Sez. 3 non ancora confermata (${samplingPlan.campiConfigurazioneIncompleti.join('; ')}). Nessun minimo automatico attribuito fino a verifica tecnica in campo.`
+    : samplingPlan.impiantiAssenti
+      ? `Piano di campionamento (${mainEval.tabellaTitolo}): nessun impianto idrico o speciale attivo dichiarato (0 punti minimi, 0 punti raccomandati).`
+      : `Dimensionamento piano di campionamento (${mainEval.tabellaTitolo}; riferimento: ${samplingPlan.tabellaApplicata === 'TABELLA_11' ? 'Linee Guida 2015 Cap. 4 / All. 3 — Strutture Sanitarie / Prioritarie' : 'Linee Guida 2015 Cap. 3-4 / All. 3 — Strutture Civili / Ricettive'}): ` +
+        `regime operativo "${samplingPlan.riepilogoRapido.titoloRegimeGlobale}"; ` +
+        `1) Minimo da fonte tecnica: ${samplingPlan.totaleMinimoNormativo} punti (minimi impianto: ${samplingPlan.totalePuntiMinimiImpianto}, sentinella: ${samplingPlan.totalePuntiSentinella}); ` +
+        `2) Raccomandati da linee guida: ${samplingPlan.totaleRaccomandatoAggiuntivo} punti; ` +
+        `3) Aggiuntivi individuati dal tecnico: ${samplingPlan.totaleAggiuntiviTecnico} punti` +
+        (samplingPlan.totaleEsclusi > 0 ? ` (esclusi con motivazione: ${samplingPlan.totaleEsclusi})` : '') +
+        `. Totale piano attivo: ${samplingPlan.totalePianificatiAttivi} punti Legionella ` +
+        `(ACS: ${samplingPlan.totaleAcs}, AFS: ${samplingPlan.totaleAfs}, Impianti speciali: ${samplingPlan.totaleImpiantiSpeciali}, Criticità da rilievi: ${samplingPlan.totaleCriticitaRilievi}). ` +
+        `Frequenza di monitoraggio indicativa: ${samplingPlan.frequenzaMonitoraggio}. ` +
+        `Stato avanzamento Sez. 8.8 (distinto dal piano): ${samplingPlan.puntiInseritiSez88} righe registrate, di cui ${samplingPlan.campioniRealmentePrelevati} campioni realmente prelevati e ${samplingPlan.campioniConReferto} con referto analitico (eseguiti del piano: ${samplingPlan.puntiPianoEseguiti}/${samplingPlan.totalePianificatiAttivi}, ${samplingPlan.coperturaEseguitiPercentuale}%).` +
+        (samplingPlan.puntiPiomboConsigliati > 0
+          ? ` Valutare separatamente almeno ${samplingPlan.puntiPiomboConsigliati} punti indicativi per Piombo (Pb) a primo getto (D.Lgs. 18/2023, numero definitivo a carico del tecnico/GIDI nel PSA/piano di autocontrollo).`
+          : '');
 
   const assenzaDatiAnalitici = pianoCampionamento.length === 0;
+  const formatEvalNarrative = (ev: typeof mainEval): string => {
+    const parts: string[] = [
+      `${ev.tabellaTitolo} — Fascia: ${ev.fasciaLabel}.`,
+      `Campioni validi: ${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}, positivi: ${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%), presenza casi: ${ev.presenzaCasi}, conferma: ${ev.confermaRisultato}.`,
+      ev.esitoInterpretazione
+    ];
+    if (ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale) {
+      parts.push(`VALUTAZIONE MANUALE RICHIESTA: ${ev.motivoValutazioneManuale}`);
+    }
+    if (ev.vascaDettaglio) {
+      parts.push(
+        `Verifica misure: ${ev.vascaDettaglio.verificaMisureControllo.join(' ')}`,
+        `Ricampionamento: ${ev.vascaDettaglio.necessitaRicampionamento.dettaglio}`,
+        `Revisione VR: ${ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio}`,
+        `Sospensione e gestione qualificata: ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}`
+      );
+    } else if (ev.azioniControllo.length > 0) {
+      parts.push(`Azioni conseguenti: ${ev.azioniControllo.join(' ')}`);
+    }
+    if (ev.avvertenze.length > 0) {
+      parts.push(`Avvertenze: ${ev.avvertenze.join(' ')}`);
+    }
+    parts.push(`Rif.: ${ev.riferimentoNormativo}.`);
+    return parts.join(' ');
+  };
+
   const interpretazioneEsito = assenzaDatiAnalitici
     ? 'Non sono disponibili risultati analitici riferibili al periodo della presente valutazione; il campionamento microbiologico/chimico è da pianificare o confermare nel programma di autocontrollo. Tale assenza non costituisce prova di assenza di Legionella.'
     : [
-        `Valutazione prevalenza lotto Legionella (${lotPrevalence.tabellaApplicata}): ${lotPrevalence.positiviConta}/${lotPrevalence.totaleCampioni} campioni positivi (${lotPrevalence.percentualePositivi.toFixed(1)}%, soglia ${lotPrevalence.sogliaAttivazione}%). ${lotPrevalence.giudizioPrevalenza}`,
+        formatEvalNarrative(mainEval),
+        ...analyticalMulti.valutazioniSecondarie.map((sec) => `[Impianto separato] ${formatEvalNarrative(sec)}`),
         leadAssessment.totaleCampioni > 0
           ? `Monitoraggio Piombo (D.Lgs. 18/2023): ${leadAssessment.campioniConformi}/${leadAssessment.totaleCampioni} conformi; esito globale: ${leadAssessment.esitoGlobale}.`
-          : ''
+          : '',
+        'Nota di supporto tecnico: l\'interpretazione analitica automatica supporta il professionista ma non sostituisce la valutazione clinico-sanitaria e ingegneristica complessiva.'
       ]
         .filter(Boolean)
         .join(' ');
@@ -1065,7 +1183,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       description: [
         getCap8Text('terminali'),
         tmvEval.presente === 'SI'
-          ? `Check-list manutenzione TMV/miscelatori: ${tmvEval.rischioTmvLabel} (${tmvEval.siCount}/${tmvEval.totalChecklistItems} check Sì, ${tmvEval.deviceCount} dispositivi censiti; impatto matrice ISTISAN ΔP=+${tmvEval.deltaProbPoints.toFixed(2)}).`
+          ? `Check-list manutenzione TMV/miscelatori: ${tmvEval.rischioTmvLabel} (${tmvEval.siCount}/${tmvEval.totalChecklistItems} check Sì, ${tmvEval.noCount} anomalie, ${tmvEval.deviceCount} dispositivi censiti — evidenze sincronizzabili sull'evento Terminali Nodo 5).`
           : tmvEval.presente === 'NO' || tmvEval.presente === 'NA'
           ? `Valvole termostatiche (TMV): ${tmvEval.rischioTmvLabel}.`
           : ''
@@ -1103,7 +1221,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       code: '8.7',
       title: '8.7 Monitoraggio e verifiche',
       intro: 'Definire controlli documentali, tecnici e analitici pertinenti e modalità di riesame dei risultati.',
-      description: `Riesame periodico delle registrazioni di autocontrollo, delle misure di temperatura/disinfettante residuo e dei rapporti di prova microbiologici/chimici secondo le prescrizioni ISTISAN 22/32 e D.Lgs. 18/2023 (${priorityDef?.title || 'classe struttura'}).`,
+      description: `Riesame periodico delle registrazioni di autocontrollo/verifica igienico-sanitaria, delle misure di temperatura/disinfettante residuo e dei rapporti di prova microbiologici/chimici secondo le prescrizioni ISTISAN 22/32 e D.Lgs. 18/2023 (${priorityInfo.classeLabel}).`,
       applicabileText: 'Responsabile: GIDI / Referente Legionella · Archiviazione rapporti e registri: minimo 5 anni'
     }
   ];
@@ -1200,19 +1318,24 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       fattoriRischioAllegato12,
       misurePreventiveEsistenti: `Piano di gestione implementato: ${formatFourStateLabel(struct.pianoGestione, na['pianoGestione'])}. Registro igiene: ${formatFourStateLabel(struct.registroIgiene, na['registroIgiene'])}. Disinfezione in continuo: ${formatFourStateLabel(struct.sistemaDisinfezione, na['sistemaDisinfezione'])}.`,
       metodoRisultatoIntro:
-        'Valutazione condotta secondo i due livelli integrati: (1) Fattori di Rischio Allegato 12 delle Linee Guida 7 maggio 2015 calcolati separatamente per impianto; (2) Matrice di rischio semiquantitativa R = P × G (ISTISAN 22/32 / D.Lgs. 18/2023) a 3 stadi (Iniziale R₀, Residuo R_res, Post-Intervento R_post) con Gravità G₀ bloccata rispetto alla vulnerabilità dell’utenza.',
+        'Valutazione di supporto tecnico condotta su due livelli integrati: (1) Fattori di Rischio Allegato 12 delle Linee Guida 7 maggio 2015 calcolati separatamente per impianto; (2) Matrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato) applicata individualmente a ciascun evento pericoloso con verifica documentale/strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.',
       istisanSummary: {
         probabilita: istisan.probabilitaEffettiva,
         gravita: istisan.gravitaEffettiva,
         punteggio: istisan.punteggioRischio,
         livello: istisan.livelloRischio,
-        giudizioSintetico: istisan.giudizioSintetico
+        livelloLabel: istisan.livelloLabel,
+        giudizioSintetico: istisan.giudizioSintetico,
+        isIncompleta: istisan.isIncompleta,
+        motiviIncompletezza: istisan.motiviIncompletezza,
+        worstEventSummary: istisan.worstEventSummary,
+        notaMetodologicaIstisan: istisan.notaMetodologicaIstisan
       },
       tabellaValutazione,
       criticitaPriorita,
-      rischioResiduo: istisan.isPreliminare
-        ? `Stima preliminare in attesa di verifica completa in sito: livello stimato ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Completare i rilievi in stato "Non verificato" prima della validazione definitiva del DVR.`
-        : `Il rischio residuo complessivo stimato risulta ${istisan.livelloRischio} (P=${istisan.probabilitaEffettiva} × G=${istisan.gravitaEffettiva} = ${istisan.punteggioRischio}/25). Affinché la stima resti valida è necessario mantenere operativi i controlli mensili delle temperature, il bilanciamento del ricircolo e i flussaggi programmati.`
+      rischioResiduo: istisan.isIncompleta
+        ? `${INCOMPLETE_EVALUATION_MESSAGE}. ${istisan.motiviIncompletezza.join(' ')} Un sopralluogo o evento incompleto non viene classificato automaticamente come rischio basso; completare evidenze e attribuzioni P/G prima della validazione tecnica definitiva.`
+        : `Esito rappresentativo degli eventi rivalutati: ${istisan.livelloLabel}. ${istisan.worstEventSummary} I valori previsionali post-miglioramento non ancora attuati e verificati non costituiscono rischio residuo raggiunto. Il presente quadro supporta la valutazione del professionista e non certifica autonomamente la sicurezza dell’impianto.`
     },
     cap7: {
       dimensionamentoCampionamento,
@@ -1235,7 +1358,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     },
     cap10: {
       sintesiEvidenze,
-      esitoValutazione: `${istisan.giudizioSintetico} (Livello ISTISAN 22/32: ${istisan.livelloRischio} ${istisan.punteggioRischio}/25; Allegato 12: AFS ${riskAf.levelLabel}, ACS ${riskAc.levelLabel}).`,
+      esitoValutazione: `${istisan.giudizioSintetico} (Livello ISTISAN 22/32: ${istisan.livelloLabel}${istisan.punteggioRischio !== null ? '' : ' — da completare'}; Allegato 12: AFS ${riskAf.levelLabel}, ACS ${riskAc.levelLabel}).`,
       criticitaInterventiPrioritari:
         misureCorrettive.length > 0
           ? `Interventi prioritari selezionati al Cap. 9 (${misureCorrettive.length}): ${misureCorrettive.map((m) => `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza})`).join(' · ')}.`

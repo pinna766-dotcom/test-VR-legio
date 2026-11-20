@@ -1,0 +1,453 @@
+<div class="space-y-3.5">
+  @if (showHeader()) {
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+          <mat-icon class="text-base! text-rose-600">report_problem</mat-icon>
+          <span>Registro delle Non Conformità ({{ filteredRecords().length }} / {{ summaryCounts().totale }})</span>
+        </h3>
+        <p class="text-xs text-slate-500 m-0 mt-0.5">
+          Aggregazione automatica di tutti gli esiti critici o non conformi del sopralluogo (Sez. 2, 5, 6, 7, 8, 8-ter e analitica) con cronologia note di avanzamento
+        </p>
+      </div>
+    </div>
+  }
+
+  <!-- KPI STRIP -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+    <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+      <div class="text-[10px] font-semibold uppercase text-slate-500">Totale NC</div>
+      <div class="text-base font-bold text-slate-900">{{ summaryCounts().totale }}</div>
+    </div>
+    <div class="px-3 py-2 rounded-xl bg-rose-50/70 border border-rose-200">
+      <div class="text-[10px] font-semibold uppercase text-rose-700">Critiche</div>
+      <div class="text-base font-bold text-rose-900">{{ summaryCounts().critiche }}</div>
+    </div>
+    <div class="px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200">
+      <div class="text-[10px] font-semibold uppercase text-amber-800">Alte</div>
+      <div class="text-base font-bold text-amber-900">{{ summaryCounts().alte }}</div>
+    </div>
+    <div class="px-3 py-2 rounded-xl bg-rose-50/40 border border-slate-200">
+      <div class="text-[10px] font-semibold uppercase text-slate-600">Aperte / In gest.</div>
+      <div class="text-base font-bold text-slate-900">{{ summaryCounts().aperte }} / {{ summaryCounts().inGestione }}</div>
+    </div>
+    <div class="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200">
+      <div class="text-[10px] font-semibold uppercase text-emerald-800">Chiuse</div>
+      <div class="text-base font-bold text-emerald-900">{{ summaryCounts().chiuse }}</div>
+    </div>
+    <div class="px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200">
+      <div class="text-[10px] font-semibold uppercase text-sky-800">Note Avanzamento</div>
+      <div class="text-base font-bold text-sky-900">{{ summaryCounts().totalProgressNotes }}</div>
+    </div>
+  </div>
+
+  <!-- FILTERS BAR -->
+  <div class="flex flex-wrap items-center gap-2 text-xs">
+    <select
+      aria-label="Filtra stato non conformità"
+      [value]="statusFilter()"
+      (change)="statusFilter.set($any($event.target).value)"
+      class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800"
+    >
+      <option value="all">Stato: Tutti</option>
+      <option value="aperta">Aperte ({{ summaryCounts().aperte }})</option>
+      <option value="in_gestione">In gestione ({{ summaryCounts().inGestione }})</option>
+      <option value="chiusa">Chiuse ({{ summaryCounts().chiuse }})</option>
+    </select>
+
+    <select
+      aria-label="Filtra gravità non conformità"
+      [value]="severityFilter()"
+      (change)="severityFilter.set($any($event.target).value)"
+      class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800"
+    >
+      <option value="all">Gravità: Tutte</option>
+      <option value="CRITICA">Critica</option>
+      <option value="ALTA">Alta</option>
+      <option value="MEDIA">Media</option>
+    </select>
+
+    <select
+      aria-label="Filtra origine non conformità"
+      [value]="sourceFilter()"
+      (change)="sourceFilter.set($any($event.target).value)"
+      class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 max-w-[260px]"
+    >
+      <option value="all">Origine: Tutte le sezioni</option>
+      @for (src of availableSources(); track src.value) {
+        <option [value]="src.value">{{ src.label }} ({{ src.count }})</option>
+      }
+    </select>
+
+    @if (scopeMode() === 'active_survey') {
+      <input
+        type="search"
+        [value]="localSearch()"
+        (input)="localSearch.set($any($event.target).value)"
+        placeholder="Cerca codice, componente, nota..."
+        aria-label="Cerca nel registro non conformità"
+        class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800"
+      />
+    }
+
+    @if (statusFilter() !== 'all' || severityFilter() !== 'all' || sourceFilter() !== 'all' || localSearch()) {
+      <button
+        type="button"
+        (click)="resetFilters()"
+        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-semibold cursor-pointer"
+      >
+        <mat-icon class="text-sm! w-3.5! h-3.5! leading-none!">filter_alt_off</mat-icon>
+        <span>Reset</span>
+      </button>
+    }
+  </div>
+
+  <!-- NC LIST -->
+  @if (filteredRecords().length === 0) {
+    <div class="py-8 px-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+      @if (summaryCounts().totale === 0) {
+        Nessuna non conformità o criticità rilevata finora. Eventuali risposte «NO» (Sez. 2, 5, 7, 8-ter), temperature/ricircolo fuori soglia, filtri critici, rami morti, inefficacie c·t, superamenti analitici o nodi ISTISAN critici verranno aggregati qui automaticamente.
+      } @else {
+        Nessuna non conformità corrisponde ai filtri selezionati.
+      }
+    </div>
+  } @else {
+    <div class="space-y-2.5 overflow-y-auto pr-1" [class]="maxHeightClass()">
+      @for (nc of filteredRecords(); track nc.ncKey) {
+        <article
+          class="p-3.5 rounded-xl border space-y-2.5 transition-colors"
+          [class.border-rose-300]="nc.severity === 'CRITICA' && nc.status !== 'chiusa'"
+          [class.bg-rose-50/25]="nc.severity === 'CRITICA' && nc.status !== 'chiusa'"
+          [class.border-slate-200]="nc.severity !== 'CRITICA' || nc.status === 'chiusa'"
+          [class.bg-slate-50/50]="nc.severity !== 'CRITICA' && nc.status !== 'chiusa'"
+          [class.bg-emerald-50/20]="nc.status === 'chiusa'"
+        >
+          <!-- CARD HEADER -->
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span
+                  class="px-2 py-0.5 rounded text-[10px] font-bold border"
+                  [class.bg-rose-100]="nc.severity === 'CRITICA'"
+                  [class.text-rose-900]="nc.severity === 'CRITICA'"
+                  [class.border-rose-300]="nc.severity === 'CRITICA'"
+                  [class.bg-amber-100]="nc.severity === 'ALTA'"
+                  [class.text-amber-900]="nc.severity === 'ALTA'"
+                  [class.border-amber-300]="nc.severity === 'ALTA'"
+                  [class.bg-slate-100]="nc.severity === 'MEDIA'"
+                  [class.text-slate-700]="nc.severity === 'MEDIA'"
+                  [class.border-slate-300]="nc.severity === 'MEDIA'"
+                >
+                  {{ nc.severity }}
+                </span>
+                <span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-600">
+                  {{ nc.sourceLabel }}
+                </span>
+                <span class="text-[10px] font-mono text-slate-400">{{ nc.code }}</span>
+                @if (scopeMode() === 'portfolio') {
+                  <span class="text-[10px] font-mono text-slate-400">· {{ nc.surveyDate || 'n.d.' }}</span>
+                }
+              </div>
+
+              <div class="text-xs font-bold text-slate-900 leading-snug">{{ nc.title }}</div>
+
+              @if (scopeMode() === 'portfolio') {
+                <div class="text-[11px] font-medium text-slate-600">{{ nc.facilityName }} · {{ nc.clientName }}</div>
+              }
+
+              <div class="text-[11px] text-slate-600 leading-relaxed">{{ nc.detail }}</div>
+
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
+                <span><strong>Riferimento:</strong> {{ nc.normativeOrTechnicalBasis }}</span>
+                <span><strong>Assegnata a:</strong> {{ nc.assignedTo }}</span>
+                @if (nc.targetDate) {
+                  <span><strong>Target:</strong> <span class="font-mono">{{ nc.targetDate }}</span></span>
+                }
+                @if (nc.closedAt) {
+                  <span class="text-emerald-700"><strong>Chiusa il:</strong> <span class="font-mono">{{ nc.closedAt }}</span></span>
+                }
+              </div>
+
+              @if (nc.resolutionNote) {
+                <div class="text-[11px] text-emerald-900 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">
+                  <strong>Evidenza / chiusura:</strong> {{ nc.resolutionNote }}
+                </div>
+              }
+
+              <!-- LATEST PROGRESS NOTE PREVIEW (when collapsed) -->
+              @if (nc.progressNotes.length > 0 && expandedNotesNcKey() !== nc.ncKey) {
+                <div class="text-[11px] text-sky-900 bg-sky-50/70 px-2.5 py-1.5 rounded-lg border border-sky-200 flex flex-wrap items-center justify-between gap-2">
+                  <span class="truncate">
+                    <strong>Ultimo aggiornamento ({{ formatTimestampIt(nc.progressNotes[0].timestamp) }}):</strong>
+                    {{ nc.progressNotes[0].text }}
+                  </span>
+                  <button
+                    type="button"
+                    (click)="toggleNotesPanel(nc)"
+                    class="text-[10px] font-bold text-sky-800 hover:underline shrink-0 cursor-pointer"
+                  >
+                    Vedi tutte ({{ nc.progressNotes.length }})
+                  </button>
+                </div>
+              }
+            </div>
+
+            <span
+              class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase shrink-0"
+              [class.bg-rose-600]="nc.status === 'aperta'"
+              [class.text-white]="nc.status === 'aperta'"
+              [class.bg-amber-400]="nc.status === 'in_gestione'"
+              [class.text-slate-950]="nc.status === 'in_gestione'"
+              [class.bg-emerald-600]="nc.status === 'chiusa'"
+              [class.text-white]="nc.status === 'chiusa'"
+            >
+              {{ getStatusLabel(nc.status) }}
+            </span>
+          </div>
+
+          <!-- ACTION BAR -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70">
+            <button
+              type="button"
+              (click)="toggleNotesPanel(nc)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer"
+              [class.bg-sky-700]="expandedNotesNcKey() === nc.ncKey"
+              [class.text-white]="expandedNotesNcKey() === nc.ncKey"
+              [class.border-sky-700]="expandedNotesNcKey() === nc.ncKey"
+              [class.bg-sky-50]="expandedNotesNcKey() !== nc.ncKey"
+              [class.hover:bg-sky-100]="expandedNotesNcKey() !== nc.ncKey"
+              [class.text-sky-900]="expandedNotesNcKey() !== nc.ncKey"
+              [class.border-sky-200]="expandedNotesNcKey() !== nc.ncKey"
+            >
+              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">add_comment</mat-icon>
+              <span>Note avanzamento ({{ nc.progressNotes.length }})</span>
+            </button>
+
+            @if (nc.status !== 'in_gestione') {
+              <button
+                type="button"
+                (click)="quickSetStatus(nc, 'in_gestione')"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold cursor-pointer"
+              >
+                <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">pending_actions</mat-icon>
+                <span>In Gestione</span>
+              </button>
+            }
+
+            @if (nc.status !== 'chiusa') {
+              <button
+                type="button"
+                (click)="quickSetStatus(nc, 'chiusa')"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold cursor-pointer"
+              >
+                <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">check_circle</mat-icon>
+                <span>Chiudi NC</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                (click)="quickSetStatus(nc, 'aperta')"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 text-[11px] font-semibold cursor-pointer"
+              >
+                <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">replay</mat-icon>
+                <span>Riapri</span>
+              </button>
+            }
+
+            <button
+              type="button"
+              (click)="startEditDetails(nc)"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer"
+            >
+              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">edit_note</mat-icon>
+              <span>Dettagli / Scadenza</span>
+            </button>
+
+            @if (scopeMode() === 'active_survey') {
+              <button
+                type="button"
+                (click)="jumpToSection.emit({ sectionId: nc.sourceSectionId, targetId: nc.sourceTargetId })"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer ml-auto"
+                title="Vai direttamente alla sezione del sopralluogo che ha generato questa non conformità"
+              >
+                <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">open_in_new</mat-icon>
+                <span>Vai alla sezione</span>
+              </button>
+            }
+          </div>
+
+          <!-- PROGRESS NOTES PANEL -->
+          @if (expandedNotesNcKey() === nc.ncKey) {
+            <div class="p-3 bg-white border border-sky-200 rounded-xl space-y-3 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                  <mat-icon class="text-sm! w-4! h-4! leading-none! text-sky-700">forum</mat-icon>
+                  <span>Cronologia Note di Avanzamento ({{ nc.progressNotes.length }})</span>
+                </div>
+                <button
+                  type="button"
+                  (click)="expandedNotesNcKey.set(null)"
+                  class="text-[11px] text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                >
+                  Chiudi pannello
+                </button>
+              </div>
+
+              <!-- ADD NEW PROGRESS NOTE FORM -->
+              <form
+                [formGroup]="progressNoteForm"
+                (ngSubmit)="submitProgressNote(nc)"
+                class="space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200"
+              >
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Nuova nota di avanzamento *
+                  </label>
+                  <textarea
+                    rows="2"
+                    formControlName="text"
+                    placeholder="Descrivi l'avanzamento, il sopralluogo di verifica, l'esito del campionamento o l'intervento eseguito..."
+                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  ></textarea>
+                  @if (noteFormSubmitted() && progressNoteForm.controls.text.invalid) {
+                    <p class="text-[10px] text-rose-700 mt-0.5 mb-0">
+                      Inserisci almeno 2 caratteri per registrare la nota di avanzamento.
+                    </p>
+                  }
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                  <div>
+                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Aggiorna stato (opzionale)</label>
+                    <select
+                      formControlName="nextStatus"
+                      class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                    >
+                      <option value="">Mantieni ({{ getStatusLabel(nc.status) }})</option>
+                      <option value="aperta">Imposta: Aperta</option>
+                      <option value="in_gestione">Imposta: In gestione</option>
+                      <option value="chiusa">Imposta: Chiusa</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Autore nota (opzionale)</label>
+                    <input
+                      type="text"
+                      formControlName="author"
+                      placeholder="Predefinito: Tecnico attivo"
+                      class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div class="flex justify-end">
+                    <button
+                      type="submit"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
+                    >
+                      <mat-icon class="text-sm! w-4! h-4! leading-none!">send</mat-icon>
+                      <span>Aggiungi Nota</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <!-- NOTES TIMELINE -->
+              @if (nc.progressNotes.length === 0) {
+                <div class="text-[11px] text-slate-500 italic py-2 text-center">
+                  Nessuna nota di avanzamento registrata per questa non conformità.
+                </div>
+              } @else {
+                <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                  @for (note of nc.progressNotes; track note.id) {
+                    <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-start justify-between gap-2">
+                      <div class="space-y-0.5 min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                          <span class="font-mono font-semibold text-slate-700">{{ formatTimestampIt(note.timestamp) }}</span>
+                          <span>·</span>
+                          <span class="font-semibold text-slate-700">{{ note.author }}</span>
+                          <span
+                            class="px-1.5 py-0.2 rounded font-bold uppercase text-[9px]"
+                            [class.bg-rose-100]="note.statusAtNote === 'aperta'"
+                            [class.text-rose-800]="note.statusAtNote === 'aperta'"
+                            [class.bg-amber-100]="note.statusAtNote === 'in_gestione'"
+                            [class.text-amber-900]="note.statusAtNote === 'in_gestione'"
+                            [class.bg-emerald-100]="note.statusAtNote === 'chiusa'"
+                            [class.text-emerald-900]="note.statusAtNote === 'chiusa'"
+                          >
+                            {{ getStatusLabel(note.statusAtNote) }}
+                          </span>
+                        </div>
+                        <div class="text-xs text-slate-800 whitespace-pre-line">{{ note.text }}</div>
+                      </div>
+                      <button
+                        type="button"
+                        (click)="removeProgressNote(nc, note.id)"
+                        class="p-1 rounded-md text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                        title="Rimuovi questa nota di avanzamento"
+                        aria-label="Rimuovi nota di avanzamento"
+                      >
+                        <mat-icon class="text-sm! w-4! h-4! leading-none!">delete_outline</mat-icon>
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <!-- DETAILS / STATUS / TARGET DATE EDIT PANEL -->
+          @if (editingDetailsNcKey() === nc.ncKey) {
+            <form
+              [formGroup]="ncDetailsForm"
+              (ngSubmit)="saveDetails(nc)"
+              class="p-3 bg-white border border-slate-300 rounded-xl space-y-2 text-xs"
+            >
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Stato</label>
+                  <select formControlName="status" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg">
+                    <option value="aperta">Aperta</option>
+                    <option value="in_gestione">In gestione</option>
+                    <option value="chiusa">Chiusa</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Assegnatario / Responsabile</label>
+                  <input type="text" formControlName="assignedTo" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Data Target</label>
+                  <input type="date" formControlName="targetDate" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Evidenza / Nota di Chiusura Sintetica</label>
+                <input
+                  type="text"
+                  formControlName="resolutionNote"
+                  placeholder="Es. Intervento eseguito e verificato con rilievo termico / referto conforme"
+                  class="w-full px-2 py-1.5 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  (click)="editingDetailsNcKey.set(null)"
+                  class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer"
+                >
+                  Annulla
+                </button>
+                <button
+                  type="submit"
+                  class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                >
+                  <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">save</mat-icon>
+                  <span>Salva Dettagli</span>
+                </button>
+              </div>
+            </form>
+          }
+        </article>
+      }
+    </div>
+  }
+</div>

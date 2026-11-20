@@ -2,6 +2,9 @@ import {
   AlertThresholdsPreferences,
   CorrectiveActionCatalogItem,
   FrPlantConfig,
+  InternalNonPriorityClass,
+  PriorityClassDef,
+  PriorityStructureSubtypeDef,
   Sez7ItemDef,
   Sez9ComponentDef,
   Sez11MatrixRowDef,
@@ -16,6 +19,245 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
   legionellaOrdinarioUfcL: 1000,
   legionellaCriticoUfcL: 100
 };
+
+export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
+  {
+    id: 'CLASSE_A',
+    shortCode: 'A',
+    title: 'Classe A — Strutture sanitarie, socio-sanitarie e socio-assistenziali in regime di ricovero',
+    subtext: 'Strutture sanitarie, socio-sanitarie e socio-assistenziali in regime di ricovero.',
+    obligation: 'GIDI + PSA del sistema idrico interno + attenzione a piombo e Legionella spp. + team multidisciplinare con Team Leader',
+    obblighiApplicabili: [
+      'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',
+      'Piano di Sicurezza dell\'Acqua (PSA) del sistema idrico di distribuzione interno.',
+      'Particolare attenzione ai parametri piombo e Legionella spp.',
+      'Team multidisciplinare presieduto dal Team Leader.'
+    ],
+    raccomandazioni: [
+      'Integrazione operativa del PSA interno con le procedure di sorveglianza sanitaria e con la valutazione del rischio sito-specifica elaborata dal professionista e dal Team Leader.'
+    ],
+    riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe A',
+    gidiObbligatorio: true,
+    badgeClass: 'bg-red-100 text-red-900 border-red-300'
+  },
+  {
+    id: 'CLASSE_B',
+    shortCode: 'B',
+    title: 'Classe B — Strutture sanitarie, socio-sanitarie e socio-assistenziali senza regime di ricovero',
+    subtext: 'Strutture sanitarie, socio-sanitarie e socio-assistenziali senza regime di ricovero.',
+    obligation: 'GIDI + Piano di autocontrollo interno + controllo minimo piombo, Legionella spp. e Legionella pneumophila',
+    obblighiApplicabili: [
+      'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',
+      'Piano di autocontrollo degli impianti idrici interni.',
+      'Controllo minimo relativo a piombo, Legionella spp. e Legionella pneumophila.'
+    ],
+    raccomandazioni: [
+      'Coordinamento tra GIDI e direzione sanitaria/tecnica per il riesame periodico dei punti di erogazione utilizzati da utenza potenzialmente vulnerabile.'
+    ],
+    riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe B',
+    gidiObbligatorio: true,
+    badgeClass: 'bg-amber-100 text-amber-900 border-amber-300'
+  },
+  {
+    id: 'CLASSE_C',
+    shortCode: 'C',
+    title: 'Classe C — Ricettive alberghiere, campeggi, penitenziari, trasporti, ristorazione e mense',
+    subtext: 'Strutture ricettive alberghiere; campeggi; istituti penitenziari; navi; stazioni; aeroporti; ristorazione pubblica e collettiva; mense aziendali pubbliche e private; mense scolastiche.',
+    obligation: 'GIDI + Piano di autocontrollo interno + eventuale integrazione DVR/HACCP + controllo minimo piombo, Legionella spp. e Legionella pneumophila',
+    obblighiApplicabili: [
+      'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',
+      'Piano di autocontrollo degli impianti idrici interni.',
+      'Eventuale integrazione con documenti di valutazione del rischio o HACCP nei casi applicabili.',
+      'Controllo minimo relativo a piombo, Legionella spp. e Legionella pneumophila.'
+    ],
+    raccomandazioni: [
+      'Per le strutture stagionali, pianificare le verifiche e i controlli prima della riapertura; coordinare il piano con gli adempimenti HACCP o DVR ove applicabili.'
+    ],
+    riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe C',
+    condizioniParticolari:
+      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.',
+    gidiObbligatorio: true,
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300'
+  },
+  {
+    id: 'CLASSE_D',
+    shortCode: 'D',
+    title: 'Classe D — Caserme, istruzione con sport, palestre, benessere/SPA e altre collettive',
+    subtext: 'Caserme; istituti di istruzione dotati di strutture sportive; palestre; centri sportivi; centri fitness; centri benessere; SPA e wellness; altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici e piscine con giochi.',
+    obligation: 'GIDI + almeno un piano di verifica igienico-sanitaria interno + controllo minimo piombo, Legionella spp. e Legionella pneumophila (autocontrollo come raccomandazione)',
+    obblighiApplicabili: [
+      'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',
+      'Almeno un piano di verifica igienico-sanitaria degli impianti idrici interni.',
+      'Controllo minimo relativo a piombo, Legionella spp. e Legionella pneumophila.'
+    ],
+    raccomandazioni: [
+      'Piano di autocontrollo degli impianti idrici interni (raccomandazione tecnica, non obbligo generale della Classe D).'
+    ],
+    riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe D',
+    gidiObbligatorio: true,
+    badgeClass: 'bg-teal-100 text-teal-900 border-teal-300'
+  }
+] as const;
+
+export const INTERNAL_NON_PRIORITY_CLASS_DEFS: readonly {
+  id: InternalNonPriorityClass;
+  title: string;
+  subtext: string;
+  badgeClass: string;
+}[] = [
+  {
+    id: 'NON_CLASSIFICATO',
+    title: 'Stato interno: Non classificato / in attesa di verifica tecnica',
+    subtext: 'Stato interno assegnato in attesa di verifica tipologica da parte del professionista (include la migrazione automatica di eventuali sopralluoghi storici con valore legacy non normativo). Non costituisce una classe dell\'Allegato VIII.',
+    badgeClass: 'bg-stone-100 text-stone-700 border-stone-300'
+  },
+  {
+    id: 'NON_PRIORITARIO',
+    title: 'Stato interno: Edificio non prioritario (fuori dalle Classi A–D Allegato VIII)',
+    subtext: 'Stato gestionale interno utilizzato quando la tipologia verificata dell\'edificio non rientra nelle classi prioritarie A–D dell\'Allegato VIII. Non costituisce una classe normativa dell\'Allegato VIII.',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300'
+  }
+] as const;
+
+export const PRIORITY_STRUCTURE_SUBTYPES: readonly PriorityStructureSubtypeDef[] = [
+  {
+    id: 'sanitaria_con_ricovero',
+    label: 'Struttura sanitaria, socio-sanitaria o socio-assistenziale in regime di ricovero (ospedali, cliniche, RSA, hospice)',
+    macroTipologiaSuggerita: 'nosocomiale',
+    classeProposta: 'CLASSE_A',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe A',
+    noteClassificazione: 'La presenza del regime di ricovero colloca la struttura in Classe A, indipendentemente dal numero di posti letto.'
+  },
+  {
+    id: 'sanitaria_senza_ricovero',
+    label: 'Struttura sanitaria, socio-sanitaria o socio-assistenziale senza regime di ricovero (poliambulatori, centri diurni, studi)',
+    macroTipologiaSuggerita: 'nosocomiale',
+    classeProposta: 'CLASSE_B',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe B',
+    noteClassificazione: 'Struttura sanitaria/socio-sanitaria priva di degenza/ricovero: inquadramento normativo in Classe B.'
+  },
+  {
+    id: 'ricettiva_alberghiera',
+    label: 'Struttura ricettiva alberghiera (hotel, alberghi, residence e strutture ricettive assimilate)',
+    macroTipologiaSuggerita: 'recettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Le strutture ricettive alberghiere rientrano in Classe C (la classe non è determinata dal solo numero di posti letto).'
+  },
+  {
+    id: 'campeggio',
+    label: 'Campeggio / villaggio turistico / area ricettiva all\'aperto',
+    macroTipologiaSuggerita: 'recettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'I campeggi sono esplicitamente ricompresi nella Classe C dell\'Allegato VIII.'
+  },
+  {
+    id: 'istituto_penitenziario',
+    label: 'Istituto penitenziario',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C (con nota applicativa Classe D)',
+    noteClassificazione: 'Gli istituti penitenziari sono classificati in Classe C.',
+    condizioniParticolari: 'Nota Allegato VIII: per gli istituti penitenziari è contemplata la possibilità di applicare almeno le azioni previste per la Classe D qualora le azioni della Classe C non risultino sostenibili con mezzi appropriati.'
+  },
+  {
+    id: 'nave',
+    label: 'Nave / unità navale passeggeri o equipaggio',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Le navi sono classificate in Classe C ai sensi dell\'Allegato VIII.'
+  },
+  {
+    id: 'stazione',
+    label: 'Stazione (ferroviaria, marittima, autostazione ad uso pubblico)',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Le stazioni sono classificate in Classe C ai sensi dell\'Allegato VIII.'
+  },
+  {
+    id: 'aeroporto',
+    label: 'Aeroporto / aerostazione',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Gli aeroporti sono classificati in Classe C ai sensi dell\'Allegato VIII.'
+  },
+  {
+    id: 'ristorazione_pubblica_collettiva',
+    label: 'Ristorazione pubblica e collettiva',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'La ristorazione pubblica e collettiva è classificata in Classe C (con eventuale integrazione DVR/HACCP nei casi applicabili).'
+  },
+  {
+    id: 'mensa_aziendale',
+    label: 'Mensa aziendale pubblica o privata',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Le mense aziendali pubbliche e private rientrano in Classe C (eventuale integrazione DVR/HACCP nei casi applicabili).'
+  },
+  {
+    id: 'mensa_scolastica',
+    label: 'Mensa scolastica',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_C',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+    noteClassificazione: 'Le mense scolastiche rientrano in Classe C (eventuale integrazione DVR/HACCP nei casi applicabili).'
+  },
+  {
+    id: 'caserma',
+    label: 'Caserma',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_D',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D',
+    noteClassificazione: 'Le caserme rientrano in Classe D ai sensi dell\'Allegato VIII.'
+  },
+  {
+    id: 'istituto_istruzione_sport',
+    label: 'Istituto di istruzione dotato di strutture sportive',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_D',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D',
+    noteClassificazione: 'Gli istituti di istruzione dotati di strutture sportive rientrano in Classe D (eventuale mensa scolastica interna va valutata in Classe C).'
+  },
+  {
+    id: 'palestra_centro_sportivo_fitness',
+    label: 'Palestra, centro sportivo o centro fitness',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_D',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D',
+    noteClassificazione: 'Palestre, centri sportivi e centri fitness rientrano in Classe D.'
+  },
+  {
+    id: 'centro_benessere_spa',
+    label: 'Centro benessere, SPA e wellness / struttura termale collettiva',
+    macroTipologiaSuggerita: 'termale',
+    classeProposta: 'CLASSE_D',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D',
+    noteClassificazione: 'Centri benessere, SPA e wellness rientrano in Classe D (salvo erogazione di prestazioni sanitarie con o senza ricovero in Classe A/B).'
+  },
+  {
+    id: 'altra_collettiva',
+    label: 'Altra struttura ad uso collettivo (incl. stabilimenti balneari, grandi parchi acquatici e piscine con giochi)',
+    macroTipologiaSuggerita: 'collettivo',
+    classeProposta: 'CLASSE_D',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D',
+    noteClassificazione: 'Altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici e piscine con giochi, rientrano in Classe D.'
+  },
+  {
+    id: 'non_prioritario',
+    label: 'Edificio / impianto non ricadente nelle tipologie prioritarie dell\'Allegato VIII',
+    macroTipologiaSuggerita: 'industriale',
+    classeProposta: 'NON_PRIORITARIO',
+    riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Fuori campo Allegato VIII (stato interno)',
+    noteClassificazione: 'Edificio non classificabile nelle classi A–D dell\'Allegato VIII (stato gestionale interno NON_PRIORITARIO, non costituisce Classe E).'
+  }
+] as const;
 
 export const VRACU_SCHEMA = {
   header: {
@@ -47,69 +289,35 @@ export const VRACU_SCHEMA = {
     ]
   },
 
-  priorityClasses: [
-    {
-      id: 'CLASSE_A',
-      title: 'Classe A (Priorità Altissima)',
-      subtext: 'Ospedali, cliniche, RSA, hospice, case di cura, strutture sanitarie con degenza',
-      obligation: 'Piano di Sicurezza dell\'Acqua (PSA) completo con valutazione secondo ISTISAN 22/32',
-      badgeClass: 'bg-red-100 text-red-900 border-red-300'
-    },
-    {
-      id: 'CLASSE_B',
-      title: 'Classe B (Priorità Alta)',
-      subtext: 'Alberghi e hotel (> 50 p.l.), strutture ricettive complesse, caserme, istituti penitenziari',
-      obligation: 'Piano di Autocontrollo documentato e monitoraggio Legionella e parametri potabilità',
-      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300'
-    },
-    {
-      id: 'CLASSE_C',
-      title: 'Classe C (Priorità Media - Inclusi Campeggi D.Lgs. 102/2025)',
-      subtext: 'Campeggi, villaggi turistici, scuole, palestre, centri natatori e sportivi',
-      obligation: 'Piano di Autocontrollo stagionale/annuale con registro d\'igiene e misure preventive',
-      badgeClass: 'bg-sky-100 text-sky-900 border-sky-300'
-    },
-    {
-      id: 'CLASSE_D',
-      title: 'Classe D (Priorità Ordinaria)',
-      subtext: 'Bar, ristoranti, uffici aperti al pubblico, centri commerciali, stazioni, aeroporti',
-      obligation: 'Verifica periodica, corretta manutenzione ordinaria e rispetto requisiti minimi D.Lgs. 18/2023',
-      badgeClass: 'bg-stone-100 text-stone-900 border-stone-300'
-    },
-    {
-      id: 'CLASSE_E',
-      title: 'Classe E (Altri Edifici Collettivi)',
-      subtext: 'Altri edifici ad uso collettivo non ricadenti nelle classi prioritarie A-D',
-      obligation: 'Valutazione ordinaria e rispetto dei parametri di conformità al punto di consegna',
-      badgeClass: 'bg-slate-100 text-slate-800 border-slate-300'
-    }
-  ],
+  priorityClasses: PRIORITY_CLASSES_ALLEGATO_VIII,
+  prioritySubtypes: PRIORITY_STRUCTURE_SUBTYPES,
+  internalNonPriorityClasses: INTERNAL_NON_PRIORITY_CLASS_DEFS,
 
   referenceTables: [
     {
       id: 'TABELLA_6',
-      title: 'Tabella 6 — Strutture Turistico-Recettive e Termali (LG 2015)',
-      description: 'Applicabile a hotel, campeggi, residence, palestre, centri benessere, edifici collettivi.'
+      title: 'Tabella 6 — Impianti Idrici a Rischio Legionellosi (Siti Civili e Industriali)',
+      description: 'LG 2015 pag. 36: fasce ≤ 100, 101–1.000, 1.001–10.000 (<20% / >20% assenza casi), > 10.000 UFC/L. Escluse strutture sanitarie, termali e UTA.'
     },
     {
       id: 'TABELLA_7',
       title: 'Tabella 7 — Torri Evaporative e Condensatori Evaporativi (LG 2015)',
-      description: 'Soglie specifiche: < 1.000 UFC/L (controllo ordinario), 1.000 - 10.000 UFC/L (revisione trattamento e biocide shock), > 10.000 UFC/L (arresto, bonifica immediata, notifica).'
+      description: 'LG 2015 pag. 37: fasce ≤ 1.000, 1.001–10.000, > 10.000–100.000, > 100.000 UFC/L (fermo impianto fino a < 1.000 UFC/L; gestione tramite personale qualificato).'
     },
     {
       id: 'TABELLA_8',
-      title: 'Tabella 8 — Vasche Idromassaggio, Whirlpool e Spa (LG 2015)',
-      description: 'Soglie restrittive per aerosol ad alta temperatura: < 100 UFC/L (target ottimale), disinfezione continua e drenaggio/sanificazione periodica.'
+      title: 'Tabella 8 — Vasche per Idromassaggio (LG 2015)',
+      description: 'LG 2015 pag. 39: fasce ≤ 100, 101–1.000 (svuotamento/ricampionamento), > 1.000 UFC/L (chiusura immediata fino a < 100 UFC/L; gestione qualificata).'
     },
     {
       id: 'TABELLA_11',
-      title: 'Tabella 11 — Strutture Sanitarie e Socio-Sanitarie (LG 2015)',
-      description: 'Applicabile a ospedali, cliniche, RSA, case di riposo, dialisi, ambulatori chirurgici.'
+      title: 'Tabella 11 — Impianti Idrici in Strutture Nosocomiali / Sanitarie (LG 2015)',
+      description: 'LG 2015 pag. 47: fasce ≤ 100, 101–1.000 (soglia 30%), 1.001–10.000 (soglia 20% + divieto aerosol), > 10.000 UFC/L. Esclusi reparti molto critici e parto in acqua.'
     },
     {
       id: 'LIMITE_100_UFCL',
-      title: 'Limite Critico < 100 UFC/L — Reparti Critici, Parto in Acqua e Termale',
-      description: 'Assenza di Legionella (< 100 UFC/L) tassativa per reparti con pazienti immunodepressi, neonatologia, sale parto in acqua e acque termali inalatorie.'
+      title: 'Esclusione Tab. 11 — Reparti a Rischio Molto Elevato e Vasche Parto in Acqua',
+      description: 'LG 2015 pag. 46: assenza di Legionella inferiore al limite di rilevabilità del metodo analitico normato (< LoD, e comunque sempre < 100 UFC/L).'
     }
   ],
 

@@ -49,15 +49,15 @@ import { VracuTemplateType } from '../vracu.types';
             </div>
             <div class="flex-1">
               <div class="flex items-center justify-between">
-                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Struttura Nosocomiale / RSA / Sanitaria</h3>
-                <span class="text-[10px] px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold uppercase">Tabella 11</span>
+                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Struttura Sanitaria / Socio-sanitaria con Ricovero (RSA)</h3>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold uppercase">Classe A · Tab. 11</span>
               </div>
               <p class="text-xs text-stone-600 mt-1">
-                Ospedali, RSA, case di cura, centri riabilitativi. Imposta utenza fragile, locali prioritari attivi, disinfezione chimica automatica in continuo e ricircolo h24.
+                Ospedali, RSA, case di cura in regime di ricovero. Imposta Classe A (PSA interno, Team multidisciplinare, GIDI), utenza fragile e ricircolo h24.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
+                <span>• Classe A (All. VIII)</span>
                 <span>• Esercizio Annuale</span>
-                <span>• Disinfezione Semestrale</span>
                 <span>• Tabella 11 (§ 4.4)</span>
               </div>
             </div>
@@ -74,15 +74,15 @@ import { VracuTemplateType } from '../vracu.types';
             </div>
             <div class="flex-1">
               <div class="flex items-center justify-between">
-                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Struttura Ricettiva / Hotel / Residence</h3>
-                <span class="text-[10px] px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold uppercase">Tabella 6</span>
+                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Struttura Ricettiva Alberghiera / Hotel</h3>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold uppercase">Classe C · Tab. 6</span>
               </div>
               <p class="text-xs text-stone-600 mt-1">
-                Alberghi e villaggi turistici (stagionali o annuali). Centrale termica con bollitori ad accumulo coibentati, rete ad anello di ricircolo, focus su flussaggi e terminali.
+                Strutture ricettive alberghiere (Classe C Allegato VIII indipendentemente dai posti letto). Centrale termica con bollitori, anello di ricircolo e piano di autocontrollo.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
-                <span>• Esercizio Stagionale/Annuale</span>
-                <span>• Rete di Ricircolo</span>
+                <span>• Classe C (All. VIII)</span>
+                <span>• GIDI + Autocontrollo</span>
                 <span>• Tabella 6</span>
               </div>
             </div>
@@ -99,15 +99,15 @@ import { VracuTemplateType } from '../vracu.types';
             </div>
             <div class="flex-1">
               <div class="flex items-center justify-between">
-                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Edificio Direzionale / Terziario / Uffici</h3>
-                <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-800 font-bold uppercase">Tabella 6</span>
+                <h3 class="font-bold text-sm text-slate-900 group-hover:text-indigo-600">Edificio Direzionale / Struttura Collettiva</h3>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-teal-100 text-teal-900 font-bold uppercase">Classe D / Verifica</span>
               </div>
               <p class="text-xs text-stone-600 mt-1">
-                Uffici, complessi collettivi o scolastici. Acquedotto diretto, UTA con trattamento aeraulico, nessun ricovero degenti o utenza fragile specifica.
+                Complessi collettivi o direzionali: verifica manuale del tecnico tra Classe D (altre strutture collettive), Classe C (se con mensa aziendale) o stato Non prioritario.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
                 <span>• Impianto Aeraulico UTA</span>
-                <span>• Uso Collettivo</span>
+                <span>• Verifica manuale All. VIII</span>
                 <span>• Tabella 6</span>
               </div>
             </div>

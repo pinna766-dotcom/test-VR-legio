@@ -5,6 +5,7 @@ import {
   BeforeInstallPromptEvent,
   CloudSurveySummary,
   CorrectiveActionPriority,
+  CustomSamplingPointInput,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
@@ -12,7 +13,11 @@ import {
   LeadSamplingAssessment,
   LotPrevalenceAssessment,
   MaterialBiocideCompatibilityItem,
+  MultiPlantAnalyticalEvaluation,
   PlantPresenceFourState,
+  PriorityClass,
+  PriorityClassificationSummary,
+  PriorityStructureSubtype,
   RiskEvaluation,
   SamplingCalculatorConfig,
   SamplingPointsPlan,
@@ -47,23 +52,38 @@ import {
   createDefaultThreeStageNodes,
   createDefaultTmvAuditData,
   createDemoChecklistData,
+  createEmptyThreeStageNode,
   createInitialChecklistData,
   deriveSamplingInputsFromSurvey,
+  evaluateAnalyticalResultsForSurvey,
   evaluateMaterialBiocideCompatibility,
+  evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   getDefaultLegionellaLimit,
+  getDidacticExampleThreeStageNodes,
   getRecommendedCorrectiveActionIds,
+  isHealthcareFacility,
   isUnverifiedState,
+  migrateLegacyStructureData,
   normalizeLeadPipeState,
+  normalizePriorityClass,
+  proposePriorityClassForStructure,
   recalculateSurveyForAlertThresholds,
   recalculateThreeStageNode,
+  resolveCasesPresence,
+  resolveConfirmationState,
   sanitizeAlertThresholds,
   syncPlantPresence,
   syncRecommendedPointsToSection88,
   toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
-import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
+import {
+  CORRECTIVE_ACTIONS_CATALOG,
+  DEFAULT_ALERT_THRESHOLDS,
+  PRIORITY_STRUCTURE_SUBTYPES,
+  VRACU_SCHEMA
+} from './vracu.constants';
 import { generateVracuPdf } from './vracu.pdf';
 import { generateVracuWordDoc } from './vracu.docx';
 import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
@@ -99,6 +119,9 @@ export class VracuService {
   readonly canInstallPwa = computed<boolean>(() => !!this.deferredInstallPrompt());
   readonly activePhoto = signal<VracuPhoto | null>(null);
   readonly archivedSurveys = signal<ArchivedSurveySummary[]>([]);
+  readonly archiveRevision = signal<number>(0);
+  readonly isPristineEmptyDraft = signal<boolean>(false);
+  private suppressNextAutoSaveEffect = false;
   readonly isTableView81 = signal<'table' | 'cards'>('table');
   readonly isTableView86 = signal<'table' | 'cards'>('table');
   readonly isCloudSyncing = signal<boolean>(false);
@@ -167,6 +190,7 @@ export class VracuService {
       'sec-tmv': true,
       'sec-9': true,
       'sec-10': true,
+      'sec-nc': true,
       'sec-azioni': true,
       'sec-11': true
     };
@@ -188,6 +212,9 @@ export class VracuService {
   readonly selectedCorrectiveActions = computed<SelectedCorrectiveAction[]>(() => {
     return this.data().selectedCorrectiveActions || [];
   });
+
+  /** Esempi didattici ad esclusivo uso dimostrativo (sezione separata ESEMPI DIMOSTRATIVI). Mai inclusi in data, Word o DVR reale. */
+  readonly didacticThreeStageExamples: ThreeStageRiskNode[] = getDidacticExampleThreeStageNodes();
 
   // Real-time risk evaluation computed for each plant separately (strict Allegato 12 LG 7 maggio 2015)
   readonly riskAf = computed<RiskEvaluation>(() => {
@@ -224,13 +251,31 @@ export class VracuService {
     return calculateIstisanRisk(this.data(), this.alertThresholds());
   });
 
-  // Prevalenza del lotto microbiologico (Sezione 8.8) con soglie 20% (Tabella 6) e 30% (Tabella 11)
+  // Valutazione classificazione edificio prioritario (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
+  readonly priorityClassification = computed<PriorityClassificationSummary>(() => {
+    return evaluateStructurePriorityClassification(this.data());
+  });
+
+  // Valutazione analitica multi-impianto secondo LG 2015 (Tab. 6, 7, 8, 11 ed esclusione < LoD reparti critici/parto in acqua)
+  readonly analyticalEvaluation = computed<MultiPlantAnalyticalEvaluation>(() => {
+    return evaluateAnalyticalResultsForSurvey(this.data(), this.alertThresholds());
+  });
+
+  // Prevalenza e interpretazione del lotto microbiologico (Sezione 8.8)
   readonly lotPrevalence = computed<LotPrevalenceAssessment>(() => {
+    const d = this.data();
     return calculateLotPrevalence(
-      this.data().legionellaRows,
-      this.data().structure.tabellaRiferimento || 'TABELLA_6',
-      this.data().structure.classePriorita,
-      this.alertThresholds()
+      d.legionellaRows,
+      d.structure.tabellaRiferimento || 'TABELLA_6',
+      normalizePriorityClass(d.structure.classePriorita),
+      this.alertThresholds(),
+      {
+        presenzaCasi: resolveCasesPresence(d),
+        confermaRisultato: resolveConfirmationState(d),
+        repartiCriticiPartoAcqua: d.structure.repartiCriticiPartoAcqua,
+        metodoLoDUfcL: d.structure.legionellaMetodoLoDUfcL,
+        isSanitaria: isHealthcareFacility(d)
+      }
     );
   });
 
@@ -400,6 +445,15 @@ export class VracuService {
       const current = this.data();
       if (typeof window === 'undefined' || !window.localStorage) return;
 
+      if (this.suppressNextAutoSaveEffect) {
+        this.suppressNextAutoSaveEffect = false;
+        return;
+      }
+
+      if (this.isPristineEmptyDraft()) {
+        this.isPristineEmptyDraft.set(false);
+      }
+
       if (!this.isAutoSaveActive()) {
         return;
       }
@@ -421,6 +475,7 @@ export class VracuService {
 
   flushAutoSave(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    if (this.isPristineEmptyDraft()) return;
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
@@ -442,6 +497,7 @@ export class VracuService {
       this.lastSavedTimestamp.set(timestamp);
       this.saveStatus.set('saved');
       this.lastSavedJsonHash = jsonStr;
+      this.isPristineEmptyDraft.set(false);
       this.syncToArchiveList(payload);
       return true;
     } catch (err: unknown) {
@@ -616,6 +672,7 @@ export class VracuService {
 
   runPeriodicAutoSave(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    if (this.isPristineEmptyDraft()) return;
     try {
       const current = this.data();
       const currentJson = JSON.stringify(current);
@@ -920,32 +977,7 @@ export class VracuService {
     if (data.general && !data.general.fotoEseguita) {
       data.general.fotoEseguita = 'NON_VERIFICATO';
     }
-    if (data.structure) {
-      if (!data.structure.repartiCriticiPartoAcqua) data.structure.repartiCriticiPartoAcqua = 'NON_VERIFICATO';
-      if (!data.structure.localiSanitariInImmobile) data.structure.localiSanitariInImmobile = 'NON_VERIFICATO';
-      if (!data.structure.periodoEsercizio) data.structure.periodoEsercizio = 'NON_VERIFICATO';
-      if (!data.structure.valutazioneEffettuata) data.structure.valutazioneEffettuata = 'NON_VERIFICATO';
-      if (!data.structure.pianoGestione) data.structure.pianoGestione = 'NON_VERIFICATO';
-      if (!data.structure.campionamentiEffettuati) data.structure.campionamentiEffettuati = 'NON_VERIFICATO';
-      if (!data.structure.registroIgiene) data.structure.registroIgiene = 'NON_VERIFICATO';
-      if (!data.structure.localiPrioritari) data.structure.localiPrioritari = 'NON_VERIFICATO';
-      if (!data.structure.utenzaFragile) data.structure.utenzaFragile = 'NON_VERIFICATO';
-      if (!data.structure.sistemaDisinfezione) data.structure.sistemaDisinfezione = 'NON_VERIFICATO';
-      if (!data.structure.schedaSicurezzaDisponibile) data.structure.schedaSicurezzaDisponibile = 'NON_VERIFICATO';
-      if (!data.structure.dosaggioDisinfezione) data.structure.dosaggioDisinfezione = 'NON_VERIFICATO';
-      if (!data.structure.controlloAutomaticoDisinfezione) data.structure.controlloAutomaticoDisinfezione = 'NON_VERIFICATO';
-      if (!data.structure.remfa) {
-        data.structure.remfa = {
-          conformitaDm174: 'NON_VERIFICATO',
-          tipoBiocida: '',
-          archiviazione5Anni: 'NON_VERIFICATO',
-          noteReMaF: ''
-        };
-      } else {
-        if (!data.structure.remfa.conformitaDm174) data.structure.remfa.conformitaDm174 = 'NON_VERIFICATO';
-        if (!data.structure.remfa.archiviazione5Anni) data.structure.remfa.archiviazione5Anni = 'NON_VERIFICATO';
-      }
-    }
+    data.structure = migrateLegacyStructureData(data.structure);
     if (data.coldWater) {
       if (data.coldWater.serbatoiRaccoltaAltroSpecificare === undefined) {
         data.coldWater.serbatoiRaccoltaAltroSpecificare = '';
@@ -1022,6 +1054,19 @@ export class VracuService {
     for (const row of data.ramiMortiRows || []) {
       if (!row.intercettabileMonte) row.intercettabileMonte = 'NON_VERIFICATO';
     }
+    if (!data.frAnswers) {
+      data.frAnswers = {};
+    }
+    for (const plant of VRACU_SCHEMA.section5) {
+      for (const factor of plant.factors) {
+        const existing = data.frAnswers[factor.code];
+        if (!existing) {
+          data.frAnswers[factor.code] = { risposta: 'NON_VERIFICATO', note: '', subValue: '' };
+        } else if (!existing.risposta) {
+          existing.risposta = 'NON_VERIFICATO';
+        }
+      }
+    }
     for (const key of Object.keys(data.frAnswers || {})) {
       if (!data.frAnswers[key].risposta) {
         data.frAnswers[key].risposta = 'NON_VERIFICATO';
@@ -1043,10 +1088,13 @@ export class VracuService {
     if (!data.photos) {
       data.photos = [];
     }
-    // Enforce exact 3-stage PSA matrix invariants (locked G0, integer C deltaP, R_post) on any loaded/imported survey
+    // Retrocompatibilità sopralluoghi salvati: preserva tutti i nodi già inseriti ricalcolandoli
+    // senza applicare abbattimenti automatici da C e senza iniettare nodi precompilati o esempi didattici.
     data.threeStageRiskNodes =
       Array.isArray(data.threeStageRiskNodes) && data.threeStageRiskNodes.length > 0
-        ? data.threeStageRiskNodes.map(recalculateThreeStageNode)
+        ? data.threeStageRiskNodes
+            .filter((node) => !node?.isExample)
+            .map(recalculateThreeStageNode)
         : createDefaultThreeStageNodes();
 
     // Normalize disinfection kinetics and cached ISTISAN assessment on load
@@ -1058,7 +1106,13 @@ export class VracuService {
     }
     data.samplingCalculator = {
       ...createDefaultSamplingCalculatorConfig(),
-      ...(data.samplingCalculator || {})
+      ...(data.samplingCalculator || {}),
+      puntiAggiuntiviTecnico: Array.isArray(data.samplingCalculator?.puntiAggiuntiviTecnico)
+        ? data.samplingCalculator!.puntiAggiuntiviTecnico.map((p) => ({ ...p }))
+        : [],
+      overridePuntiTecnico: data.samplingCalculator?.overridePuntiTecnico
+        ? { ...data.samplingCalculator.overridePuntiTecnico }
+        : {}
     };
     const defaultTmv = createDefaultTmvAuditData();
     const rawTmv = data.tmvAudit;
@@ -1219,12 +1273,127 @@ export class VracuService {
     );
   }
 
-  applyCalculatedSamplingPointsToSection88(mode: 'append_missing' | 'replace_empty' = 'append_missing'): void {
+  addCustomSamplingPoint(input: Omit<CustomSamplingPointInput, 'id'>): void {
+    const ubicazione = (input.ubicazione || '').trim();
+    const motivazione = (input.motivazione || '').trim();
+    if (!ubicazione || !motivazione) return;
+
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      const existing = Array.isArray(current.puntiAggiuntiviTecnico) ? current.puntiAggiuntiviTecnico : [];
+      const nextIdx = existing.length + 1;
+      const newPoint: CustomSamplingPointInput = {
+        ...input,
+        id: `rec-custom-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        codice: (input.codice || '').trim() || `TEC-${nextIdx}`,
+        ubicazione,
+        motivazione,
+        fonteNormativaTecnica:
+          (input.fonteNormativaTecnica || '').trim() || 'Valutazione specifica del tecnico / GIDI',
+        noteTecnico: (input.noteTecnico || '').trim()
+      };
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          puntiAggiuntiviTecnico: [...existing, newPoint]
+        }
+      };
+    });
+    this.showSaveNotification('Punto aggiuntivo del tecnico inserito nel piano di campionamento.');
+  }
+
+  removeCustomSamplingPoint(pointId: string): void {
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      const existing = Array.isArray(current.puntiAggiuntiviTecnico) ? current.puntiAggiuntiviTecnico : [];
+      const nextOverrides = { ...(current.overridePuntiTecnico || {}) };
+      delete nextOverrides[pointId];
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          puntiAggiuntiviTecnico: existing.filter((p) => p.id !== pointId),
+          overridePuntiTecnico: nextOverrides
+        }
+      };
+    });
+    this.showSaveNotification('Punto aggiuntivo del tecnico rimosso dal piano.');
+  }
+
+  excludeSamplingPoint(pointId: string, motivoEsclusione: string): void {
+    const reason = (motivoEsclusione || '').trim();
+    if (!reason) return;
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      const overrides = { ...(current.overridePuntiTecnico || {}) };
+      overrides[pointId] = {
+        ...(overrides[pointId] || {}),
+        escluso: true,
+        motivoEsclusione: reason
+      };
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          overridePuntiTecnico: overrides
+        }
+      };
+    });
+    this.showSaveNotification('Punto escluso dal piano con motivazione tecnica registrata.');
+  }
+
+  restoreSamplingPoint(pointId: string): void {
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      const overrides = { ...(current.overridePuntiTecnico || {}) };
+      const existing = overrides[pointId];
+      if (existing) {
+        const nextEntry = { ...existing, escluso: false, motivoEsclusione: '' };
+        if (!nextEntry.noteTecnico) {
+          delete overrides[pointId];
+        } else {
+          overrides[pointId] = nextEntry;
+        }
+      }
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          overridePuntiTecnico: overrides
+        }
+      };
+    });
+    this.showSaveNotification('Punto ripristinato nel piano di campionamento.');
+  }
+
+  updateSamplingPointNote(pointId: string, noteTecnico: string): void {
+    this.data.update((d) => {
+      const current = d.samplingCalculator || createDefaultSamplingCalculatorConfig();
+      const overrides = { ...(current.overridePuntiTecnico || {}) };
+      overrides[pointId] = {
+        ...(overrides[pointId] || {}),
+        noteTecnico
+      };
+      return {
+        ...d,
+        samplingCalculator: {
+          ...current,
+          overridePuntiTecnico: overrides
+        }
+      };
+    });
+  }
+
+  applyCalculatedSamplingPointsToSection88(
+    mode: 'append_missing' | 'replace_empty' = 'append_missing',
+    scope: 'all_active' | 'minimo_only' = 'all_active'
+  ): void {
     const plan = this.samplingPlan();
     let addedLeg = 0;
     let addedPb = 0;
     this.data.update((d) => {
-      const synced = syncRecommendedPointsToSection88(d, plan, mode);
+      const synced = syncRecommendedPointsToSection88(d, plan, mode, scope);
       addedLeg = synced.addedLegionellaCount;
       addedPb = synced.addedLeadCount;
       return {
@@ -1234,12 +1403,12 @@ export class VracuService {
       };
     });
     if (addedLeg === 0 && addedPb === 0) {
-      this.showSaveNotification('Tutti i punti calcolati risultano già presenti in Sezione 8.8.');
+      this.showSaveNotification('Tutti i punti attivi del piano selezionato risultano già presenti in Sezione 8.8.');
     } else {
       const parts: string[] = [];
-      if (addedLeg > 0) parts.push(`${addedLeg} punti Legionella`);
+      if (addedLeg > 0) parts.push(`${addedLeg} punti Legionella (${scope === 'minimo_only' ? 'solo minimo' : 'piano completo'})`);
       if (addedPb > 0) parts.push(`${addedPb} punti Piombo (Pb)`);
-      this.showSaveNotification(`Sincronizzati in Sezione 8.8: ${parts.join(' e ')}.`);
+      this.showSaveNotification(`Programmati in Sezione 8.8 (in attesa di prelievo): ${parts.join(' e ')}.`);
     }
   }
 
@@ -1258,11 +1427,102 @@ export class VracuService {
   }
 
   updateStructure<K extends keyof VracuChecklistData['structure']>(key: K, value: VracuChecklistData['structure'][K]): void {
+    this.data.update((d) => {
+      const nextStructure: VracuChecklistData['structure'] = {
+        ...d.structure,
+        [key]: value
+      };
+
+      if (key === 'classePriorita') {
+        nextStructure.classePriorita = normalizePriorityClass(String(value || ''));
+        nextStructure.classePrioritaConfermata = false;
+        if (nextStructure.classePriorita !== 'CLASSE_C') {
+          nextStructure.penitenziarioDerogaClasseD = false;
+        }
+      } else if (key === 'tipologia') {
+        const proposal = proposePriorityClassForStructure(nextStructure);
+        nextStructure.classePrioritaProposta = proposal.classeProposta;
+        if (!nextStructure.sottotipoPrioritario && !nextStructure.classePrioritaConfermata && proposal.classeProposta) {
+          nextStructure.classePriorita = proposal.classeProposta;
+        }
+      }
+
+      return {
+        ...d,
+        structure: nextStructure
+      };
+    });
+  }
+
+  selectPrioritySubtype(subtypeId: PriorityStructureSubtype): void {
+    this.data.update((d) => {
+      const def = PRIORITY_STRUCTURE_SUBTYPES.find((item) => item.id === subtypeId);
+      const nextStructure: VracuChecklistData['structure'] = {
+        ...d.structure,
+        sottotipoPrioritario: subtypeId
+      };
+      if (def && (!nextStructure.tipologia || nextStructure.tipologia !== 'altro')) {
+        nextStructure.tipologia = def.macroTipologiaSuggerita;
+      }
+      const proposal = proposePriorityClassForStructure(nextStructure);
+      nextStructure.classePrioritaProposta = proposal.classeProposta;
+      if (proposal.classeProposta) {
+        nextStructure.classePriorita = proposal.classeProposta;
+      }
+      if (subtypeId !== 'istituto_penitenziario') {
+        nextStructure.penitenziarioDerogaClasseD = false;
+      }
+      nextStructure.classePrioritaConfermata = false;
+      if (!nextStructure.classePrioritaMotivazione?.trim()) {
+        nextStructure.classePrioritaMotivazione = proposal.motivazioneAutomatica;
+      }
+      return {
+        ...d,
+        structure: nextStructure
+      };
+    });
+  }
+
+  setManualPriorityClass(priorityClass: PriorityClass): void {
+    this.updateStructure('classePriorita', normalizePriorityClass(priorityClass));
+  }
+
+  confirmPriorityClassification(): void {
+    const summary = this.priorityClassification();
+    const today = new Date().toISOString().split('T')[0];
     this.data.update((d) => ({
       ...d,
       structure: {
         ...d.structure,
-        [key]: value
+        classePriorita: normalizePriorityClass(d.structure.classePriorita),
+        classePrioritaProposta: summary.classeProposta,
+        classePrioritaConfermata: true,
+        classePrioritaDataVerifica: today,
+        classePrioritaMotivazione:
+          d.structure.classePrioritaMotivazione?.trim() ||
+          summary.propostaMotivazioneAutomatica
+      }
+    }));
+    this.showSaveNotification(`Classificazione "${summary.classeLabel}" confermata e motivazione registrata.`);
+  }
+
+  revokePriorityConfirmation(): void {
+    this.data.update((d) => ({
+      ...d,
+      structure: {
+        ...d.structure,
+        classePrioritaConfermata: false
+      }
+    }));
+  }
+
+  togglePenitentiaryFallbackClasseD(enabled: boolean): void {
+    this.data.update((d) => ({
+      ...d,
+      structure: {
+        ...d.structure,
+        penitenziarioDerogaClasseD: enabled,
+        classePrioritaConfermata: false
       }
     }));
   }
@@ -1428,6 +1688,22 @@ export class VracuService {
       });
       return { ...d, threeStageRiskNodes: nodes };
     });
+  }
+
+  addThreeStageRiskNode(): void {
+    const blankNode = createEmptyThreeStageNode();
+    this.data.update((d) => ({
+      ...d,
+      threeStageRiskNodes: [...(d.threeStageRiskNodes || []).filter((n) => !n.isExample), blankNode]
+    }));
+    this.showSaveNotification('Nuovo evento pericoloso vuoto aggiunto alla valutazione ISTISAN 22/32.');
+  }
+
+  removeThreeStageRiskNode(nodoId: string): void {
+    this.data.update((d) => ({
+      ...d,
+      threeStageRiskNodes: (d.threeStageRiskNodes || []).filter((n) => n.nodoId !== nodoId)
+    }));
   }
 
   toggleCorrectiveAction(catalogId: string): void {
@@ -1796,25 +2072,122 @@ export class VracuService {
       const updatedList = [summary, ...filtered];
       this.archivedSurveys.set(updatedList);
       window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(updatedList));
+      this.archiveRevision.update((v) => v + 1);
     } catch (e) {
       console.warn('syncToArchiveList error:', e);
     }
+  }
+
+  getSurveyById(surveyId: string): VracuChecklistData | null {
+    if (!surveyId) return null;
+    const current = this.data();
+    if (current.surveyId === surveyId) {
+      return current;
+    }
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    try {
+      const raw = window.localStorage.getItem(SURVEY_PREFIX + surveyId);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as VracuChecklistData;
+      this.sanitizeLoadedData(parsed);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  getAllStoredSurveys(): VracuChecklistData[] {
+    const result: VracuChecklistData[] = [];
+    const seen = new Set<string>();
+    const archived = this.archivedSurveys();
+    if (this.isPristineEmptyDraft() && archived.length === 0) {
+      return [];
+    }
+    const current = this.data();
+    if (current?.surveyId && !this.isPristineEmptyDraft()) {
+      result.push(current);
+      seen.add(current.surveyId);
+    }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      for (const summary of archived) {
+        if (!summary?.id || seen.has(summary.id)) continue;
+        const raw = window.localStorage.getItem(SURVEY_PREFIX + summary.id);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw) as VracuChecklistData;
+          this.sanitizeLoadedData(parsed);
+          result.push(parsed);
+          seen.add(summary.id);
+        } catch {
+          // ignore corrupted item
+        }
+      }
+    }
+    return result;
+  }
+
+  saveSurveyToArchive(survey: VracuChecklistData): void {
+    const clone = JSON.parse(JSON.stringify(survey)) as VracuChecklistData;
+    this.sanitizeLoadedData(clone);
+    const ts = clone.lastSavedTimestamp || new Date().toISOString();
+    this.syncToArchiveList({ ...clone, lastSavedTimestamp: ts });
+    if (this.data().surveyId === clone.surveyId) {
+      this.data.set(clone);
+    }
+  }
+
+  createFollowUpSurveyFrom(sourceSurveyId: string, newDateIso?: string): string | null {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const source = this.getSurveyById(sourceSurveyId);
+    if (!source) return null;
+    this.flushAutoSave();
+    const cloned = JSON.parse(JSON.stringify(source)) as VracuChecklistData;
+    const newId = `survey-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const targetDate = newDateIso || new Date().toISOString().split('T')[0];
+    cloned.surveyId = newId;
+    cloned.general = {
+      ...cloned.general,
+      dataSopralluogo: targetDate,
+      oraInizio: '',
+      oraFine: ''
+    };
+    cloned.firme = {
+      tecnicoNome: cloned.general.tecnico || '',
+      tecnicoData: targetDate,
+      tecnicoFirmaDataUrl: '',
+      referenteNome: cloned.general.referente || '',
+      referenteData: targetDate,
+      referenteFirmaDataUrl: ''
+    };
+    cloned.lastSavedTimestamp = new Date().toISOString();
+    this.sanitizeLoadedData(cloned);
+    this.data.set(cloned);
+    this.executeSaveToLocalStorage(cloned);
+    this.showSaveNotification(
+      `Nuovo sopralluogo di follow-up creato per "${cloned.general.denominazione || 'Struttura'}" (${targetDate}).`
+    );
+    return newId;
   }
 
   loadArchivedSurveys(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
       const raw = window.localStorage.getItem(ARCHIVE_STORAGE_KEY);
-      if (raw) {
+      if (raw !== null) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           this.archivedSurveys.set(parsed);
+          if (parsed.length === 0 && !window.localStorage.getItem(LOCAL_STORAGE_KEY)) {
+            this.suppressNextAutoSaveEffect = true;
+            this.isPristineEmptyDraft.set(true);
+          }
           return;
         }
       }
-      // If archive empty but current data exists, populate it
+      // Prima inizializzazione (archivio mai creato): sincronizza eventuale bozza presente
+      const hasStoredCurrent = !!window.localStorage.getItem(LOCAL_STORAGE_KEY);
       const current = this.data();
-      if (current.general.denominazione || current.surveyId) {
+      if (hasStoredCurrent && (current.general.denominazione || current.surveyId)) {
         this.syncToArchiveList({
           ...current,
           lastSavedTimestamp: this.lastSavedTimestamp() || new Date().toISOString()
@@ -1904,6 +2277,115 @@ export class VracuService {
     }
   }
 
+  /**
+   * Rimuove atomicamente uno, più o tutti i sopralluoghi dall'archivio locale insieme agli snapshot
+   * collegati e aggiorna coerentemente il fascicolo attivo in editor senza auto-rigenerare bozze vuote.
+   */
+  removeSurveysFromLocalStorage(
+    surveyIds: string[],
+    options: { clearAll?: boolean } = {}
+  ): { deletedIds: string[]; removedSnapshotsCount: number; switchedToSurveyId: string | null } {
+    const clearAll = !!options.clearAll;
+    const deletedIds = clearAll
+      ? Array.from(
+          new Set([
+            ...this.archivedSurveys().map((s) => s.id),
+            ...(this.data().surveyId ? [this.data().surveyId!] : [])
+          ])
+        )
+      : Array.from(new Set((surveyIds || []).filter(Boolean)));
+    const targetSet = new Set(deletedIds);
+
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+
+    let removedSnapshotsCount = 0;
+    let switchedToSurveyId: string | null = null;
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (clearAll) {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (k && k.startsWith(SURVEY_PREFIX)) {
+            keysToRemove.push(k);
+          }
+        }
+        for (const k of keysToRemove) {
+          window.localStorage.removeItem(k);
+        }
+      } else {
+        for (const id of targetSet) {
+          window.localStorage.removeItem(SURVEY_PREFIX + id);
+        }
+      }
+
+      // Pulizia snapshot collegati
+      const prevSnaps = this.snapshots();
+      const nextSnaps = clearAll
+        ? []
+        : prevSnaps.filter((snap) => !snap.data?.surveyId || !targetSet.has(snap.data.surveyId));
+      removedSnapshotsCount = prevSnaps.length - nextSnaps.length;
+      if (removedSnapshotsCount > 0 || clearAll) {
+        this.snapshots.set(nextSnaps);
+        if (nextSnaps.length === 0) {
+          window.localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(nextSnaps));
+        }
+      }
+
+      const updatedArchive = clearAll
+        ? []
+        : this.archivedSurveys().filter((s) => !targetSet.has(s.id));
+      this.archivedSurveys.set(updatedArchive);
+      window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(updatedArchive));
+
+      const currentId = this.data().surveyId || '';
+      const activeWasDeleted = clearAll || (!!currentId && targetSet.has(currentId));
+
+      if (clearAll || (activeWasDeleted && updatedArchive.length === 0)) {
+        window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+        this.suppressNextAutoSaveEffect = true;
+        this.isPristineEmptyDraft.set(true);
+        const blank = createInitialChecklistData();
+        this.data.set(blank);
+        this.lastSavedTimestamp.set('');
+        this.lastSavedJsonHash = '';
+        this.saveStatus.set('idle');
+      } else if (activeWasDeleted && updatedArchive.length > 0) {
+        const nextId = updatedArchive[0].id;
+        const raw = window.localStorage.getItem(SURVEY_PREFIX + nextId);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as VracuChecklistData;
+            this.sanitizeLoadedData(parsed);
+            this.suppressNextAutoSaveEffect = true;
+            this.isPristineEmptyDraft.set(false);
+            this.data.set(parsed);
+            window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
+            this.lastSavedTimestamp.set(parsed.lastSavedTimestamp || new Date().toISOString());
+            this.lastSavedJsonHash = JSON.stringify(parsed);
+            this.saveStatus.set('saved');
+            switchedToSurveyId = nextId;
+          } catch {
+            // fallback bozza vuota se il record residuo è corrotto
+            window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+            this.suppressNextAutoSaveEffect = true;
+            this.isPristineEmptyDraft.set(true);
+            this.data.set(createInitialChecklistData());
+          }
+        }
+      }
+
+      this.archiveRevision.update((v) => v + 1);
+    }
+
+    return { deletedIds, removedSnapshotsCount, switchedToSurveyId };
+  }
+
   deleteArchivedSurvey(surveyId: string): void {
     this.openConfirmModal({
       title: 'Elimina Sopralluogo dall\'Archivio',
@@ -1912,18 +2394,7 @@ export class VracuService {
       isDanger: true,
       onConfirm: () => {
         try {
-          window.localStorage.removeItem(SURVEY_PREFIX + surveyId);
-          const updated = this.archivedSurveys().filter((s) => s.id !== surveyId);
-          this.archivedSurveys.set(updated);
-          window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(updated));
-
-          if (this.data().surveyId === surveyId) {
-            if (updated.length > 0) {
-              this.switchArchivedSurvey(updated[0].id);
-            } else {
-              this.createNewSurvey();
-            }
-          }
+          this.removeSurveysFromLocalStorage([surveyId]);
           this.showSaveNotification('Sopralluogo eliminato dall\'archivio.', 'warning');
         } catch (e) {
           console.error('deleteArchivedSurvey failed:', e);
@@ -1933,8 +2404,8 @@ export class VracuService {
     });
   }
 
-  exportArchiveJson(): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+  exportArchiveJson(managementStorePayload?: unknown): string | null {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
     const archiveData: Record<string, VracuChecklistData> = {};
     for (const item of this.archivedSurveys()) {
       const raw = window.localStorage.getItem(SURVEY_PREFIX + item.id);
@@ -1946,38 +2417,65 @@ export class VracuService {
         }
       }
     }
+    let mgmtStore = managementStorePayload;
+    if (mgmtStore === undefined) {
+      const rawMgmt = window.localStorage.getItem('vracu_management_store_v1');
+      if (rawMgmt) {
+        try {
+          mgmtStore = JSON.parse(rawMgmt);
+        } catch {
+          mgmtStore = undefined;
+        }
+      }
+    }
     const exportPayload = {
+      formatVersion: 2,
       archiveIndex: this.archivedSurveys(),
       surveys: archiveData,
+      ...(mgmtStore !== undefined ? { managementStore: mgmtStore } : {}),
       exportedAt: new Date().toISOString()
     };
     const jsonStr = JSON.stringify(exportPayload, null, 2);
+    const filename = `VRACU_ARCHIVIO_COMPLETO_${new Date().toISOString().split('T')[0]}.json`;
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `VRACU_ARCHIVIO_COMPLETO_${new Date().toISOString().split('T')[0]}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    this.showSaveNotification('Archivio completo esportato con successo in formato JSON.');
+    this.showSaveNotification(`Backup archivio completo esportato (${filename}).`);
+    return filename;
   }
 
-  importArchiveJson(jsonString: string): boolean {
+  importArchiveJson(
+    jsonString: string,
+    onManagementStoreImported?: (rawManagementStore: unknown) => void
+  ): boolean {
     if (typeof window === 'undefined' || !window.localStorage) return false;
     try {
       const parsed = JSON.parse(jsonString);
       if (parsed && parsed.surveys && typeof parsed.surveys === 'object') {
         const surveysMap = parsed.surveys as Record<string, VracuChecklistData>;
         let count = 0;
+        let firstImportedId: string | null = null;
         for (const [id, survey] of Object.entries(surveysMap)) {
           if (survey && survey.general && survey.frAnswers) {
+            this.sanitizeLoadedData(survey);
             this.syncToArchiveList({
               ...survey,
               surveyId: id,
               lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString()
             });
+            if (!firstImportedId) firstImportedId = id;
             count++;
           }
+        }
+        if (parsed.managementStore && onManagementStoreImported) {
+          onManagementStoreImported(parsed.managementStore);
+        }
+        if (firstImportedId && this.isPristineEmptyDraft()) {
+          this.switchArchivedSurvey(firstImportedId);
         }
         this.loadArchivedSurveys();
         this.showSaveNotification(`Importati ${count} fascicoli di sopralluogo nell'archivio locale.`);
@@ -2232,8 +2730,8 @@ export class VracuService {
             body: JSON.stringify({
               deterministicText,
               strutturaDenominazione: current.general.denominazione,
-              strutturaTipologia: current.structure.tipologia,
-              classePriorita: current.structure.classePriorita
+              strutturaTipologia: this.priorityClassification().tipologiaStrutturaLabel,
+              classePriorita: this.priorityClassification().classeLabel
             })
           });
           if (res.ok) {
@@ -2388,9 +2886,8 @@ export class VracuService {
       next.istisanAssessment = calculateIstisanRisk(next, this.alertThresholds());
       return next;
     });
-    const ev = this.tmvEvaluation();
     this.showSaveNotification(
-      `Correlazione TMV applicata al Nodo 5 della Matrice PSA 3-Stadi (P₀=${ev.suggestedThreeStageP0}, C=${ev.suggestedThreeStageC}).`
+      "Evidenze TMV Sez. 8-ter sincronizzate sull'evento Terminali (Nodo 5): verificare e rivalutare manualmente P e G in Sez. 6."
     );
   }
 

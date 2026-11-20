@@ -1,6 +1,14 @@
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
 import { VRACU_SCHEMA } from './vracu.constants';
-import { calculateSamplingPointsPlan, evaluateTmvMaintenance, formatFourStateLabel, formatLeadPipeLabel, isUnverifiedState } from './vracu.logic';
+import {
+  calculateSamplingPointsPlan,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateStructurePriorityClassification,
+  evaluateTmvMaintenance,
+  formatFourStateLabel,
+  formatLeadPipeLabel,
+  isUnverifiedState
+} from './vracu.logic';
 
 export function generateStandaloneHtml(
   data: VracuChecklistData,
@@ -15,6 +23,7 @@ export function generateStandaloneHtml(
   const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
+  const priorityInfo = evaluateStructurePriorityClassification(data);
 
   const getRiskBadge = (r: RiskEvaluation) => {
     if (r.level === 'NON_VALUTABILE') {
@@ -200,31 +209,37 @@ export function generateStandaloneHtml(
         <strong>Scorporo Normativo:</strong> Il PSA Potabilità (D.Lgs. 18/2023 - 102/2025) si applica esclusivamente ad AFS e ACS. Gli impianti tecnici non potabili (Torri, UTA, Idromassaggi, Irrigazione, Fontane) sono scorporati dalla potabilità e valutati per la legionellosi (LG 2015 Tab. 6, 7, 8, 11).
       </div>
       <div class="grid-3">
+        ${[
+          { title: 'Acqua Fredda Sanitaria (AF) [PSA Potabile]', ev: riskAf },
+          { title: 'Acqua Calda Sanitaria (AC) [PSA Potabile]', ev: riskAc },
+          { title: 'Torri Evaporative (TC) [Tabella 7 LG 2015]', ev: riskTc },
+          { title: 'Impianti Aeraulici (IA) [Escluso PSA Potabile]', ev: riskIa },
+          { title: 'Altri Impianti (Idromassaggi Tab. 8)', ev: riskOther }
+        ]
+          .map(
+            (item) => `
         <div class="info-item">
-          <div class="info-label">Acqua Fredda Sanitaria (AF) [PSA Potabile]</div>
-          <div style="margin-top:4px;">${getRiskBadge(riskAf)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskAf.noCount} NO su 6 voci · [${riskAf.noCodes.join(', ') || 'Nessuno'}]</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Acqua Calda Sanitaria (AC) [PSA Potabile]</div>
-          <div style="margin-top:4px;">${getRiskBadge(riskAc)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskAc.noCount} NO su 7 voci · [${riskAc.noCodes.join(', ') || 'Nessuno'}]</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Torri Evaporative (TC) [Tabella 7 LG 2015]</div>
-          <div style="margin-top:4px;">${getRiskBadge(riskTc)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskTc.noCount} NO su 3 voci · [${riskTc.noCodes.join(', ') || 'Nessuno'}]</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Impianti Aeraulici (IA) [Escluso PSA Potabile]</div>
-          <div style="margin-top:4px;">${getRiskBadge(riskIa)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskIa.noCount} NO su 2 voci · [${riskIa.noCodes.join(', ') || 'Nessuno'}]</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">Altri Impianti (Idromassaggi Tab. 8)</div>
-          <div style="margin-top:4px;">${getRiskBadge(riskOther)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;">${riskOther.noCount} NO · [${riskOther.noCodes.join(', ') || 'Nessuno'}]</div>
-        </div>
+          <div class="info-label">${item.title}</div>
+          <div style="margin-top:4px;">${getRiskBadge(item.ev)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">
+            SI: ${item.ev.siCount} · NO: ${item.ev.noCount} · N.A.: ${item.ev.naCount} · Non verif.: ${item.ev.nonVerificatoCount} · Compl.: <strong>${item.ev.completionPercentage}%</strong>
+          </div>
+          <div style="font-size:10px;color:#475569;margin-top:3px;">
+            Codici NO: [${item.ev.noCodes.join(', ') || 'Nessuno'}]
+          </div>
+          ${
+            item.ev.provisionalLevelLabel
+              ? `<div style="font-size:10px;color:#92400e;margin-top:3px;"><strong>Livello provvisorio:</strong> ${item.ev.provisionalLevelLabel}</div>`
+              : ''
+          }
+          ${
+            item.ev.definitiveLevelImpossible && item.ev.definitiveLevelImpossibleReason
+              ? `<div style="font-size:10px;color:#334155;margin-top:3px;">${item.ev.definitiveLevelImpossibleReason}</div>`
+              : ''
+          }
+        </div>`
+          )
+          .join('')}
         <div class="info-item">
           <div class="info-label">Diagnostica Congruenza</div>
           <div style="margin-top:4px;font-weight:700;color:${diagnosticIssues.some((i) => i.severity === 'ERROR') ? '#b91c1c' : '#15803d'};">
@@ -239,9 +254,10 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title">SEZIONI 1 & 2 · Dati Descrittivi della Struttura e ReMaF</div>
       <div class="grid-3">
-        <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${data.structure.tipologia || 'Non specificata'} (${data.structure.tipologia ? (data.structure.tipologia === 'nosocomiale' ? 'Tabella 11' : 'Tabella 6') : 'Tabella non assegnata'})</div></div>
-        <div class="info-item"><div class="info-label">Classe di Priorità (All. VIII)</div><div class="info-val">${data.structure.classePriorita || 'Non assegnata'}</div></div>
-        <div class="info-item"><div class="info-label">Tabella di Riferimento</div><div class="info-val">${data.structure.tabellaRiferimento || 'Non assegnata'}</div></div>
+        <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${priorityInfo.tipologiaStrutturaLabel}</div></div>
+        <div class="info-item"><div class="info-label">Classe Normativa (All. VIII)</div><div class="info-val">${priorityInfo.classeLabel} · ${priorityInfo.confermataDaTecnico ? 'Verificata' : 'Da confermare'}</div></div>
+        <div class="info-item"><div class="info-label">Riferimento & Obblighi</div><div class="info-val">${priorityInfo.riferimentoNormativo}<br/><span style="font-size:11px;font-weight:500;">Obblighi: ${priorityInfo.obblighiApplicabili.join('; ') || '—'}${priorityInfo.raccomandazioni.length > 0 ? ' · Raccomandazioni: ' + priorityInfo.raccomandazioni.join('; ') : ''}${priorityInfo.condizioniParticolari.length > 0 ? ' · Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : ''}</span></div></div>
+        <div class="info-item"><div class="info-label">Tabella / Ambito LG 2015</div><div class="info-val">${data.structure.tabellaRiferimento || 'Determinata da impianto'}</div></div>
         <div class="info-item"><div class="info-label">Locali Sanitari in non Sanitario</div><div class="info-val">${data.structure.localiSanitariInImmobile === 'SI' ? 'Sì: ' + (data.structure.localiSanitariQuali || '—') : formatFourStateLabel(data.structure.localiSanitariInImmobile, na['localiSanitariInImmobile'])}</div></div>
         <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio'])}</div></div>
         <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata'])} ${data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : ''}</div></div>
@@ -287,35 +303,48 @@ export function generateStandaloneHtml(
       </table>
     </div>
 
-    <!-- Matrice del Rischio a 3 Stadi (PSA / ISTISAN 22/32) -->
+    <!-- Valutazione del Rischio per Evento Pericoloso (ISTISAN 22/32 Tabella 6) -->
     <div class="card">
-      <div class="card-title">VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELL'ACQUA (PSA - ISTISAN 22/32)</div>
+      <div class="card-title">VALUTAZIONE DEL RISCHIO PER EVENTO PERICOLOSO · ISTISAN 22/32 (TABELLA 6)</div>
       <table>
         <thead>
           <tr>
-            <th>Nodo Impiantistico & Pericolo</th>
-            <th style="width:110px;text-align:center;">R₀ (Iniziale)</th>
-            <th style="width:90px;text-align:center;">Fattore C</th>
-            <th style="width:110px;text-align:center;">R_res (Residuo)</th>
-            <th>Azione di Miglioramento</th>
-            <th style="width:110px;text-align:center;">R_post (Atteso)</th>
+            <th>Sistema / Componente &amp; Pericolo</th>
+            <th style="width:115px;text-align:center;">R Iniziale</th>
+            <th>Misure Esistenti &amp; Validazione</th>
+            <th style="width:115px;text-align:center;">R Rivalutato</th>
+            <th>Azioni / Responsabile / Scadenza</th>
+            <th style="width:125px;text-align:center;">Rischio Atteso</th>
           </tr>
         </thead>
         <tbody>
-          ${(data.threeStageRiskNodes || []).map((n) => {
-            const c0 = n.livelloIniziale === 'ALTO' ? '#b91c1c' : n.livelloIniziale === 'MEDIO' ? '#b45309' : '#15803d';
-            const cRes = n.livelloResiduo === 'ALTO' ? '#b91c1c' : n.livelloResiduo === 'MEDIO' ? '#b45309' : '#15803d';
-            const cPost = n.livelloPostIntervento === 'ALTO' ? '#b91c1c' : n.livelloPostIntervento === 'MEDIO' ? '#b45309' : '#15803d';
-            return `
+          ${(() => {
+            const realNodes = (data.threeStageRiskNodes || []).filter((n) => !n?.isExample);
+            if (realNodes.length === 0) {
+              return `<tr><td colspan="6" style="text-align:center;color:var(--muted);font-style:italic;padding:14px;">Nessun evento pericoloso ancora inserito dal professionista (gli esempi dimostrativi sono esclusi dal report reale).</td></tr>`;
+            }
+            return realNodes
+              .map((n) => {
+                const colorFor = (lvl: string) =>
+                  lvl === 'ELEVATO' ? '#b91c1c' : lvl === 'ALTO' ? '#c2410c' : lvl === 'MEDIO' ? '#b45309' : lvl === 'BASSO' ? '#15803d' : '#475569';
+                const c0 = colorFor(n.livelloIniziale);
+                const cRes = colorFor(n.livelloRivalutato || n.livelloResiduo);
+                const cPost = colorFor(n.livelloPostIntervento);
+                const rRiv = n.rischioRivalutato !== undefined ? n.rischioRivalutato : n.rischioResiduo;
+                const lvlRiv = n.livelloRivalutato || n.livelloResiduo;
+                return `
             <tr>
-              <td><strong>${n.nomeNodo}</strong><br><span style="font-size:10px;color:var(--muted);">${n.descrizionePericolo}</span></td>
-              <td style="text-align:center;font-weight:700;color:${c0};">${n.rischioIniziale}/25 (${n.livelloIniziale})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
-              <td style="text-align:center;font-weight:700;">C=${n.efficaciaControlloC}</td>
-              <td style="text-align:center;font-weight:700;color:${cRes};">${n.rischioResiduo}/25 (${n.livelloResiduo})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaResidua ?? n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
-              <td style="font-size:11px;">${n.azioneMiglioramento}</td>
-              <td style="text-align:center;font-weight:700;color:${cPost};">${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaPostIntervento ?? n.probabilitaIniziale}×${n.gravitaIniziale}</span></td>
+              <td><strong>${n.sistemaInteressato || n.nomeNodo}</strong>${n.componente ? ' · ' + n.componente : ''}<br><span style="font-size:10px;color:var(--muted);">${n.pericolo ? n.pericolo + ' — ' : ''}${n.eventoPericoloso || n.descrizionePericolo}</span><br><span style="font-size:10px;color:#475569;">Evidenza: ${n.evidenzaIniziale || 'Da integrare'}</span></td>
+              <td style="text-align:center;font-weight:700;color:${c0};">${n.rischioIniziale !== null ? `${n.rischioIniziale}/25 (${n.livelloIniziale})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaIniziale ?? '—'}×${n.gravitaIniziale ?? '—'}</span></td>
+              <td style="font-size:10px;"><strong>${n.misuraControllo || '—'}</strong><br>Giudizio: ${n.giudizioEfficaciaMisura || 'NON_VERIFICATA'} (${n.ultimaVerificaMisura || 'data n.d.'})</td>
+              <td style="text-align:center;font-weight:700;color:${cRes};">${rRiv !== null ? `${rRiv}/25 (${lvlRiv})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaRivalutata ?? '—'}×${n.gravitaRivalutata ?? '—'}</span></td>
+              <td style="font-size:10px;">${n.azioneMiglioramento || '—'}<br><span style="color:var(--muted);">Resp.: ${n.responsabileMiglioramento || '—'} · Scad.: ${n.scadenzaMiglioramento || '—'}</span></td>
+              <td style="text-align:center;font-weight:700;color:${cPost};">${n.rischioPostIntervento !== null ? `${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})` : '—'}<br><span style="font-size:9px;font-weight:400;color:var(--muted);">${n.rischioAttesoNonAncoraRaggiunto && n.rischioPostIntervento !== null ? 'Previsione non raggiunta' : ''}</span></td>
             </tr>
-          `; }).join('')}
+          `;
+              })
+              .join('');
+          })()}
         </tbody>
       </table>
     </div>
@@ -330,10 +359,10 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
         <span>SEZIONE 8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori</span>
-        <span style="color:${tmvColor};font-size:12px;">${tmvEval.rischioTmvLivello} · ΔP +${tmvEval.deltaProbPoints.toFixed(2)}</span>
+        <span style="color:${tmvColor};font-size:12px;">${tmvEval.rischioTmvLivello} · ${tmvEval.noCount} NO · ${tmvEval.criticalDevices} crit.</span>
       </div>
       <div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
-        <strong>Correlazione Matrice di Rischio:</strong> ${tmvEval.correlationSummary}
+        <strong>Evidenze TMV per valutazione evento Terminali:</strong> ${tmvEval.correlationSummary}
       </div>
       ${tmvEval.presente === 'SI' ? `
       <table>
@@ -449,8 +478,13 @@ export function generateStandaloneHtml(
       <div class="card-title">SEZIONE 8.8 · Punti di Prelievo, Prevalenza del Lotto e Piombo (Pb)</div>
       ${(() => {
         const sp = calculateSamplingPointsPlan(data);
+        if (sp.configurazioneIncompleta) {
+          return `<div style="font-size:11px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#78350f;">
+            <strong>Piano di campionamento incompleto:</strong> configurazione impiantistica Sez. 3 non confermata (${sp.campiConfigurazioneIncompleti.join('; ')}). Nessun minimo forzato automaticamente.
+          </div>`;
+        }
         return `<div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
-          <strong>Dimensionamento automatico piano di campionamento:</strong> Minimo normativo <strong>${sp.totaleMinimoNormativo}</strong> punti · Totale consigliato <strong>${sp.totaleConsigliato}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}, Criticità: ${sp.totaleCriticitaRilievi}) · Frequenza consigliata: <strong>${sp.frequenzaMonitoraggio}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb): <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
+          <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati in Sez. 8.8: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${sp.frequenzaMonitoraggio}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
         </div>`;
       })()}
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">
@@ -486,6 +520,35 @@ export function generateStandaloneHtml(
           `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>'}
         </tbody>
       </table>
+      ${(() => {
+        const multiEval = evaluateAnalyticalResultsForSurvey(data);
+        const allEvals = [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie];
+        return allEvals.map((ev) => {
+          const badgeBg = ev.severitaEsito === 'CRITICO' ? '#fee2e2' : ev.severitaEsito === 'VALUTAZIONE_MANUALE' ? '#fef3c7' : ev.severitaEsito === 'AZIONE_RICHIESTA' || ev.severitaEsito === 'ATTENZIONE' ? '#ffedd5' : ev.severitaEsito === 'CONFORME' ? '#dcfce7' : '#f1f5f9';
+          const badgeFg = ev.severitaEsito === 'CRITICO' ? '#b91c1c' : ev.severitaEsito === 'VALUTAZIONE_MANUALE' ? '#92400e' : ev.severitaEsito === 'AZIONE_RICHIESTA' || ev.severitaEsito === 'ATTENZIONE' ? '#c2410c' : ev.severitaEsito === 'CONFORME' ? '#15803d' : '#475569';
+          return `<div style="margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:11px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <strong>${ev.tabellaTitolo} · ${ev.fasciaLabel}</strong>
+              <span style="padding:2px 8px;border-radius:4px;font-weight:700;background:${badgeBg};color:${badgeFg};">${ev.severitaEsito}</span>
+            </div>
+            <div style="margin-bottom:6px;">
+              Validi: <strong>${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}</strong> · Positivi: <strong>${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%)</strong> · Casi: <strong>${ev.presenzaCasi}</strong> · Conferma: <strong>${ev.confermaRisultato}</strong>
+            </div>
+            <div style="margin-bottom:6px;">${ev.esitoInterpretazione}</div>
+            ${ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione manuale richiesta:</strong> ${ev.motivoValutazioneManuale}</div>` : ''}
+            ${ev.vascaDettaglio ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>1. Verifica misure di controllo:</strong> ${ev.vascaDettaglio.verificaMisureControllo.join(' ')}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>2. Necessità ricampionamento:</strong> ${ev.vascaDettaglio.necessitaRicampionamento.dettaglio}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>3. Revisione valutazione:</strong> ${ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>4. Sospensione e gestione qualificata:</strong> ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}</div>
+              </div>
+            ` : (ev.azioniControllo.length > 0 ? `<ul style="margin:4px 0 4px 16px;">${ev.azioniControllo.map((a) => `<li>${a}</li>`).join('')}</ul>` : '')}
+            ${ev.avvertenze.length > 0 ? `<div style="color:#92400e;margin-top:4px;"><strong>Avvertenze:</strong> ${ev.avvertenze.join(' · ')}</div>` : ''}
+            <div style="color:var(--muted);margin-top:4px;font-size:10px;">${ev.riferimentoNormativo}</div>
+          </div>`;
+        }).join('');
+      })()}
 
       ${data.leadRows && data.leadRows.filter((r) => r.puntoPrelievo).length > 0 ? `
       <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border);">

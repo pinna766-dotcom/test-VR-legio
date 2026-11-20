@@ -10,6 +10,8 @@ import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculatePlantRisk,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
@@ -183,7 +185,7 @@ function applyBadgeStyle(cell: ExcelJS.Cell, val: string) {
 
 function applyRiskLevelStyle(cell: ExcelJS.Cell, levelText: string) {
   const text = (levelText || '').toLowerCase();
-  if (text.includes('non verificato') || text.includes('non applicabile') || text.includes('non presente') || text === '—') {
+  if (text.includes('incompleto') || text.includes('incompleta') || text.includes('non verificato') || text.includes('non applicabile') || text.includes('non presente') || text === '—') {
     styleCell(cell, {
       bg: PALETTE.badgeNaBg,
       fg: PALETTE.badgeNaText,
@@ -209,7 +211,7 @@ function applyRiskLevelStyle(cell: ExcelJS.Cell, levelText: string) {
       wrapText: true,
       border: thinBorder(PALETTE.riskYellowText)
     });
-  } else if (text.includes('rosso') || text.includes('3/3') || text.includes('3 / 3') || text.includes('alto') || text.includes('critico')) {
+  } else if (text.includes('rosso') || text.includes('3/3') || text.includes('3 / 3') || text.includes('alto') || text.includes('elevato') || text.includes('critico')) {
     styleCell(cell, {
       bg: PALETTE.riskRedBg,
       fg: PALETTE.riskRedText,
@@ -504,11 +506,20 @@ function buildSheet1DatiSintesi(
 
   const na = data.naMotivi || {};
   const remfaStatus = `DM 174: ${formatFourStateLabel(s.remfa?.conformitaDm174, na['conformitaDm174'])} · Archivio 5 anni: ${formatFourStateLabel(s.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}`;
+  const priorityInfo = evaluateStructurePriorityClassification(data);
+  const excelClassLabel = isTemplate
+    ? '[ ] A  [ ] B  [ ] C  [ ] D  [ ] Non prioritario (stato interno)'
+    : `${priorityInfo.classeLabel}${priorityInfo.confermataDaTecnico ? ' (Verificata)' : ' (Da confermare)'}`;
+  const excelObblighiLabel = isTemplate
+    ? 'PSA (A) / Autocontrollo (B-C) / Verifica igienico-sanitaria (D; autocontrollo racc.) · GIDI (A-D)'
+    : `Obblighi: ${priorityInfo.obblighiApplicabili.join('; ') || 'Verifica ordinaria'}${priorityInfo.raccomandazioni.length > 0 ? ' | Raccomandazioni: ' + priorityInfo.raccomandazioni.join('; ') : ''}`;
 
+  const analyticalPreview = evaluateAnalyticalResultsForSurvey(data);
   const s2Rows = [
-    ['Tipologia struttura:', isTemplate ? '[ ] Collettivo  [ ] Sanitaria  [ ] Recettivo  [ ] Termale' : (s.tipologia || 'Non verificata'), 'Regola automatica:', isTemplate ? 'Sanitaria -> Tab. 11 | Altro -> Tab. 6' : (s.tipologia ? (s.tipologia === 'nosocomiale' ? 'Tabella 11 (Nosocomiale)' : 'Tabella 6 (Altra tipologia)') : 'Tabella non assegnata')],
-    ['Classe Priorità Edificio (All. VIII):', isTemplate ? '[ ] A  [ ] B  [ ] C  [ ] D  [ ] E' : (s.classePriorita ? `Classe ${s.classePriorita.replace('CLASSE_', '')}` : 'Non assegnata'), 'Obblighi normativi associati:', isTemplate ? 'PSA (A) / Autocontrollo (B-C) / Verifica (D)' : (s.classePriorita === 'CLASSE_A' ? 'Piano Sicurezza Acqua (PSA obbligatorio)' : (s.classePriorita === 'CLASSE_B' || s.classePriorita === 'CLASSE_C' ? 'Piano Autocontrollo D.Lgs. 18/2023 (B-C)' : (s.classePriorita === 'CLASSE_D' ? 'Verifica periodica gestore (D)' : s.classePriorita === 'CLASSE_E' ? 'Monitoraggio di base (E)' : 'Non assegnati')))],
-    ['Tabella Riferimento & Soglie:', isTemplate ? 'Tab. 6 / 7 / 8 / 11 / <100 UFC/L' : (s.tabellaRiferimento || 'Non assegnata'), 'ReMaF & Conformità Materiali:', isTemplate ? '[ ] DM 174/2004  [ ] PT4/PT5  [ ] 5 anni' : remfaStatus],
+    ['Tipologia struttura:', isTemplate ? '[ ] Collettivo  [ ] Sanitaria  [ ] Recettivo  [ ] Termale' : priorityInfo.tipologiaStrutturaLabel, 'Regola tabella LG 2015:', isTemplate ? 'Tab. 6 idrici | Tab. 7 torri | Tab. 8 vasche | Tab. 11 sanitarie | < LoD critici' : analyticalPreview.valutazionePrincipale.tabellaTitolo],
+    ['Classe Priorità Edificio (All. VIII):', excelClassLabel, 'Obblighi, raccomandazioni & rif. normativo:', excelObblighiLabel],
+    ['Motivazione & Condizioni All. VIII:', isTemplate ? '________________________' : `${priorityInfo.motivazioneRegistrata || '—'}${priorityInfo.condizioniParticolari.length > 0 ? ' · Condizioni: ' + priorityInfo.condizioniParticolari.join(' ') : ''}`, 'Riferimento normativo:', priorityInfo.riferimentoNormativo],
+    ['Tabella Riferimento & Soglie:', isTemplate ? 'Tab. 6 / 7 / 8 / 11 / Escl. < LoD' : (s.tabellaRiferimento || 'Determinata da impianto'), 'ReMaF & Conformità Materiali:', isTemplate ? '[ ] DM 174/2004  [ ] PT4/PT5  [ ] 5 anni' : remfaStatus],
     ['Locali sanitari in immobile non sanitario:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.localiSanitariInImmobile === 'SI' ? `Sì (${s.localiSanitariQuali || '—'})` : formatFourStateLabel(s.localiSanitariInImmobile, na['localiSanitariInImmobile'])), 'Confine fisico rete:', isTemplate ? '________________________' : (s.confineFisicoRete || '—')],
     ['Periodo di esercizio:', isTemplate ? '[ ] Annuale   [ ] Stagionale   [ ] N.A.' : (s.periodoEsercizio === 'stagionale' ? `Stagionale (${s.stagionaleDa || '—'} - ${s.stagionaleA || '—'})` : s.periodoEsercizio === 'annuale' ? 'Annuale' : formatFourStateLabel(s.periodoEsercizio, na['periodoEsercizio'])), 'Valutazione rischio già effettuata:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.valutazioneEffettuata === 'SI' ? `Sì (${s.dataUltimoDVRL || 'data n.d.'})` : formatFourStateLabel(s.valutazioneEffettuata, na['valutazioneEffettuata']))],
     ['Piano gestione rischio implementato:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.pianoGestione, na['pianoGestione']), 'Campionamenti Legionella eseguiti:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.campionamentiEffettuati, na['campionamentiEffettuati'])],
@@ -587,12 +598,20 @@ function buildSheet1DatiSintesi(
   addSectionTitle(ws, 'SEZIONE 6 · RIEPILOGO ESITI E ATTRIBUZIONE LIVELLO DI RISCHIO (Allegato 12 LG 7 maggio 2015)', 6, PALETTE.tableHeaderGreen);
   addTableHeader(ws, ['Impianto Valutato', 'Totale Voci', 'Risposte SI', 'Criticità (NO)', 'Voci N.A.', 'Livello di Rischio Attribuito'], PALETTE.tableHeaderGreen);
 
+  const formatExcelRiskStatus = (ev: RiskEvaluation): string => {
+    if (ev.definitiveLevelImpossible) {
+      const prov = ev.provisionalLevelLabel ? ` · Provvisorio: ${ev.provisionalLevelLabel}` : '';
+      return `${ev.levelLabel} (${ev.completionPercentage}%, Non verif.: ${ev.nonVerificatoCount})${prov}`;
+    }
+    return `${ev.levelLabel} (${ev.completionPercentage}%)`;
+  };
+
   const riskTableData = [
-    { name: 'Acqua Fredda Sanitaria (FR.AF)', total: 6, si: riskAf.siCount, no: riskAf.noCount, na: riskAf.naCount, label: riskAf.levelLabel, formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D6:D11, "NO")' },
-    { name: 'Acqua Calda Sanitaria (FR.AC)', total: 7, si: riskAc.siCount, no: riskAc.noCount, na: riskAc.naCount, label: riskAc.levelLabel, formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D13:D19, "NO")' },
-    { name: 'Torri Evaporative (FR.TC)', total: 3, si: riskTc.siCount, no: riskTc.noCount, na: riskTc.naCount, label: riskTc.levelLabel, formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D21:D23, "NO")' },
-    { name: 'Impianti Aeraulici (FR.IA)', total: 2, si: riskIa.siCount, no: riskIa.noCount, na: riskIa.naCount, label: riskIa.levelLabel, formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D25:D26, "NO")' },
-    { name: 'Altri Impianti Idrici (FR.ALTRI)', total: 5, si: riskAltri.siCount, no: riskAltri.noCount, na: riskAltri.naCount, label: riskAltri.levelLabel, formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D28:D32, "NO")' }
+    { name: 'Acqua Fredda Sanitaria (FR.AF)', total: 6, si: riskAf.siCount, no: riskAf.noCount, na: riskAf.naCount, nonVerif: riskAf.nonVerificatoCount, label: formatExcelRiskStatus(riskAf), formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D6:D11, "NO")' },
+    { name: 'Acqua Calda Sanitaria (FR.AC)', total: 7, si: riskAc.siCount, no: riskAc.noCount, na: riskAc.naCount, nonVerif: riskAc.nonVerificatoCount, label: formatExcelRiskStatus(riskAc), formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D13:D19, "NO")' },
+    { name: 'Torri Evaporative (FR.TC)', total: 3, si: riskTc.siCount, no: riskTc.noCount, na: riskTc.naCount, nonVerif: riskTc.nonVerificatoCount, label: formatExcelRiskStatus(riskTc), formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D21:D23, "NO")' },
+    { name: 'Impianti Aeraulici (FR.IA)', total: 2, si: riskIa.siCount, no: riskIa.noCount, na: riskIa.naCount, nonVerif: riskIa.nonVerificatoCount, label: formatExcelRiskStatus(riskIa), formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D25:D26, "NO")' },
+    { name: 'Altri Impianti Idrici (FR.ALTRI)', total: 5, si: riskAltri.siCount, no: riskAltri.noCount, na: riskAltri.naCount, nonVerif: riskAltri.nonVerificatoCount, label: formatExcelRiskStatus(riskAltri), formula: '=COUNTIF(\'2_Fattori_Rischio_FR\'!D28:D32, "NO")' }
   ];
 
   for (const item of riskTableData) {
@@ -601,10 +620,10 @@ function buildSheet1DatiSintesi(
       item.total,
       isTemplate ? '' : item.si,
       isTemplate ? { formula: item.formula } : item.no,
-      isTemplate ? '' : item.na,
+      isTemplate ? '' : `${item.na} (Non verif.: ${item.nonVerif})`,
       isTemplate ? 'Fino a 1 NO: Verde 1/3 | 2-4 NO: Giallo 2/3 | >=5 NO: Rosso 3/3' : item.label
     ]);
-    row.height = 24;
+    row.height = 28;
     styleCell(row.getCell(1), { bold: true, border: thinBorder() });
     styleCell(row.getCell(2), { align: 'center', border: thinBorder() });
     styleCell(row.getCell(3), { align: 'center', border: thinBorder() });
@@ -618,9 +637,19 @@ function buildSheet1DatiSintesi(
   // RIQUADRO ISTISAN 22/32 & D.LGS. 18/2023
   addSectionTitle(ws, 'VALUTAZIONE GLOBALE DEL RISCHIO — RAPPORTI ISTISAN 22/32 & D.Lgs. 18/2023', 6, 'FF1E293B');
   const istisanRows = [
-    ['Probabilità stimata (P):', `${istisan.probabilitaEffettiva} / 5`, 'Gravità conseguenze (G):', `${istisan.gravitaEffettiva} / 5`],
-    ['Punteggio Matrice (P × G):', `${istisan.punteggioRischio} / 25`, 'Livello Rischio Globale:', istisan.livelloLabel],
-    ['Giudizio Sintetico:', istisan.giudizioSintetico || istisan.livelloLabel, 'Azioni Prescritte:', istisan.azioniPrescritte?.join('; ') || 'Monitoraggio continuo']
+    [
+      'Probabilità rappresentativa (P):',
+      istisan.probabilitaEffettiva !== null ? `${istisan.probabilitaEffettiva} / 5` : 'Da attribuire',
+      'Gravità rappresentativa (G):',
+      istisan.gravitaEffettiva !== null ? `${istisan.gravitaEffettiva} / 5` : 'Da attribuire'
+    ],
+    [
+      'Punteggio Matrice (P × G):',
+      istisan.punteggioRischio !== null ? `${istisan.punteggioRischio} / 25` : 'Valutazione incompleta',
+      'Esito Tabella 6 ISTISAN 22/32:',
+      istisan.livelloLabel
+    ],
+    ['Nota di sintesi:', istisan.giudizioSintetico || istisan.livelloLabel, 'Indicazioni di gestione:', istisan.azioniPrescritte?.join('; ') || 'Completare valutazione']
   ];
   for (const r of istisanRows) {
     const row = ws.addRow(r);
@@ -637,12 +666,12 @@ function buildSheet1DatiSintesi(
 
   ws.addRow([]);
   const tmvEval = evaluateTmvMaintenance(data);
-  addSectionTitle(ws, 'SEZIONE 8-TER · CORRELAZIONE CHECK-LIST TMV E MISCELATORI CON MATRICE DI RISCHIO', 6, PALETTE.sectionSubBg);
+  addSectionTitle(ws, 'SEZIONE 8-TER · EVIDENZE CHECK-LIST TMV E MISCELATORI PER MATRICE DI RISCHIO', 6, PALETTE.sectionSubBg);
   const tmvRow = ws.addRow([
     'Livello Rischio TMV:',
     isTemplate ? '[ ] BASSO  [ ] MEDIO  [ ] ALTO' : tmvEval.rischioTmvLabel,
-    'Impatto ISTISAN (ΔP):',
-    isTemplate ? '+0.00' : `+${tmvEval.deltaProbPoints.toFixed(2)} p.ti (P₀ Nodo 5: ${tmvEval.suggestedThreeStageP0}, C=${tmvEval.suggestedThreeStageC})`
+    'Evidenze TMV Nodo 5:',
+    isTemplate ? 'Da compilare' : `${tmvEval.noCount} anomalie check-list · ${tmvEval.criticalDevices} dispositivi critici (da valutare manualmente su Nodo 5)`
   ]);
   tmvRow.height = 24;
   styleCell(tmvRow.getCell(1), { bold: true, border: thinBorder() });
@@ -953,7 +982,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       isTemplate ? 'Legionella / Piombo' : (samp?.parametroRicercato || 'Legionella spp.'),
       isTemplate ? '[ ] Primo getto  [ ] Dopo scorr.' : (samp?.tipologiaPrelievo || '—'),
       isTemplate ? '' : (samp?.valoreRilevato || '—'),
-      isTemplate ? '< 1000 UFC/L (o < 10 ug/L Pb)' : (samp?.limiteRiferimento || '—'),
+      isTemplate ? '≤ 100 UFC/L (o < LoD critici; ≤ 10 ug/L Pb)' : (samp?.limiteRiferimento || '—'),
       isTemplate ? '[ ] Conforme  [ ] Non conforme' : (samp?.esitoConformita ? samp.esitoConformita.toUpperCase() : 'In attesa rapporto prova')
     ]);
     row.height = 20;
@@ -972,6 +1001,27 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
         }
       }
     });
+  }
+
+  if (!isTemplate) {
+    const multiEval = evaluateAnalyticalResultsForSurvey(data);
+    for (const ev of [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie]) {
+      const sumRow = ws.addRow([
+        `${ev.tabellaTitolo} — ${ev.fasciaLabel}`,
+        `${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali} validi`,
+        `${ev.numeroCampioniPositivi} pos. (${ev.percentualePositivita.toFixed(1)}%)`,
+        `Casi: ${ev.presenzaCasi}`,
+        ev.richiedeValutazioneManuale ? 'VALUTAZIONE MANUALE' : ev.severitaEsito,
+        ev.esitoInterpretazione,
+        ev.vascaDettaglio
+          ? `Sospensione: ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}`
+          : (ev.azioniControllo.join(' ') || 'Sorveglianza ordinaria')
+      ]);
+      sumRow.height = 30;
+      sumRow.eachCell({ includeEmpty: true }, (c) => {
+        styleCell(c, { bg: PALETTE.zebraEven, fg: PALETTE.textDark, fontSize: 9, wrapText: true, border: thinBorder() });
+      });
+    }
   }
 }
 
@@ -1235,16 +1285,21 @@ function buildSingleContinuousSheet(
   // Sezione 6
   addSectionTitle(ws, 'SEZIONE 6 · RIEPILOGO LIVELLI DI RISCHIO (Allegato 12)', 6, PALETTE.tableHeaderGreen);
   addTableHeader(ws, ['Impianto Valutato', 'Totale Voci', 'Risposte SI', 'Criticità (NO)', 'Voci N.A.', 'Livello di Rischio Attribuito'], PALETTE.tableHeaderGreen);
+  const formatSingleSheetRisk = (ev: RiskEvaluation): string =>
+    ev.definitiveLevelImpossible
+      ? `${ev.levelLabel} (${ev.completionPercentage}%, Non verif.: ${ev.nonVerificatoCount})${ev.provisionalLevelLabel ? ' · Provv.: ' + ev.provisionalLevelLabel : ''}`
+      : `${ev.levelLabel} (${ev.completionPercentage}%)`;
+
   const riskRows = [
-    ['Acqua Fredda Sanitaria (FR.AF)', 6, isTemplate ? '' : riskAf.siCount, isTemplate ? '' : riskAf.noCount, isTemplate ? '' : riskAf.naCount, isTemplate ? '' : riskAf.levelLabel],
-    ['Acqua Calda Sanitaria (FR.AC)', 7, isTemplate ? '' : riskAc.siCount, isTemplate ? '' : riskAc.noCount, isTemplate ? '' : riskAc.naCount, isTemplate ? '' : riskAc.levelLabel],
-    ['Torri Evaporative (FR.TC)', 3, isTemplate ? '' : riskTc.siCount, isTemplate ? '' : riskTc.noCount, isTemplate ? '' : riskTc.naCount, isTemplate ? '' : riskTc.levelLabel],
-    ['Impianti Aeraulici (FR.IA)', 2, isTemplate ? '' : riskIa.siCount, isTemplate ? '' : riskIa.noCount, isTemplate ? '' : riskIa.naCount, isTemplate ? '' : riskIa.levelLabel],
-    ['Altri Impianti Idrici (FR.ALTRI)', 5, isTemplate ? '' : riskAltri.siCount, isTemplate ? '' : riskAltri.noCount, isTemplate ? '' : riskAltri.naCount, isTemplate ? '' : riskAltri.levelLabel]
+    ['Acqua Fredda Sanitaria (FR.AF)', 6, isTemplate ? '' : riskAf.siCount, isTemplate ? '' : riskAf.noCount, isTemplate ? '' : `${riskAf.naCount} (Non verif.: ${riskAf.nonVerificatoCount})`, isTemplate ? '' : formatSingleSheetRisk(riskAf)],
+    ['Acqua Calda Sanitaria (FR.AC)', 7, isTemplate ? '' : riskAc.siCount, isTemplate ? '' : riskAc.noCount, isTemplate ? '' : `${riskAc.naCount} (Non verif.: ${riskAc.nonVerificatoCount})`, isTemplate ? '' : formatSingleSheetRisk(riskAc)],
+    ['Torri Evaporative (FR.TC)', 3, isTemplate ? '' : riskTc.siCount, isTemplate ? '' : riskTc.noCount, isTemplate ? '' : `${riskTc.naCount} (Non verif.: ${riskTc.nonVerificatoCount})`, isTemplate ? '' : formatSingleSheetRisk(riskTc)],
+    ['Impianti Aeraulici (FR.IA)', 2, isTemplate ? '' : riskIa.siCount, isTemplate ? '' : riskIa.noCount, isTemplate ? '' : `${riskIa.naCount} (Non verif.: ${riskIa.nonVerificatoCount})`, isTemplate ? '' : formatSingleSheetRisk(riskIa)],
+    ['Altri Impianti Idrici (FR.ALTRI)', 5, isTemplate ? '' : riskAltri.siCount, isTemplate ? '' : riskAltri.noCount, isTemplate ? '' : `${riskAltri.naCount} (Non verif.: ${riskAltri.nonVerificatoCount})`, isTemplate ? '' : formatSingleSheetRisk(riskAltri)]
   ];
   for (const r of riskRows) {
     const row = ws.addRow(r);
-    row.height = 24;
+    row.height = 28;
     styleCell(row.getCell(1), { bold: true, border: thinBorder() });
     styleCell(row.getCell(2), { align: 'center', border: thinBorder() });
     styleCell(row.getCell(3), { align: 'center', border: thinBorder() });
@@ -1258,9 +1313,9 @@ function buildSingleContinuousSheet(
   // ISTISAN
   addSectionTitle(ws, 'VALUTAZIONE RISCHIO GLOBALE ISTISAN 22/32 & D.Lgs. 18/2023', 6, 'FF1E293B');
   const istRow = ws.addRow([
-    'Punteggio P × G:', `${istisan.punteggioRischio} / 25`,
-    'Livello Globale:', istisan.livelloLabel,
-    'Prescrizione:', istisan.giudizioSintetico || istisan.livelloLabel
+    'Rischio P × G:', istisan.punteggioRischio !== null ? `${istisan.punteggioRischio} / 25` : 'Incompleto',
+    'Esito ISTISAN:', istisan.livelloLabel,
+    'Nota di sintesi:', istisan.giudizioSintetico || istisan.livelloLabel
   ]);
   istRow.height = 24;
   styleCell(istRow.getCell(1), { bold: true, border: thinBorder() });

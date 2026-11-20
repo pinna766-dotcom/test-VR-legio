@@ -177,9 +177,18 @@ html {
   border-color: #F59E0B !important;
   background-color: #FFFBEB !important;
 }
+#istisan-risk-box.border-orange-500 {
+  border-color: #F97316 !important;
+  background-color: #FFF7ED !important;
+}
+#istisan-risk-box.border-red-600,
 #istisan-risk-box.border-red-500 {
-  border-color: #EF4444 !important;
+  border-color: #DC2626 !important;
   background-color: #FEF2F2 !important;
+}
+#istisan-risk-box.border-slate-400 {
+  border-color: #94A3B8 !important;
+  background-color: #F8FAFC !important;
 }
 
 /* Print Optimization */

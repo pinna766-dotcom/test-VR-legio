@@ -1,0 +1,1002 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { VracuService } from '../vracu.service';
+import { createDemoChecklistData } from '../vracu.logic';
+import { VracuChecklistData } from '../vracu.types';
+import {
+  appendNonConformityProgressNoteToStore,
+  buildClientAndFacilityRegistry,
+  buildClientSummaryReport,
+  compareConsecutiveSurveys,
+  computeArchiveDeletionImpact,
+  computeNextDvrRevisionCode,
+  createAuditEntry,
+  createEmptyManagementStore,
+  deriveClientId,
+  deriveFacilityId,
+  formatIsoDate,
+  MAINTENANCE_TYPE_LABELS,
+  pruneManagementStoreForDeletedSurveys,
+  removeNonConformityProgressNoteFromStore,
+  sanitizeManagementStore
+} from './vracu-management.logic';
+import {
+  ArchiveDeletionImpact,
+  ClientMetadataOverride,
+  ClientSummaryReport,
+  CorrectiveActionOverlay,
+  CorrectiveActionRegisterItem,
+  DvrRevisionRecord,
+  DvrRevisionStatus,
+  FacilityMetadataOverride,
+  MaintenanceInterventionType,
+  MaintenanceLogEntry,
+  MaintenanceStatus,
+  ManagementAuditCategory,
+  ManagementOverlayStore,
+  NonConformityOverlay,
+  NonConformityProgressNote,
+  NonConformityRecord,
+  NonConformityStatus,
+  SurveyComparisonDelta
+} from './vracu-management.types';
+import {
+  exportClientSummaryToExcel,
+  exportClientSummaryToHtml,
+  exportManagementHistoryToExcel
+} from './vracu-management.excel';
+
+const MANAGEMENT_STORE_KEY = 'vracu_management_store_v1';
+const MAX_AUDIT_ENTRIES = 300;
+
+@Injectable({
+  providedIn: 'root'
+})
+export class VracuManagementService {
+  private readonly vracuService = inject(VracuService);
+
+  readonly store = signal<ManagementOverlayStore>(this.loadStore());
+  readonly referenceDateIso = signal<string>(formatIsoDate(new Date()));
+
+  /** Stato del modale di conferma cancellazione fascicoli (singola, multipla o svuota archivio) */
+  readonly pendingArchiveDeletion = signal<ArchiveDeletionImpact | null>(null);
+  /** Nome file dell'ultimo backup JSON scaricato prima di confermare la cancellazione */
+  readonly lastDeletionBackupFilename = signal<string | null>(null);
+
+  /** Sorgente unica dei sopralluoghi (senza duplicazione): legge attivo + archivio di VracuService */
+  readonly allSurveys = computed<VracuChecklistData[]>(() => {
+    // Dipendenze reattive su stato attivo e archivio
+    this.vracuService.data();
+    this.vracuService.archivedSurveys();
+    this.vracuService.archiveRevision();
+    return this.vracuService.getAllStoredSurveys();
+  });
+
+  /** Registro completo derivato deterministicamente */
+  readonly registry = computed(() => {
+    const surveys = this.allSurveys();
+    const currentStore = this.store();
+    const activeId = this.vracuService.data().surveyId;
+    const refDate = this.referenceDateIso();
+    const thresholds = this.vracuService.alertThresholds();
+    return buildClientAndFacilityRegistry(surveys, currentStore, activeId, refDate, thresholds);
+  });
+
+  readonly dashboardMetrics = computed(() => this.registry().dashboardMetrics);
+  readonly clients = computed(() => this.registry().clients);
+  readonly facilities = computed(() => this.registry().facilities);
+  readonly surveyIndex = computed(() => this.registry().surveyIndex);
+  readonly nonConformities = computed(() => this.registry().nonConformities);
+  readonly correctiveActions = computed(() => this.registry().correctiveActions);
+  readonly samplingReminders = computed(() => this.registry().samplingReminders);
+  readonly analyticalHistory = computed(() => this.registry().analyticalHistory);
+  readonly maintenanceRegister = computed(() => this.registry().maintenanceRegister);
+  readonly deadlines = computed(() => this.registry().deadlines);
+  readonly calendarGroups = computed(() => this.registry().calendarGroups);
+  readonly dvrRevisions = computed(() =>
+    [...this.store().dvrRevisions].sort((a, b) => (b.dataEmissione || '').localeCompare(a.dataEmissione || ''))
+  );
+  readonly auditLog = computed(() =>
+    [...this.store().auditLog].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+  );
+
+  readonly urgentDeadlinesBadgeCount = computed<number>(
+    () => this.dashboardMetrics().overdueDeadlines + this.dashboardMetrics().dueSoonDeadlines
+  );
+
+  /** Non conformità riferite esclusivamente al sopralluogo attualmente aperto in editor */
+  readonly activeSurveyNonConformities = computed<NonConformityRecord[]>(() => {
+    const activeId = this.vracuService.data().surveyId;
+    if (!activeId) return [];
+    return this.nonConformities().filter((nc) => nc.surveyId === activeId);
+  });
+
+  readonly activeSurveyOpenNcCount = computed<number>(
+    () => this.activeSurveyNonConformities().filter((nc) => nc.status !== 'chiusa').length
+  );
+
+  private loadStore(): ManagementOverlayStore {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return createEmptyManagementStore();
+    }
+    try {
+      const raw = window.localStorage.getItem(MANAGEMENT_STORE_KEY);
+      if (!raw) return createEmptyManagementStore();
+      return sanitizeManagementStore(JSON.parse(raw));
+    } catch {
+      return createEmptyManagementStore();
+    }
+  }
+
+  private persistStore(next: ManagementOverlayStore): void {
+    this.store.set(next);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(MANAGEMENT_STORE_KEY, JSON.stringify(next));
+      } catch (err) {
+        console.warn('Errore salvataggio store gestionale VRACU:', err);
+      }
+    }
+  }
+
+  private getCurrentActor(): string {
+    return this.vracuService.data().general?.tecnico?.trim() || 'Tecnico / Operatore VRACU';
+  }
+
+  recordAudit(input: {
+    category: ManagementAuditCategory;
+    action: string;
+    summary: string;
+    actor?: string;
+    clientId?: string;
+    facilityId?: string;
+    surveyId?: string;
+  }): void {
+    const entry = createAuditEntry({
+      ...input,
+      actor: input.actor || this.getCurrentActor()
+    });
+    const prev = this.store();
+    const next: ManagementOverlayStore = {
+      ...prev,
+      auditLog: [entry, ...prev.auditLog].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+  }
+
+  updateClientMetadata(
+    clientId: string,
+    patch: Omit<ClientMetadataOverride, 'clientId' | 'updatedAt'>
+  ): void {
+    const prev = this.store();
+    const existing = prev.clientOverrides[clientId];
+    const updated: ClientMetadataOverride = {
+      ...existing,
+      ...patch,
+      clientId,
+      updatedAt: new Date().toISOString()
+    };
+    const next: ManagementOverlayStore = {
+      ...prev,
+      clientOverrides: {
+        ...prev.clientOverrides,
+        [clientId]: updated
+      },
+      auditLog: [
+        createAuditEntry({
+          category: 'CLIENTE',
+          action: 'Aggiornamento anagrafica cliente',
+          summary: `Aggiornati dati anagrafici per "${updated.ragioneSociale || clientId}".`,
+          actor: this.getCurrentActor(),
+          clientId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification('Anagrafica cliente aggiornata (separata dai dati impianto).');
+  }
+
+  updateFacilityMetadata(
+    facilityId: string,
+    patch: Omit<FacilityMetadataOverride, 'facilityId' | 'updatedAt'>
+  ): void {
+    const prev = this.store();
+    const existing = prev.facilityOverrides[facilityId];
+    const updated: FacilityMetadataOverride = {
+      ...existing,
+      ...patch,
+      facilityId,
+      updatedAt: new Date().toISOString()
+    };
+    const next: ManagementOverlayStore = {
+      ...prev,
+      facilityOverrides: {
+        ...prev.facilityOverrides,
+        [facilityId]: updated
+      },
+      auditLog: [
+        createAuditEntry({
+          category: 'IMPIANTO',
+          action: 'Aggiornamento scheda impianto/struttura',
+          summary: `Aggiornati parametri gestionali impianto "${updated.denominazione || facilityId}".`,
+          actor: this.getCurrentActor(),
+          clientId: updated.clientId,
+          facilityId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification('Scheda impianto / struttura aggiornata.');
+  }
+
+  updateNonConformityOverlay(
+    ncKey: string,
+    patch: Omit<NonConformityOverlay, 'ncKey' | 'updatedAt'>,
+    context?: { title?: string; clientId?: string; facilityId?: string; surveyId?: string }
+  ): void {
+    const prev = this.store();
+    const existing = prev.nonConformityOverlays[ncKey];
+    const nowIso = new Date().toISOString();
+    const closedAt =
+      patch.status === 'chiusa'
+        ? patch.closedAt || existing?.closedAt || nowIso.slice(0, 10)
+        : '';
+    const updated: NonConformityOverlay = {
+      ...existing,
+      ...patch,
+      ncKey,
+      closedAt,
+      updatedAt: nowIso
+    };
+    const next: ManagementOverlayStore = {
+      ...prev,
+      nonConformityOverlays: {
+        ...prev.nonConformityOverlays,
+        [ncKey]: updated
+      },
+      auditLog: [
+        createAuditEntry({
+          category: 'NON_CONFORMITA',
+          action: `Stato NC: ${updated.status}`,
+          summary: `${context?.title || ncKey} → ${updated.status}${updated.resolutionNote ? ` (${updated.resolutionNote})` : ''}`,
+          actor: this.getCurrentActor(),
+          clientId: context?.clientId,
+          facilityId: context?.facilityId,
+          surveyId: context?.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Non conformità aggiornata: stato "${updated.status}".`);
+  }
+
+  addNonConformityProgressNote(
+    nc: NonConformityRecord,
+    text: string,
+    nextStatus?: NonConformityStatus,
+    authorOverride?: string
+  ): NonConformityProgressNote | null {
+    const prev = this.store();
+    const author = (authorOverride || '').trim() || this.getCurrentActor();
+    const result = appendNonConformityProgressNoteToStore(prev, {
+      ncKey: nc.ncKey,
+      text,
+      author,
+      nextStatus
+    });
+    if (!result) return null;
+
+    const statusChangedText = nextStatus && nextStatus !== nc.status ? ` [stato → ${nextStatus}]` : '';
+    const next: ManagementOverlayStore = {
+      ...result.store,
+      auditLog: [
+        createAuditEntry({
+          category: 'NON_CONFORMITA',
+          action: `Nota avanzamento NC${statusChangedText}`,
+          summary: `${nc.title}: "${result.note.text}"`,
+          actor: author,
+          clientId: nc.clientId,
+          facilityId: nc.facilityId,
+          surveyId: nc.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification('Nota di avanzamento aggiunta alla non conformità.');
+    return result.note;
+  }
+
+  deleteNonConformityProgressNote(nc: NonConformityRecord, noteId: string): void {
+    const prev = this.store();
+    const targetNote = nc.progressNotes.find((n) => n.id === noteId);
+    const updatedStore = removeNonConformityProgressNoteFromStore(prev, nc.ncKey, noteId);
+    if (updatedStore === prev) return;
+    const next: ManagementOverlayStore = {
+      ...updatedStore,
+      auditLog: [
+        createAuditEntry({
+          category: 'NON_CONFORMITA',
+          action: 'Rimozione nota avanzamento NC',
+          summary: `Rimossa nota su "${nc.title}"${targetNote ? `: "${targetNote.text}"` : ''}.`,
+          actor: this.getCurrentActor(),
+          clientId: nc.clientId,
+          facilityId: nc.facilityId,
+          surveyId: nc.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification('Nota di avanzamento rimossa.', 'warning');
+  }
+
+  updateCorrectiveActionOverlay(
+    item: CorrectiveActionRegisterItem,
+    patch: Omit<CorrectiveActionOverlay, 'actionKey' | 'updatedAt'>
+  ): void {
+    const prev = this.store();
+    const existing = prev.correctiveActionOverlays[item.actionKey];
+    const nowIso = new Date().toISOString();
+    const completedDateIso =
+      patch.status === 'verificata_chiusa'
+        ? patch.completedDateIso || existing?.completedDateIso || nowIso.slice(0, 10)
+        : '';
+    const updated: CorrectiveActionOverlay = {
+      ...existing,
+      ...patch,
+      actionKey: item.actionKey,
+      completedDateIso,
+      updatedAt: nowIso
+    };
+    const next: ManagementOverlayStore = {
+      ...prev,
+      correctiveActionOverlays: {
+        ...prev.correctiveActionOverlays,
+        [item.actionKey]: updated
+      },
+      auditLog: [
+        createAuditEntry({
+          category: 'AZIONE_CORRETTIVA',
+          action: `Stato azione: ${updated.status}`,
+          summary: `"${item.title}" (${item.facilityName}) → ${updated.status}${updated.verificationNote ? ` · ${updated.verificationNote}` : ''}`,
+          actor: this.getCurrentActor(),
+          clientId: item.clientId,
+          facilityId: item.facilityId,
+          surveyId: item.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Azione correttiva aggiornata (${updated.status}).`);
+  }
+
+  addMaintenanceEntry(input: {
+    facilityId: string;
+    dataIntervento: string;
+    tipo: MaintenanceInterventionType;
+    descrizione: string;
+    esecutore: string;
+    esito: MaintenanceStatus;
+    prossimaScadenza: string;
+    riferimentoVerbale: string;
+    note: string;
+  }): MaintenanceLogEntry | null {
+    const fac = this.facilities().find((f) => f.facilityId === input.facilityId);
+    if (!fac) return null;
+    const nowIso = new Date().toISOString();
+    const entry: MaintenanceLogEntry = {
+      id: `mnt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      clientId: fac.clientId,
+      clientName: fac.clientName,
+      facilityId: fac.facilityId,
+      facilityName: fac.denominazione,
+      dataIntervento: input.dataIntervento || nowIso.slice(0, 10),
+      tipo: input.tipo,
+      tipoLabel: MAINTENANCE_TYPE_LABELS[input.tipo],
+      descrizione: input.descrizione.trim(),
+      esecutore: input.esecutore.trim() || this.getCurrentActor(),
+      esito: input.esito,
+      prossimaScadenza: input.prossimaScadenza || '',
+      riferimentoVerbale: input.riferimentoVerbale.trim(),
+      note: input.note.trim(),
+      source: 'REGISTRO_MANUALE',
+      createdAt: nowIso
+    };
+    const prev = this.store();
+    const next: ManagementOverlayStore = {
+      ...prev,
+      maintenanceEntries: [entry, ...prev.maintenanceEntries],
+      auditLog: [
+        createAuditEntry({
+          category: 'MANUTENZIONE',
+          action: `Registrazione intervento: ${entry.tipoLabel}`,
+          summary: `${entry.facilityName} (${entry.dataIntervento}) — ${entry.descrizione} [${entry.esito}]`,
+          actor: entry.esecutore,
+          clientId: fac.clientId,
+          facilityId: fac.facilityId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Intervento di manutenzione registrato per "${fac.denominazione}".`);
+    return entry;
+  }
+
+  deleteMaintenanceEntry(id: string): void {
+    const prev = this.store();
+    const target = prev.maintenanceEntries.find((m) => m.id === id);
+    if (!target) return;
+    const next: ManagementOverlayStore = {
+      ...prev,
+      maintenanceEntries: prev.maintenanceEntries.filter((m) => m.id !== id),
+      auditLog: [
+        createAuditEntry({
+          category: 'MANUTENZIONE',
+          action: 'Rimozione voce manutenzione',
+          summary: `Rimossa manutenzione "${target.tipoLabel}" del ${target.dataIntervento} (${target.facilityName}).`,
+          actor: this.getCurrentActor(),
+          clientId: target.clientId,
+          facilityId: target.facilityId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification('Voce rimossa dal registro manutenzioni.', 'warning');
+  }
+
+  addDvrRevision(input: {
+    facilityId: string;
+    surveyId: string;
+    revisionCode?: string;
+    dataEmissione: string;
+    redattore: string;
+    approvatoreGidi: string;
+    motivoRevisione: string;
+    stato: DvrRevisionStatus;
+    dataProssimoRiesame: string;
+    note: string;
+  }): DvrRevisionRecord | null {
+    const fac = this.facilities().find((f) => f.facilityId === input.facilityId);
+    if (!fac) return null;
+    const linkedSurvey = this.surveyIndex().find((s) => s.surveyId === input.surveyId);
+    const prev = this.store();
+    const nowIso = new Date().toISOString();
+    const revisionCode =
+      input.revisionCode?.trim() || computeNextDvrRevisionCode(fac.facilityId, prev.dvrRevisions);
+
+    // Se la nuova revisione viene emessa, marca eventuali precedenti revisioni emesse della stessa struttura come 'superato'
+    const updatedExisting =
+      input.stato === 'emesso'
+        ? prev.dvrRevisions.map((r) =>
+            r.facilityId === fac.facilityId && r.stato === 'emesso'
+              ? { ...r, stato: 'superato' as DvrRevisionStatus, updatedAt: nowIso }
+              : r
+          )
+        : [...prev.dvrRevisions];
+
+    const record: DvrRevisionRecord = {
+      id: `dvr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      clientId: fac.clientId,
+      clientName: fac.clientName,
+      facilityId: fac.facilityId,
+      facilityName: fac.denominazione,
+      surveyId: input.surveyId || fac.latestSurveyId,
+      revisionCode,
+      dataEmissione: input.dataEmissione || nowIso.slice(0, 10),
+      redattore: input.redattore.trim() || this.getCurrentActor(),
+      approvatoreGidi: input.approvatoreGidi.trim() || fac.gidiReferente,
+      motivoRevisione: input.motivoRevisione.trim(),
+      stato: input.stato,
+      dataProssimoRiesame: input.dataProssimoRiesame || '',
+      istisanLevelSnapshot: linkedSurvey ? linkedSurvey.istisanLabel : fac.latestIstisanLevel,
+      note: input.note.trim(),
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    const next: ManagementOverlayStore = {
+      ...prev,
+      dvrRevisions: [record, ...updatedExisting],
+      auditLog: [
+        createAuditEntry({
+          category: 'REVISIONE_DVR',
+          action: `Creazione ${record.revisionCode} (${record.stato})`,
+          summary: `${record.facilityName} · ${record.revisionCode} del ${record.dataEmissione} — ${record.motivoRevisione}`,
+          actor: record.redattore,
+          clientId: fac.clientId,
+          facilityId: fac.facilityId,
+          surveyId: record.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Revisione DVR "${record.revisionCode}" registrata per ${fac.denominazione}.`);
+    return record;
+  }
+
+  updateDvrRevisionStatus(id: string, stato: DvrRevisionStatus): void {
+    const prev = this.store();
+    const target = prev.dvrRevisions.find((r) => r.id === id);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const updatedList = prev.dvrRevisions.map((r) => {
+      if (r.id === id) {
+        return { ...r, stato, updatedAt: nowIso };
+      }
+      if (stato === 'emesso' && r.facilityId === target.facilityId && r.stato === 'emesso') {
+        return { ...r, stato: 'superato' as DvrRevisionStatus, updatedAt: nowIso };
+      }
+      return r;
+    });
+    const next: ManagementOverlayStore = {
+      ...prev,
+      dvrRevisions: updatedList,
+      auditLog: [
+        createAuditEntry({
+          category: 'REVISIONE_DVR',
+          action: `Stato DVR ${target.revisionCode} → ${stato}`,
+          summary: `${target.facilityName}: stato revisione ${target.revisionCode} aggiornato a "${stato}".`,
+          actor: this.getCurrentActor(),
+          clientId: target.clientId,
+          facilityId: target.facilityId,
+          surveyId: target.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Revisione ${target.revisionCode} impostata su "${stato}".`);
+  }
+
+  deleteDvrRevision(id: string): void {
+    const prev = this.store();
+    const target = prev.dvrRevisions.find((r) => r.id === id);
+    if (!target) return;
+    const next: ManagementOverlayStore = {
+      ...prev,
+      dvrRevisions: prev.dvrRevisions.filter((r) => r.id !== id),
+      auditLog: [
+        createAuditEntry({
+          category: 'REVISIONE_DVR',
+          action: `Eliminazione ${target.revisionCode}`,
+          summary: `Rimossa revisione ${target.revisionCode} (${target.facilityName}).`,
+          actor: this.getCurrentActor(),
+          clientId: target.clientId,
+          facilityId: target.facilityId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    };
+    this.persistStore(next);
+    this.vracuService.showSaveNotification(`Revisione ${target.revisionCode} rimossa.`, 'warning');
+  }
+
+  compareSurveys(olderSurveyId: string, newerSurveyId: string): SurveyComparisonDelta | null {
+    if (!olderSurveyId || !newerSurveyId || olderSurveyId === newerSurveyId) return null;
+    const olderRaw = this.vracuService.getSurveyById(olderSurveyId);
+    const newerRaw = this.vracuService.getSurveyById(newerSurveyId);
+    if (!olderRaw || !newerRaw) return null;
+    return compareConsecutiveSurveys(
+      olderRaw,
+      newerRaw,
+      this.store(),
+      this.vracuService.alertThresholds()
+    );
+  }
+
+  buildClientReport(clientId: string): ClientSummaryReport | null {
+    return buildClientSummaryReport(
+      clientId,
+      this.registry(),
+      this.store().dvrRevisions,
+      new Date().toISOString()
+    );
+  }
+
+  openSurveyInEditor(surveyId: string): boolean {
+    const ok = this.vracuService.switchArchivedSurvey(surveyId);
+    if (ok) {
+      const idx = this.surveyIndex().find((s) => s.surveyId === surveyId);
+      this.recordAudit({
+        category: 'SOPRALLUOGO',
+        action: 'Apertura sopralluogo in editor',
+        summary: `Caricato fascicolo "${idx?.facilityName || surveyId}" del ${idx?.dataSopralluogo || 'n.d.'}.`,
+        clientId: idx?.clientId,
+        facilityId: idx?.facilityId,
+        surveyId
+      });
+    }
+    return ok;
+  }
+
+  createFollowUpSurvey(sourceSurveyId: string): string | null {
+    const newId = this.vracuService.createFollowUpSurveyFrom(sourceSurveyId);
+    if (newId) {
+      const src = this.surveyIndex().find((s) => s.surveyId === sourceSurveyId);
+      this.recordAudit({
+        category: 'SOPRALLUOGO',
+        action: 'Creazione sopralluogo di follow-up',
+        summary: `Creato nuovo sopralluogo consecutivo per "${src?.facilityName || sourceSurveyId}" partendo dal rilievo del ${src?.dataSopralluogo || 'n.d.'}.`,
+        clientId: src?.clientId,
+        facilityId: src?.facilityId,
+        surveyId: newId
+      });
+    }
+    return newId;
+  }
+
+  // --- CANCELLAZIONE ARCHIVIO FASCICOLI & PULIZIA A CASCATA ---
+
+  requestDeleteSingleSurvey(surveyId: string): void {
+    const cleanId = (surveyId || '').trim();
+    if (!cleanId) return;
+    const impact = computeArchiveDeletionImpact({
+      mode: 'single',
+      targetSurveyIds: [cleanId],
+      allSurveys: this.allSurveys(),
+      activeSurveyId: this.vracuService.data().surveyId,
+      store: this.store(),
+      snapshots: this.vracuService.snapshots()
+    });
+    if (impact.surveysCount === 0) return;
+    this.lastDeletionBackupFilename.set(null);
+    this.pendingArchiveDeletion.set(impact);
+  }
+
+  requestDeleteMultipleSurveys(surveyIds: string[]): void {
+    const uniqueIds = Array.from(new Set((surveyIds || []).map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    const mode = uniqueIds.length === 1 ? 'single' : 'multiple';
+    const impact = computeArchiveDeletionImpact({
+      mode,
+      targetSurveyIds: uniqueIds,
+      allSurveys: this.allSurveys(),
+      activeSurveyId: this.vracuService.data().surveyId,
+      store: this.store(),
+      snapshots: this.vracuService.snapshots()
+    });
+    if (impact.surveysCount === 0) return;
+    this.lastDeletionBackupFilename.set(null);
+    this.pendingArchiveDeletion.set(impact);
+  }
+
+  requestClearAllArchive(): void {
+    const all = this.allSurveys();
+    const currentStore = this.store();
+    const snapshots = this.vracuService.snapshots();
+    const hasManagementData =
+      Object.keys(currentStore.nonConformityOverlays).length > 0 ||
+      Object.keys(currentStore.correctiveActionOverlays).length > 0 ||
+      currentStore.dvrRevisions.length > 0 ||
+      currentStore.maintenanceEntries.length > 0 ||
+      Object.keys(currentStore.clientOverrides).length > 0 ||
+      Object.keys(currentStore.facilityOverrides).length > 0 ||
+      snapshots.length > 0;
+
+    if (all.length === 0 && !hasManagementData) {
+      this.vracuService.showSaveNotification("L'archivio locale è già vuoto.", 'warning');
+      return;
+    }
+
+    const impact = computeArchiveDeletionImpact({
+      mode: 'clear_all',
+      targetSurveyIds: all.map((s) => s.surveyId || '').filter(Boolean),
+      allSurveys: all,
+      activeSurveyId: this.vracuService.data().surveyId,
+      store: currentStore,
+      snapshots
+    });
+    this.lastDeletionBackupFilename.set(null);
+    this.pendingArchiveDeletion.set(impact);
+  }
+
+  downloadBackupBeforeDeletion(): void {
+    const filename = this.vracuService.exportArchiveJson(this.store());
+    this.lastDeletionBackupFilename.set(filename);
+  }
+
+  cancelArchiveDeletion(): void {
+    this.pendingArchiveDeletion.set(null);
+    this.lastDeletionBackupFilename.set(null);
+  }
+
+  confirmArchiveDeletion(): void {
+    const impact = this.pendingArchiveDeletion();
+    if (!impact) return;
+
+    const all = this.allSurveys();
+    const prunedStore = pruneManagementStoreForDeletedSurveys({
+      mode: impact.mode,
+      targetSurveyIds: impact.targetSurveyIds,
+      targetSurveyLabels: impact.targetSurveyLabels,
+      allSurveys: all,
+      store: this.store(),
+      actor: this.getCurrentActor(),
+      maxAuditEntries: MAX_AUDIT_ENTRIES
+    });
+
+    const isCompleteWipe = impact.mode === 'clear_all' || impact.remainingSurveysCount === 0;
+    if (isCompleteWipe) {
+      this.store.set(createEmptyManagementStore());
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          window.localStorage.removeItem(MANAGEMENT_STORE_KEY);
+        } catch (err) {
+          console.warn('Errore rimozione store gestionale VRACU:', err);
+        }
+      }
+    } else {
+      this.persistStore(prunedStore);
+    }
+
+    this.vracuService.removeSurveysFromLocalStorage(impact.targetSurveyIds, {
+      clearAll: isCompleteWipe
+    });
+
+    this.pendingArchiveDeletion.set(null);
+    this.lastDeletionBackupFilename.set(null);
+
+    if (isCompleteWipe) {
+      this.vracuService.showSaveNotification(
+        `Archivio svuotato completamente (${impact.surveysCount} fascicoli e dati gestionali collegati eliminati).`,
+        'warning'
+      );
+    } else if (impact.surveysCount === 1) {
+      const title = impact.targetSurveyLabels[0]?.title || 'Fascicolo';
+      this.vracuService.showSaveNotification(
+        `Fascicolo "${title}" e dati gestionali collegati eliminati definitivamente.`,
+        'warning'
+      );
+    } else {
+      this.vracuService.showSaveNotification(
+        `${impact.surveysCount} fascicoli e relativi dati gestionali eliminati definitivamente.`,
+        'warning'
+      );
+    }
+  }
+
+  importFullArchiveJson(jsonString: string): boolean {
+    return this.vracuService.importArchiveJson(jsonString, (rawMgmt) => {
+      const sanitized = sanitizeManagementStore(rawMgmt);
+      this.persistStore(sanitized);
+    });
+  }
+
+  async exportAllHistoryExcel(): Promise<void> {
+    try {
+      const filename = await exportManagementHistoryToExcel({
+        generatedAtIso: new Date().toISOString(),
+        metrics: this.dashboardMetrics(),
+        clients: this.clients(),
+        facilities: this.facilities(),
+        surveys: this.surveyIndex(),
+        nonConformities: this.nonConformities(),
+        correctiveActions: this.correctiveActions(),
+        deadlines: this.deadlines(),
+        samplingReminders: this.samplingReminders(),
+        analyticalHistory: this.analyticalHistory(),
+        maintenanceRegister: this.maintenanceRegister(),
+        dvrRevisions: this.dvrRevisions(),
+        auditLog: this.auditLog()
+      });
+      this.recordAudit({
+        category: 'ESPORTAZIONE',
+        action: 'Esportazione storico gestionale Excel',
+        summary: `Generato file multi-foglio "${filename}" con ${this.surveyIndex().length} sopralluoghi e ${this.analyticalHistory().length} risultati analitici.`
+      });
+      this.vracuService.showSaveNotification(`Storico gestionale esportato in Excel: ${filename}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.vracuService.showSaveNotification(`Errore esportazione Excel gestionale: ${msg}`, 'error');
+    }
+  }
+
+  async exportClientExcel(clientId: string): Promise<void> {
+    const report = this.buildClientReport(clientId);
+    if (!report) return;
+    try {
+      const filename = await exportClientSummaryToExcel(report);
+      this.recordAudit({
+        category: 'ESPORTAZIONE',
+        action: 'Report cliente Excel',
+        summary: `Esportato report riepilogativo Excel per "${report.client.ragioneSociale}" (${filename}).`,
+        clientId
+      });
+      this.vracuService.showSaveNotification(`Report riepilogativo cliente esportato: ${filename}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.vracuService.showSaveNotification(`Errore esportazione report cliente: ${msg}`, 'error');
+    }
+  }
+
+  exportClientHtml(clientId: string): void {
+    const report = this.buildClientReport(clientId);
+    if (!report) return;
+    try {
+      const filename = exportClientSummaryToHtml(report);
+      this.recordAudit({
+        category: 'ESPORTAZIONE',
+        action: 'Report cliente HTML stampabile',
+        summary: `Generato report HTML stampabile per "${report.client.ragioneSociale}" (${filename}).`,
+        clientId
+      });
+      this.vracuService.showSaveNotification(`Report cliente HTML generato: ${filename}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.vracuService.showSaveNotification(`Errore esportazione report HTML: ${msg}`, 'error');
+    }
+  }
+
+  /**
+   * Popola su richiesta esplicita dell'utente un portafoglio dimostrativo coerente (2 sopralluoghi consecutivi
+   * sulla stessa RSA + 1 Hotel, manutenzioni e revisione DVR) salvato nello storage canonico senza duplicazioni.
+   */
+  seedDemoHistoricalPortfolio(): void {
+    const today = new Date();
+    const sixMonthsAgo = new Date(today.getFullYear(), today.getMonth() - 6, 12);
+    const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), Math.max(1, today.getDate() - 14));
+    const dateOld = formatIsoDate(sixMonthsAgo);
+    const dateNew = formatIsoDate(twoWeeksAgo);
+
+    // Sopralluogo 1 (6 mesi fa — RSA Villa Serena, con alcune criticità iniziali poi risolte nel T2)
+    const surveyOld = createDemoChecklistData();
+    surveyOld.surveyId = 'demo-rsa-serena-t1';
+    surveyOld.general.committente = 'Gruppo Sanitario Serena S.r.l.';
+    surveyOld.general.denominazione = 'RSA Villa Serena — Padiglione Nord';
+    surveyOld.general.dataSopralluogo = dateOld;
+    surveyOld.general.tecnico = 'Ing. Marco Ferri';
+    surveyOld.legionellaHeader.dataConsegna = dateOld;
+    surveyOld.lastSavedTimestamp = `${dateOld}T16:30:00.000Z`;
+    surveyOld.frAnswers['FR.AF.3'] = {
+      risposta: 'NO',
+      note: 'Serbatoio accumulo AFS con sedimenti sul fondo, pulizia programmata.'
+    };
+    surveyOld.frAnswers['FR.AC.5'] = {
+      risposta: 'NO',
+      note: 'Sbilanciamento termico su colonna ricircolo ala est (< 50 °C).'
+    };
+    if (surveyOld.temperatureRows && surveyOld.temperatureRows.length > 0) {
+      surveyOld.temperatureRows = surveyOld.temperatureRows.map((row, idx) =>
+        idx === 0
+          ? { ...row, tempAcs: '44.5', acsConforme: false, note: 'Temperatura ACS inferiore a 50 °C al terminale distale.' }
+          : row
+      );
+    }
+    if (surveyOld.legionellaRows && surveyOld.legionellaRows.length > 0) {
+      surveyOld.legionellaRows = surveyOld.legionellaRows.map((row, idx) =>
+        idx === 0
+          ? {
+              ...row,
+              valoreRilevato: '1800',
+              esitoConformita: 'superamento',
+              note: 'Positività L. pneumophila sg 2-14 su terminale distale ala est.'
+            }
+          : row
+      );
+    }
+
+    // Sopralluogo 2 (recente — stessa RSA Villa Serena, miglioramento dopo interventi)
+    const surveyNew = JSON.parse(JSON.stringify(surveyOld)) as VracuChecklistData;
+    surveyNew.surveyId = 'demo-rsa-serena-t2';
+    surveyNew.general.dataSopralluogo = dateNew;
+    surveyNew.legionellaHeader.dataConsegna = dateNew;
+    surveyNew.lastSavedTimestamp = `${dateNew}T15:45:00.000Z`;
+    // Simula risoluzione dei 2 FR NO e ripristino temperature / analitica nel follow-up
+    surveyNew.frAnswers['FR.AF.3'] = { risposta: 'SI', note: 'Pulizia serbatoio eseguita e verbalizzata.' };
+    surveyNew.frAnswers['FR.AC.5'] = { risposta: 'SI', note: 'Bilanciamento colonne ricircolo ripristinato.' };
+    surveyNew.temperatureRows = (surveyNew.temperatureRows || []).map((row, idx) =>
+      idx === 0
+        ? { ...row, tempAcs: '53.2', acsConforme: true, note: 'Temperatura ACS ripristinata dopo bilanciamento.' }
+        : row
+    );
+    surveyNew.legionellaRows = (surveyNew.legionellaRows || []).map((row) => ({
+      ...row,
+      valoreRilevato: '< 100',
+      esitoConformita: 'conforme',
+      note: 'Esito conforme al controllo post-intervento.'
+    }));
+
+    // Sopralluogo 3 — Seconda struttura (Hotel Belvedere, Cliente diverso)
+    const surveyHotel = createDemoChecklistData();
+    surveyHotel.surveyId = 'demo-hotel-belvedere-t1';
+    surveyHotel.general.committente = 'Ospitalità Adriatica S.p.A.';
+    surveyHotel.general.denominazione = 'Grand Hotel Belvedere';
+    surveyHotel.general.indirizzoCompleto = 'Viale Lungomare 42, Rimini';
+    surveyHotel.general.dataSopralluogo = dateOld;
+    surveyHotel.general.tecnico = 'Dr.ssa Elena Conti';
+    surveyHotel.structure.tipologia = 'recettivo';
+    surveyHotel.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
+    surveyHotel.structure.classePriorita = 'CLASSE_C';
+    surveyHotel.legionellaHeader.dataConsegna = dateOld;
+    surveyHotel.lastSavedTimestamp = `${dateOld}T11:20:00.000Z`;
+
+    this.vracuService.saveSurveyToArchive(surveyOld);
+    this.vracuService.saveSurveyToArchive(surveyNew);
+    this.vracuService.saveSurveyToArchive(surveyHotel);
+
+    const rsaClientId = deriveClientId(surveyNew);
+    const rsaFacId = deriveFacilityId(surveyNew, rsaClientId);
+    const revDate = dateNew;
+    const nextReviewDate = formatIsoDate(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
+
+    // Registra una revisione DVR e una manutenzione iniziale se non già presenti
+    const prev = this.store();
+    const hasDemoRev = prev.dvrRevisions.some((r) => r.facilityId === rsaFacId);
+    const hasDemoMaint = prev.maintenanceEntries.some((m) => m.facilityId === rsaFacId);
+
+    const nextRevisions = hasDemoRev
+      ? prev.dvrRevisions
+      : [
+          {
+            id: `dvr_demo_${Date.now()}`,
+            clientId: rsaClientId,
+            clientName: surveyNew.general.committente,
+            facilityId: rsaFacId,
+            facilityName: surveyNew.general.denominazione,
+            surveyId: surveyNew.surveyId!,
+            revisionCode: 'Rev. 01',
+            dataEmissione: revDate,
+            redattore: 'Ing. Marco Ferri',
+            approvatoreGidi: surveyNew.general.gidi.denominazioneReferente || 'GIDI Struttura',
+            motivoRevisione: 'Aggiornamento DVR post-interventi di bilanciamento ricircolo e pulizia serbatoi',
+            stato: 'emesso' as DvrRevisionStatus,
+            dataProssimoRiesame: nextReviewDate,
+            istisanLevelSnapshot: 'Valutazione aggiornata al follow-up',
+            note: 'Emesso dopo verifica di conformità analitica.',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          },
+          ...prev.dvrRevisions
+        ];
+
+    const nextMaint = hasDemoMaint
+      ? prev.maintenanceEntries
+      : [
+          {
+            id: `mnt_demo_${Date.now()}`,
+            clientId: rsaClientId,
+            clientName: surveyNew.general.committente,
+            facilityId: rsaFacId,
+            facilityName: surveyNew.general.denominazione,
+            dataIntervento: dateNew,
+            tipo: 'disinfezione_bollitori' as MaintenanceInterventionType,
+            tipoLabel: MAINTENANCE_TYPE_LABELS.disinfezione_bollitori,
+            descrizione: 'Decalcificazione e disinfezione termico-chimica bollitori ACS B1-B2.',
+            esecutore: 'Termoidraulica Certificata S.r.l.',
+            esito: 'eseguita' as MaintenanceStatus,
+            prossimaScadenza: formatIsoDate(new Date(today.getFullYear(), today.getMonth() + 6, 15)),
+            riferimentoVerbale: 'VERB-2026-041',
+            note: 'Verificato ripristino temperatura accumulo > 60 °C.',
+            source: 'REGISTRO_MANUALE' as const,
+            createdAt: new Date().toISOString()
+          },
+          ...prev.maintenanceEntries
+        ];
+
+    this.persistStore({
+      ...prev,
+      dvrRevisions: nextRevisions,
+      maintenanceEntries: nextMaint,
+      auditLog: [
+        createAuditEntry({
+          category: 'SOPRALLUOGO',
+          action: 'Caricamento portafoglio demo storico',
+          summary: 'Inseriti 3 sopralluoghi dimostrativi (2 consecutivi su RSA Villa Serena + 1 su Grand Hotel Belvedere) nell\'archivio canonico.',
+          actor: this.getCurrentActor()
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    });
+
+    this.vracuService.showSaveNotification(
+      'Portafoglio demo storico caricato (2 sopralluoghi consecutivi RSA + 1 Hotel, manutenzioni e revisione DVR).'
+    );
+  }
+}

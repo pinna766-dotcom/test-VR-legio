@@ -1,0 +1,1677 @@
+<section class="space-y-4 pb-8" aria-label="Centro Gestionale VRACU">
+  <!-- TOP MANAGEMENT BAR -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">hub</mat-icon>
+            Area Gestionale VRACU
+          </span>
+          <span class="text-xs text-slate-500">
+            Sorgente unica senza duplicazioni · Clienti / Impianti / Sopralluoghi
+          </span>
+        </div>
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight m-0">
+          Gestione Sopralluoghi, Clienti, Scadenze, Analitica e Revisioni DVR
+        </h2>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          (click)="mgmt.seedDemoHistoricalPortfolio()"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition cursor-pointer"
+          title="Popola un portafoglio dimostrativo multi-sopralluogo nell'archivio locale per testare confronti, scadenze e report"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none! text-slate-700">science</mat-icon>
+          <span>Carica Demo Storico</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="clearAllArchive()"
+          [disabled]="mgmt.surveyIndex().length === 0"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          title="Svuota completamente l'archivio locale eliminando tutti i fascicoli e i dati gestionali collegati (con conferma e backup JSON facoltativo)"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none! text-rose-700">delete_sweep</mat-icon>
+          <span>Svuota Archivio</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="mgmt.exportAllHistoryExcel()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer"
+          title="Esporta l'intero storico gestionale in un file Excel multi-foglio (.xlsx)"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">table_view</mat-icon>
+          <span>Esporta Storico Excel</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="returnToSurvey.emit()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">edit_document</mat-icon>
+          <span>Torna al Sopralluogo Attivo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- GLOBAL FILTER BAR -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-3 border-t border-slate-100">
+      <div class="md:col-span-4">
+        <label for="mgmt-filter-client" class="block text-[11px] font-semibold text-slate-600 mb-1">
+          Filtra per Cliente / Committente
+        </label>
+        <select
+          id="mgmt-filter-client"
+          [value]="selectedClientFilter()"
+          (change)="onClientFilterChange($any($event.target).value)"
+          class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        >
+          <option value="">Tutti i clienti ({{ mgmt.clients().length }})</option>
+          @for (cli of mgmt.clients(); track cli.clientId) {
+            <option [value]="cli.clientId">{{ cli.ragioneSociale }} ({{ cli.facilityIds.length }} imp.)</option>
+          }
+        </select>
+      </div>
+
+      <div class="md:col-span-4">
+        <label for="mgmt-filter-facility" class="block text-[11px] font-semibold text-slate-600 mb-1">
+          Filtra per Struttura / Impianto
+        </label>
+        <select
+          id="mgmt-filter-facility"
+          [value]="selectedFacilityFilter()"
+          (change)="onFacilityFilterChange($any($event.target).value)"
+          class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        >
+          <option value="">Tutte le strutture ({{ facilitiesForSelectedClient().length }})</option>
+          @for (fac of facilitiesForSelectedClient(); track fac.facilityId) {
+            <option [value]="fac.facilityId">{{ fac.denominazione }} — {{ fac.clientName }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="md:col-span-3">
+        <label for="mgmt-filter-search" class="block text-[11px] font-semibold text-slate-600 mb-1">
+          Ricerca rapida
+        </label>
+        <input
+          id="mgmt-filter-search"
+          type="text"
+          [value]="searchQuery()"
+          (input)="onSearchChange($any($event.target).value)"
+          placeholder="Cerca struttura, punto, tecnico, codice..."
+          class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+      </div>
+
+      <div class="md:col-span-1 flex items-end">
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="w-full px-2.5 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition cursor-pointer inline-flex items-center justify-center gap-1"
+          title="Reimposta filtri"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">filter_alt_off</mat-icon>
+          <span class="md:hidden">Reset</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 6-TAB NAVIGATION -->
+    <nav class="flex flex-wrap gap-1.5 pt-2" role="tablist" aria-label="Moduli gestionali VRACU">
+      @for (tab of tabs; track tab.id) {
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === tab.id"
+          (click)="setTab(tab.id)"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer"
+          [class.bg-slate-900]="activeTab() === tab.id"
+          [class.text-white]="activeTab() === tab.id"
+          [class.border-slate-900]="activeTab() === tab.id"
+          [class.shadow-xs]="activeTab() === tab.id"
+          [class.bg-slate-50]="activeTab() !== tab.id"
+          [class.text-slate-700]="activeTab() !== tab.id"
+          [class.border-slate-200]="activeTab() !== tab.id"
+          [class.hover:bg-slate-100]="activeTab() !== tab.id"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ tab.icon }}</mat-icon>
+          <span>{{ tab.label }}</span>
+        </button>
+      }
+    </nav>
+  </div>
+
+  <!-- PROFESSIONAL SUPPORT DISCLAIMER -->
+  <div class="bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-2.5 flex items-start gap-2.5 text-xs text-amber-950">
+    <mat-icon class="text-base! w-4! h-4! text-amber-700 shrink-0 mt-0.5">info</mat-icon>
+    <p class="m-0 leading-relaxed">
+      <strong>Supporto tecnico gestionale:</strong> questa console organizza e monitora i dati già raccolti nei sopralluoghi VRACU senza modificare il motore di valutazione del rischio. Le scadenze periodiche distinguono obblighi normativi, raccomandazioni delle Linee Guida 2015 e scelte del professionista/GIDI; nessun riepilogo automatico certifica la sicurezza di un impianto o sostituisce la valutazione del professionista.
+    </p>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 1: DASHBOARD GENERALE, SCADENZE, CALENDARIO & PROMEMORIA (#1,#7,#8,#9) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'dashboard') {
+    <div class="space-y-4">
+      <!-- KPI GRID (#1) -->
+      @let m = mgmt.dashboardMetrics();
+      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>Clienti / Impianti</span>
+            <mat-icon class="text-base! text-slate-400">domain</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-slate-900 mt-1">{{ m.totalClients }} / {{ m.totalFacilities }}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">{{ m.totalSurveys }} sopralluoghi archiviati</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>NC Aperte</span>
+            <mat-icon class="text-base! text-rose-500">error_outline</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-rose-700 mt-1">{{ m.openNonConformities }}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">{{ m.criticalNonConformities }} criticità prioritarie</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>Azioni Correttive</span>
+            <mat-icon class="text-base! text-amber-600">playlist_add_check</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-slate-900 mt-1">{{ m.openCorrectiveActions }}</div>
+          <div class="text-[11px] text-rose-700 font-medium mt-0.5">{{ m.overdueCorrectiveActions }} scadute</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>Scadenze Attive</span>
+            <mat-icon class="text-base! text-amber-600">event_busy</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-amber-700 mt-1">{{ m.overdueDeadlines }} / {{ m.dueSoonDeadlines }}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Scadute / entro 30 gg</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>Analitica Storica</span>
+            <mat-icon class="text-base! text-teal-600">biotech</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-slate-900 mt-1">{{ m.analyticalSamplesTotal }}</div>
+          <div class="text-[11px] text-rose-700 font-medium mt-0.5">{{ m.analyticalPositivesTotal }} superamenti</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
+            <span>DVR &amp; Manut.</span>
+            <mat-icon class="text-base! text-emerald-600">verified</mat-icon>
+          </div>
+          <div class="text-2xl font-bold text-emerald-700 mt-1">{{ m.issuedDvrCount }} DVR</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">{{ m.maintenanceEntriesCount }} interventi manut.</div>
+        </div>
+      </div>
+
+      <!-- TWO-COLUMN MAIN DASHBOARD: DEADLINES/CALENDAR (#7/#8) + SAMPLING REMINDERS (#9) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- DEADLINES & PERIODIC VERIFICATION CALENDAR (#7 & #8) -->
+        <div class="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+                <mat-icon class="text-base! text-amber-600">calendar_month</mat-icon>
+                <span>Monitoraggio Scadenze e Calendario Verifiche Periodiche</span>
+              </h3>
+              <p class="text-xs text-slate-500 m-0 mt-0.5">
+                Azioni correttive, campionamenti, manutenzioni serbatoi/bollitori/TMV e riesami DVR
+              </p>
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs">
+              <button
+                type="button"
+                (click)="deadlineViewMode.set('list')"
+                class="px-3 py-1 rounded-lg font-semibold transition cursor-pointer"
+                [class.bg-white]="deadlineViewMode() === 'list'"
+                [class.text-slate-900]="deadlineViewMode() === 'list'"
+                [class.shadow-2xs]="deadlineViewMode() === 'list'"
+                [class.text-slate-600]="deadlineViewMode() !== 'list'"
+              >
+                Elenco Scadenze ({{ filteredDeadlines().length }})
+              </button>
+              <button
+                type="button"
+                (click)="deadlineViewMode.set('calendar')"
+                class="px-3 py-1 rounded-lg font-semibold transition cursor-pointer"
+                [class.bg-white]="deadlineViewMode() === 'calendar'"
+                [class.text-slate-900]="deadlineViewMode() === 'calendar'"
+                [class.shadow-2xs]="deadlineViewMode() === 'calendar'"
+                [class.text-slate-600]="deadlineViewMode() !== 'calendar'"
+              >
+                Calendario Mensile
+              </button>
+            </div>
+          </div>
+
+          @if (filteredDeadlines().length === 0) {
+            <div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+              Nessuna scadenza attiva per i filtri correnti.
+            </div>
+          } @else if (deadlineViewMode() === 'list') {
+            <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+              @for (dl of filteredDeadlines(); track dl.id) {
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white transition flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded-md border text-[10px] font-bold" [class]="getUrgencyBadgeClass(dl.urgency)">
+                        {{ getUrgencyLabel(dl.urgency, dl.daysRemaining) }}
+                      </span>
+                      <span class="text-[11px] font-semibold text-slate-600">{{ dl.categoryLabel }}</span>
+                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-medium">
+                        {{ dl.basisType === 'OBBLIGO_NORMATIVO' ? 'Obbligo normativo' : dl.basisType === 'RACCOMANDAZIONE_TECNICA' ? 'Raccomandazione tecnica' : 'Scelta professionale' }}
+                      </span>
+                    </div>
+                    <div class="text-xs font-bold text-slate-900">{{ dl.title }}</div>
+                    <div class="text-[11px] text-slate-600">{{ dl.facilityName }} · {{ dl.clientName }}</div>
+                    <div class="text-[11px] text-slate-500">{{ dl.description }}</div>
+                    <div class="text-[10px] text-slate-400 italic">{{ dl.basisReference }}</div>
+                  </div>
+                  <div class="shrink-0 text-right">
+                    <div class="font-mono text-xs font-bold text-slate-800">{{ dl.dueDateIso || 'Da definire' }}</div>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+              @for (grp of filteredCalendarGroups(); track grp.monthKey) {
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                  <div class="bg-slate-800 text-white px-3 py-1.5 text-xs font-bold flex items-center justify-between">
+                    <span>{{ grp.monthLabel }}</span>
+                    <span class="text-[11px] font-normal text-slate-300">{{ grp.items.length }} verifiche</span>
+                  </div>
+                  <div class="divide-y divide-slate-100 bg-white">
+                    @for (item of grp.items; track item.id) {
+                      <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                          <span class="font-mono text-[11px] text-slate-500 mr-2">{{ item.dueDateIso || '—' }}</span>
+                          <span class="font-semibold text-slate-900">{{ item.title }}</span>
+                          <span class="text-slate-500 ml-1">({{ item.facilityName }})</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded border text-[10px] font-bold shrink-0" [class]="getUrgencyBadgeClass(item.urgency)">
+                          {{ item.categoryLabel }}
+                        </span>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- SAMPLING REMINDERS (#9) -->
+        <div class="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+              <mat-icon class="text-base! text-teal-600">notifications_active</mat-icon>
+              <span>Promemoria Campionamenti per Struttura</span>
+            </h3>
+            <p class="text-xs text-slate-500 m-0 mt-0.5">
+              Calcolati dall'ultimo prelievo/consegna e dalla cadenza impianto (modificabile nella scheda struttura)
+            </p>
+          </div>
+
+          @if (filteredSamplingReminders().length === 0) {
+            <div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+              Nessuna struttura con promemoria campionamenti disponibile.
+            </div>
+          } @else {
+            <div class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+              @for (sr of filteredSamplingReminders(); track sr.facilityId) {
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-900 truncate">{{ sr.facilityName }}</div>
+                      <div class="text-[11px] text-slate-500">{{ sr.clientName }} · {{ sr.classePrioritaLabel }}</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0" [class]="getSamplingStatusClass(sr.status)">
+                      {{ getSamplingStatusLabel(sr.status) }}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-700 pt-1">
+                    <div>
+                      <span class="text-slate-400">Ultimo rilievo:</span>
+                      <span class="font-mono font-semibold ml-1">{{ sr.lastSamplingDateIso || 'n.d.' }}</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400">Prossimo entro:</span>
+                      <span class="font-mono font-bold ml-1">{{ sr.nextDueDateIso || 'Da pianificare' }}</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400">Punti piano:</span>
+                      <span class="font-semibold ml-1">{{ sr.plannedTotalPoints }} attivi (min. {{ sr.plannedMinimumPoints }})</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400">Cadenza:</span>
+                      <span class="font-semibold ml-1">{{ sr.intervalLabel }}</span>
+                    </div>
+                  </div>
+                  <div class="text-[10px] text-slate-500 italic">{{ sr.intervalBasis }}</div>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      (click)="openSurvey(sr.latestSurveyId)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 cursor-pointer"
+                    >
+                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">folder_open</mat-icon>
+                      <span>Apri Ultimo Sopralluogo</span>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="startFollowUpSurvey(sr.latestSurveyId)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                    >
+                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">add_task</mat-icon>
+                      <span>Nuovo Follow-up</span>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- RECENT SURVEYS OVERVIEW TABLE (#1 & #3) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+            <mat-icon class="text-base! text-slate-700">fact_check</mat-icon>
+            <span>Panoramica Generale dei Sopralluoghi ({{ filteredSurveys().length }})</span>
+          </h3>
+          <span class="text-[11px] text-slate-500">
+            Ordinati dal più recente · Sincronizzati con l'Archivio Fascicoli locale
+          </span>
+        </div>
+
+        @if (selectedSurveyCount() > 0) {
+          <div class="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-rose-950 tabular-nums">
+              {{ selectedSurveyCount() }} {{ selectedSurveyCount() === 1 ? 'sopralluogo selezionato' : 'sopralluoghi selezionati' }}
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                (click)="clearSurveySelection()"
+                class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium transition cursor-pointer"
+              >
+                Deseleziona
+              </button>
+              <button
+                type="button"
+                (click)="deleteSelectedSurveys()"
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-bold transition cursor-pointer shadow-xs"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">delete_forever</mat-icon>
+                <span>Elimina selezionati ({{ selectedSurveyCount() }})</span>
+              </button>
+            </div>
+          </div>
+        }
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="px-3 py-2 w-9 text-center">
+                  <input
+                    type="checkbox"
+                    [checked]="allFilteredSurveysSelected()"
+                    [disabled]="filteredSurveys().length === 0"
+                    (change)="toggleSelectAllFilteredSurveys()"
+                    class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-40"
+                    aria-label="Seleziona tutti i sopralluoghi visualizzati"
+                  />
+                </th>
+                <th class="px-3 py-2 font-semibold">Data</th>
+                <th class="px-3 py-2 font-semibold">Cliente / Struttura</th>
+                <th class="px-3 py-2 font-semibold">Classe All. VIII</th>
+                <th class="px-3 py-2 font-semibold">All. 12 (AFS / ACS)</th>
+                <th class="px-3 py-2 font-semibold">ISTISAN 22/32</th>
+                <th class="px-3 py-2 font-semibold">T° Fuori / Pos. Leg.</th>
+                <th class="px-3 py-2 font-semibold">NC / Azioni</th>
+                <th class="px-3 py-2 font-semibold text-right">Azioni</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @if (filteredSurveys().length === 0) {
+                <tr>
+                  <td colspan="9" class="px-4 py-8 text-center text-xs text-slate-500">
+                    Nessun sopralluogo presente in archivio per i filtri correnti. Salva un nuovo sopralluogo oppure usa "Carica Demo Storico".
+                  </td>
+                </tr>
+              } @else {
+                @for (s of filteredSurveys(); track s.surveyId) {
+                  <tr class="hover:bg-slate-50" [class.bg-rose-50/40]="isSurveySelected(s.surveyId)">
+                    <td class="px-3 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        [checked]="isSurveySelected(s.surveyId)"
+                        (change)="toggleSurveySelect(s.surveyId)"
+                        class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        [attr.aria-label]="'Seleziona sopralluogo ' + s.facilityName + ' del ' + (s.dataSopralluogo || 'n.d.')"
+                      />
+                    </td>
+                    <td class="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap">
+                      {{ s.dataSopralluogo || 'n.d.' }}
+                      @if (s.isCurrentActive) {
+                        <span class="block text-[10px] font-sans font-bold text-emerald-700">Attivo</span>
+                      }
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <div class="font-bold text-slate-900">{{ s.facilityName }}</div>
+                      <div class="text-[11px] text-slate-500">{{ s.clientName }} · {{ s.tecnico }}</div>
+                    </td>
+                    <td class="px-3 py-2.5 text-[11px]">{{ s.classePrioritaLabel }}</td>
+                    <td class="px-3 py-2.5 text-[11px]">
+                      <div>AFS: <strong>{{ s.afLevelLabel }}</strong> ({{ s.afNoCount }} NO)</div>
+                      <div>ACS: <strong>{{ s.acLevelLabel }}</strong> ({{ s.acNoCount }} NO)</div>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-semibold text-[11px]">
+                        {{ s.istisanLabel }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2.5 text-[11px]">
+                      <div>T° anomale: <strong>{{ s.tempOutOfRangeCount }}/{{ s.tempTotalCount }}</strong></div>
+                      <div>Leg. positivi: <strong>{{ s.legionellaPositivesCount }}/{{ s.legionellaSamplesCount }}</strong></div>
+                    </td>
+                    <td class="px-3 py-2.5 text-[11px]">
+                      <div>NC: <strong>{{ s.ncCount }}</strong></div>
+                      <div>Azioni: <strong>{{ s.correctiveActionsCount }}</strong></div>
+                    </td>
+                    <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          (click)="openSurvey(s.surveyId)"
+                          class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] cursor-pointer"
+                          [attr.aria-label]="'Apri sopralluogo ' + s.facilityName + ' del ' + s.dataSopralluogo"
+                        >
+                          Apri
+                        </button>
+                        <button
+                          type="button"
+                          (click)="startFollowUpSurvey(s.surveyId)"
+                          class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-semibold text-[11px] cursor-pointer"
+                          [attr.aria-label]="'Crea follow-up da ' + s.facilityName"
+                        >
+                          Follow-up
+                        </button>
+                        <button
+                          type="button"
+                          (click)="deleteSingleSurvey(s.surveyId)"
+                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[11px] cursor-pointer"
+                          title="Elimina sopralluogo e dati gestionali collegati"
+                          [attr.aria-label]="'Elimina sopralluogo ' + s.facilityName + ' del ' + (s.dataSopralluogo || 'n.d.')"
+                        >
+                          <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">delete_outline</mat-icon>
+                          <span>Elimina</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ======================================================================= -->
+  <!-- TAB 2: ARCHIVIO PER CLIENTE E STRUTTURA + STORICO + REPORT CLIENTE (#2,#3,#13) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'clients') {
+    <div class="space-y-4">
+      <!-- CLIENT SUMMARY REPORT PANEL (#13) -->
+      @if (activeClientReport(); as report) {
+        <div class="bg-white border-2 border-emerald-500/50 rounded-2xl p-5 shadow-md space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                Report Riepilogativo Cliente
+              </span>
+              <h3 class="text-lg font-bold text-slate-900 mt-1 mb-0">{{ report.client.ragioneSociale }}</h3>
+              <p class="text-xs text-slate-500 m-0">
+                CF/P.IVA: {{ report.client.cfPiva || '—' }} · Referente: {{ report.client.referente || '—' }} · PEC/Email: {{ report.client.emailPec || '—' }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                (click)="mgmt.exportClientExcel(report.client.clientId)"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">table_view</mat-icon>
+                <span>Esporta Excel Cliente</span>
+              </button>
+              <button
+                type="button"
+                (click)="mgmt.exportClientHtml(report.client.clientId)"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">print</mat-icon>
+                <span>Report HTML Stampabile</span>
+              </button>
+              <button
+                type="button"
+                (click)="closeClientReport()"
+                class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                aria-label="Chiudi report cliente"
+              >
+                <mat-icon class="text-base! w-4! h-4! leading-none!">close</mat-icon>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-[11px] text-slate-500">Strutture / Sopralluoghi</div>
+              <div class="text-lg font-bold text-slate-900">{{ report.kpis.totalFacilities }} / {{ report.kpis.totalSurveys }}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-200">
+              <div class="text-[11px] text-rose-700">NC Aperte (Critiche)</div>
+              <div class="text-lg font-bold text-rose-900">{{ report.kpis.openNcCount }} ({{ report.kpis.criticalNcCount }})</div>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/60 border border-amber-200">
+              <div class="text-[11px] text-amber-800">Azioni Aperte (Scadute)</div>
+              <div class="text-lg font-bold text-amber-950">{{ report.kpis.openActionsCount }} ({{ report.kpis.overdueActionsCount }})</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <div class="text-[11px] text-emerald-800">Analitica Positivi / DVR Emessi</div>
+              <div class="text-lg font-bold text-emerald-950">{{ report.kpis.legionellaPositivesTotal }}/{{ report.kpis.legionellaSamplesTotal }} · {{ report.kpis.activeDvrIssuedCount }} DVR</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div class="border border-slate-200 rounded-xl p-3 space-y-2">
+              <div class="font-bold text-slate-900">Strutture incluse ({{ report.facilities.length }})</div>
+              @for (f of report.facilities; track f.facilityId) {
+                <div class="p-2 rounded-lg bg-slate-50 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-semibold text-slate-900">{{ f.denominazione }}</div>
+                    <div class="text-[11px] text-slate-500">{{ f.classePrioritaLabel }} · Ultimo: {{ f.latestSurveyDate || 'n.d.' }}</div>
+                  </div>
+                  <div class="text-right text-[11px]">
+                    <div class="font-bold">{{ f.latestIstisanLevel }}</div>
+                    <div class="text-slate-500">{{ f.openNonConformitiesCount }} NC · {{ f.openCorrectiveActionsCount }} AC</div>
+                  </div>
+                </div>
+              }
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3 space-y-2">
+              <div class="font-bold text-slate-900">Prossime scadenze cliente ({{ report.upcomingDeadlines.length }})</div>
+              @for (dl of report.upcomingDeadlines.slice(0, 6); track dl.id) {
+                <div class="p-2 rounded-lg bg-slate-50 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-slate-900 truncate">{{ dl.title }}</div>
+                    <div class="text-[11px] text-slate-500">{{ dl.facilityName }} · {{ dl.dueDateIso || 'Da definire' }}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded border text-[10px] font-bold shrink-0" [class]="getUrgencyBadgeClass(dl.urgency)">
+                    {{ getUrgencyLabel(dl.urgency, dl.daysRemaining) }}
+                  </span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- HIERARCHICAL CLIENT -> FACILITY -> SURVEY HISTORY LIST -->
+      @if (filteredClients().length === 0) {
+        <div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
+          Nessun cliente presente per i filtri selezionati. Salva un sopralluogo o usa "Carica Demo Storico".
+        </div>
+      } @else {
+        @for (cli of filteredClients(); track cli.clientId) {
+          <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+            <!-- TIER 1: CLIENT HEADER -->
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <mat-icon class="text-base! text-emerald-400">business</mat-icon>
+                  <h3 class="text-sm sm:text-base font-bold m-0">{{ cli.ragioneSociale }}</h3>
+                  <span class="px-2 py-0.5 rounded bg-white/10 text-[10px] font-semibold">
+                    {{ cli.facilityIds.length }} strutture · {{ cli.surveyIds.length }} sopralluoghi
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-300 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                  <span>CF/P.IVA: {{ cli.cfPiva || 'Non indicato' }}</span>
+                  <span>Referente: {{ cli.referente || 'Non indicato' }}</span>
+                  <span>PEC/Email: {{ cli.emailPec || 'Non indicata' }}</span>
+                  <span>Recapito: {{ cli.recapito || '—' }}</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  (click)="startEditClient(cli)"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 cursor-pointer"
+                >
+                  <mat-icon class="text-sm! w-4! h-4! leading-none!">edit</mat-icon>
+                  <span>Modifica Cliente</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="openClientReport(cli.clientId)"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  <mat-icon class="text-sm! w-4! h-4! leading-none!">summarize</mat-icon>
+                  <span>Report Riepilogativo Cliente</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- CLIENT INLINE EDIT FORM -->
+            @if (editingClientId() === cli.clientId) {
+              <form
+                [formGroup]="clientEditForm"
+                (ngSubmit)="saveClientEdit()"
+                class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
+              >
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Ragione Sociale *</label>
+                  <input type="text" formControlName="ragioneSociale" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">CF / P.IVA</label>
+                  <input type="text" formControlName="cfPiva" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Referente Contrattuale</label>
+                  <input type="text" formControlName="referente" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Email / PEC</label>
+                  <input type="text" formControlName="emailPec" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Recapito Telefonico</label>
+                  <input type="text" formControlName="recapito" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Sede Legale</label>
+                  <input type="text" formControlName="indirizzoSedeLegale" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block font-semibold text-slate-700 mb-1">Note Anagrafica Cliente</label>
+                  <input type="text" formControlName="note" class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg" />
+                </div>
+                <div class="sm:col-span-3 flex items-center justify-end gap-2">
+                  <button type="button" (click)="editingClientId.set(null)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">
+                    Annulla
+                  </button>
+                  <button type="submit" [disabled]="clientEditForm.invalid" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer disabled:opacity-50">
+                    Salva Anagrafica Cliente
+                  </button>
+                </div>
+              </form>
+            }
+
+            <!-- TIER 2: FACILITIES / PLANTS -->
+            <div class="p-4 space-y-3">
+              @for (fac of getFacilitiesForClient(cli.clientId); track fac.facilityId) {
+                <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40 space-y-3">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <mat-icon class="text-base! text-slate-600">apartment</mat-icon>
+                        <h4 class="text-sm font-bold text-slate-900 m-0">{{ fac.denominazione }}</h4>
+                        <span class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-800 text-[10px] font-bold">
+                          {{ fac.classePrioritaLabel }}
+                        </span>
+                      </div>
+                      <div class="text-xs text-slate-600 mt-1">
+                        {{ fac.indirizzo || 'Indirizzo non specificato' }} · GIDI: <strong>{{ fac.gidiReferente }}</strong>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5 mt-1.5">
+                        @for (imp of fac.impiantiAttivi; track imp) {
+                          <span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-medium text-slate-700">
+                            {{ imp }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        (click)="startEditFacility(fac)"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                      >
+                        <mat-icon class="text-sm! w-4! h-4! leading-none!">tune</mat-icon>
+                        <span>Scheda Impianto</span>
+                      </button>
+                      @if (fac.surveyIds.length >= 2) {
+                        <button
+                          type="button"
+                          (click)="compareFacilityLatestTwo(fac)"
+                          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <mat-icon class="text-sm! w-4! h-4! leading-none!">compare_arrows</mat-icon>
+                          <span>Confronta Ultimi 2</span>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        (click)="startFollowUpSurvey(fac.latestSurveyId)"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <mat-icon class="text-sm! w-4! h-4! leading-none!">add_circle</mat-icon>
+                        <span>Nuovo Sopralluogo</span>
+                      </button>
+                      <button
+                        type="button"
+                        (click)="deleteFacilitySurveys(fac)"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-semibold cursor-pointer"
+                        title="Elimina tutti i fascicoli di questa struttura e i dati gestionali collegati"
+                      >
+                        <mat-icon class="text-sm! w-4! h-4! leading-none! text-rose-700">delete_sweep</mat-icon>
+                        <span>Elimina Fascicoli</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- FACILITY INLINE EDIT FORM -->
+                  @if (editingFacilityId() === fac.facilityId) {
+                    <form
+                      [formGroup]="facilityEditForm"
+                      (ngSubmit)="saveFacilityEdit(cli.clientId)"
+                      class="p-3 bg-white border border-slate-300 rounded-xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"
+                    >
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Denominazione Struttura *</label>
+                        <input type="text" formControlName="denominazione" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Indirizzo Impianto</label>
+                        <input type="text" formControlName="indirizzo" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Referente GIDI Impianto</label>
+                        <input type="text" formControlName="gidiReferente" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Cadenza Campionamenti (mesi)</label>
+                        <input type="number" min="1" max="36" formControlName="frequenzaCampionamentoMesi" placeholder="Es. 3, 6, 12" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Prossimo Riesame DVR</label>
+                        <input type="date" formControlName="prossimoRiesameDvr" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Note Impianto</label>
+                        <input type="text" formControlName="noteImpianto" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div class="sm:col-span-3 flex justify-end gap-2">
+                        <button type="button" (click)="editingFacilityId.set(null)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer">
+                          Annulla
+                        </button>
+                        <button type="submit" [disabled]="facilityEditForm.invalid" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">
+                          Salva Scheda Impianto
+                        </button>
+                      </div>
+                    </form>
+                  }
+
+                  <!-- TIER 3: SURVEY HISTORY FOR THIS FACILITY (#3) -->
+                  <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="px-3 py-2 bg-slate-100 text-[11px] font-bold text-slate-700 border-b border-slate-200">
+                      Storico Valutazioni e Sopralluoghi ({{ getSurveysForFacility(fac.facilityId).length }})
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                      @for (surv of getSurveysForFacility(fac.facilityId); track surv.surveyId) {
+                        <div class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div class="flex flex-wrap items-center gap-3">
+                            <span class="font-mono font-bold text-slate-900">{{ surv.dataSopralluogo || 'Data n.d.' }}</span>
+                            <span class="text-slate-600">Tecnico: {{ surv.tecnico }}</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold">
+                              ISTISAN: {{ surv.istisanLabel }}
+                            </span>
+                            <span class="text-[11px] text-slate-600">
+                              All. 12: AFS {{ surv.afNoCount }} NO · ACS {{ surv.acNoCount }} NO
+                            </span>
+                            <span class="text-[11px] text-slate-600">
+                              NC: {{ surv.ncCount }} · Positivi Leg.: {{ surv.legionellaPositivesCount }}/{{ surv.legionellaSamplesCount }}
+                            </span>
+                          </div>
+                          <div class="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              (click)="openSurvey(surv.surveyId)"
+                              class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] cursor-pointer"
+                            >
+                              Apri Fascicolo
+                            </button>
+                            <button
+                              type="button"
+                              (click)="deleteSingleSurvey(surv.surveyId)"
+                              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[11px] cursor-pointer"
+                              title="Elimina fascicolo e dati collegati"
+                              [attr.aria-label]="'Elimina fascicolo del ' + (surv.dataSopralluogo || 'n.d.')"
+                            >
+                              <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">delete_outline</mat-icon>
+                              <span>Elimina</span>
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      }
+    </div>
+  }
+
+  <!-- ======================================================================= -->
+  <!-- TAB 3: CONFRONTO TRA SOPRALLUOGHI (#4) & STORICO RISULTATI ANALITICI (#10) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'comparison') {
+    <div class="space-y-4">
+      <!-- CONSECUTIVE SURVEY COMPARISON (#4) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+            <mat-icon class="text-base! text-slate-700">compare_arrows</mat-icon>
+            <span>Confronto tra Sopralluoghi Successivi</span>
+          </h3>
+          <p class="text-xs text-slate-500 m-0 mt-0.5">
+            Seleziona un sopralluogo precedente (T1) e uno successivo (T2) per valutare l'evoluzione di fattori FR, ISTISAN, temperature, TMV e analitica
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label for="compare-older" class="block font-semibold text-slate-700 mb-1">Sopralluogo Precedente (T1)</label>
+            <select
+              id="compare-older"
+              [value]="effectiveComparePair().olderId"
+              (change)="compareOlderId.set($any($event.target).value)"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
+            >
+              <option value="">— Seleziona sopralluogo T1 —</option>
+              @for (s of mgmt.surveyIndex(); track s.surveyId) {
+                <option [value]="s.surveyId" [selected]="s.surveyId === effectiveComparePair().olderId">
+                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.clientName }})
+                </option>
+              }
+            </select>
+          </div>
+
+          <div>
+            <label for="compare-newer" class="block font-semibold text-slate-700 mb-1">Sopralluogo Successivo (T2)</label>
+            <select
+              id="compare-newer"
+              [value]="effectiveComparePair().newerId"
+              (change)="compareNewerId.set($any($event.target).value)"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
+            >
+              <option value="">— Seleziona sopralluogo T2 —</option>
+              @for (s of mgmt.surveyIndex(); track s.surveyId) {
+                <option [value]="s.surveyId" [selected]="s.surveyId === effectiveComparePair().newerId">
+                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.clientName }})
+                </option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (comparisonDelta(); as cmp) {
+          <div class="space-y-4 pt-2 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+              <div>
+                <strong>{{ cmp.olderSurvey.facilityName }}</strong> ({{ cmp.olderSurvey.dataSopralluogo || 'n.d.' }})
+                <span class="mx-2 text-slate-400">→</span>
+                <strong>{{ cmp.newerSurvey.facilityName }}</strong> ({{ cmp.newerSurvey.dataSopralluogo || 'n.d.' }})
+                @if (cmp.daysBetween !== null) {
+                  <span class="text-slate-500 ml-2">({{ cmp.daysBetween }} giorni di intervallo)</span>
+                }
+              </div>
+              <span class="px-2.5 py-1 rounded-lg font-bold text-[11px] border"
+                    [class.bg-emerald-100]="cmp.istisanTrend === 'MIGLIORATO'"
+                    [class.text-emerald-900]="cmp.istisanTrend === 'MIGLIORATO'"
+                    [class.border-emerald-300]="cmp.istisanTrend === 'MIGLIORATO'"
+                    [class.bg-rose-100]="cmp.istisanTrend === 'PEGGIORATO'"
+                    [class.text-rose-900]="cmp.istisanTrend === 'PEGGIORATO'"
+                    [class.border-rose-300]="cmp.istisanTrend === 'PEGGIORATO'"
+                    [class.bg-slate-100]="cmp.istisanTrend === 'STABILE' || cmp.istisanTrend === 'NON_CONFRONTABILE'"
+                    [class.text-slate-800]="cmp.istisanTrend === 'STABILE' || cmp.istisanTrend === 'NON_CONFRONTABILE'"
+                    [class.border-slate-300]="cmp.istisanTrend === 'STABILE' || cmp.istisanTrend === 'NON_CONFRONTABILE'">
+                Trend ISTISAN: {{ cmp.istisanTrend }}
+              </span>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                    <th class="px-3 py-2 font-semibold">Indicatore Tecnico</th>
+                    <th class="px-3 py-2 font-semibold">T1 ({{ cmp.olderSurvey.dataSopralluogo || 'n.d.' }})</th>
+                    <th class="px-3 py-2 font-semibold">T2 ({{ cmp.newerSurvey.dataSopralluogo || 'n.d.' }})</th>
+                    <th class="px-3 py-2 font-semibold">Variazione (Delta)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Fattori FR NO — AFS (All. 12)</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.afNoCount }} NO ({{ cmp.olderSurvey.afLevelLabel }})</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.afNoCount }} NO ({{ cmp.newerSurvey.afLevelLabel }})</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAfNo)">
+                        {{ formatSignedDelta(cmp.deltaFrAfNo) }}
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Fattori FR NO — ACS (All. 12)</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.acNoCount }} NO ({{ cmp.olderSurvey.acLevelLabel }})</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.acNoCount }} NO ({{ cmp.newerSurvey.acLevelLabel }})</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAcNo)">
+                        {{ formatSignedDelta(cmp.deltaFrAcNo) }}
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Valutazione ISTISAN 22/32</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.istisanLabel }} ({{ cmp.olderSurvey.istisanScore ?? 'n.d.' }})</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.istisanLabel }} ({{ cmp.newerSurvey.istisanScore ?? 'n.d.' }})</td>
+                    <td class="px-3 py-2 font-mono font-bold">{{ formatSignedDelta(cmp.deltaIstisanScore) }}</td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Temperature fuori soglia (Sez. 8.1)</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.tempOutOfRangeCount }}/{{ cmp.olderSurvey.tempTotalCount }}</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.tempOutOfRangeCount }}/{{ cmp.newerSurvey.tempTotalCount }}</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaTempOutOfRange)">
+                        {{ formatSignedDelta(cmp.deltaTempOutOfRange) }}
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Campioni positivi Legionella (Max UFC/L)</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.legionellaPositivesCount }} ({{ cmp.olderSurvey.legionellaMaxUfcL ?? 'n.d.' }})</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.legionellaPositivesCount }} ({{ cmp.newerSurvey.legionellaMaxUfcL ?? 'n.d.' }})</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaLegionellaPositives)">
+                        {{ formatSignedDelta(cmp.deltaLegionellaPositives) }} pos.
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Rami morti / Dispositivi TMV critici</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.deadLegsCount }} rami · {{ cmp.olderSurvey.tmvCriticalDevices }} TMV</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.deadLegsCount }} rami · {{ cmp.newerSurvey.tmvCriticalDevices }} TMV</td>
+                    <td class="px-3 py-2 font-mono">{{ formatSignedDelta(cmp.deltaDeadLegs) }} / {{ formatSignedDelta(cmp.deltaTmvCriticalDevices) }}</td>
+                  </tr>
+                  <tr>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Non conformità totali rilevate</td>
+                    <td class="px-3 py-2">{{ cmp.olderSurvey.ncCount }}</td>
+                    <td class="px-3 py-2">{{ cmp.newerSurvey.ncCount }}</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaNcCount)">
+                        {{ formatSignedDelta(cmp.deltaNcCount) }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="font-bold text-emerald-900 mb-1">Fattori FR risolti ({{ cmp.resolvedFrCodes.length }})</div>
+                <div class="text-emerald-800 font-mono text-[11px]">{{ cmp.resolvedFrCodes.length > 0 ? cmp.resolvedFrCodes.join(', ') : 'Nessuno' }}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                <div class="font-bold text-rose-900 mb-1">Nuovi fattori FR NO ({{ cmp.newFrCodes.length }})</div>
+                <div class="text-rose-800 font-mono text-[11px]">{{ cmp.newFrCodes.length > 0 ? cmp.newFrCodes.join(', ') : 'Nessuno' }}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <div class="font-bold text-amber-900 mb-1">Fattori FR persistenti ({{ cmp.persistentFrCodes.length }})</div>
+                <div class="text-amber-800 font-mono text-[11px]">{{ cmp.persistentFrCodes.length > 0 ? cmp.persistentFrCodes.join(', ') : 'Nessuno' }}</div>
+              </div>
+            </div>
+          </div>
+        } @else {
+          <div class="py-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+            Servono almeno due sopralluoghi in archivio per effettuare un confronto diretto. Usa "Nuovo Follow-up" o "Carica Demo Storico".
+          </div>
+        }
+      </div>
+
+      <!-- ANALYTICAL RESULTS HISTORY (#10) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+              <mat-icon class="text-base! text-teal-600">biotech</mat-icon>
+              <span>Storico dei Risultati Analitici ({{ filteredAnalyticalRows().length }} campioni)</span>
+            </h3>
+            <p class="text-xs text-slate-500 m-0 mt-0.5">
+              Aggregazione cronologica di tutti i referti Legionella spp. / pneumophila e Piombo (Pb) raccolti nei sopralluoghi
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              aria-label="Filtra parametro analitico"
+              [value]="analyticalParamFilter()"
+              (change)="analyticalParamFilter.set($any($event.target).value)"
+              class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg"
+            >
+              <option value="all">Tutti i parametri</option>
+              <option value="LEGIONELLA">Solo Legionella</option>
+              <option value="PIOMBO">Solo Piombo (Pb)</option>
+            </select>
+            <select
+              aria-label="Filtra esito analitico"
+              [value]="analyticalOutcomeFilter()"
+              (change)="analyticalOutcomeFilter.set($any($event.target).value)"
+              class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg"
+            >
+              <option value="all">Tutti gli esiti</option>
+              <option value="superamento">Solo Superamenti</option>
+              <option value="conforme">Solo Conformi</option>
+              <option value="in_attesa">In attesa referto</option>
+            </select>
+          </div>
+        </div>
+
+        @if (filteredAnalyticalRows().length === 0) {
+          <div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+            Nessun risultato analitico registrato per i filtri attivi.
+          </div>
+        } @else {
+          <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 sticky top-0">
+                  <th class="px-3 py-2 font-semibold">Data</th>
+                  <th class="px-3 py-2 font-semibold">Struttura</th>
+                  <th class="px-3 py-2 font-semibold">Parametro</th>
+                  <th class="px-3 py-2 font-semibold">Punto Prelievo</th>
+                  <th class="px-3 py-2 font-semibold">Valore Rilevato</th>
+                  <th class="px-3 py-2 font-semibold">Limite</th>
+                  <th class="px-3 py-2 font-semibold">Esito</th>
+                  <th class="px-3 py-2 font-semibold">Laboratorio</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (row of filteredAnalyticalRows(); track row.rowKey) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap">{{ row.sampleDate || 'n.d.' }}</td>
+                    <td class="px-3 py-2">
+                      <div class="font-semibold text-slate-900">{{ row.facilityName }}</div>
+                      <div class="text-[10px] text-slate-500">{{ row.clientName }}</div>
+                    </td>
+                    <td class="px-3 py-2 font-medium">{{ row.parameterLabel }}</td>
+                    <td class="px-3 py-2">
+                      <div>{{ row.puntoPrelievo }}</div>
+                      <div class="text-[10px] text-slate-500">{{ row.circuito }} · {{ row.tempPrelievo }}</div>
+                    </td>
+                    <td class="px-3 py-2 font-mono font-bold">{{ row.valoreRilevato }}</td>
+                    <td class="px-3 py-2 font-mono text-[11px] text-slate-600">{{ row.limiteRiferimento }}</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded border text-[10px] font-bold uppercase"
+                            [class.bg-rose-100]="row.esitoConformita === 'superamento'"
+                            [class.text-rose-900]="row.esitoConformita === 'superamento'"
+                            [class.border-rose-300]="row.esitoConformita === 'superamento'"
+                            [class.bg-emerald-100]="row.esitoConformita === 'conforme'"
+                            [class.text-emerald-900]="row.esitoConformita === 'conforme'"
+                            [class.border-emerald-300]="row.esitoConformita === 'conforme'"
+                            [class.bg-amber-100]="row.esitoConformita !== 'superamento' && row.esitoConformita !== 'conforme'"
+                            [class.text-amber-900]="row.esitoConformita !== 'superamento' && row.esitoConformita !== 'conforme'"
+                            [class.border-amber-300]="row.esitoConformita !== 'superamento' && row.esitoConformita !== 'conforme'">
+                        {{ row.esitoConformita || 'in_attesa' }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2 text-[11px] text-slate-600">{{ row.laboratorio }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ======================================================================= -->
+  <!-- TAB 4: REGISTRO NON CONFORMITÀ (#5) & REGISTRO AZIONI CORRETTIVE (#6) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'nc_actions') {
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <!-- NON CONFORMITIES REGISTER (#5) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+        <app-non-conformities-register
+          [records]="filteredNonConformities()"
+          scopeMode="portfolio"
+        />
+      </div>
+
+      <!-- CORRECTIVE ACTIONS REGISTER (#6) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+              <mat-icon class="text-base! text-emerald-600">playlist_add_check</mat-icon>
+              <span>Registro delle Azioni Correttive ({{ filteredCorrectiveActions().length }})</span>
+            </h3>
+            <p class="text-xs text-slate-500 m-0 mt-0.5">
+              Derivate dai piani di intervento dei sopralluoghi e dai nodi ISTISAN a 3 stadi
+            </p>
+          </div>
+          <select
+            aria-label="Filtra stato azioni correttive"
+            [value]="caStatusFilter()"
+            (change)="caStatusFilter.set($any($event.target).value)"
+            class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg"
+          >
+            <option value="all">Tutti gli stati</option>
+            <option value="da_avviare">Da avviare</option>
+            <option value="in_corso">In corso</option>
+            <option value="verificata_chiusa">Verificate / Chiuse</option>
+            <option value="annullata">Annullate</option>
+          </select>
+        </div>
+
+        @if (filteredCorrectiveActions().length === 0) {
+          <div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+            Nessuna azione correttiva presente per i filtri selezionati.
+          </div>
+        } @else {
+          <div class="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
+            @for (ca of filteredCorrectiveActions(); track ca.actionKey) {
+              <div class="p-3 rounded-xl border bg-slate-50/50 space-y-2"
+                   [class.border-rose-300]="ca.isOverdue"
+                   [class.border-slate-200]="!ca.isOverdue">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold">
+                        {{ ca.priorita }}
+                      </span>
+                      @if (ca.isOverdue) {
+                        <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-bold">
+                          Scaduta
+                        </span>
+                      }
+                      <span class="text-[10px] text-slate-500">
+                        Scadenza: <strong class="font-mono">{{ ca.dueDateIso || ca.scadenzaOriginale }}</strong>
+                      </span>
+                    </div>
+                    <div class="text-xs font-bold text-slate-900">{{ ca.title }}</div>
+                    <div class="text-[11px] text-slate-600">{{ ca.facilityName }} · Resp.: {{ ca.responsabile }}</div>
+                    <div class="text-[11px] text-slate-500">Evidenza richiesta: {{ ca.evidenzaChiusura }}</div>
+                    @if (ca.verificationNote) {
+                      <div class="text-[11px] text-emerald-800 bg-emerald-50 px-2 py-1 rounded border border-emerald-200">
+                        Verifica: {{ ca.verificationNote }}
+                      </div>
+                    }
+                  </div>
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0"
+                        [class.bg-slate-200]="ca.status === 'da_avviare'"
+                        [class.text-slate-800]="ca.status === 'da_avviare'"
+                        [class.bg-amber-500]="ca.status === 'in_corso'"
+                        [class.text-slate-950]="ca.status === 'in_corso'"
+                        [class.bg-emerald-600]="ca.status === 'verificata_chiusa'"
+                        [class.text-white]="ca.status === 'verificata_chiusa'"
+                        [class.bg-stone-300]="ca.status === 'annullata'"
+                        [class.text-stone-700]="ca.status === 'annullata'">
+                    {{ ca.status.replace('_', ' ') }}
+                  </span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+                  <button type="button" (click)="quickSetCaStatus(ca, 'in_corso')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold cursor-pointer">
+                    Avvia
+                  </button>
+                  <button type="button" (click)="quickSetCaStatus(ca, 'verificata_chiusa')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold cursor-pointer">
+                    Verifica &amp; Chiudi
+                  </button>
+                  <button type="button" (click)="startEditCa(ca)" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer">
+                    Modifica / Verifica
+                  </button>
+                </div>
+
+                @if (editingCaKey() === ca.actionKey) {
+                  <form [formGroup]="caUpdateForm" (ngSubmit)="saveCaUpdate(ca)" class="p-3 bg-white border border-slate-300 rounded-xl space-y-2 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Stato</label>
+                        <select formControlName="status" class="w-full px-2 py-1 border border-slate-300 rounded-lg">
+                          <option value="da_avviare">Da avviare</option>
+                          <option value="in_corso">In corso</option>
+                          <option value="verificata_chiusa">Verificata / Chiusa</option>
+                          <option value="annullata">Annullata</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Responsabile</label>
+                        <input type="text" formControlName="responsabileOverride" class="w-full px-2 py-1 border border-slate-300 rounded-lg" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Data Scadenza</label>
+                        <input type="date" formControlName="dueDateIso" class="w-full px-2 py-1 border border-slate-300 rounded-lg" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nota di Verifica Chiusura</label>
+                      <input type="text" formControlName="verificationNote" placeholder="Es. Verbale collaudo idraulico acquisito" class="w-full px-2 py-1 border border-slate-300 rounded-lg" />
+                    </div>
+                    <div class="flex justify-end gap-2">
+                      <button type="button" (click)="editingCaKey.set(null)" class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">Annulla</button>
+                      <button type="submit" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">Salva Azione</button>
+                    </div>
+                  </form>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ======================================================================= -->
+  <!-- TAB 5: REGISTRO MANUTENZIONI (#11) & GESTIONE REVISIONI DVR (#12) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'maintenance_dvr') {
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <!-- MAINTENANCE REGISTER (#11) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+            <mat-icon class="text-base! text-slate-700">handyman</mat-icon>
+            <span>Registro delle Manutenzioni per Impianto ({{ filteredMaintenance().length }})</span>
+          </h3>
+          <p class="text-xs text-slate-500 m-0 mt-0.5">
+            Integra gli interventi registrati manualmente con le evidenze manutentive rilevate nei sopralluoghi
+          </p>
+        </div>
+
+        <form [formGroup]="maintenanceForm" (ngSubmit)="submitMaintenanceEntry()" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+          <div class="font-bold text-slate-800">Registra Nuovo Intervento di Manutenzione</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="mnt-facility" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Struttura / Impianto *</label>
+              <select id="mnt-facility" formControlName="facilityId" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
+                <option value="">— Seleziona struttura —</option>
+                @for (fac of mgmt.facilities(); track fac.facilityId) {
+                  <option [value]="fac.facilityId">{{ fac.denominazione }} ({{ fac.clientName }})</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="mnt-tipo" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Tipologia Intervento</label>
+              <select id="mnt-tipo" formControlName="tipo" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
+                @for (opt of maintenanceTypeOptions; track opt.value) {
+                  <option [value]="opt.value">{{ opt.label }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="mnt-date" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Data Intervento *</label>
+              <input id="mnt-date" type="date" formControlName="dataIntervento" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="mnt-next" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Prossima Scadenza</label>
+              <input id="mnt-next" type="date" formControlName="prossimaScadenza" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="mnt-exec" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Esecutore / Ditta</label>
+              <input id="mnt-exec" type="text" formControlName="esecutore" placeholder="Es. Ditta Idraulica / Tecnico interno" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="mnt-esito" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Esito</label>
+              <select id="mnt-esito" formControlName="esito" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
+                <option value="eseguita">Eseguita conforme</option>
+                <option value="programmata">Programmata</option>
+                <option value="non_conforme">Non conforme / Anomalia</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label for="mnt-desc" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Descrizione Intervento *</label>
+            <input id="mnt-desc" type="text" formControlName="descrizione" placeholder="Es. Pulizia filtri TMV piano 1 e verifica temperatura miscelata" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="mnt-ref" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Riferimento Verbale / Rapporto</label>
+              <input id="mnt-ref" type="text" formControlName="riferimentoVerbale" placeholder="Es. VERB-2026-102" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="mnt-note" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Note</label>
+              <input id="mnt-note" type="text" formControlName="note" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+          @if (maintenanceFormSubmitted() && maintenanceForm.invalid) {
+            <div class="text-[11px] font-semibold text-rose-700">
+              Compila struttura, data e descrizione dell'intervento (minimo 4 caratteri).
+            </div>
+          }
+          <div class="flex justify-end">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">add_circle</mat-icon>
+              <span>Registra Manutenzione</span>
+            </button>
+          </div>
+        </form>
+
+        <div class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+          @for (m of filteredMaintenance(); track m.id) {
+            <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-start justify-between gap-2 text-xs">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-mono font-bold text-slate-800">{{ m.dataIntervento || 'n.d.' }}</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                        [class.bg-emerald-100]="m.esito === 'eseguita'"
+                        [class.text-emerald-900]="m.esito === 'eseguita'"
+                        [class.bg-amber-100]="m.esito === 'programmata'"
+                        [class.text-amber-900]="m.esito === 'programmata'"
+                        [class.bg-rose-100]="m.esito === 'non_conforme'"
+                        [class.text-rose-900]="m.esito === 'non_conforme'">
+                    {{ m.esito }}
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
+                    {{ m.source === 'REGISTRO_MANUALE' ? 'Manuale' : 'Da Sopralluogo' }}
+                  </span>
+                </div>
+                <div class="font-bold text-slate-900">{{ m.tipoLabel }} — {{ m.facilityName }}</div>
+                <div class="text-slate-600">{{ m.descrizione }}</div>
+                <div class="text-[11px] text-slate-500">
+                  Esecutore: {{ m.esecutore }}
+                  @if (m.prossimaScadenza) {
+                    · Prossima scadenza: <strong class="font-mono">{{ m.prossimaScadenza }}</strong>
+                  }
+                  @if (m.riferimentoVerbale) {
+                    · Rif.: {{ m.riferimentoVerbale }}
+                  }
+                </div>
+              </div>
+              @if (m.source === 'REGISTRO_MANUALE') {
+                <button
+                  type="button"
+                  (click)="mgmt.deleteMaintenanceEntry(m.id)"
+                  class="p-1.5 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer shrink-0"
+                  [attr.aria-label]="'Elimina manutenzione ' + m.descrizione"
+                >
+                  <mat-icon class="text-base! w-4! h-4! leading-none!">delete</mat-icon>
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- DVR REVISIONS MANAGEMENT (#12) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+            <mat-icon class="text-base! text-emerald-700">verified_user</mat-icon>
+            <span>Gestione delle Revisioni dei DVR ({{ filteredDvrRevisions().length }})</span>
+          </h3>
+          <p class="text-xs text-slate-500 m-0 mt-0.5">
+            Traccia emissioni (Rev. 00, Rev. 01...), collegamenti ai sopralluoghi, approvazioni GIDI e date di riesame
+          </p>
+        </div>
+
+        <form [formGroup]="dvrRevisionForm" (ngSubmit)="submitDvrRevision()" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+          <div class="font-bold text-slate-800">Registra / Emetti Nuova Revisione DVR</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="dvr-facility" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Struttura / Impianto *</label>
+              <select
+                id="dvr-facility"
+                formControlName="facilityId"
+                (change)="onDvrFacilityChange($any($event.target).value)"
+                class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
+              >
+                <option value="">— Seleziona struttura —</option>
+                @for (fac of mgmt.facilities(); track fac.facilityId) {
+                  <option [value]="fac.facilityId">{{ fac.denominazione }} ({{ fac.clientName }})</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="dvr-survey" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Sopralluogo di Riferimento *</label>
+              <select id="dvr-survey" formControlName="surveyId" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
+                <option value="">— Seleziona sopralluogo —</option>
+                @for (s of surveysForDvrSelectedFacility(); track s.surveyId) {
+                  <option [value]="s.surveyId">{{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.istisanLabel }})</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="dvr-code" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Codice Revisione</label>
+              <input id="dvr-code" type="text" formControlName="revisionCode" placeholder="Rev. 00" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono" />
+            </div>
+            <div>
+              <label for="dvr-stato" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Stato Revisione</label>
+              <select id="dvr-stato" formControlName="stato" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
+                <option value="bozza">Bozza</option>
+                <option value="in_verifica">In verifica</option>
+                <option value="emesso">Emesso (in vigore)</option>
+                <option value="superato">Superato</option>
+              </select>
+            </div>
+            <div>
+              <label for="dvr-date" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Data Emissione *</label>
+              <input id="dvr-date" type="date" formControlName="dataEmissione" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="dvr-next" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Data Prossimo Riesame</label>
+              <input id="dvr-next" type="date" formControlName="dataProssimoRiesame" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="dvr-redattore" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Redattore DVR *</label>
+              <input id="dvr-redattore" type="text" formControlName="redattore" placeholder="Es. Ing. / Biologo Redattore" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label for="dvr-gidi" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Approvatore / GIDI</label>
+              <input id="dvr-gidi" type="text" formControlName="approvatoreGidi" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+          <div>
+            <label for="dvr-motivo" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Motivo Revisione *</label>
+            <input id="dvr-motivo" type="text" formControlName="motivoRevisione" placeholder="Es. Prima emissione / Aggiornamento biennale / Post-bonifica" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label for="dvr-note" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Note Documentali</label>
+            <input id="dvr-note" type="text" formControlName="note" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+          </div>
+          @if (dvrFormSubmitted() && dvrRevisionForm.invalid) {
+            <div class="text-[11px] font-semibold text-rose-700">
+              Seleziona struttura, sopralluogo, redattore, data emissione e motivo della revisione.
+            </div>
+          }
+          <div class="flex justify-end">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">publish</mat-icon>
+              <span>Registra Revisione DVR</span>
+            </button>
+          </div>
+        </form>
+
+        <div class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+          @if (filteredDvrRevisions().length === 0) {
+            <div class="py-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+              Nessuna revisione DVR registrata per i filtri correnti.
+            </div>
+          } @else {
+            @for (rev of filteredDvrRevisions(); track rev.id) {
+              <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-1.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-slate-900 px-2 py-0.5 rounded bg-slate-100 border border-slate-300">
+                      {{ rev.revisionCode }}
+                    </span>
+                    <span class="font-bold text-slate-900">{{ rev.facilityName }}</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                        [class.bg-emerald-600]="rev.stato === 'emesso'"
+                        [class.text-white]="rev.stato === 'emesso'"
+                        [class.bg-amber-100]="rev.stato === 'in_verifica'"
+                        [class.text-amber-900]="rev.stato === 'in_verifica'"
+                        [class.bg-slate-200]="rev.stato === 'bozza'"
+                        [class.text-slate-800]="rev.stato === 'bozza'"
+                        [class.bg-stone-200]="rev.stato === 'superato'"
+                        [class.text-stone-600]="rev.stato === 'superato'">
+                    {{ rev.stato.replace('_', ' ') }}
+                  </span>
+                </div>
+                <div class="text-slate-700">{{ rev.motivoRevisione }}</div>
+                <div class="text-[11px] text-slate-500">
+                  Emesso il <strong class="font-mono">{{ rev.dataEmissione }}</strong> · Redattore: {{ rev.redattore }} · GIDI: {{ rev.approvatoreGidi || '—' }}
+                  @if (rev.dataProssimoRiesame) {
+                    · Prossimo riesame: <strong class="font-mono">{{ rev.dataProssimoRiesame }}</strong>
+                  }
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                  <div class="flex flex-wrap gap-1.5">
+                    @if (rev.stato !== 'emesso') {
+                      <button type="button" (click)="mgmt.updateDvrRevisionStatus(rev.id, 'emesso')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold cursor-pointer">
+                        Imposta Emesso
+                      </button>
+                    }
+                    @if (rev.stato !== 'superato') {
+                      <button type="button" (click)="mgmt.updateDvrRevisionStatus(rev.id, 'superato')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold cursor-pointer">
+                        Marca Superato
+                      </button>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    (click)="mgmt.deleteDvrRevision(rev.id)"
+                    class="p-1 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                    [attr.aria-label]="'Elimina revisione ' + rev.revisionCode + ' di ' + rev.facilityName"
+                  >
+                    <mat-icon class="text-base! w-4! h-4! leading-none!">delete</mat-icon>
+                  </button>
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ======================================================================= -->
+  <!-- TAB 6: CRONOLOGIA MODIFICHE E INTERVENTI & ESPORTAZIONE EXCEL (#14) -->
+  <!-- ======================================================================= -->
+  @if (activeTab() === 'audit_export') {
+    <div class="space-y-4">
+      <!-- EXCEL EXPORT CARD (#14) -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+        <div>
+          <h3 class="text-base font-bold m-0 flex items-center gap-2">
+            <mat-icon class="text-emerald-400">table_view</mat-icon>
+            <span>Esportazione Completa dello Storico Gestionale in Excel (.xlsx)</span>
+          </h3>
+          <p class="text-xs text-slate-300 mt-1 mb-0">
+            Genera un workbook multi-foglio (10 schede): Dashboard KPI, Clienti &amp; Strutture, Storico Sopralluoghi, Non Conformità, Azioni Correttive, Scadenze &amp; Campionamenti, Storico Analitico, Manutenzioni, Revisioni DVR e Cronologia Modifiche.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="mgmt.exportAllHistoryExcel()"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer shrink-0 shadow-sm"
+        >
+          <mat-icon class="text-base! w-4! h-4! leading-none!">download</mat-icon>
+          <span>Scarica Storico Excel (.xlsx)</span>
+        </button>
+      </div>
+
+      <!-- AUDIT LOG -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
+              <mat-icon class="text-base! text-slate-700">history</mat-icon>
+              <span>Cronologia delle Modifiche e degli Interventi ({{ filteredAuditLog().length }})</span>
+            </h3>
+            <p class="text-xs text-slate-500 m-0 mt-0.5">
+              Tracciamento cronologico di modifiche anagrafiche, chiusure NC/azioni, manutenzioni, emissioni DVR ed esportazioni
+            </p>
+          </div>
+          <select
+            aria-label="Filtra categoria cronologia"
+            [value]="auditCategoryFilter()"
+            (change)="auditCategoryFilter.set($any($event.target).value)"
+            class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg"
+          >
+            <option value="all">Tutte le categorie</option>
+            <option value="SOPRALLUOGO">Sopralluoghi</option>
+            <option value="CLIENTE">Clienti</option>
+            <option value="IMPIANTO">Impianti</option>
+            <option value="NON_CONFORMITA">Non Conformità</option>
+            <option value="AZIONE_CORRETTIVA">Azioni Correttive</option>
+            <option value="MANUTENZIONE">Manutenzioni</option>
+            <option value="REVISIONE_DVR">Revisioni DVR</option>
+            <option value="ESPORTAZIONE">Esportazioni</option>
+          </select>
+        </div>
+
+        @if (filteredAuditLog().length === 0) {
+          <div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+            Nessuna voce registrata nella cronologia per i filtri correnti.
+          </div>
+        } @else {
+          <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 sticky top-0">
+                  <th class="px-3 py-2 font-semibold">Data / Ora</th>
+                  <th class="px-3 py-2 font-semibold">Categoria</th>
+                  <th class="px-3 py-2 font-semibold">Azione</th>
+                  <th class="px-3 py-2 font-semibold">Dettaglio</th>
+                  <th class="px-3 py-2 font-semibold">Operatore</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (entry of filteredAuditLog(); track entry.id) {
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-slate-600">{{ formatTimestamp(entry.timestamp) }}</td>
+                    <td class="px-3 py-2">
+                      <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
+                        {{ entry.category }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2 font-semibold text-slate-900">{{ entry.action }}</td>
+                    <td class="px-3 py-2 text-slate-700">{{ entry.summary }}</td>
+                    <td class="px-3 py-2 text-[11px] text-slate-500 whitespace-nowrap">{{ entry.actor }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

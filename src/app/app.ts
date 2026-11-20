@@ -12,24 +12,34 @@ import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from './vracu/vracu.service';
 import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu/vracu.constants';
 import {
+  AnalyticalCasesState,
+  AnalyticalConfirmationState,
+  ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
   CorrectiveActionCategory,
   CorrectiveActionPriority,
   DiagnosticIssue,
   FourState,
+  IstisanRiskLevel,
   LeadSamplingRow,
   PlantPresenceFourState,
   RecirculationRow,
+  SampleSystemScope,
   SelectedCorrectiveAction,
   UncompiledCategory,
   UncompiledFieldItem,
   VracuChecklistData
 } from './vracu/vracu.types';
 import {
+  classifyIstisanMatrixCell,
   evaluateSampleConformity,
+  formatControlEffectivenessLabel,
   formatFourStateLabel,
   formatLegionellaLimitLabel,
   getDefaultLegionellaLimit,
+  getIstisanLevelDisplayLabel,
+  getIstisanLevelShortCode,
+  INCOMPLETE_EVALUATION_MESSAGE,
   isNaState,
   isUnverifiedState,
   normalizeLeadPipeState
@@ -50,6 +60,10 @@ import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
 import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
+import { VracuManagementHub } from './vracu/management/vracu-management-hub';
+import { VracuManagementService } from './vracu/management/vracu-management.service';
+import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
+import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
 
 @Component({
   selector: 'app-root',
@@ -72,15 +86,30 @@ import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
     ResetConfirmModal,
     SettingsModal,
     SamplingCalculatorSection,
-    TmvChecklistSection
+    TmvChecklistSection,
+    VracuManagementHub,
+    NonConformitiesRegister,
+    ArchiveDeleteConfirmModal
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
   readonly vracuService = inject(VracuService);
+  readonly managementService = inject(VracuManagementService);
+  readonly appViewMode = signal<'survey' | 'management'>('survey');
+
+  setAppViewMode(mode: 'survey' | 'management'): void {
+    if (mode === 'management') {
+      this.vracuService.flushAutoSave();
+    }
+    this.appViewMode.set(mode);
+    this.isStrumentiOpen.set(false);
+  }
   readonly schema = VRACU_SCHEMA;
   readonly priorityClasses = VRACU_SCHEMA.priorityClasses;
+  readonly prioritySubtypes = VRACU_SCHEMA.prioritySubtypes;
+  readonly internalNonPriorityClasses = VRACU_SCHEMA.internalNonPriorityClasses;
   readonly referenceTables = VRACU_SCHEMA.referenceTables;
 
   readonly section7Groups = ['A', 'B', 'C', 'D', 'E', 'F'].map((letter) => ({
@@ -111,6 +140,7 @@ export class App {
     { id: 'sec-tmv', label: '8-ter. Check-list TMV e Miscelatori', icon: 'thermostat' },
     { id: 'sec-9', label: '9. Stato Corretto e di Fatto', icon: 'compare' },
     { id: 'sec-10', label: '10. Note e Firme', icon: 'draw' },
+    { id: 'sec-nc', label: 'Registro Non Conformità', icon: 'report_problem' },
     { id: 'sec-azioni', label: 'Azioni Correttive', icon: 'playlist_add_check' },
     { id: 'sec-11', label: '11. Matrice Congruenza', icon: 'grid_on' },
     { id: 'sec-diag', label: 'Diagnostica Sito', icon: 'troubleshoot' }
@@ -218,22 +248,122 @@ export class App {
     { level: 5, label: '5 - Frequente' }
   ];
 
+  readonly incompleteEvaluationMessage = INCOMPLETE_EVALUATION_MESSAGE;
+
   updateIstisanOverride(partial: Partial<{ attivaOverride: boolean; probabilita: number; gravita: number; motivo: string }>): void {
     this.vracuService.updateIstisanOverride(partial);
   }
 
-  getMatrixCellClass(g: number, p: number, activeG: number, activeP: number): string {
-    const score = g * p;
-    const isActive = g === activeG && p === activeP;
-    let bg = '';
-    if (score >= 13) {
-      bg = isActive ? 'bg-red-600 text-white ring-4 ring-red-400 ring-offset-2 scale-110 z-10 font-black' : 'bg-red-100 text-red-900 font-semibold hover:bg-red-200';
-    } else if (score >= 7) {
-      bg = isActive ? 'bg-amber-500 text-slate-900 ring-4 ring-amber-400 ring-offset-2 scale-110 z-10 font-black' : 'bg-amber-100 text-amber-900 font-semibold hover:bg-amber-200';
-    } else {
-      bg = isActive ? 'bg-emerald-600 text-white ring-4 ring-emerald-400 ring-offset-2 scale-110 z-10 font-black' : 'bg-emerald-100 text-emerald-900 font-semibold hover:bg-emerald-200';
+  getMatrixCellClass(g: number, p: number, activeG: number | null, activeP: number | null): string {
+    const level = classifyIstisanMatrixCell(p, g);
+    const isActive = activeG !== null && activeP !== null && g === activeG && p === activeP;
+    if (level === 'ELEVATO') {
+      return isActive
+        ? 'bg-red-600 text-white ring-4 ring-red-400 ring-offset-2 scale-110 z-10 font-black'
+        : 'bg-red-100 text-red-900 font-semibold hover:bg-red-200';
     }
-    return bg;
+    if (level === 'ALTO') {
+      return isActive
+        ? 'bg-orange-500 text-white ring-4 ring-orange-400 ring-offset-2 scale-110 z-10 font-black'
+        : 'bg-orange-100 text-orange-900 font-semibold hover:bg-orange-200';
+    }
+    if (level === 'MEDIO') {
+      return isActive
+        ? 'bg-amber-500 text-slate-900 ring-4 ring-amber-400 ring-offset-2 scale-110 z-10 font-black'
+        : 'bg-amber-100 text-amber-900 font-semibold hover:bg-amber-200';
+    }
+    return isActive
+      ? 'bg-emerald-600 text-white ring-4 ring-emerald-400 ring-offset-2 scale-110 z-10 font-black'
+      : 'bg-emerald-100 text-emerald-900 font-semibold hover:bg-emerald-200';
+  }
+
+  getMatrixCellCode(g: number, p: number): string {
+    return getIstisanLevelShortCode(classifyIstisanMatrixCell(p, g));
+  }
+
+  getIstisanLevelLabel(level: IstisanRiskLevel): string {
+    return getIstisanLevelDisplayLabel(level);
+  }
+
+  getIstisanLevelShort(level: IstisanRiskLevel): string {
+    return getIstisanLevelShortCode(level);
+  }
+
+  getIstisanBadgeClasses(level: IstisanRiskLevel): string {
+    switch (level) {
+      case 'BASSO':
+        return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+      case 'MEDIO':
+        return 'bg-amber-100 text-amber-900 border-amber-300';
+      case 'ALTO':
+        return 'bg-orange-100 text-orange-900 border-orange-300';
+      case 'ELEVATO':
+        return 'bg-red-100 text-red-900 border-red-300';
+      default:
+        return 'bg-slate-100 text-slate-800 border-slate-300';
+    }
+  }
+
+  readonly showDidacticExamples = signal<boolean>(false);
+
+  readonly realThreeStageNodes = computed(() =>
+    (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)
+  );
+
+  readonly allegato12SummaryRows = computed(() => [
+    {
+      id: 'FR_AF' as const,
+      title: 'Acqua fredda sanitaria (FR.AF)',
+      thresholds: '6 voci totali (≤1 = Verde, 2–4 = Giallo, ≥5 = Rosso)',
+      scopeBadge: '',
+      scopeBadgeClass: '',
+      eval: this.vracuService.riskAf()
+    },
+    {
+      id: 'FR_AC' as const,
+      title: 'Acqua calda sanitaria (FR.AC)',
+      thresholds: '7 voci totali (≤1 = Verde, 2–4 = Giallo, ≥5 = Rosso)',
+      scopeBadge: '',
+      scopeBadgeClass: '',
+      eval: this.vracuService.riskAc()
+    },
+    {
+      id: 'FR_TC' as const,
+      title: 'Torri evaporative (FR.TC)',
+      thresholds: '3 voci totali (≤1 = Verde, 2 = Giallo, 3 = Rosso)',
+      scopeBadge: 'Tabella 7 LG 2015 · Scorporata da PSA Potabilità',
+      scopeBadgeClass: 'bg-purple-100 text-purple-900 border-purple-200',
+      eval: this.vracuService.riskTc()
+    },
+    {
+      id: 'FR_IA' as const,
+      title: 'Impianti aeraulici (FR.IA)',
+      thresholds: '2 voci totali (0 = Verde, 1 = Giallo, 2 = Rosso)',
+      scopeBadge: 'Escluso da PSA Potabile · Valutato per Legionella',
+      scopeBadgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+      eval: this.vracuService.riskIa()
+    },
+    {
+      id: 'FR_ALTRI' as const,
+      title: 'Altri impianti idrici (Riuniti, Piscine, Idromassaggi, Irrigazione, Fontane)',
+      thresholds: '5 voci totali (0 = Verde, ≥1 = Rosso · Giallo non previsto)',
+      scopeBadge: 'Idromassaggi: Tabella 8 · Riuniti/Fontane/Irrigazione: LG 2015 · Esclusi da PSA Potabile',
+      scopeBadgeClass: 'bg-teal-100 text-teal-900 border-teal-200',
+      eval: this.vracuService.riskAltri()
+    }
+  ]);
+
+  toggleDidacticExamples(): void {
+    this.showDidacticExamples.update((open) => !open);
+  }
+
+  getControlEffLabel(eff: ControlMeasureEffectiveness | null | undefined): string {
+    return formatControlEffectivenessLabel(eff);
+  }
+
+  parseOptionalScore(raw: string): number | null {
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
   }
 
   navigateToIssue(issue: DiagnosticIssue): void {
@@ -652,8 +782,47 @@ export class App {
     return getDefaultLegionellaLimit(
       s.tabellaRiferimento || 'TABELLA_6',
       s.repartiCriticiPartoAcqua,
-      this.vracuService.alertThresholds()
+      this.vracuService.alertThresholds(),
+      s.legionellaMetodoLoDUfcL
     );
+  }
+
+  getRecommendedCriticalLimit(): string {
+    const s = this.vracuService.data().structure;
+    return getDefaultLegionellaLimit(
+      'CRITICI_PARTO_ACQUA',
+      'SI',
+      this.vracuService.alertThresholds(),
+      s.legionellaMetodoLoDUfcL
+    );
+  }
+
+  updateLegionellaCasi(value: string): void {
+    const nextVal = (value === 'SI' || value === 'NO' || value === 'NON_VERIFICATO'
+      ? value
+      : 'NON_VERIFICATO') as AnalyticalCasesState;
+    this.vracuService.updateStructure('legionellaCasiSegnalati', nextVal);
+  }
+
+  updateLegionellaConferma(value: string): void {
+    const nextVal = (value === 'primo_rilievo' ||
+    value === 'confermato' ||
+    value === 'non_confermato' ||
+    value === 'NON_SPECIFICATO'
+      ? value
+      : 'NON_SPECIFICATO') as AnalyticalConfirmationState;
+    this.vracuService.updateStructure('legionellaConfermaEsito', nextVal);
+  }
+
+  updateLegionellaLod(rawValue: string): void {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      this.vracuService.updateStructure('legionellaMetodoLoDUfcL', null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    const sanitized = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+    this.vracuService.updateStructure('legionellaMetodoLoDUfcL', sanitized);
   }
 
   formatLegLimit(ufc: number): string {
@@ -670,6 +839,7 @@ export class App {
           id: `leg-${Date.now()}`,
           puntoPrelievo: '',
           circuito: 'ACS',
+          impiantoAssociato: '' as SampleSystemScope | '',
           tipologiaPrelievo: 'dopo_scorrimento',
           tempPrelievo: '',
           configurazione: 'con_terminale',
@@ -712,15 +882,39 @@ export class App {
     this.vracuService.setData((d) => {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
-        rows[index] = { ...rows[index], [field]: value };
-        if (field === 'limiteRiferimento' || field === 'valoreRilevato') {
-          rows[index].esitoConformita = evaluateSampleConformity(
-            rows[index].valoreRilevato || '',
-            rows[index].limiteRiferimento || formatLegionellaLimitLabel(thresholds.legionellaOrdinarioUfcL),
+        const updatedRow = { ...rows[index], [field]: value };
+        if (field === 'impiantoAssociato') {
+          const s = d.structure;
+          const scopeTable =
+            value === 'TORRE_EVAPORATIVA'
+              ? 'TABELLA_7'
+              : value === 'VASCA_IDROMASSAGGIO'
+              ? 'TABELLA_8'
+              : value === 'REPARTO_CRITICO_PARTO'
+              ? 'CRITICI_PARTO_ACQUA'
+              : s.tabellaRiferimento || 'TABELLA_6';
+          const scopeCrit = value === 'REPARTO_CRITICO_PARTO' ? 'SI' : value ? 'NO' : s.repartiCriticiPartoAcqua;
+          updatedRow.limiteRiferimento = getDefaultLegionellaLimit(
+            scopeTable,
+            scopeCrit,
+            thresholds,
+            s.legionellaMetodoLoDUfcL
+          );
+          updatedRow.esitoConformita = evaluateSampleConformity(
+            updatedRow.valoreRilevato || '',
+            updatedRow.limiteRiferimento,
+            false,
+            thresholds
+          );
+        } else if (field === 'limiteRiferimento' || field === 'valoreRilevato') {
+          updatedRow.esitoConformita = evaluateSampleConformity(
+            updatedRow.valoreRilevato || '',
+            updatedRow.limiteRiferimento || this.getRecommendedLegionellaLimit(),
             false,
             thresholds
           );
         }
+        rows[index] = updatedRow;
       }
       return { ...d, legionellaRows: rows };
     });
@@ -925,7 +1119,7 @@ export class App {
     { step: 2, title: 'Impianti e Rilievi', sections: ['sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
     { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-campionamento', 'sec-tmv', 'sec-9'], icon: 'straighten' },
-    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
+    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-nc', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
   ];
 
   readonly correctiveActionsCatalog = CORRECTIVE_ACTIONS_CATALOG;
@@ -1129,8 +1323,23 @@ export class App {
         : 'in_progress';
     }
     if (sectionId === 'sec-5') {
-      const answered = Object.values(d.frAnswers || {}).filter((a) => !isUnverifiedState(a?.risposta)).length;
-      return answered > 10 ? 'complete' : 'in_progress';
+      const allDefinitive =
+        !this.vracuService.riskAf().definitiveLevelImpossible &&
+        !this.vracuService.riskAc().definitiveLevelImpossible &&
+        !this.vracuService.riskTc().definitiveLevelImpossible &&
+        !this.vracuService.riskIa().definitiveLevelImpossible &&
+        !this.vracuService.riskAltri().definitiveLevelImpossible;
+      return allDefinitive ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-6') {
+      const allegato12Complete =
+        !this.vracuService.riskAf().definitiveLevelImpossible &&
+        !this.vracuService.riskAc().definitiveLevelImpossible &&
+        !this.vracuService.riskTc().definitiveLevelImpossible &&
+        !this.vracuService.riskIa().definitiveLevelImpossible &&
+        !this.vracuService.riskAltri().definitiveLevelImpossible;
+      const istisanComplete = !this.vracuService.istisanRisk().isIncompleta;
+      return allegato12Complete && istisanComplete ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-7') {
       const answered7 = Object.values(d.sez7Answers || {}).filter((a) => !isUnverifiedState(a?.risposta)).length;
@@ -1142,7 +1351,10 @@ export class App {
       return hasTemp || hasFlow ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-campionamento') {
-      return this.vracuService.samplingPlan().scostamentoMinimo >= 0 ? 'complete' : 'in_progress';
+      const sp = this.vracuService.samplingPlan();
+      if (sp.configurazioneIncompleta) return 'in_progress';
+      if (sp.impiantiAssenti) return 'complete';
+      return sp.puntiInseritiSez88 >= sp.totaleMinimoNormativo ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-tmv') {
       const ev = this.vracuService.tmvEvaluation();
@@ -1155,6 +1367,9 @@ export class App {
         (c) => !!c?.esito && c.esito !== 'non_verificato'
       ).length;
       return compiled9 > 0 ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-nc') {
+      return this.managementService.activeSurveyOpenNcCount() > 0 ? 'error' : 'complete';
     }
     if (sectionId === 'sec-azioni') {
       return (d.selectedCorrectiveActions?.length ?? 0) > 0 ? 'complete' : 'in_progress';

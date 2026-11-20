@@ -1,11 +1,21 @@
 import {
   AlertThresholdsPreferences,
+  AnalyticalCasesState,
+  AnalyticalConfirmationState,
+  AnalyticalEvaluationInput,
+  AnalyticalTableEvaluation,
+  AnalyticalTableId,
+  ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
+  CriticalLodBandId,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
   FrItemState,
+  ImprovementImplementationStatus,
+  InternalNonPriorityClass,
   IstisanHazardVector,
+  IstisanMatrixRiskLevel,
   IstisanRiskAssessment,
   IstisanRiskLevel,
   LeadSamplingAssessment,
@@ -13,17 +23,29 @@ import {
   LegionellaSamplingRow,
   LotPrevalenceAssessment,
   MaterialBiocideCompatibilityItem,
+  MultiPlantAnalyticalEvaluation,
+  NormativePriorityClass,
   PlantPresenceFourState,
+  PriorityClass,
+  PriorityClassificationSummary,
+  PriorityStructureSubtype,
   RecommendedSamplingPoint,
   RiskEvaluation,
-  RiskLevel,
+  SampleSystemScope,
   SamplingCalculationLine,
   SamplingCalculatorConfig,
   SamplingGlobalSummary,
   SamplingPointsPlan,
+  SamplingPointStatus,
   SamplingQuickSummaryItem,
   SamplingRegime,
   SelectedCorrectiveAction,
+  StructureIdentification,
+  Table11BandId,
+  Table6BandId,
+  Table7BandId,
+  Table8BandId,
+  Table8SeparatedActions,
   ThreeStageRiskNode,
   TmvAuditData,
   TmvChecklistItemState,
@@ -35,7 +57,14 @@ import {
   VracuChecklistData,
   VracuTemplateType
 } from './vracu.types';
-import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
+import {
+  CORRECTIVE_ACTIONS_CATALOG,
+  DEFAULT_ALERT_THRESHOLDS,
+  INTERNAL_NON_PRIORITY_CLASS_DEFS,
+  PRIORITY_CLASSES_ALLEGATO_VIII,
+  PRIORITY_STRUCTURE_SUBTYPES,
+  VRACU_SCHEMA
+} from './vracu.constants';
 
 function clampThresholdNum(val: unknown, fallback: number, min: number, max: number): number {
   const num = typeof val === 'number' ? val : Number(val);
@@ -162,6 +191,33 @@ export function formatFourStateLabel(val: unknown, naMotivo?: string): string {
   return 'Non verificato';
 }
 
+function classifyAllegato12Threshold(
+  plantId: 'FR_AF' | 'FR_AC' | 'FR_TC' | 'FR_IA' | 'FR_ALTRI',
+  noCount: number
+): { level: 'VERDE' | 'GIALLO' | 'ROSSO'; baseLabel: string } {
+  if (plantId === 'FR_AF' || plantId === 'FR_AC') {
+    // Allegato 12 LG 7 maggio 2015: ≤ 1 NO = 1/3 verde | 2–4 NO = 2/3 giallo | ≥ 5 NO = 3/3 rosso
+    if (noCount >= 5) return { level: 'ROSSO', baseLabel: '3 / 3 rosso' };
+    if (noCount >= 2) return { level: 'GIALLO', baseLabel: '2 / 3 giallo' };
+    return { level: 'VERDE', baseLabel: '1 / 3 verde' };
+  }
+  if (plantId === 'FR_TC') {
+    // Torri evaporative (3 voci): ≤ 1 NO = 1/3 verde | 2 NO = 2/3 giallo | 3 NO = 3/3 rosso
+    if (noCount >= 3) return { level: 'ROSSO', baseLabel: '3 / 3 rosso' };
+    if (noCount === 2) return { level: 'GIALLO', baseLabel: '2 / 3 giallo' };
+    return { level: 'VERDE', baseLabel: '1 / 3 verde' };
+  }
+  if (plantId === 'FR_IA') {
+    // Impianti aeraulici (2 voci): 0 NO = 1/3 verde | 1 NO = 2/3 giallo | 2 NO = 3/3 rosso
+    if (noCount >= 2) return { level: 'ROSSO', baseLabel: '3 / 3 rosso' };
+    if (noCount === 1) return { level: 'GIALLO', baseLabel: '2 / 3 giallo' };
+    return { level: 'VERDE', baseLabel: '1 / 3 verde' };
+  }
+  // Altri impianti (FR_ALTRI): 0 NO = 1/3 verde | ≥ 1 NO = 3/3 rosso (giallo non previsto)
+  if (noCount >= 1) return { level: 'ROSSO', baseLabel: '3 / 3 rosso' };
+  return { level: 'VERDE', baseLabel: '1 / 3 verde' };
+}
+
 export function calculatePlantRisk(
   plantId: 'FR_AF' | 'FR_AC' | 'FR_TC' | 'FR_IA' | 'FR_ALTRI',
   answers: Record<string, FrItemState>,
@@ -171,6 +227,8 @@ export function calculatePlantRisk(
   if (!plantDef) {
     throw new Error(`Unknown plantId: ${plantId}`);
   }
+
+  const totalItems = plantDef.factors.length;
 
   if (
     plantPresence === false ||
@@ -182,15 +240,24 @@ export function calculatePlantRisk(
     return {
       siCount: 0,
       noCount: 0,
-      naCount: plantDef.factors.length,
+      naCount: totalItems,
+      nonVerificatoCount: 0,
       unansweredCount: 0,
-      totalItems: plantDef.factors.length,
+      applicableCount: 0,
+      answeredApplicableCount: 0,
+      totalItems,
+      completionPercentage: 100,
       noCodes: [],
       level: 'NON_PRESENTE',
       levelLabel:
         plantPresence === 'NA' || plantPresence === 'na'
           ? 'Non applicabile (N.A.)'
           : 'Impianto non presente',
+      isDefinitive: true,
+      provisionalLevel: null,
+      provisionalLevelLabel: null,
+      definitiveLevelImpossible: false,
+      definitiveLevelImpossibleReason: null,
       badgeClass: 'bg-stone-100 text-stone-600 border border-stone-300'
     };
   }
@@ -204,11 +271,21 @@ export function calculatePlantRisk(
       siCount: 0,
       noCount: 0,
       naCount: 0,
-      unansweredCount: plantDef.factors.length,
-      totalItems: plantDef.factors.length,
+      nonVerificatoCount: totalItems,
+      unansweredCount: totalItems,
+      applicableCount: totalItems,
+      answeredApplicableCount: 0,
+      totalItems,
+      completionPercentage: 0,
       noCodes: [],
       level: 'NON_VALUTABILE',
-      levelLabel: 'Non verificato',
+      levelLabel: 'Non verificato — livello non attribuibile',
+      isDefinitive: false,
+      provisionalLevel: null,
+      provisionalLevelLabel: null,
+      definitiveLevelImpossible: true,
+      definitiveLevelImpossibleReason:
+        "Impossibile attribuire un livello definitivo: presenza dell'impianto non ancora verificata.",
       badgeClass: 'bg-slate-100 text-slate-700 border border-slate-300'
     };
   }
@@ -216,11 +293,11 @@ export function calculatePlantRisk(
   let siCount = 0;
   let noCount = 0;
   let naCount = 0;
-  let unansweredCount = 0;
+  let nonVerificatoCount = 0;
   const noCodes: string[] = [];
 
   for (const factor of plantDef.factors) {
-    const ans = answers[factor.code]?.risposta;
+    const ans = answers?.[factor.code]?.risposta;
     if (ans === 'SI') {
       siCount++;
     } else if (ans === 'NO') {
@@ -229,176 +306,274 @@ export function calculatePlantRisk(
     } else if (ans === 'NA') {
       naCount++;
     } else {
-      unansweredCount++;
+      // NON_VERIFICATO, stringa vuota o risposta mancante: MAI trattata come SI
+      nonVerificatoCount++;
     }
   }
 
-  if (unansweredCount === plantDef.factors.length) {
-    return {
-      siCount,
-      noCount,
-      naCount,
-      unansweredCount,
-      totalItems: plantDef.factors.length,
-      noCodes,
-      level: 'NON_VALUTABILE',
-      levelLabel: 'Non verificato',
-      badgeClass: 'bg-slate-100 text-slate-700 border border-slate-300'
-    };
-  }
+  const applicableCount = totalItems - naCount;
+  const answeredApplicableCount = siCount + noCount;
+  const resolvedCount = siCount + noCount + naCount;
+  const completionPercentage =
+    nonVerificatoCount === 0
+      ? 100
+      : resolvedCount === 0
+      ? 0
+      : Math.min(99, Math.round((resolvedCount / totalItems) * 100));
 
-  if (naCount === plantDef.factors.length && unansweredCount === 0) {
+  // Caso A: Tutte le voci dichiarate N.A. e nessuna voce non verificata
+  if (naCount === totalItems && nonVerificatoCount === 0) {
     return {
       siCount,
       noCount,
       naCount,
-      unansweredCount,
-      totalItems: plantDef.factors.length,
+      nonVerificatoCount: 0,
+      unansweredCount: 0,
+      applicableCount: 0,
+      answeredApplicableCount: 0,
+      totalItems,
+      completionPercentage: 100,
       noCodes,
       level: 'NON_PRESENTE',
       levelLabel:
         plantId === 'FR_ALTRI' ? 'Nessun altro impianto presente' : 'Non applicabile (N.A.)',
+      isDefinitive: true,
+      provisionalLevel: null,
+      provisionalLevelLabel: null,
+      definitiveLevelImpossible: false,
+      definitiveLevelImpossibleReason: null,
       badgeClass: 'bg-stone-100 text-stone-600 border border-stone-300'
     };
   }
 
-  if (siCount === 0 && noCount === 0 && unansweredCount > 0) {
+  // Caso B: Risposte applicabili mancanti (NON_VERIFICATO > 0)
+  // Regola tassativa: non attribuire MAI un livello finale verde né definitivo se mancano risposte applicabili.
+  if (nonVerificatoCount > 0) {
+    if (answeredApplicableCount === 0) {
+      return {
+        siCount,
+        noCount,
+        naCount,
+        nonVerificatoCount,
+        unansweredCount: nonVerificatoCount,
+        applicableCount,
+        answeredApplicableCount: 0,
+        totalItems,
+        completionPercentage,
+        noCodes,
+        level: 'NON_VALUTABILE',
+        levelLabel: 'Non verificato — livello non attribuibile',
+        isDefinitive: false,
+        provisionalLevel: null,
+        provisionalLevelLabel: null,
+        definitiveLevelImpossible: true,
+        definitiveLevelImpossibleReason: `Impossibile attribuire un livello definitivo: ${nonVerificatoCount} su ${applicableCount} voci applicabili risultano in stato «Non verificato».`,
+        badgeClass: 'bg-slate-100 text-slate-700 border border-slate-300'
+      };
+    }
+
+    const provisional = classifyAllegato12Threshold(plantId, noCount);
+    const provisionalLevelLabel =
+      provisional.level === 'ROSSO'
+        ? `${provisional.baseLabel} (provvisorio — soglia critica già raggiunta)`
+        : provisional.level === 'GIALLO'
+        ? `${provisional.baseLabel} (provvisorio — può peggiorare a rosso)`
+        : `${provisional.baseLabel} (provvisorio sulle sole voci verificate — non definitivo)`;
+
+    const definitiveLevelImpossibleReason =
+      provisional.level === 'ROSSO'
+        ? `Impossibile attribuire un livello definitivo completo: mancano ${nonVerificatoCount} risposta/e applicabili («Non verificato»). Soglia critica 3 / 3 rosso già raggiunta in via provvisoria.`
+        : `Impossibile attribuire un livello definitivo: mancano ${nonVerificatoCount} risposta/e applicabili («Non verificato»). Le risposte mancanti non sono considerate Sì.`;
+
+    const badgeClass =
+      provisional.level === 'ROSSO'
+        ? 'bg-red-50 text-red-800 border border-red-300 font-semibold'
+        : provisional.level === 'GIALLO'
+        ? 'bg-amber-50 text-amber-900 border border-amber-300 font-semibold'
+        : 'bg-slate-100 text-slate-800 border border-slate-300 font-semibold';
+
     return {
       siCount,
       noCount,
       naCount,
-      unansweredCount,
-      totalItems: plantDef.factors.length,
+      nonVerificatoCount,
+      unansweredCount: nonVerificatoCount,
+      applicableCount,
+      answeredApplicableCount,
+      totalItems,
+      completionPercentage,
       noCodes,
       level: 'NON_VALUTABILE',
-      levelLabel: 'Non verificato (parziale)',
-      badgeClass: 'bg-slate-100 text-slate-700 border border-slate-300'
+      levelLabel: 'Incompleto — livello definitivo non attribuibile',
+      isDefinitive: false,
+      provisionalLevel: provisional.level,
+      provisionalLevelLabel,
+      definitiveLevelImpossible: true,
+      definitiveLevelImpossibleReason,
+      badgeClass
     };
   }
 
-  const isPartial = unansweredCount > 0;
-  let level: RiskLevel = 'VERDE';
-  let levelLabel = '1 / 3 verde';
-  let badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-
-  if (plantId === 'FR_AF') {
-    // Fino a 1 "NO" = 1 / 3 verde | da 2 a 4 "NO" = 2 / 3 giallo | 5 o più "NO" = 3 / 3 rosso
-    if (noCount >= 5) {
-      level = 'ROSSO';
-      levelLabel = '3 / 3 rosso';
-      badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
-    } else if (noCount >= 2) {
-      level = 'GIALLO';
-      levelLabel = isPartial ? '2 / 3 giallo (parziale)' : '2 / 3 giallo';
-      badgeClass = 'bg-amber-50 text-amber-800 border border-amber-400 font-semibold';
-    } else {
-      level = 'VERDE';
-      levelLabel = isPartial ? '1 / 3 verde (parziale)' : '1 / 3 verde';
-      badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-    }
-  } else if (plantId === 'FR_AC') {
-    // Fino a 1 "NO" = 1 / 3 verde | da 2 a 4 "NO" = 2 / 3 giallo | 5 o più "NO" = 3 / 3 rosso
-    if (noCount >= 5) {
-      level = 'ROSSO';
-      levelLabel = '3 / 3 rosso';
-      badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
-    } else if (noCount >= 2) {
-      level = 'GIALLO';
-      levelLabel = isPartial ? '2 / 3 giallo (parziale)' : '2 / 3 giallo';
-      badgeClass = 'bg-amber-50 text-amber-800 border border-amber-400 font-semibold';
-    } else {
-      level = 'VERDE';
-      levelLabel = isPartial ? '1 / 3 verde (parziale)' : '1 / 3 verde';
-      badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-    }
-  } else if (plantId === 'FR_TC') {
-    // Fino a 1 "NO" = 1 / 3 verde | 2 "NO" = 2 / 3 giallo | 3 "NO" = 3 / 3 rosso
-    if (noCount === 3) {
-      level = 'ROSSO';
-      levelLabel = '3 / 3 rosso';
-      badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
-    } else if (noCount === 2) {
-      level = 'GIALLO';
-      levelLabel = isPartial ? '2 / 3 giallo (parziale)' : '2 / 3 giallo';
-      badgeClass = 'bg-amber-50 text-amber-800 border border-amber-400 font-semibold';
-    } else {
-      level = 'VERDE';
-      levelLabel = isPartial ? '1 / 3 verde (parziale)' : '1 / 3 verde';
-      badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-    }
-  } else if (plantId === 'FR_IA') {
-    // Nessun "NO" = 1 / 3 verde | 1 "NO" = 2 / 3 giallo | 2 "NO" = 3 / 3 rosso
-    if (noCount === 2) {
-      level = 'ROSSO';
-      levelLabel = '3 / 3 rosso';
-      badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
-    } else if (noCount === 1) {
-      level = 'GIALLO';
-      levelLabel = isPartial ? '2 / 3 giallo (parziale)' : '2 / 3 giallo';
-      badgeClass = 'bg-amber-50 text-amber-800 border border-amber-400 font-semibold';
-    } else {
-      level = 'VERDE';
-      levelLabel = isPartial ? '1 / 3 verde (parziale)' : '1 / 3 verde';
-      badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-    }
-  } else if (plantId === 'FR_ALTRI') {
-    // Nessun "NO" = 1 / 3 verde | (Giallo non previsto) | 1 o più "NO" = 3 / 3 rosso
-    if (noCount >= 1) {
-      level = 'ROSSO';
-      levelLabel = '3 / 3 rosso';
-      badgeClass = 'bg-red-50 text-red-800 border border-red-400 font-semibold';
-    } else {
-      level = 'VERDE';
-      levelLabel = isPartial ? '1 / 3 verde (parziale)' : '1 / 3 verde';
-      badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-300';
-    }
-  }
+  // Caso C: Tutte le voci applicabili verificate (nonVerificatoCount === 0) -> livello definitivo Allegato 12
+  const definitive = classifyAllegato12Threshold(plantId, noCount);
+  const badgeClass =
+    definitive.level === 'ROSSO'
+      ? 'bg-red-50 text-red-800 border border-red-400 font-semibold'
+      : definitive.level === 'GIALLO'
+      ? 'bg-amber-50 text-amber-800 border border-amber-400 font-semibold'
+      : 'bg-emerald-50 text-emerald-800 border border-emerald-300';
 
   return {
     siCount,
     noCount,
     naCount,
-    unansweredCount,
-    totalItems: plantDef.factors.length,
+    nonVerificatoCount: 0,
+    unansweredCount: 0,
+    applicableCount,
+    answeredApplicableCount,
+    totalItems,
+    completionPercentage: 100,
     noCodes,
-    level,
-    levelLabel,
+    level: definitive.level,
+    levelLabel: definitive.baseLabel,
+    isDefinitive: true,
+    provisionalLevel: null,
+    provisionalLevelLabel: null,
+    definitiveLevelImpossible: false,
+    definitiveLevelImpossibleReason: null,
     badgeClass
   };
 }
+
+/**
+ * Matrice semi-quantitativa P × G conforme ai Rapporti ISTISAN 22/32 (Tabella 6).
+ * Colonne: Gravità G = 1, 2, 3, 4, 5.
+ * Righe: Probabilità P = 5, 4, 3, 2, 1.
+ * B = Basso, M = Medio, A = Alto, E = Elevato.
+ */
+export const ISTISAN_TABLE_6_MATRIX: Record<
+  1 | 2 | 3 | 4 | 5,
+  readonly [
+    IstisanMatrixRiskLevel,
+    IstisanMatrixRiskLevel,
+    IstisanMatrixRiskLevel,
+    IstisanMatrixRiskLevel,
+    IstisanMatrixRiskLevel
+  ]
+> = {
+  5: ['MEDIO', 'ALTO', 'ALTO', 'ELEVATO', 'ELEVATO'],
+  4: ['MEDIO', 'MEDIO', 'ALTO', 'ALTO', 'ELEVATO'],
+  3: ['BASSO', 'MEDIO', 'MEDIO', 'ALTO', 'ELEVATO'],
+  2: ['BASSO', 'BASSO', 'MEDIO', 'ALTO', 'ALTO'],
+  1: ['BASSO', 'BASSO', 'BASSO', 'MEDIO', 'ALTO']
+};
+
+export function parseScore1to5(val: number | null | undefined): (1 | 2 | 3 | 4 | 5) | null {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+  const rounded = Math.round(val);
+  if (rounded < 1 || rounded > 5) return null;
+  return rounded as 1 | 2 | 3 | 4 | 5;
+}
+
+export function classifyIstisanMatrixCell(
+  p: number | null | undefined,
+  g: number | null | undefined
+): IstisanRiskLevel {
+  const validP = parseScore1to5(p);
+  const validG = parseScore1to5(g);
+  if (!validP || !validG) return 'INCOMPLETO';
+  return ISTISAN_TABLE_6_MATRIX[validP][validG - 1];
+}
+
+export function getIstisanRiskRank(level: IstisanRiskLevel): number {
+  switch (level) {
+    case 'ELEVATO':
+      return 4;
+    case 'ALTO':
+      return 3;
+    case 'MEDIO':
+      return 2;
+    case 'BASSO':
+      return 1;
+    case 'INCOMPLETO':
+    default:
+      return 0;
+  }
+}
+
+export function getIstisanLevelShortCode(level: IstisanRiskLevel): 'B' | 'M' | 'A' | 'E' | '?' {
+  switch (level) {
+    case 'BASSO':
+      return 'B';
+    case 'MEDIO':
+      return 'M';
+    case 'ALTO':
+      return 'A';
+    case 'ELEVATO':
+      return 'E';
+    default:
+      return '?';
+  }
+}
+
+export function getIstisanLevelDisplayLabel(level: IstisanRiskLevel): string {
+  switch (level) {
+    case 'BASSO':
+      return 'Basso (B)';
+    case 'MEDIO':
+      return 'Medio (M)';
+    case 'ALTO':
+      return 'Alto (A)';
+    case 'ELEVATO':
+      return 'Elevato (E)';
+    default:
+      return 'VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO';
+  }
+}
+
+export function formatControlEffectivenessLabel(eff?: ControlMeasureEffectiveness | null): string {
+  switch (eff) {
+    case 'EFFICACE':
+      return 'Efficace';
+    case 'PARZIALMENTE_EFFICACE':
+      return 'Parzialmente efficace';
+    case 'INEFFICACE':
+      return 'Inefficace';
+    case 'NON_VERIFICATA':
+    default:
+      return 'Non verificata';
+  }
+}
+
+export function formatImprovementStatusLabel(status?: ImprovementImplementationStatus | null): string {
+  switch (status) {
+    case 'PROGRAMMATA':
+      return 'Programmata';
+    case 'IN_CORSO':
+      return 'In corso';
+    case 'REALIZZATA_VERIFICATA':
+      return 'Realizzata e verificata';
+    case 'NON_PREVISTA':
+    default:
+      return 'Non prevista';
+  }
+}
+
+export const INCOMPLETE_EVALUATION_MESSAGE = 'VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO';
 
 export function calculateIstisanRisk(
   data: VracuChecklistData,
   thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): IstisanRiskAssessment {
   const t = sanitizeAlertThresholds(thresholds);
-  // 1. Calculate Gravità / Vulnerabilità del contesto (G: 1 - 5)
-  // Base gravity from structure tipologia e Classe di Priorità (Allegato VIII D.Lgs. 18/2023 - D.Lgs. 102/2025):
-  let baseG = 3;
-  if (data.structure.classePriorita === 'CLASSE_A' || data.structure.tipologia === 'nosocomiale') {
-    baseG = 5;
-  } else if (data.structure.classePriorita === 'CLASSE_B' || data.structure.tipologia === 'recettivo' || data.structure.tipologia === 'termale') {
-    baseG = 4;
-  } else if (data.structure.classePriorita === 'CLASSE_C') {
-    baseG = 3;
-  } else if (data.structure.classePriorita === 'CLASSE_D') {
-    baseG = 2;
-  } else if (data.structure.tipologia === 'industriale') {
-    baseG = data.coolingTowers.presente === 'SI' ? 3 : 2;
-  } else if (data.structure.tipologia === 'collettivo') {
-    baseG = (data.structure.localiPrioritari === 'SI' || data.structure.localiSanitariInImmobile === 'SI') ? 4 : 3;
-  }
+  const criticalPointsBio: string[] = [];
+  const criticalPointsChim: string[] = [];
+  const criticalPointsFis: string[] = [];
+  const criticalPointsGest: string[] = [];
 
-  // Adjustments for vulnerable population and critical wards:
-  if (data.structure.utenzaFragile === 'SI' || data.structure.repartiCriticiPartoAcqua === 'SI') {
-    baseG = 5;
-  } else if (data.structure.localiPrioritari === 'SI' && baseG < 4) {
-    baseG = 4;
-  }
-
-  // Lead (Piombo - Pb) risk integration (D.Lgs. 18/2023 e D.Lgs. 102/2025):
-  const cwLead = normalizeLeadPipeState(data.coldWater.presenzaTubazioniPiombo);
-  const hwLead = normalizeLeadPipeState(data.hotWater.presenzaTubazioniPiombo);
+  // 1. Raccolta osservazioni oggettive dai rilievi (NESSUN coefficiente di ponderazione arbitrario sommato)
+  const cwLead = normalizeLeadPipeState(data.coldWater?.presenzaTubazioniPiombo);
+  const hwLead = normalizeLeadPipeState(data.hotWater?.presenzaTubazioniPiombo);
   const leadPipesPresent = cwLead === 'accertata' || hwLead === 'accertata';
   const leadPipesSuspected = cwLead === 'sospetta' || hwLead === 'sospetta';
   const leadSamplingExceeded = (data.leadRows || []).some(
@@ -407,38 +582,6 @@ export function calculateIstisanRisk(
       evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true) === 'superamento'
   );
 
-  if (leadSamplingExceeded) {
-    baseG = 5;
-  } else if (leadPipesPresent && baseG < 4) {
-    baseG = 4;
-  }
-
-  // If there are recorded legionellosis cases (F6 === 'NO') -> high severity
-  if (data.sez7Answers['F6']?.risposta === 'NO') {
-    baseG = 5;
-  }
-
-  // Correlazione preventiva check-list TMV (fail-safe o miscelata critica su utenza fragile -> G=5)
-  const tmvEval = evaluateTmvMaintenance(data, t);
-  if (
-    tmvEval.bumpGravityToFive &&
-    (data.structure.utenzaFragile === 'SI' ||
-      data.structure.tipologia === 'nosocomiale' ||
-      data.structure.classePriorita === 'CLASSE_A')
-  ) {
-    baseG = 5;
-  }
-
-  const gravitaCalcolata = Math.min(5, Math.max(1, baseG));
-
-  // 2. Calculate Probabilità di accadimento dell'evento pericoloso (P: 1 - 5)
-  let probPoints = 0;
-  const criticalPointsBio: string[] = [];
-  const criticalPointsChim: string[] = [];
-  const criticalPointsFis: string[] = [];
-  const criticalPointsGest: string[] = [];
-
-  // Scorporo impianti tecnici: nel calcolo PSA Potabilità D.Lgs. 18/2023 - 102/2025 consideriamo solo AF e AC
   let totalFrNoPotabile = 0;
   for (const plant of VRACU_SCHEMA.section5) {
     if (plant.id === 'FR_AF' || plant.id === 'FR_AC') {
@@ -450,9 +593,6 @@ export function calculateIstisanRisk(
     }
   }
 
-  probPoints += totalFrNoPotabile * 0.55;
-
-  // Temperature analysis (Sez. 5 + Sez. 8.1 + Sez. 8.6):
   const tempAcsOutOfRange = data.frAnswers['FR.AC.6']?.risposta === 'NO' || data.frAnswers['FR.AC.7']?.risposta === 'NO';
   const tempAfsOutOfRange = data.frAnswers['FR.AF.5']?.risposta === 'NO' || data.frAnswers['FR.AF.6']?.risposta === 'NO';
   const sez8TempOutOfRange = (data.temperatureRows || []).some((r) => {
@@ -460,23 +600,28 @@ export function calculateIstisanRisk(
     const tAfs = parseFloat((r.tempAfs || '').replace(',', '.'));
     return (!Number.isNaN(tAcs) && tAcs < t.acsErogazioneMinC) || (!Number.isNaN(tAfs) && tAfs > t.afsMaxC);
   });
-  const sez8RicircoloCritico = !data.ricircoloNonPresente && (data.ricircoloRows || []).some((r) => {
-    const tRit = parseFloat((r.tempRitorno || '').replace(',', '.'));
-    if (!Number.isNaN(tRit)) {
-      return tRit < t.acsRicircoloMinC;
-    }
-    return r.esito === 'CRITICO_LT_50';
-  });
+  const sez8RicircoloCritico =
+    !data.ricircoloNonPresente &&
+    (data.ricircoloRows || []).some((r) => {
+      const tRit = parseFloat((r.tempRitorno || '').replace(',', '.'));
+      if (!Number.isNaN(tRit)) {
+        return tRit < t.acsRicircoloMinC;
+      }
+      return r.esito === 'CRITICO_LT_50';
+    });
 
   if (tempAcsOutOfRange || tempAfsOutOfRange || sez8TempOutOfRange || sez8RicircoloCritico) {
-    probPoints += 1.2;
     criticalPointsBio.push(
-      `Temperature erogazione/accumulo/ricircolo in intervallo critico (soglie allerta: ACS < ${t.acsErogazioneMinC} °C, Ricircolo < ${t.acsRicircoloMinC} °C o AFS > ${t.afsMaxC} °C)`
+      `Temperature erogazione/accumulo/ricircolo fuori soglia (soglie allerta: ACS < ${t.acsErogazioneMinC} °C, Ricircolo < ${t.acsRicircoloMinC} °C o AFS > ${t.afsMaxC} °C)`
     );
   }
 
-  // Analytical Legionella exceedances (Sez. 8.8):
-  const defaultOrdLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  const defaultOrdLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
+  );
   const legionellaRows = (data.legionellaRows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
   const legionellaExceededCount = legionellaRows.filter((r) => {
     const esito =
@@ -484,102 +629,96 @@ export function calculateIstisanRisk(
       r.esitoConformita;
     return esito === 'superamento';
   }).length;
-  if (legionellaExceededCount > 0) {
-    const lotAssessment = calculateLotPrevalence(
-      legionellaRows,
-      data.structure.tabellaRiferimento || 'TABELLA_6',
-      data.structure.classePriorita,
-      t
-    );
-    probPoints += lotAssessment.sogliaSuperata ? 2.4 : 1.4;
+  const multiPlantEval = evaluateAnalyticalResultsForSurvey(data, t);
+  const mainAnalytical = multiPlantEval.valutazionePrincipale;
+  const hasAnalyticalPositive = legionellaExceededCount > 0 || mainAnalytical.numeroCampioniPositivi > 0;
+  if (hasAnalyticalPositive) {
+    const critPtsCount = Math.max(legionellaExceededCount, mainAnalytical.numeroCampioniPositivi);
     criticalPointsBio.push(
-      lotAssessment.sogliaSuperata
-        ? `SUPERAMENTO soglia prevalenza lotto Legionella (${legionellaExceededCount}/${legionellaRows.length} punti positivi, ${lotAssessment.percentualePositivi.toFixed(1)}%)`
-        : `Positività analitica Legionella spp. su ${legionellaExceededCount} punto/i di prelievo`
+      mainAnalytical.severitaEsito === 'CRITICO' || mainAnalytical.severitaEsito === 'AZIONE_RICHIESTA'
+        ? `NON CONFORMITÀ ANALITICA LEGIONELLA (${mainAnalytical.tabellaTitolo} — ${mainAnalytical.fasciaLabel}: ${critPtsCount}/${Math.max(1, mainAnalytical.numeroCampioniValidi)} punti positivi, ${mainAnalytical.percentualePositivita.toFixed(1)}%)`
+        : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`
     );
   }
 
-  // Stagnation & Dead legs:
-  const deadLegsPresent = data.frAnswers['FR.AF.2']?.risposta === 'NO' || data.frAnswers['FR.AC.3']?.risposta === 'NO' ||
-    data.ramiMortiRows.some((r) => r.condizione === 'ramo_morto' && r.ubicazione.trim() !== '');
+  const deadLegsPresent =
+    data.frAnswers['FR.AF.2']?.risposta === 'NO' ||
+    data.frAnswers['FR.AC.3']?.risposta === 'NO' ||
+    (data.ramiMortiRows || []).some((r) => r.condizione === 'ramo_morto' && r.ubicazione.trim() !== '');
   if (deadLegsPresent) {
-    probPoints += 1.0;
     criticalPointsBio.push('Presenza di rami morti o linee a flusso rallentato non eliminate');
     criticalPointsFis.push('Tratti di conduttura con ristagno e assenza di ricircolo attivo');
   }
 
-  // Serbatoi e accumuli:
-  if (data.frAnswers['FR.AF.1']?.risposta === 'NO' || data.sez7Answers['A9']?.risposta === 'NO' || data.sez7Answers['A10']?.risposta === 'NO') {
-    probPoints += 0.8;
+  if (
+    data.frAnswers['FR.AF.1']?.risposta === 'NO' ||
+    data.sez7Answers['A9']?.risposta === 'NO' ||
+    data.sez7Answers['A10']?.risposta === 'NO'
+  ) {
     criticalPointsFis.push('Stoccaggio AFS con depositi visibili o pulizia periodica non documentata');
   }
-  if (data.frAnswers['FR.AC.1']?.risposta === 'NO' || data.frAnswers['FR.AC.2']?.risposta === 'NO' || data.sez7Answers['B12']?.risposta === 'NO') {
-    probPoints += 0.8;
+  if (
+    data.frAnswers['FR.AC.1']?.risposta === 'NO' ||
+    data.frAnswers['FR.AC.2']?.risposta === 'NO' ||
+    data.sez7Answers['B12']?.risposta === 'NO'
+  ) {
     criticalPointsFis.push('Accumuli ACS con spurgo di fondo o disinfezione semestrale assenti');
   }
 
-  // Disinfezione e trattamento (Sez. 2, Sez. 7, Sez. 8.4):
-  if (data.structure.sistemaDisinfezione === 'NO' && totalFrNoPotabile >= 2) {
-    probPoints += 0.7;
+  if (data.structure?.sistemaDisinfezione === 'NO' && totalFrNoPotabile >= 2) {
     criticalPointsGest.push('Assenza di sistema di disinfezione o barriera di controllo alternativa in continuo');
   }
-  if (
-    data.disinfectionKinetics?.includiNelReport &&
-    data.disinfectionKinetics?.condizioneInefficaciaRilevata
-  ) {
-    probPoints += 0.9;
+  if (data.disinfectionKinetics?.includiNelReport && data.disinfectionKinetics?.condizioneInefficaciaRilevata) {
     criticalPointsBio.push('Cinetica di disinfezione c × t o pH non efficace rispetto al biofilm');
   }
   if (data.sez7Answers['C1']?.risposta === 'NO' || data.sez7Answers['C2']?.risposta === 'NO') {
-    probPoints += 0.6;
     criticalPointsGest.push('Filtri con sedimenti o cartucce prive di sostituzione programmata');
   }
 
-  // Materiali condutture, usura chimica e Piombo (D.Lgs. 18/2023 e D.Lgs. 102/2025):
   if (leadSamplingExceeded) {
-    probPoints += 2.0;
-    criticalPointsChim.push('SUPERAMENTO limite Piombo (Pb) a primo getto (> 10 µg/L): non conformità grave ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025 (limite 10 µg/L, 5 µg/L dal 2036)');
+    criticalPointsChim.push(
+      'SUPERAMENTO limite Piombo (Pb) a primo getto (> 10 µg/L): non conformità ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025'
+    );
   } else if (leadPipesPresent) {
-    probPoints += 1.2;
     criticalPointsChim.push('Presenza accertata di condutture/raccordi in piombo (Pb): rischio cronico di cessione metallica');
-  } else if (leadPipesSuspected || data.coldWater.epocaCostruzioneEdificio === 'ante_1970') {
-    probPoints += 0.6;
-    criticalPointsChim.push('Edificio storico (ante-1970) con possibile presenza di giunzioni o montanti in piombo: necessario monitoraggio a primo getto');
+  } else if (leadPipesSuspected || data.coldWater?.epocaCostruzioneEdificio === 'ante_1970') {
+    criticalPointsChim.push(
+      'Edificio storico (ante-1970) o presenza sospetta di piombo: necessario monitoraggio a primo getto'
+    );
   }
 
-  // ReMaF requirements (D.M. 174/2004 e biocidi PT4/PT5):
-  if (data.structure.remfa?.conformitaDm174 === 'NO') {
-    probPoints += 0.8;
+  if (data.structure?.remfa?.conformitaDm174 === 'NO') {
     criticalPointsChim.push('Materiali a contatto non conformi al D.M. 174/2004 (rischio cessione)');
   }
-  if (data.structure.remfa?.archiviazione5Anni === 'NO') {
-    probPoints += 0.5;
-    criticalPointsGest.push('Mancata conservazione digitale quinquennale (5 anni) delle dichiarazioni di conformità e fatture ReMaF');
+  if (data.structure?.remfa?.archiviazione5Anni === 'NO') {
+    criticalPointsGest.push(
+      'Mancata conservazione digitale quinquennale (5 anni) delle dichiarazioni di conformità e fatture ReMaF'
+    );
   }
 
-  const zincPipes = data.coldWater.materialeCondutture.acciaioZincato || data.hotWater.materialeCondutture.acciaioZincato;
+  const zincPipes =
+    data.coldWater?.materialeCondutture?.acciaioZincato || data.hotWater?.materialeCondutture?.acciaioZincato;
   if (zincPipes && data.sez7Answers['D9']?.risposta === 'NO') {
-    probPoints += 0.9;
     criticalPointsChim.push('Condutture in acciaio zincato con segni visibili di corrosione o possibile cessione metalli');
   }
   if (data.sez7Answers['A11']?.risposta === 'NO') {
-    probPoints += 0.6;
     criticalPointsChim.push('Disconnettore di rete idrica municipale assente al punto di consegna (DM 25/2012 / UNI EN 1717)');
   }
   if (data.sez7Answers['C10']?.risposta === 'NO') {
-    probPoints += 0.5;
     criticalPointsChim.push('Utilizzo di formulati non idonei o polifosfati non conformi alle acque potabili');
   }
 
-  // Correlazione Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori (Sez. 8-ter):
-  if (tmvEval.deltaProbPoints > 0) {
-    probPoints += tmvEval.deltaProbPoints;
+  const tmvEval = evaluateTmvMaintenance(data, t);
+  if (tmvEval.rischioTmvLivello === 'ALTO' || tmvEval.rischioTmvLivello === 'MEDIO') {
     criticalPointsBio.push(...tmvEval.bioImpacts);
     criticalPointsFis.push(...tmvEval.fisImpacts);
     criticalPointsGest.push(...tmvEval.gestImpacts);
   }
 
-  // Gestione documentale, GIDI e formazione (D.Lgs. 18/2023 - D.Lgs. 102/2025):
+  if (data.sez7Answers['F6']?.risposta === 'NO') {
+    criticalPointsBio.push('Segnalati casi pregressi di legionellosi o anomalie sanitarie pregresse (Sez. 7 F6 = NO)');
+  }
+
   const isTmvUnverified =
     !data.tmvAudit ||
     (isUnverifiedState(data.tmvAudit.presente) &&
@@ -587,178 +726,330 @@ export function calculateIstisanRisk(
       tmvEval.siCount === 0 &&
       tmvEval.deviceCount === 0);
 
+  const hasAnyFrVerified = VRACU_SCHEMA.section5.some((p) =>
+    p.factors.some((f) => !isUnverifiedState(data.frAnswers[f.code]?.risposta))
+  );
+  const hasAnySez7Verified = VRACU_SCHEMA.section7.some(
+    (item) => !isUnverifiedState(data.sez7Answers[item.cod]?.risposta)
+  );
+  const isStructureVerified = Boolean(data.structure?.tipologia || data.structure?.sottotipoPrioritario);
+
   const isSurveyCompletelyUnverified =
-    !data.structure.tipologia &&
-    !data.structure.classePriorita &&
-    !VRACU_SCHEMA.section5.some((p) =>
-      p.factors.some((f) => !isUnverifiedState(data.frAnswers[f.code]?.risposta))
-    ) &&
-    !VRACU_SCHEMA.section7.some((item) => !isUnverifiedState(data.sez7Answers[item.cod]?.risposta)) &&
+    !isStructureVerified &&
+    !data.structure?.classePriorita &&
+    !hasAnyFrVerified &&
+    !hasAnySez7Verified &&
     legionellaRows.length === 0 &&
     (data.leadRows || []).filter((r) => r.puntoPrelievo?.trim()).length === 0 &&
     isTmvUnverified;
 
-  if (!isSurveyCompletelyUnverified && (!data.general.gidi?.denominazioneReferente || data.general.gidi.denominazioneReferente.trim() === '')) {
-    probPoints += 0.5;
+  if (
+    !isSurveyCompletelyUnverified &&
+    (!data.general?.gidi?.denominazioneReferente || data.general.gidi.denominazioneReferente.trim() === '')
+  ) {
     criticalPointsGest.push('Gestore della Distribuzione Idrica Interna (GIDI) non formalmente nominato o registrato');
   }
-
-  // Gestione documentale e formazione (D.Lgs. 18/2023):
-  if (data.structure.registroIgiene === 'NO' || data.sez7Answers['F2']?.risposta === 'NO') {
-    probPoints += 0.8;
-    criticalPointsGest.push('Registro d\'igiene e manutenzione assente o non tracciabile');
+  if (data.structure?.registroIgiene === 'NO' || data.sez7Answers['F2']?.risposta === 'NO') {
+    criticalPointsGest.push("Registro d'igiene e manutenzione assente o non tracciabile");
   }
-  if (data.structure.pianoGestione === 'NO' || data.sez7Answers['F1']?.risposta === 'NO') {
-    probPoints += 0.8;
-    criticalPointsGest.push('Piano di sicurezza dell\'acqua (PSA / autocontrollo) non implementato');
+  if (data.structure?.pianoGestione === 'NO' || data.sez7Answers['F1']?.risposta === 'NO') {
+    criticalPointsGest.push("Piano di sicurezza dell'acqua (PSA / autocontrollo) non implementato");
   }
   if (data.sez7Answers['F5']?.risposta === 'NO') {
-    probPoints += 0.4;
     criticalPointsGest.push('Personale tecnico privo di formazione documentata sulla prevenzione del rischio idrico');
   }
 
-  // Convert points to 1 - 5 probability scale:
-  let calcP = 1;
-  if (probPoints <= 1.0) {
-    calcP = 1;
-  } else if (probPoints <= 2.6) {
-    calcP = 2;
-  } else if (probPoints <= 4.5) {
-    calcP = 3;
-  } else if (probPoints <= 6.8) {
-    calcP = 4;
-  } else {
-    calcP = 5;
+  // 2. Valutazione per singolo evento pericoloso secondo Matrice Tabella 6 ISTISAN 22/32
+  // Gli esempi dimostrativi (isExample === true) non concorrono mai alla valutazione reale.
+  const evaluatedNodes = (data.threeStageRiskNodes || [])
+    .filter((n) => !n.isExample)
+    .map(recalculateThreeStageNode);
+  const eventiTotaliCount = evaluatedNodes.length;
+  const eventiIncompleti = evaluatedNodes.filter((n) => !n.valutazioneCompleta);
+  const eventiIncompletiCount = eventiIncompleti.length;
+
+  // Eventi che possiedono almeno una valutazione P x G determinata (preferendo la rivalutazione P_riv x G_riv; in subordine R_0)
+  interface RankedNode {
+    node: ThreeStageRiskNode;
+    p: number;
+    g: number;
+    r: number;
+    level: IstisanRiskLevel;
+    stageLabel: string;
   }
 
-  const probabilitaCalcolata = calcP;
+  const rankedEvents: RankedNode[] = [];
+  for (const node of evaluatedNodes) {
+    if (
+      node.probabilitaRivalutata &&
+      node.gravitaRivalutata &&
+      node.rischioResiduo !== null &&
+      node.livelloResiduo !== 'INCOMPLETO'
+    ) {
+      rankedEvents.push({
+        node,
+        p: node.probabilitaRivalutata,
+        g: node.gravitaRivalutata,
+        r: node.rischioResiduo,
+        level: node.livelloResiduo,
+        stageLabel: 'Rivalutazione post-verifiche'
+      });
+    } else if (
+      node.probabilitaIniziale &&
+      node.gravitaIniziale &&
+      node.rischioIniziale !== null &&
+      node.livelloIniziale !== 'INCOMPLETO'
+    ) {
+      rankedEvents.push({
+        node,
+        p: node.probabilitaIniziale,
+        g: node.gravitaIniziale,
+        r: node.rischioIniziale,
+        level: node.livelloIniziale,
+        stageLabel: 'Rischio iniziale (rivalutazione da completare)'
+      });
+    }
+  }
 
-  // Handle overrides if specified by technician:
+  rankedEvents.sort((a, b) => {
+    const rankDiff = getIstisanRiskRank(b.level) - getIstisanRiskRank(a.level);
+    if (rankDiff !== 0) return rankDiff;
+    if (b.r !== a.r) return b.r - a.r;
+    return b.g - a.g;
+  });
+
+  const worstRanked = rankedEvents[0] || null;
+  const eventiEvaluatiCount = rankedEvents.length;
+
+  const motiviIncompletezza: string[] = [];
+  if (isSurveyCompletelyUnverified) {
+    motiviIncompletezza.push('Sopralluogo non ancora compilato (struttura, fattori di rischio e rilievi risultano non verificati).');
+  } else {
+    if (!isStructureVerified) {
+      motiviIncompletezza.push('Tipologia specifica della struttura non indicata in Sezione 2.');
+    }
+    if (!hasAnyFrVerified && !hasAnySez7Verified) {
+      motiviIncompletezza.push('Fattori di rischio (Sez. 5) e rilievi per componente (Sez. 7) ancora tutti nello stato "Non verificato".');
+    }
+  }
+  if (eventiTotaliCount === 0) {
+    motiviIncompletezza.push('Nessun evento pericoloso censito nella tabella di valutazione ISTISAN 22/32.');
+  } else if (eventiIncompletiCount > 0) {
+    motiviIncompletezza.push(
+      `${eventiIncompletiCount} su ${eventiTotaliCount} eventi pericolosi presentano campi, evidenze o verifiche mancanti.`
+    );
+  }
+
+  const hasInvalidEffectiveClaim = evaluatedNodes.some(
+    (n) => (n.misuraValidazioneAvvisi?.length || 0) > 0
+  );
+  if (hasInvalidEffectiveClaim) {
+    motiviIncompletezza.push(
+      'Una o più misure di controllo risultano dichiarate "Efficace" ma sono prive di evidenza documentale/strumentale o data di verifica.'
+    );
+  }
+
+  const isIncompleta = motiviIncompletezza.length > 0;
+  const completezzaLabel = isIncompleta
+    ? INCOMPLETE_EVALUATION_MESSAGE
+    : 'Valutazione eventi pericolosi completa (da confermare a cura del professionista)';
+
+  // 3. Sintesi rappresentativa senza coefficienti ponderati arbitrari
   const override = data.istisanOverride;
-  const hasOverride = !!(override?.attivaOverride && (override.probabilita || override.gravita));
-  const probabilitaEffettiva = hasOverride && override?.probabilita ? override.probabilita : probabilitaCalcolata;
-  const gravitaEffettiva = hasOverride && override?.gravita ? override.gravita : gravitaCalcolata;
+  const validOvP = parseScore1to5(override?.probabilita);
+  const validOvG = parseScore1to5(override?.gravita);
+  const hasOverride = !!(override?.attivaOverride && (validOvP || validOvG));
   const motivoOverride = override?.motivo || '';
 
-  const punteggioRischio = probabilitaEffettiva * gravitaEffettiva;
+  const probabilitaCalcolata: number | null = worstRanked ? worstRanked.p : null;
+  const gravitaCalcolata: number | null = worstRanked ? worstRanked.g : null;
 
-  let livelloRischio: IstisanRiskLevel = 'BASSO';
-  let livelloLabel = 'Rischio Basso (1 - 6)';
-  let badgeClass = 'bg-emerald-50 text-emerald-800 border border-emerald-400 font-semibold';
+  const probabilitaEffettiva: number | null =
+    hasOverride && validOvP ? validOvP : probabilitaCalcolata;
+  const gravitaEffettiva: number | null =
+    hasOverride && validOvG ? validOvG : gravitaCalcolata;
+
+  const punteggioRischio: number | null =
+    probabilitaEffettiva !== null && gravitaEffettiva !== null
+      ? probabilitaEffettiva * gravitaEffettiva
+      : null;
+
+  // Regola tassativa: un sopralluogo/evento incompleto NON deve MAI essere classificato automaticamente come BASSO.
+  let livelloRischio: IstisanRiskLevel;
+  if (hasOverride && probabilitaEffettiva !== null && gravitaEffettiva !== null) {
+    livelloRischio = classifyIstisanMatrixCell(probabilitaEffettiva, gravitaEffettiva);
+  } else if (isIncompleta) {
+    const worstLevel = worstRanked?.level || 'INCOMPLETO';
+    if (worstLevel === 'ELEVATO' || worstLevel === 'ALTO') {
+      livelloRischio = worstLevel;
+    } else {
+      livelloRischio = 'INCOMPLETO';
+    }
+  } else if (probabilitaEffettiva !== null && gravitaEffettiva !== null) {
+    livelloRischio = classifyIstisanMatrixCell(probabilitaEffettiva, gravitaEffettiva);
+  } else {
+    livelloRischio = 'INCOMPLETO';
+  }
+
+  let livelloLabel = INCOMPLETE_EVALUATION_MESSAGE;
+  let badgeClass = 'bg-slate-100 text-slate-800 border-2 border-slate-400 font-bold';
   let giudizioSintetico = '';
   const azioniPrescritte: string[] = [];
 
-  if (punteggioRischio >= 13) {
-    livelloRischio = 'ALTO';
-    livelloLabel = `Rischio Alto / Critico (${punteggioRischio}/25)`;
-    badgeClass = 'bg-red-50 text-red-800 border-2 border-red-500 font-bold';
-    giudizioSintetico = 'Rischio inaccettabile ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. Sono presenti vulnerabilità critiche della popolazione esposta e/o anomalie impiantistiche gravi che richiedono misure correttive straordinarie immediate.';
-    azioniPrescritte.push('Adozione immediata di misure di mitigazione straordinarie: sanificazione termica o shock chimico dell\'impianto secondo protocollo ISS.');
-    azioniPrescritte.push('Installazione di filtri antibatterici terminali assoluti (0,2 µm) sui punti di erogazione a maggior rischio (docce, degenze, reparti critici).');
-    azioniPrescritte.push('Revisione urgente del Piano di Sicurezza dell\'Acqua (PSA) con notifica delle non conformità alle autorità sanitarie e al gestore idrico.');
-    azioniPrescritte.push('Bonifica tempestiva dei rami morti censiti e rimozione dei tratti ciechi.');
-    azioniPrescritte.push('Campionamenti microbiologici straordinari immediati (Legionella spp. e Pseudomonas aeruginosa) con monitoraggio analitico serrato.');
-  } else if (punteggioRischio >= 7) {
-    livelloRischio = 'MEDIO';
-    livelloLabel = `Rischio Medio / Moderato (${punteggioRischio}/25)`;
+  if (livelloRischio === 'ELEVATO') {
+    livelloLabel = `Rischio Elevato (E) · P=${probabilitaEffettiva}×G=${gravitaEffettiva}=${punteggioRischio}/25`;
+    badgeClass = 'bg-red-100 text-red-900 border-2 border-red-600 font-bold';
+    giudizioSintetico =
+      'Rischio ELEVATO (E) rilevato nella matrice ISTISAN 22/32 Tabella 6 su almeno un evento pericoloso. Richieste misure immediate di mitigazione e controllo straordinario prima di qualsiasi ulteriore esposizione critica.';
+    azioniPrescritte.push(
+      'Attivazione immediata delle misure straordinarie di contenimento e isolamento/filtrazione terminale (0,2 µm) ove applicabile su utenze vulnerabili.'
+    );
+    azioniPrescritte.push(
+      'Verifica urgente delle non conformità termiche/analitiche e revisione immediata del Piano di Sicurezza dell\'Acqua / autocontrollo.'
+    );
+    azioniPrescritte.push('Bonifica tempestiva dei rami morti censiti e verifica dell\'efficacia tramite campionamento di controllo.');
+    azioniPrescritte.push('Affidamento degli interventi correttivi straordinari a personale tecnico qualificato con registrazione documentale.');
+  } else if (livelloRischio === 'ALTO') {
+    livelloLabel = `Rischio Alto (A) · P=${probabilitaEffettiva}×G=${gravitaEffettiva}=${punteggioRischio}/25`;
+    badgeClass = 'bg-orange-50 text-orange-900 border-2 border-orange-500 font-bold';
+    giudizioSintetico =
+      'Rischio ALTO (A) nella matrice ISTISAN 22/32 Tabella 6 su almeno un evento pericoloso. Necessarie azioni correttive prioritarie a breve termine e verifica strumentale/documentale dell\'efficacia.';
+    azioniPrescritte.push('Attuazione prioritaria delle azioni correttive programmate sui nodi classificati Alto (A).');
+    azioniPrescritte.push(`Verifica e riequilibrio della rete ACS/ricircolo (target ≥ ${t.acsRicircoloMinC} °C) e flussaggio registrato dei terminali poco usati.`);
+    azioniPrescritte.push('Verifica strumentale e analitica di conferma dopo l\'attuazione delle misure di controllo.');
+    azioniPrescritte.push('Aggiornamento del Registro d\'Igiene e del programma di sorveglianza secondo D.Lgs. 18/2023 e LG 2015.');
+  } else if (livelloRischio === 'MEDIO') {
+    livelloLabel = `Rischio Medio (M) · P=${probabilitaEffettiva}×G=${gravitaEffettiva}=${punteggioRischio}/25`;
     badgeClass = 'bg-amber-50 text-amber-800 border-2 border-amber-500 font-bold';
-    giudizioSintetico = 'Rischio moderato/controllato ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. La struttura richiede azioni correttive programmate a medio termine e il rafforzamento delle misure preventive ordinarie.';
-    azioniPrescritte.push('Programmazione della bonifica o sezionamento a monte dei rami morti e flussaggio settimanale registrato (15-20 min).');
-    azioniPrescritte.push(`Verifica e ritaratura del bilanciamento della rete di ricircolo ACS per garantire costantemente ≥ ${t.acsRicircoloMinC} °C a tutte le colonne.`);
-    azioniPrescritte.push('Pulizia, decalcificazione e sanificazione trimestrale dei terminali (rompigetto e soffioni doccia).');
-    azioniPrescritte.push('Aggiornamento e tenuta rigorosa del Registro d\'Igiene e Manutenzione dell\'edificio con registrazione mensile delle temperature.');
-    azioniPrescritte.push('Campionamenti periodici di sorveglianza per Legionella spp. con frequenza semestrale.');
+    giudizioSintetico =
+      'Rischio MEDIO (M) nella matrice ISTISAN 22/32 Tabella 6. Mantenere i controlli esistenti e pianificare le azioni di miglioramento programmate entro le scadenze definite.';
+    azioniPrescritte.push('Esecuzione e tracciamento dei monitoraggi periodici di temperatura, disinfettante e manutenzione programmata.');
+    azioniPrescritte.push('Attuazione delle azioni di miglioramento programmate secondo responsabilità e scadenze assegnate.');
+    azioniPrescritte.push('Pulizia/decalcificazione periodica dei terminali e verifica dei dispositivi di controllo (es. TMV).');
+  } else if (livelloRischio === 'BASSO') {
+    livelloLabel = `Rischio Basso (B) · P=${probabilitaEffettiva}×G=${gravitaEffettiva}=${punteggioRischio}/25`;
+    badgeClass = 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 font-bold';
+    giudizioSintetico =
+      'Tutti gli eventi pericolosi valutati risultano completi e collocati nella fascia BASSO (B) della matrice ISTISAN 22/32 Tabella 6 sulla base delle evidenze raccolte. Il mantenimento del livello richiede sorveglianza ordinaria continua.';
+    azioniPrescritte.push('Mantenimento del Piano di Autocontrollo/PSA e delle verifiche periodiche documentate.');
+    azioniPrescritte.push('Monitoraggio programmato delle temperature (ACS, ricircolo, AFS) e flussaggio terminali a scarso utilizzo.');
+    azioniPrescritte.push('Campionamento microbiologico periodico secondo programma di verifica applicabile.');
   } else {
-    livelloRischio = 'BASSO';
-    if (isSurveyCompletelyUnverified && !hasOverride) {
-      livelloLabel = `Stima Preliminare (${punteggioRischio}/25 · Dati da verificare)`;
-      badgeClass = 'bg-slate-100 text-slate-800 border-2 border-slate-400 font-bold';
-      giudizioSintetico = 'Valutazione preliminare non ancora consolidata: i parametri di struttura, i fattori di rischio (FR) e i rilievi in sito risultano ancora nello stato "Non verificato". Completare la raccolta dati prima di emettere il giudizio definitivo.';
-    } else {
-      livelloLabel = `Rischio Basso / Accettabile (${punteggioRischio}/25)`;
-      badgeClass = 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 font-bold';
-      giudizioSintetico = 'Rischio accettabile e sotto controllo ai sensi dei Rapporti ISTISAN 22/32 e del D.Lgs. 18/2023. L\'impianto presenta condizioni igienico-sanitarie buone e una gestione documentale idonea.';
-    }
-    azioniPrescritte.push('Mantenimento del Piano di Autocontrollo e applicazione costante delle procedure di sorveglianza ordinaria.');
-    azioniPrescritte.push('Monitoraggio mensile delle temperature (mandata, ricircolo, stoccaggio ed erogazione).');
-    azioniPrescritte.push('Pulizia e manutenzione ordinaria semestrale di accumuli, filtri e catini del sale.');
-    azioniPrescritte.push('Flussaggio sistematico settimanale dei rubinetti e delle docce a scarso utilizzo.');
-    azioniPrescritte.push('Campionamento microbiologico di verifica annuale ai sensi del D.Lgs. 18/2023.');
+    livelloLabel = INCOMPLETE_EVALUATION_MESSAGE;
+    badgeClass = 'bg-slate-100 text-slate-800 border-2 border-slate-400 font-bold';
+    giudizioSintetico = `${INCOMPLETE_EVALUATION_MESSAGE}. Mancano evidenze, rilievi in sito o l'attribuzione completa per singolo evento pericoloso (P, G iniziali, valutazione misure con evidenze e rivalutazione P, G). Non è consentito classificare automaticamente l'impianto a rischio basso.`;
+    azioniPrescritte.push('Completare le verifiche ispettive, documentali e strumentali mancanti nei rilievi VRACU.');
+    azioniPrescritte.push('Compilare per ciascun evento pericoloso P e G iniziali motivati, verifica con evidenze delle misure esistenti e rivalutazione manuale P e G.');
   }
 
-  // Build the 4 hazard vectors
-  const calcHazardScore = (critPointsCount: number, baseWeight: number): { score: number; level: IstisanRiskLevel } => {
-    const raw = Math.min(5, Math.max(1, Math.round(baseWeight + (critPointsCount * 0.9))));
-    const level: IstisanRiskLevel = raw >= 4 ? 'ALTO' : raw >= 3 ? 'MEDIO' : 'BASSO';
-    return { score: raw, level };
-  };
+  if (isIncompleta && (livelloRischio === 'ELEVATO' || livelloRischio === 'ALTO')) {
+    giudizioSintetico = `${giudizioSintetico} (${INCOMPLETE_EVALUATION_MESSAGE}: ${motiviIncompletezza.join(' ')})`;
+  }
 
-  const bioH = calcHazardScore(
-    criticalPointsBio.length,
-    legionellaExceededCount > 0 ? 4 : totalFrNoPotabile >= 4 ? 3 : 1
-  );
-  const chimH = calcHazardScore(
-    criticalPointsChim.length,
-    leadSamplingExceeded ? 3 : leadPipesPresent ? 2 : 1
-  );
-  const fisH = calcHazardScore(criticalPointsFis.length, deadLegsPresent ? 2 : 1);
-  const gestH = calcHazardScore(criticalPointsGest.length, data.structure.registroIgiene === 'NO' ? 2 : 1);
+  const worstEventSummary = worstRanked
+    ? `Evento più critico valutato: "${worstRanked.node.sistemaInteressato || worstRanked.node.nomeNodo} — ${worstRanked.node.componente || ''}" (${worstRanked.stageLabel}: P=${worstRanked.p} × G=${worstRanked.g} = ${worstRanked.r}/25 → ${getIstisanLevelDisplayLabel(worstRanked.level)}).`
+    : 'Nessun evento pericoloso valutato con punteggi P e G completi.';
 
+  // 4. Schede dei 4 domini di pericolo (basate su evidenze effettive + eventi, senza somme ponderate fittizie)
   const hasAnyPotabileVerified = VRACU_SCHEMA.section5
     .filter((p) => p.id === 'FR_AF' || p.id === 'FR_AC')
-    .some((p) => p.factors.some((f) => {
-      const r = data.frAnswers[f.code]?.risposta;
-      return r === 'SI' || r === 'NO' || r === 'NA';
-    }));
+    .some((p) =>
+      p.factors.some((f) => {
+        const r = data.frAnswers[f.code]?.risposta;
+        return r === 'SI' || r === 'NO' || r === 'NA';
+      })
+    );
+  const hasCompiledTempRows = (data.temperatureRows || []).some(
+    (r) => (r.tempAcs || '').trim() !== '' || (r.tempAfs || '').trim() !== ''
+  );
+  const hasCompiledLeadRows = (data.leadRows || []).some(
+    (r) => (r.puntoPrelievo || '').trim() !== '' || (r.valoreRilevatoUgL || '').trim() !== ''
+  );
+  const hasCompiledDeadLegRows = (data.ramiMortiRows || []).some(
+    (r) => (r.ubicazione || '').trim() !== ''
+  );
   const isLeadVerified = cwLead !== 'NON_VERIFICATO' || hwLead !== 'NON_VERIFICATO';
-  const isGestVerified = !isUnverifiedState(data.structure.pianoGestione) || !isUnverifiedState(data.structure.registroIgiene);
+  const isGestVerified =
+    !isUnverifiedState(data.structure?.pianoGestione) || !isUnverifiedState(data.structure?.registroIgiene);
+
+  const deriveDomainLevel = (verified: boolean, criticalCount: number, hasSevereFinding: boolean): IstisanRiskLevel => {
+    if (!verified && criticalCount === 0) return 'INCOMPLETO';
+    if (hasSevereFinding || criticalCount >= 3) return 'ALTO';
+    if (criticalCount >= 1) return 'MEDIO';
+    return 'BASSO';
+  };
+
+  const bioVerified = hasAnyPotabileVerified || legionellaRows.length > 0 || hasCompiledTempRows;
+  const chimVerified = isLeadVerified || hasCompiledLeadRows || !isUnverifiedState(data.structure?.remfa?.conformitaDm174);
+  const fisVerified = hasAnyPotabileVerified || hasCompiledDeadLegRows;
+
+  const bioLevel = deriveDomainLevel(
+    bioVerified,
+    criticalPointsBio.length,
+    legionellaExceededCount > 0 || mainAnalytical.severitaEsito === 'CRITICO' || data.sez7Answers['F6']?.risposta === 'NO'
+  );
+  const chimLevel = deriveDomainLevel(
+    chimVerified,
+    criticalPointsChim.length,
+    leadSamplingExceeded || leadPipesPresent
+  );
+  const fisLevel = deriveDomainLevel(
+    fisVerified,
+    criticalPointsFis.length,
+    deadLegsPresent && criticalPointsFis.length >= 2
+  );
+  const gestLevel = deriveDomainLevel(
+    isGestVerified,
+    criticalPointsGest.length,
+    data.structure?.pianoGestione === 'NO' && data.structure?.registroIgiene === 'NO'
+  );
 
   const pericoli: IstisanHazardVector[] = [
     {
       id: 'microbiologico',
       title: 'Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)',
-      description: 'Proliferazione batterica favorita da temperature critiche (25-45 °C), mancati flussaggi o assenza di biocida.',
-      score: bioH.score,
-      level: bioH.level,
+      description: 'Proliferazione batterica legata a temperature critiche (25–45 °C), biofilm, aerosol o esiti analitici.',
+      score: criticalPointsBio.length,
+      level: bioLevel,
       criticalPoints:
         criticalPointsBio.length > 0
           ? criticalPointsBio
-          : hasAnyPotabileVerified
+          : bioVerified
           ? ['Nessuna criticità microbiologica primaria accertata sui fattori verificati']
           : ['Dati microbiologici e termici non ancora verificati in sopralluogo']
     },
     {
       id: 'chimico',
       title: 'Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parte B)',
-      description: 'Rischio cessione metalli pesanti (Pb, Ni, Cu), corrosione condutture o sottoprodotti di disinfezione.',
-      score: chimH.score,
-      level: chimH.level,
+      description: 'Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.',
+      score: criticalPointsChim.length,
+      level: chimLevel,
       criticalPoints:
         criticalPointsChim.length > 0
           ? criticalPointsChim
-          : isLeadVerified
+          : chimVerified
           ? ['Nessuna criticità chimica o presenza piombo rilevata sulle voci verificate']
           : ['Presenza piombo e requisiti materiali ReMaF non ancora verificati']
     },
     {
       id: 'fisico',
-      title: 'Pericolo Fisico e Stagnazione Idrica (ISTISAN § 4.3)',
-      description: 'Ristagno prolungato, rami morti, sedimenti e torbidità nei serbatoi di accumulo o cali di portata.',
-      score: fisH.score,
-      level: fisH.level,
+      title: 'Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)',
+      description: 'Ristagno idrico, rami morti, depositi/sedimenti in serbatoi e accumuli o cali di portata.',
+      score: criticalPointsFis.length,
+      level: fisLevel,
       criticalPoints:
         criticalPointsFis.length > 0
           ? criticalPointsFis
-          : hasAnyPotabileVerified
+          : fisVerified
           ? ['Nessun ristagno o ramo morto rilevato sulle voci verificate']
           : ['Condizioni di ristagno e accumuli idrici non ancora verificati']
     },
     {
       id: 'gestionale',
-      title: 'Pericolo Gestionale e Manutenzione (D.Lgs. 18/2023 Art. 9)',
-      description: 'Lacune nel registro igiene, piano di autocontrollo assente, mancata formazione o controlli sporadici.',
-      score: gestH.score,
-      level: gestH.level,
+      title: 'Pericolo Gestionale e Manutenzione (D.Lgs. 18/2023)',
+      description: 'Tenuta registro igiene, piano di autocontrollo/PSA, GIDI, formazione e controlli periodici.',
+      score: criticalPointsGest.length,
+      level: gestLevel,
       criticalPoints:
         criticalPointsGest.length > 0
           ? criticalPointsGest
@@ -767,6 +1058,9 @@ export function calculateIstisanRisk(
           : ['Piano di autocontrollo, registro igiene e GIDI non ancora verificati']
     }
   ];
+
+  const notaMetodologicaIstisan =
+    'Supporto tecnico alla valutazione secondo la matrice semi-quantitativa P×G (Tabella 6, Rapporti ISTISAN 22/32: B=Basso, M=Medio, A=Alto, E=Elevato). Non applica riduzioni automatiche della probabilità né somme globali ponderate e non sostituisce il giudizio del professionista.';
 
   return {
     probabilitaCalcolata,
@@ -782,42 +1076,178 @@ export function calculateIstisanRisk(
     azioniPrescritte,
     giudizioSintetico,
     pericoli,
-    isPreliminare: isSurveyCompletelyUnverified && !hasOverride,
+    isPreliminare: isIncompleta,
+    isIncompleta,
+    completezzaLabel,
+    motiviIncompletezza,
+    eventiEvaluatiCount,
+    eventiTotaliCount,
+    eventiIncompletiCount,
+    worstEventSummary,
+    notaMetodologicaIstisan,
     tmvEvaluation: tmvEval
   };
+}
+
+export function normalizeAnalyticalTableId(raw?: string | null): AnalyticalTableId {
+  const clean = (raw || '').trim().toUpperCase();
+  if (clean === 'TABELLA_7') return 'TABELLA_7';
+  if (clean === 'TABELLA_8') return 'TABELLA_8';
+  if (clean === 'TABELLA_11') return 'TABELLA_11';
+  if (clean === 'LIMITE_100_UFCL' || clean === 'LIMITE_100_UFC' || clean === 'CRITICI_PARTO_ACQUA') {
+    return 'CRITICI_PARTO_ACQUA';
+  }
+  return 'TABELLA_6';
+}
+
+export function isHealthcareFacility(data?: Partial<VracuChecklistData> | null): boolean {
+  const s = data?.structure;
+  if (!s) return false;
+  return (
+    s.tipologia === 'nosocomiale' ||
+    s.sottotipoPrioritario === 'sanitaria_con_ricovero' ||
+    s.sottotipoPrioritario === 'sanitaria_senza_ricovero' ||
+    s.localiSanitariInImmobile === 'SI'
+  );
+}
+
+export function resolveCasesPresence(data?: Partial<VracuChecklistData> | null): AnalyticalCasesState {
+  const explicit = data?.structure?.legionellaCasiSegnalati;
+  if (explicit === 'SI' || explicit === 'NO' || explicit === 'NON_VERIFICATO') {
+    return explicit;
+  }
+  // Rilievo ispettivo Sez. 7 F6: "Non risultano casi di legionellosi associati alla struttura?"
+  // Risposta "NO" => risultano casi segnalati ('SI'); Risposta "SI" => nessun caso ('NO')
+  const f6 = data?.sez7Answers?.['F6']?.risposta;
+  if (f6 === 'NO') return 'SI';
+  if (f6 === 'SI') return 'NO';
+  return 'NON_VERIFICATO';
+}
+
+export function resolveConfirmationState(data?: Partial<VracuChecklistData> | null): AnalyticalConfirmationState {
+  const explicit = data?.structure?.legionellaConfermaEsito;
+  if (
+    explicit === 'primo_rilievo' ||
+    explicit === 'confermato' ||
+    explicit === 'non_confermato' ||
+    explicit === 'NON_SPECIFICATO'
+  ) {
+    return explicit;
+  }
+  return 'NON_SPECIFICATO';
+}
+
+export function resolveApplicableAnalyticalTable(
+  data?: Partial<VracuChecklistData> | null,
+  rowScope?: SampleSystemScope
+): AnalyticalTableId {
+  // Il parametro di riferimento dipende dalla TIPOLOGIA REALE DI IMPIANTO/STRUTTURA
+  // (LG 2015 Tab. 6, 7, 8, 11 ed esclusione reparti critici/parto in acqua),
+  // MAI esclusivamente dalla classe di priorità Allegato VIII dell'edificio.
+  if (rowScope === 'TORRE_EVAPORATIVA') return 'TABELLA_7';
+  if (rowScope === 'VASCA_IDROMASSAGGIO') return 'TABELLA_8';
+  if (rowScope === 'REPARTO_CRITICO_PARTO') return 'CRITICI_PARTO_ACQUA';
+  if (rowScope === 'IMPIANTO_IDRICO') {
+    return isHealthcareFacility(data) ? 'TABELLA_11' : 'TABELLA_6';
+  }
+
+  const s = data?.structure;
+  if (s?.tabellaRiferimento) {
+    return normalizeAnalyticalTableId(s.tabellaRiferimento);
+  }
+  if (isHealthcareFacility(data)) {
+    return 'TABELLA_11';
+  }
+  if (data?.coolingTowers?.presente === 'SI' && data.structure?.tipologia === 'industriale') {
+    return 'TABELLA_7';
+  }
+  if (data?.otherPlantsPresence?.vasche === 'presente' && data.structure?.tipologia === 'termale') {
+    return 'TABELLA_8';
+  }
+  return 'TABELLA_6';
 }
 
 export function getDefaultLegionellaLimit(
   tabellaRiferimento: string,
   repartiCritici?: string,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS,
+  metodoLoDUfcL?: number | null
 ): string {
   const t = sanitizeAlertThresholds(thresholds);
-  if (
-    repartiCritici === 'SI' ||
-    tabellaRiferimento === 'LIMITE_100_UFCL' ||
-    tabellaRiferimento === 'LIMITE_100_UFC' ||
-    tabellaRiferimento === 'TABELLA_8'
-  ) {
-    return formatLegionellaLimitLabel(t.legionellaCriticoUfcL);
+  const normTable = normalizeAnalyticalTableId(tabellaRiferimento);
+
+  // Se l'utente ha personalizzato esplicitamente le soglie di allerta interne nelle Impostazioni,
+  // applica le soglie interne personalizzate.
+  if (!areAlertThresholdsDefault(t)) {
+    if (repartiCritici === 'SI' || normTable === 'CRITICI_PARTO_ACQUA' || normTable === 'TABELLA_8') {
+      return formatLegionellaLimitLabel(t.legionellaCriticoUfcL);
+    }
+    return formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
   }
-  return formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+
+  if (repartiCritici === 'SI' || normTable === 'CRITICI_PARTO_ACQUA') {
+    if (typeof metodoLoDUfcL === 'number' && Number.isFinite(metodoLoDUfcL) && metodoLoDUfcL > 0) {
+      return `< LoD (${Math.round(metodoLoDUfcL)} UFC/L)`;
+    }
+    return '< LoD (assenza; < 100 UFC/L)';
+  }
+  if (normTable === 'TABELLA_7') {
+    return '≤ 1.000 UFC/L';
+  }
+  if (normTable === 'TABELLA_8') {
+    return '≤ 100 UFC/L';
+  }
+  // Tabella 6 e Tabella 11: fascia base senza interventi di bonifica LG 2015 è "Sino a 100 UFC/L"
+  return '≤ 100 UFC/L';
 }
 
-function parseThresholdFromLimitString(limiteStr: string | undefined, fallback: number, isLead?: boolean): number {
-  if (!limiteStr) return fallback;
+interface ParsedThresholdConstraint {
+  operator: 'LT' | 'LTE';
+  value: number;
+  hasLod: boolean;
+}
+
+function parseThresholdConstraintFromLimitString(
+  limiteStr: string | undefined,
+  fallback: number,
+  isLead?: boolean
+): ParsedThresholdConstraint {
+  if (!limiteStr) {
+    return { operator: isLead ? 'LTE' : 'LT', value: fallback, hasLod: false };
+  }
+  const lower = limiteStr.toLowerCase();
+  const hasLod = lower.includes('lod');
+  const operator: 'LT' | 'LTE' = lower.includes('<=') || lower.includes('≤') || isLead ? 'LTE' : 'LT';
+
   if (isLead) {
     const lMatch = limiteStr.match(/(\d+[.,]?\d*)/);
-    return lMatch ? parseFloat(lMatch[1].replace(',', '.')) : fallback;
+    return {
+      operator: 'LTE',
+      value: lMatch ? parseFloat(lMatch[1].replace(',', '.')) : fallback,
+      hasLod
+    };
   }
   const normalizedMatch = limiteStr.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-  if (!normalizedMatch) return fallback;
+  if (!normalizedMatch) {
+    return { operator, value: fallback, hasLod };
+  }
   const rawToken = normalizedMatch[1];
   const cleaned = /^\d{1,3}(?:\.\d{3})+$/.test(rawToken)
     ? rawToken.replace(/\./g, '')
     : rawToken.replace(',', '.');
   const parsed = parseFloat(cleaned);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  return {
+    operator,
+    value: Number.isFinite(parsed) && parsed > 0 ? parsed : fallback,
+    hasLod
+  };
+}
+
+function parseNumericTokenUfc(rawToken: string): number {
+  const cleaned = /^\d{1,3}(?:\.\d{3})+$/.test(rawToken)
+    ? rawToken.replace(/\./g, '')
+    : rawToken.replace(',', '.');
+  return parseFloat(cleaned);
 }
 
 export function evaluateSampleConformity(
@@ -868,20 +1298,34 @@ export function evaluateSampleConformity(
     return 'superamento';
   }
 
+  const fallback = isLead
+    ? 10
+    : areAlertThresholdsDefault(t)
+    ? 100
+    : t.legionellaOrdinarioUfcL;
+  const constraint = parseThresholdConstraintFromLimitString(limiteStr, fallback, isLead);
+
   if (v.startsWith('<')) {
-    const numPart = v.replace('<', '').trim();
+    const numPart = v.replace(/^<=?|^≤/, '').trim();
     const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
     if (match) {
-      const token = match[1];
-      const cleanedVal = /^\d{1,3}(?:\.\d{3})+$/.test(token)
-        ? token.replace(/\./g, '')
-        : token.replace(',', '.');
-      const valNum = parseFloat(cleanedVal);
-      const fallback = isLead ? 10 : t.legionellaOrdinarioUfcL;
-      const threshold = parseThresholdFromLimitString(limiteStr, fallback, isLead);
-      return valNum <= threshold ? 'conforme' : 'superamento';
+      const valNum = parseNumericTokenUfc(match[1]);
+      if (constraint.hasLod && valNum > constraint.value) {
+        return 'in_attesa';
+      }
+      return valNum <= constraint.value ? 'conforme' : 'superamento';
     }
     return 'conforme';
+  }
+
+  if (v.startsWith('>')) {
+    const numPart = v.replace(/^>=?|^≥/, '').trim();
+    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
+    if (match) {
+      const valNum = parseNumericTokenUfc(match[1]);
+      return valNum >= constraint.value ? 'superamento' : 'in_attesa';
+    }
+    return 'superamento';
   }
 
   const numMatch = v.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
@@ -889,19 +1333,1712 @@ export function evaluateSampleConformity(
     return '';
   }
 
-  const numToken = numMatch[1];
-  const numCleaned = /^\d{1,3}(?:\.\d{3})+$/.test(numToken)
-    ? numToken.replace(/\./g, '')
-    : numToken.replace(',', '.');
-  const num = parseFloat(numCleaned);
-
+  const num = parseNumericTokenUfc(numMatch[1]);
   if (isLead) {
-    const leadThreshold = parseThresholdFromLimitString(limiteStr, 10, true);
-    return num > leadThreshold ? 'superamento' : 'conforme';
+    return num > constraint.value ? 'superamento' : 'conforme';
   }
 
-  const legThreshold = parseThresholdFromLimitString(limiteStr, t.legionellaOrdinarioUfcL, false);
-  return num >= legThreshold ? 'superamento' : 'conforme';
+  if (constraint.hasLod && !/\d/.test(limiteStr || '')) {
+    return num > 0 ? 'superamento' : 'conforme';
+  }
+
+  return constraint.operator === 'LTE'
+    ? num > constraint.value
+      ? 'superamento'
+      : 'conforme'
+    : num >= constraint.value
+    ? 'superamento'
+    : 'conforme';
+}
+
+export interface ParsedLegionellaSampleReading {
+  row: LegionellaSamplingRow;
+  status:
+    | 'EMPTY'
+    | 'IN_ATTESA'
+    | 'VALID_ND'
+    | 'VALID_LT'
+    | 'VALID_EXACT'
+    | 'VALID_GT'
+    | 'VALID_QUALITATIVE_POSITIVE';
+  numericValue: number | null;
+  upperBoundUfcL: number | null;
+  effectiveForBandUfcL: number | null;
+  rawNormalized: string;
+}
+
+export function parseLegionellaSampleReading(row: LegionellaSamplingRow): ParsedLegionellaSampleReading {
+  const raw = (row.valoreRilevato || '').trim();
+  const v = raw.toLowerCase();
+
+  if (!raw) {
+    if (row.esitoConformita === 'superamento') {
+      return {
+        row,
+        status: 'VALID_QUALITATIVE_POSITIVE',
+        numericValue: null,
+        upperBoundUfcL: null,
+        effectiveForBandUfcL: null,
+        rawNormalized: ''
+      };
+    }
+    if (row.esitoConformita === 'conforme') {
+      return {
+        row,
+        status: 'VALID_ND',
+        numericValue: 0,
+        upperBoundUfcL: 0,
+        effectiveForBandUfcL: 0,
+        rawNormalized: 'conforme'
+      };
+    }
+    return {
+      row,
+      status: row.esitoConformita === 'in_attesa' ? 'IN_ATTESA' : 'EMPTY',
+      numericValue: null,
+      upperBoundUfcL: null,
+      effectiveForBandUfcL: null,
+      rawNormalized: ''
+    };
+  }
+
+  if (
+    v === 'in attesa' ||
+    v === 'in analisi' ||
+    v === 'in corso' ||
+    v === 'ndr' ||
+    v === '—' ||
+    v === '-' ||
+    v.includes('non determinabil') ||
+    v.includes('in attesa')
+  ) {
+    return {
+      row,
+      status: 'IN_ATTESA',
+      numericValue: null,
+      upperBoundUfcL: null,
+      effectiveForBandUfcL: null,
+      rawNormalized: v
+    };
+  }
+
+  if (
+    v.includes('assente') ||
+    v.includes('non rilevato') ||
+    v.includes('non rilevabile') ||
+    v.includes('negativo') ||
+    /\bn\.?\s*d\.?\b/.test(v) ||
+    v.includes('< lod') ||
+    v.includes('<lod') ||
+    v === '0' ||
+    v === '0,0' ||
+    v === '0.0'
+  ) {
+    return {
+      row,
+      status: 'VALID_ND',
+      numericValue: 0,
+      upperBoundUfcL: 0,
+      effectiveForBandUfcL: 0,
+      rawNormalized: v
+    };
+  }
+
+  if (
+    v.includes('superamento') ||
+    v.includes('non conforme') ||
+    v.includes('positiv') ||
+    v.includes('presente')
+  ) {
+    return {
+      row,
+      status: 'VALID_QUALITATIVE_POSITIVE',
+      numericValue: null,
+      upperBoundUfcL: null,
+      effectiveForBandUfcL: null,
+      rawNormalized: v
+    };
+  }
+
+  if (v.startsWith('<') || v.startsWith('≤')) {
+    const numPart = v.replace(/^<=?|^≤/, '').trim();
+    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
+    if (match) {
+      const val = parseNumericTokenUfc(match[1]);
+      if (Number.isFinite(val)) {
+        if (val <= 0) {
+          return {
+            row,
+            status: 'VALID_ND',
+            numericValue: 0,
+            upperBoundUfcL: 0,
+            effectiveForBandUfcL: 0,
+            rawNormalized: v
+          };
+        }
+        return {
+          row,
+          status: 'VALID_LT',
+          numericValue: null,
+          upperBoundUfcL: val,
+          effectiveForBandUfcL: val,
+          rawNormalized: v
+        };
+      }
+    }
+    return {
+      row,
+      status: 'VALID_ND',
+      numericValue: 0,
+      upperBoundUfcL: 0,
+      effectiveForBandUfcL: 0,
+      rawNormalized: v
+    };
+  }
+
+  if (v.startsWith('>') || v.startsWith('≥')) {
+    const isStrictGt = v.startsWith('>');
+    const numPart = v.replace(/^>=?|^≥/, '').trim();
+    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
+    if (match) {
+      const val = parseNumericTokenUfc(match[1]);
+      if (Number.isFinite(val)) {
+        return {
+          row,
+          status: isStrictGt ? 'VALID_GT' : 'VALID_EXACT',
+          numericValue: val,
+          upperBoundUfcL: null,
+          effectiveForBandUfcL: isStrictGt ? val + 1 : val,
+          rawNormalized: v
+        };
+      }
+    }
+  }
+
+  const numMatch = v.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
+  if (numMatch) {
+    const val = parseNumericTokenUfc(numMatch[1]);
+    if (Number.isFinite(val)) {
+      if (val <= 0) {
+        return {
+          row,
+          status: 'VALID_ND',
+          numericValue: 0,
+          upperBoundUfcL: 0,
+          effectiveForBandUfcL: 0,
+          rawNormalized: v
+        };
+      }
+      return {
+        row,
+        status: 'VALID_EXACT',
+        numericValue: val,
+        upperBoundUfcL: val,
+        effectiveForBandUfcL: val,
+        rawNormalized: v
+      };
+    }
+  }
+
+  return {
+    row,
+    status: row.esitoConformita === 'in_attesa' ? 'IN_ATTESA' : 'EMPTY',
+    numericValue: null,
+    upperBoundUfcL: null,
+    effectiveForBandUfcL: null,
+    rawNormalized: v
+  };
+}
+
+function normalizeCasesArg(val?: AnalyticalCasesState | boolean): AnalyticalCasesState {
+  if (val === true || val === 'SI') return 'SI';
+  if (val === false || val === 'NO') return 'NO';
+  return 'NON_VERIFICATO';
+}
+
+function normalizeConfirmationArg(val?: AnalyticalConfirmationState | boolean): AnalyticalConfirmationState {
+  if (val === true || val === 'confermato') return 'confermato';
+  if (val === false) return 'non_confermato';
+  if (
+    val === 'primo_rilievo' ||
+    val === 'non_confermato' ||
+    val === 'NON_SPECIFICATO'
+  ) {
+    return val;
+  }
+  return 'NON_SPECIFICATO';
+}
+
+function getActiveRows(rows: LegionellaSamplingRow[]): LegionellaSamplingRow[] {
+  return (rows || []).filter(
+    (r) =>
+      (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') ||
+      (r.valoreRilevato && r.valoreRilevato.trim() !== '')
+  );
+}
+
+/**
+ * TABELLA 6 — Impianti idrici a rischio legionellosi (siti civili e industriali,
+ * escluse strutture sanitarie, termali e impianti aeraulici).
+ * Riferimento: Linee guida 7 maggio 2015, Pag. 36.
+ */
+export function evaluateTable6(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
+  const tabellaTitolo = 'Tabella 6 — Impianti idrici a rischio legionellosi (siti civili e industriali)';
+  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 6, pag. 36';
+  const activeRows = getActiveRows(input.rows);
+  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
+  const conferma = normalizeConfirmationArg(input.confermaRisultato);
+
+  const parsed = activeRows.map(parseLegionellaSampleReading);
+  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
+  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
+
+  const validCount = valid.length;
+  if (validCount === 0) {
+    return {
+      tabellaApplicata: 'TABELLA_6',
+      tabellaTitolo,
+      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
+      fasciaLabel: 'Nessun risultato analitico valido disponibile',
+      concentrazioneMassimaRilevataUfcL: null,
+      numeroCampioniTotali: activeRows.length,
+      numeroCampioniValidi: 0,
+      numeroCampioniInAttesa: inAttesa.length,
+      numeroCampioniPositivi: 0,
+      percentualePositivita: 0,
+      presenzaCasi,
+      confermaRisultato: conferma,
+      sogliaPrevalenzaRiferimento: 20,
+      sogliaPrevalenzaSuperata: false,
+      richiedeValutazioneManuale: false,
+      esitoInterpretazione:
+        activeRows.length > 0
+          ? `Sono presenti ${activeRows.length} punti di prelievo in attesa di referto analitico valido.`
+          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 6.',
+      severitaEsito: 'IN_ATTESA',
+      azioniControllo: [],
+      raccomandazioniTecniche: [
+        'Mantenere la sorveglianza ordinaria delle temperature e dei flussaggi fino all\'acquisizione dei rapporti di prova.'
+      ],
+      avvertenze: [],
+      riferimentoNormativo: ref
+    };
+  }
+
+  let maxEffUfc: number | null = null;
+  let positivesCount = 0;
+  let hasQualitativeOnly = false;
+  const distribuzioneFasce: Record<Table6BandId, number> = {
+    SINO_100: 0,
+    TRA_101_1000: 0,
+    TRA_1001_10000: 0,
+    OLTRE_10000: 0,
+    NESSUN_CAMPIONE_VALIDO: 0
+  };
+
+  for (const p of valid) {
+    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
+      positivesCount++;
+      hasQualitativeOnly = true;
+      distribuzioneFasce.TRA_101_1000++;
+      continue;
+    }
+    if (p.status === 'VALID_ND') {
+      distribuzioneFasce.SINO_100++;
+      if (maxEffUfc === null) maxEffUfc = 0;
+      continue;
+    }
+    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
+      if (p.upperBoundUfcL <= 100) {
+        distribuzioneFasce.SINO_100++;
+      } else if (p.upperBoundUfcL <= 1000) {
+        distribuzioneFasce.TRA_101_1000++;
+        positivesCount++;
+      } else if (p.upperBoundUfcL <= 10000) {
+        distribuzioneFasce.TRA_1001_10000++;
+        positivesCount++;
+      } else {
+        distribuzioneFasce.OLTRE_10000++;
+        positivesCount++;
+      }
+      continue;
+    }
+    const val = p.effectiveForBandUfcL ?? 0;
+    if (maxEffUfc === null || val > maxEffUfc) {
+      maxEffUfc = val;
+    }
+    if (val <= 100) {
+      distribuzioneFasce.SINO_100++;
+    } else if (val <= 1000) {
+      distribuzioneFasce.TRA_101_1000++;
+      positivesCount++;
+    } else if (val <= 10000) {
+      distribuzioneFasce.TRA_1001_10000++;
+      positivesCount++;
+    } else {
+      distribuzioneFasce.OLTRE_10000++;
+      positivesCount++;
+    }
+  }
+
+  let fascia: Table6BandId = 'SINO_100';
+  let fasciaLabel = 'Fino a 100 UFC/L';
+  if (distribuzioneFasce.OLTRE_10000 > 0) {
+    fascia = 'OLTRE_10000';
+    fasciaLabel = 'Oltre 10.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
+    fascia = 'TRA_1001_10000';
+    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
+    fascia = 'TRA_101_1000';
+    fasciaLabel = 'Da 101 a 1.000 UFC/L';
+  }
+
+  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
+  // Confronto esatto senza arrotondamenti: positivi / validi vs 20/100 (1/5)
+  const exact20 = positivesCount * 5 === validCount;
+  const gt20 = positivesCount * 5 > validCount;
+  const lt20 = positivesCount * 5 < validCount;
+
+  const azioni: string[] = [];
+  const raccomandazioni: string[] = [];
+  const avvertenze: string[] = [];
+  let esitoInterpretazione = '';
+  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
+  let sogliaSuperata = false;
+  let richiedeValutazioneManuale = false;
+  let motivoValutazioneManuale: string | undefined;
+
+  if (inAttesa.length > 0) {
+    avvertenze.push(
+      `${inAttesa.length} campione/i su ${activeRows.length} risultano ancora in attesa di referto e sono esclusi dal denominatore di prevalenza (${validCount} campioni validi).`
+    );
+  }
+  if (hasQualitativeOnly) {
+    richiedeValutazioneManuale = true;
+    motivoValutazioneManuale =
+      'Almeno un campione riporta esito positivo qualitativo senza valore numerico in UFC/L: inserire la concentrazione quantitativa dal rapporto di prova per collocare con certezza la fascia Tabella 6.';
+    avvertenze.push(motivoValutazioneManuale);
+  }
+  if (
+    (distribuzioneFasce.TRA_101_1000 > 0 || distribuzioneFasce.TRA_1001_10000 > 0 || distribuzioneFasce.OLTRE_10000 > 0) &&
+    distribuzioneFasce.SINO_100 < validCount &&
+    fascia === 'TRA_1001_10000' &&
+    distribuzioneFasce.TRA_101_1000 > 0
+  ) {
+    avvertenze.push(
+      `Campioni distribuiti su più fasce (${distribuzioneFasce.TRA_1001_10000} in fascia 1.001–10.000 UFC/L e ${distribuzioneFasce.TRA_101_1000} in fascia 101–1.000 UFC/L): la percentuale complessiva di positività (${perc}%) considera tutti i campioni > 100 UFC/L; il valutatore può verificare separatamente la quota nella sola fascia 1.001–10.000 UFC/L.`
+    );
+  }
+
+  if (conferma === 'non_confermato' && fascia !== 'SINO_100') {
+    avvertenze.push(
+      'Il tecnico ha segnalato "Risultato non confermato al ricampionamento": verificare la continuità delle misure preventive ordinarie e programmare controllo periodico.'
+    );
+  }
+
+  if (fascia === 'SINO_100') {
+    if (presenzaCasi === 'SI') {
+      severita = 'ATTENZIONE';
+      esitoInterpretazione =
+        'Concentrazioni fino a 100 UFC/L ma in presenza di almeno un caso clinico segnalato: attivare approfondimento epidemiologico/ambientale e verifica mirata dei punti associati al caso.';
+      azioni.push(
+        'Eseguire verifica epidemiologica e ricampionamento mirato sui punti d\'uso esposti al caso segnalato.',
+        'Valutare la revisione della valutazione del rischio alla luce della segnalazione clinica.'
+      );
+    } else {
+      severita = 'CONFORME';
+      esitoInterpretazione =
+        'Concentrazioni fino a 100 UFC/L in assenza di casi: non è richiesto alcun intervento specifico di bonifica.';
+      raccomandazioni.push(
+        'Proseguire le normali procedure di controllo, monitoraggio termico (ACS ≥ 50 °C, AFS ≤ 20 °C) e flussaggio ordinario.'
+      );
+    }
+  } else if (fascia === 'TRA_101_1000') {
+    if (presenzaCasi === 'SI') {
+      severita = conferma === 'non_confermato' ? 'ATTENZIONE' : 'AZIONE_RICHIESTA';
+      esitoInterpretazione =
+        'Fascia 101–1.000 UFC/L in presenza di casi segnalati: ripetere il campionamento per conferma; se il risultato è confermato, eseguire revisione della valutazione del rischio e applicare idonee misure di controllo.';
+      if (conferma === 'primo_rilievo' || conferma === 'NON_SPECIFICATO') {
+        azioni.push(
+          'Ripetere immediatamente il campionamento nei punti positivi e nei terminali correlati al caso per conferma analitica.',
+          'Se la positività viene confermata, procedere alla revisione della valutazione del rischio e agli interventi correttivi/disinfezione tramite personale qualificato.'
+        );
+      } else if (conferma === 'confermato') {
+        azioni.push(
+          'Risultato confermato in presenza di casi: procedere alla revisione della valutazione del rischio.',
+          'Applicare idonee misure di controllo e bonifica dell\'impianto idrico tramite personale tecnico qualificato e ripetere i controlli post-intervento.'
+        );
+      } else {
+        azioni.push('Mantenere sorveglianza rafforzata a seguito di mancata conferma al ricampionamento, documentando l\'indagine sul caso.');
+      }
+    } else {
+      severita = 'ATTENZIONE';
+      if (presenzaCasi === 'NON_VERIFICATO') {
+        richiedeValutazioneManuale = true;
+        motivoValutazioneManuale =
+          motivoValutazioneManuale ||
+          'Fascia 101–1.000 UFC/L con stato "Presenza casi" non verificato: verificare in Sezione 7 (F6) o 8.8 se risultano casi clinici associati.';
+        avvertenze.push(motivoValutazioneManuale);
+      }
+      esitoInterpretazione =
+        'Fascia 101–1.000 UFC/L in assenza di casi: verificare se il risultato viene confermato da successive analisi e controllare le misure preventive di routine; in assenza di casi e criticità non è richiesta disinfezione sistematica immediata.';
+      azioni.push(
+        conferma === 'confermato'
+          ? 'Positività confermata tra 101 e 1.000 UFC/L in assenza di casi: verificare condizioni termiche, flussaggi e stato dei terminali ed eseguire un riesame della valutazione del rischio qualora la colonizzazione persista.'
+          : 'Programmare campionamento di conferma nei punti risultati positivi secondo la frequenza di sorveglianza.'
+      );
+      raccomandazioni.push(
+        'Verificare il rispetto delle temperature di esercizio (accumulo ACS ≥ 60 °C, erogazione/ricircolo ≥ 50 °C, AFS ≤ 20 °C), decalcificare i terminali ed eliminare eventuali ristagni.'
+      );
+    }
+  } else if (fascia === 'TRA_1001_10000') {
+    if (presenzaCasi === 'SI') {
+      severita = 'CRITICO';
+      sogliaSuperata = true;
+      esitoInterpretazione =
+        'Fascia 1.001–10.000 UFC/L in presenza di almeno un caso: è necessaria la disinfezione dell\'impianto, la revisione della valutazione del rischio e il controllo analitico di verifica.';
+      azioni.push(
+        'Attivare senza ritardo la disinfezione dell\'impianto idrico tramite personale qualificato.',
+        'Eseguire la revisione della valutazione del rischio (DVR Legionella / PSA) per individuare le cause della contaminazione.',
+        'Ripetere i campionamenti post-intervento per verificare l\'efficacia delle misure adottate.'
+      );
+    } else {
+      if (presenzaCasi === 'NON_VERIFICATO') {
+        richiedeValutazioneManuale = true;
+        motivoValutazioneManuale =
+          motivoValutazioneManuale ||
+          'Fascia 1.001–10.000 UFC/L con stato "Presenza casi" non verificato: Tabella 6 differenzia le azioni in base all\'assenza o presenza di casi.';
+        avvertenze.push(motivoValutazioneManuale);
+      }
+
+      if (exact20) {
+        richiedeValutazioneManuale = true;
+        severita = 'VALUTAZIONE_MANUALE';
+        motivoValutazioneManuale =
+          `Prevalenza esattamente pari al 20% (${positivesCount}/${validCount} campioni positivi) in fascia 1.001–10.000 UFC/L: la Tabella 6 LG 2015 distingue esclusivamente "< 20%" e "> 20%" e non classifica automaticamente la parità esatta al 20%. È richiesta valutazione tecnica del professionista.`;
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L (assenza di casi) con prevalenza esattamente pari al 20% (${positivesCount}/${validCount}): caso di confine che richiede valutazione manuale del professionista.`;
+        azioni.push(
+          'Valutazione manuale richiesta: stabilire se applicare in via cautelativa la disinfezione estesa dell\'impianto (> 20%) o il ricampionamento di conferma sui punti positivi (< 20%) con immediata revisione della valutazione del rischio.',
+          'Controllare le misure termiche, lo stato dei terminali e programmare campionamento di verifica.'
+        );
+      } else if (gt20) {
+        sogliaSuperata = true;
+        severita = 'CRITICO';
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L in assenza di casi con oltre il 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): è necessaria la disinfezione dell'impianto e la revisione della valutazione del rischio.`;
+        azioni.push(
+          'Eseguire la disinfezione dell\'impianto tramite personale tecnico qualificato.',
+          'Effettuare la revisione completa della valutazione del rischio e delle misure di controllo in atto.',
+          'Ripetere il campionamento a controllo dell\'efficacia degli interventi.'
+        );
+      } else if (lt20) {
+        severita = 'AZIONE_RICHIESTA';
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L in assenza di casi con meno del 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento almeno nei punti positivi; se confermato, eseguire revisione della valutazione del rischio e attuare le necessarie misure di controllo.`;
+        if (conferma === 'confermato') {
+          azioni.push(
+            'Risultato confermato su meno del 20% dei campioni: eseguire la revisione della valutazione del rischio per individuare le necessarie misure di controllo.',
+            'Applicare interventi correttivi mirati sui circuiti/terminali interessati (eventuale disinfezione mirata tramite personale qualificato) e ripetere il controllo analitico.'
+          );
+        } else {
+          azioni.push(
+            'Ripetere il campionamento almeno nei punti risultati positivi per confermare o escludere il risultato.',
+            'Qualora il risultato sia confermato, procedere alla revisione della valutazione del rischio e all\'applicazione delle necessarie misure di controllo.'
+          );
+        }
+      }
+    }
+  } else {
+    // OLTRE_10000
+    sogliaSuperata = true;
+    severita = 'CRITICO';
+    esitoInterpretazione =
+      'Concentrazione superiore a 10.000 UFC/L (sia in assenza che in presenza di casi): è necessaria la disinfezione immediata dell\'impianto e la revisione della valutazione del rischio.';
+    azioni.push(
+      'Eseguire immediatamente la disinfezione dell\'impianto e il risanamento/sostituzione dei terminali contaminati tramite personale qualificato.',
+      'Effettuare la revisione urgente della valutazione del rischio e individuare le cause strutturali/gestionali.',
+      'Ripetere il campionamento di controllo dopo la bonifica per verificare il rientro dei valori.'
+    );
+  }
+
+  return {
+    tabellaApplicata: 'TABELLA_6',
+    tabellaTitolo,
+    fasciaConcentrazione: fascia,
+    fasciaLabel,
+    concentrazioneMassimaRilevataUfcL: maxEffUfc,
+    numeroCampioniTotali: activeRows.length,
+    numeroCampioniValidi: validCount,
+    numeroCampioniInAttesa: inAttesa.length,
+    numeroCampioniPositivi: positivesCount,
+    percentualePositivita: perc,
+    presenzaCasi,
+    confermaRisultato: conferma,
+    sogliaPrevalenzaRiferimento: 20,
+    sogliaPrevalenzaSuperata: sogliaSuperata,
+    paritaEsattaSogliaPrevalenza: fascia === 'TRA_1001_10000' && presenzaCasi !== 'SI' ? exact20 : false,
+    richiedeValutazioneManuale,
+    motivoValutazioneManuale,
+    esitoInterpretazione,
+    severitaEsito: severita,
+    azioniControllo: azioni,
+    raccomandazioniTecniche: raccomandazioni,
+    avvertenze,
+    riferimentoNormativo: ref,
+    distribuzioneFasce
+  };
+}
+
+/**
+ * TABELLA 7 — Torri evaporative e condensatori evaporativi.
+ * Riferimento: Linee guida 7 maggio 2015, Pag. 37.
+ * Le indicazioni gestionali e di disinfezione sono espresse esclusivamente come indicazioni
+ * per personale qualificato, senza ricette, dosaggi o procedure chimiche operative.
+ */
+export function evaluateTable7(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
+  const tabellaTitolo = 'Tabella 7 — Torri evaporative e condensatori evaporativi';
+  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 7, pag. 37';
+  const activeRows = getActiveRows(input.rows);
+  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
+  const conferma = normalizeConfirmationArg(input.confermaRisultato);
+
+  const parsed = activeRows.map(parseLegionellaSampleReading);
+  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
+  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
+
+  const validCount = valid.length;
+  if (validCount === 0) {
+    return {
+      tabellaApplicata: 'TABELLA_7',
+      tabellaTitolo,
+      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
+      fasciaLabel: 'Nessun risultato analitico valido disponibile',
+      concentrazioneMassimaRilevataUfcL: null,
+      numeroCampioniTotali: activeRows.length,
+      numeroCampioniValidi: 0,
+      numeroCampioniInAttesa: inAttesa.length,
+      numeroCampioniPositivi: 0,
+      percentualePositivita: 0,
+      presenzaCasi,
+      confermaRisultato: conferma,
+      sogliaPrevalenzaSuperata: false,
+      richiedeValutazioneManuale: false,
+      esitoInterpretazione:
+        activeRows.length > 0
+          ? `Sono presenti ${activeRows.length} campioni su torri evaporative/condensatori in attesa di esito valido.`
+          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 7.',
+      severitaEsito: 'IN_ATTESA',
+      azioniControllo: [],
+      raccomandazioniTecniche: [
+        'Proseguire i controlli ordinari su trattamento biocida, anti-corrosione/antincrostante e registro manutenzione tramite personale qualificato.'
+      ],
+      avvertenze: [],
+      riferimentoNormativo: ref
+    };
+  }
+
+  let maxEffUfc: number | null = null;
+  let above1000Count = 0;
+  let hasQualitativeOnly = false;
+  const distribuzioneFasce: Record<Table7BandId, number> = {
+    SINO_1000: 0,
+    TRA_1001_10000: 0,
+    TRA_10001_100000: 0,
+    OLTRE_100000: 0,
+    NESSUN_CAMPIONE_VALIDO: 0
+  };
+
+  for (const p of valid) {
+    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
+      above1000Count++;
+      hasQualitativeOnly = true;
+      distribuzioneFasce.TRA_1001_10000++;
+      continue;
+    }
+    if (p.status === 'VALID_ND') {
+      distribuzioneFasce.SINO_1000++;
+      if (maxEffUfc === null) maxEffUfc = 0;
+      continue;
+    }
+    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
+      if (p.upperBoundUfcL <= 1000) {
+        distribuzioneFasce.SINO_1000++;
+      } else if (p.upperBoundUfcL <= 10000) {
+        distribuzioneFasce.TRA_1001_10000++;
+        above1000Count++;
+      } else if (p.upperBoundUfcL <= 100000) {
+        distribuzioneFasce.TRA_10001_100000++;
+        above1000Count++;
+      } else {
+        distribuzioneFasce.OLTRE_100000++;
+        above1000Count++;
+      }
+      continue;
+    }
+    const val = p.effectiveForBandUfcL ?? 0;
+    if (maxEffUfc === null || val > maxEffUfc) {
+      maxEffUfc = val;
+    }
+    if (val <= 1000) {
+      distribuzioneFasce.SINO_1000++;
+    } else if (val <= 10000) {
+      distribuzioneFasce.TRA_1001_10000++;
+      above1000Count++;
+    } else if (val <= 100000) {
+      distribuzioneFasce.TRA_10001_100000++;
+      above1000Count++;
+    } else {
+      distribuzioneFasce.OLTRE_100000++;
+      above1000Count++;
+    }
+  }
+
+  let fascia: Table7BandId = 'SINO_1000';
+  let fasciaLabel = 'Fino a 1.000 UFC/L';
+  if (distribuzioneFasce.OLTRE_100000 > 0) {
+    fascia = 'OLTRE_100000';
+    fasciaLabel = 'Oltre 100.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_10001_100000 > 0) {
+    fascia = 'TRA_10001_100000';
+    fasciaLabel = 'Da oltre 10.000 fino a 100.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
+    fascia = 'TRA_1001_10000';
+    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
+  }
+
+  const perc = Math.round((above1000Count / validCount) * 1000) / 10;
+  const azioni: string[] = [];
+  const raccomandazioni: string[] = [];
+  const avvertenze: string[] = [];
+  let esitoInterpretazione = '';
+  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
+  let sogliaSuperata = false;
+  const richiedeValutazioneManuale = hasQualitativeOnly;
+  const motivoValutazioneManuale: string | undefined = hasQualitativeOnly
+    ? 'Almeno un campione da torre evaporativa riporta esito positivo qualitativo senza valore numerico in UFC/L: inserire il valore quantitativo per applicare la fascia corretta di Tabella 7.'
+    : undefined;
+
+  if (inAttesa.length > 0) {
+    avvertenze.push(`${inAttesa.length} campione/i in attesa di esito.`);
+  }
+  if (motivoValutazioneManuale) {
+    avvertenze.push(motivoValutazioneManuale);
+  }
+  if (presenzaCasi === 'SI') {
+    avvertenze.push(
+      'Segnalata presenza di casi clinici: coordinare con l\'Autorità Sanitaria competente la valutazione epidemiologica dell\'area di ricaduta dell\'aerosol della torre/condensatore.'
+    );
+  }
+
+  if (fascia === 'SINO_1000') {
+    severita = 'CONFORME';
+    esitoInterpretazione =
+      'Concentrazione fino a 1.000 UFC/L: sistema sotto controllo secondo Tabella 7 LG 2015.';
+    raccomandazioni.push(
+      'Proseguire il normale programma di manutenzione ordinaria, controllo dei parametri chimico-fisici e gestione del programma di trattamento affidato a personale qualificato.'
+    );
+  } else if (fascia === 'TRA_1001_10000') {
+    sogliaSuperata = true;
+    severita = 'ATTENZIONE';
+    esitoInterpretazione =
+      'Fascia 1.001–10.000 UFC/L (Tabella 7): effettuare il ricampionamento dell\'acqua e la verifica delle procedure di manutenzione e trattamento dell\'impianto tramite personale qualificato.';
+    azioni.push(
+      'Ripetere il campionamento dell\'acqua della torre/condensatore per verifica di conferma.',
+      'Verificare il programma di gestione, lo stato dei separatori di gocce, la pulizia meccanica e il funzionamento del trattamento tramite personale qualificato.',
+      'Se la carica persiste nella fascia al ricampionamento, eseguire revisione della valutazione del rischio e adeguamento delle misure di controllo mediante personale qualificato.'
+    );
+  } else if (fascia === 'TRA_10001_100000') {
+    sogliaSuperata = true;
+    severita = 'AZIONE_RICHIESTA';
+    esitoInterpretazione =
+      'Fascia > 10.000–100.000 UFC/L (Tabella 7): effettuare ricampionamento immediato di conferma, revisione della valutazione del rischio e interventi correttivi/sanificazione tramite personale qualificato.';
+    azioni.push(
+      'Eseguire ricampionamento immediato di conferma e verifica approfondita dell\'efficacia del sistema di controllo e trattamento.',
+      'Affidare a personale qualificato l\'intervento di disinfezione/sanificazione della torre o del condensatore evaporativo e la verifica delle procedure gestionali.',
+      'Procedere alla revisione della valutazione del rischio dell\'impianto e ripetere il controllo analitico al termine dell\'intervento.'
+    );
+  } else {
+    // OLTRE_100000
+    sogliaSuperata = true;
+    severita = 'CRITICO';
+    esitoInterpretazione =
+      'Concentrazione oltre 100.000 UFC/L (Tabella 7): fermo immediato dell\'impianto, pulizia e disinfezione straordinaria affidate a personale qualificato e revisione della valutazione del rischio; riavvio consentito solo al ripristino con esito < 1.000 UFC/L.';
+    azioni.push(
+      'Disporre l\'arresto immediato dell\'impianto (fermo ventilatori e sospensione della dispersione di aerosol).',
+      'Affidare a personale qualificato la pulizia meccanica e la disinfezione straordinaria della torre/condensatore, senza applicazione di procedure improvvisate.',
+      'Eseguire la revisione completa della valutazione del rischio e del programma di controllo.',
+      'Ripristinare l\'esercizio solo al raggiungimento di risultati analitici < 1.000 UFC/L, eseguendo successivamente controlli a 48 ore, 1 mese, 3 mesi e 6 mesi.'
+    );
+  }
+
+  return {
+    tabellaApplicata: 'TABELLA_7',
+    tabellaTitolo,
+    fasciaConcentrazione: fascia,
+    fasciaLabel,
+    concentrazioneMassimaRilevataUfcL: maxEffUfc,
+    numeroCampioniTotali: activeRows.length,
+    numeroCampioniValidi: validCount,
+    numeroCampioniInAttesa: inAttesa.length,
+    numeroCampioniPositivi: above1000Count,
+    percentualePositivita: perc,
+    presenzaCasi,
+    confermaRisultato: conferma,
+    sogliaPrevalenzaSuperata: sogliaSuperata,
+    richiedeValutazioneManuale,
+    motivoValutazioneManuale,
+    esitoInterpretazione,
+    severitaEsito: severita,
+    azioniControllo: azioni,
+    raccomandazioniTecniche: raccomandazioni,
+    avvertenze,
+    riferimentoNormativo: ref,
+    distribuzioneFasce
+  };
+}
+
+/**
+ * TABELLA 8 — Vasche per idromassaggio.
+ * Riferimento: Linee guida 7 maggio 2015, Pag. 39.
+ * Separa esplicitamente: verifica misure di controllo, ricampionamento,
+ * revisione valutazione, sospensione utilizzo e gestione da personale qualificato.
+ * Non inserisce dosaggi, concentrazioni operative o sequenze di trattamento chimico.
+ */
+export function evaluateTable8(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
+  const tabellaTitolo = 'Tabella 8 — Vasche per idromassaggio';
+  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 8, pag. 39';
+  const activeRows = getActiveRows(input.rows);
+  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
+  const conferma = normalizeConfirmationArg(input.confermaRisultato);
+
+  const parsed = activeRows.map(parseLegionellaSampleReading);
+  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
+  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
+
+  const validCount = valid.length;
+  if (validCount === 0) {
+    const emptyDettaglio: Table8SeparatedActions = {
+      verificaMisureControllo: [
+        'Mantenere il programma ordinario di verifica filtrazione, ricambio idrico e controllo dei parametri da parte di personale qualificato.'
+      ],
+      necessitaRicampionamento: {
+        richiesto: false,
+        dettaglio: 'In attesa dei rapporti di prova analitici per valutare la necessità di ricampionamento.'
+      },
+      necessitaRevisioneValutazione: {
+        richiesto: false,
+        dettaglio: 'Da determinare ad acquisizione dei risultati.'
+      },
+      sospensioneUtilizzoGestioneQualificata: {
+        richiestaSospensioneImmediata: false,
+        dettaglio: 'Verificare l\'idoneità all\'esercizio in base alle verifiche manutentive e igienico-sanitarie in attesa dei referti.'
+      }
+    };
+    return {
+      tabellaApplicata: 'TABELLA_8',
+      tabellaTitolo,
+      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
+      fasciaLabel: 'Nessun risultato analitico valido disponibile',
+      concentrazioneMassimaRilevataUfcL: null,
+      numeroCampioniTotali: activeRows.length,
+      numeroCampioniValidi: 0,
+      numeroCampioniInAttesa: inAttesa.length,
+      numeroCampioniPositivi: 0,
+      percentualePositivita: 0,
+      presenzaCasi,
+      confermaRisultato: conferma,
+      sogliaPrevalenzaSuperata: false,
+      richiedeValutazioneManuale: false,
+      esitoInterpretazione:
+        activeRows.length > 0
+          ? `Sono presenti ${activeRows.length} campioni per vasca idromassaggio in attesa di referto valido.`
+          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 8.',
+      severitaEsito: 'IN_ATTESA',
+      azioniControllo: [],
+      raccomandazioniTecniche: [],
+      avvertenze: [],
+      riferimentoNormativo: ref,
+      vascaDettaglio: emptyDettaglio
+    };
+  }
+
+  let maxEffUfc: number | null = null;
+  let positivesCount = 0;
+  let hasQualitativeOnly = false;
+  const distribuzioneFasce: Record<Table8BandId, number> = {
+    SINO_100: 0,
+    TRA_101_1000: 0,
+    OLTRE_1000: 0,
+    NESSUN_CAMPIONE_VALIDO: 0
+  };
+
+  for (const p of valid) {
+    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
+      positivesCount++;
+      hasQualitativeOnly = true;
+      distribuzioneFasce.TRA_101_1000++;
+      continue;
+    }
+    if (p.status === 'VALID_ND') {
+      distribuzioneFasce.SINO_100++;
+      if (maxEffUfc === null) maxEffUfc = 0;
+      continue;
+    }
+    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
+      if (p.upperBoundUfcL <= 100) {
+        distribuzioneFasce.SINO_100++;
+      } else if (p.upperBoundUfcL <= 1000) {
+        distribuzioneFasce.TRA_101_1000++;
+        positivesCount++;
+      } else {
+        distribuzioneFasce.OLTRE_1000++;
+        positivesCount++;
+      }
+      continue;
+    }
+    const val = p.effectiveForBandUfcL ?? 0;
+    if (maxEffUfc === null || val > maxEffUfc) {
+      maxEffUfc = val;
+    }
+    if (val <= 100) {
+      distribuzioneFasce.SINO_100++;
+    } else if (val <= 1000) {
+      distribuzioneFasce.TRA_101_1000++;
+      positivesCount++;
+    } else {
+      distribuzioneFasce.OLTRE_1000++;
+      positivesCount++;
+    }
+  }
+
+  let fascia: Table8BandId = 'SINO_100';
+  let fasciaLabel = 'Fino a 100 UFC/L';
+  if (distribuzioneFasce.OLTRE_1000 > 0) {
+    fascia = 'OLTRE_1000';
+    fasciaLabel = 'Oltre 1.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
+    fascia = 'TRA_101_1000';
+    fasciaLabel = 'Da 101 a 1.000 UFC/L';
+  }
+
+  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
+  const avvertenze: string[] = [];
+  const richiedeValutazioneManuale = hasQualitativeOnly;
+  const motivoValutazioneManuale: string | undefined = hasQualitativeOnly
+    ? 'Almeno un campione da vasca idromassaggio riporta positività qualitativa senza concentrazione numerica: verificare il referto per confermare l\'eventuale superamento di 1.000 UFC/L.'
+    : undefined;
+
+  if (inAttesa.length > 0) {
+    avvertenze.push(`${inAttesa.length} campione/i in attesa di esito.`);
+  }
+  if (motivoValutazioneManuale) {
+    avvertenze.push(motivoValutazioneManuale);
+  }
+  if (presenzaCasi === 'SI' && fascia !== 'OLTRE_1000') {
+    avvertenze.push(
+      'Segnalata presenza di casi associati alla struttura: valutare in via cautelativa con l\'Autorità Sanitaria e personale qualificato la sospensione temporanea della vasca anche sotto 1.000 UFC/L.'
+    );
+  }
+
+  let vascaDettaglio: Table8SeparatedActions;
+  let severita: AnalyticalTableEvaluation['severitaEsito'];
+  let esitoInterpretazione = '';
+  let sogliaSuperata = false;
+  const azioni: string[] = [];
+  const raccomandazioni: string[] = [];
+
+  if (fascia === 'SINO_100') {
+    severita = 'CONFORME';
+    esitoInterpretazione =
+      'Concentrazione fino a 100 UFC/L (Tabella 8): vasca sotto controllo; proseguire il normale esercizio e le misure di sorveglianza ordinaria.';
+    vascaDettaglio = {
+      verificaMisureControllo: [
+        'Proseguire il programma ordinario di filtrazione, ricambio dell\'acqua e mantenimento delle condizioni di controllo tramite personale qualificato.'
+      ],
+      necessitaRicampionamento: {
+        richiesto: false,
+        dettaglio: 'Nessun ricampionamento straordinario richiesto; mantenere la frequenza periodica di autocontrollo.'
+      },
+      necessitaRevisioneValutazione: {
+        richiesto: false,
+        dettaglio: 'Nessuna revisione straordinaria della valutazione del rischio richiesta in assenza di criticità gestionali o casi clinici.'
+      },
+      sospensioneUtilizzoGestioneQualificata: {
+        richiestaSospensioneImmediata: false,
+        dettaglio: 'Esercizio consentito nelle normali condizioni di sorveglianza e manutenzione da parte di personale qualificato.'
+      }
+    };
+    raccomandazioni.push(...vascaDettaglio.verificaMisureControllo);
+  } else if (fascia === 'TRA_101_1000') {
+    sogliaSuperata = true;
+    severita = 'AZIONE_RICHIESTA';
+    esitoInterpretazione =
+      'Fascia 101–1.000 UFC/L in vasca idromassaggio (Tabella 8): verificare le misure di controllo, eseguire svuotamento/pulizia/sanificazione tramite personale qualificato, effettuare ricampionamento e rivedere la valutazione del rischio se persistente.';
+    vascaDettaglio = {
+      verificaMisureControllo: [
+        'Verificare l\'efficacia delle misure di controllo, lo stato di filtri/tubazioni e la corretta gestione del ricambio idrico e del trattamento tramite personale qualificato.',
+        'Eseguire lo svuotamento della vasca, la pulizia accurata e l\'intervento di sanificazione dei circuiti affidandone modalità e tempi esclusivamente a personale tecnico qualificato.'
+      ],
+      necessitaRicampionamento: {
+        richiesto: true,
+        dettaglio: 'Ricampionamento obbligatorio dell\'acqua della vasca per verificare il rientro entro la soglia ≤ 100 UFC/L dopo il ripristino.'
+      },
+      necessitaRevisioneValutazione: {
+        richiesto: true,
+        dettaglio: 'Revisione della valutazione del rischio necessaria qualora il superamento sia confermato o ricorrente al ricampionamento.'
+      },
+      sospensioneUtilizzoGestioneQualificata: {
+        richiestaSospensioneImmediata: false,
+        condizioniRiapertura: 'Riprendere il normale esercizio a valle dell\'intervento di pulizia/ripristino condotto da personale qualificato e con ricampionamento di verifica.',
+        dettaglio: 'Interdire l\'accesso agli utenti durante le fasi tecniche di svuotamento e ripristino; tutte le attività operative sono riservate a personale qualificato.'
+      }
+    };
+    azioni.push(
+      ...vascaDettaglio.verificaMisureControllo,
+      vascaDettaglio.necessitaRicampionamento.dettaglio,
+      vascaDettaglio.necessitaRevisioneValutazione.dettaglio
+    );
+  } else {
+    // OLTRE_1000
+    sogliaSuperata = true;
+    severita = 'CRITICO';
+    esitoInterpretazione =
+      'Concentrazione oltre 1.000 UFC/L in vasca idromassaggio (Tabella 8): sospensione immediata dell\'utilizzo della vasca, verifica misure di controllo, bonifica straordinaria da parte di personale qualificato, revisione della valutazione del rischio e ricampionamento prima della riapertura.';
+    vascaDettaglio = {
+      verificaMisureControllo: [
+        'Verificare integralmente il sistema di filtrazione, le linee di ricircolo/insufflazione aria, l\'eventuale formazione di biofilm e l\'idoneità del programma di trattamento mediante personale qualificato.',
+        'Eseguire svuotamento completo, pulizia meccanica accurata e disinfezione straordinaria della vasca e dei relativi circuiti esclusivamente a cura di personale tecnico qualificato.'
+      ],
+      necessitaRicampionamento: {
+        richiesto: true,
+        dettaglio: 'Ricampionamento obbligatorio di verifica post-intervento prima della riapertura e successivo monitoraggio ravvicinato di conferma.'
+      },
+      necessitaRevisioneValutazione: {
+        richiesto: true,
+        dettaglio: 'Revisione immediata della valutazione del rischio e aggiornamento delle procedure operative della vasca.'
+      },
+      sospensioneUtilizzoGestioneQualificata: {
+        richiestaSospensioneImmediata: true,
+        condizioniRiapertura:
+          'Riapertura subordinata ad intervento completato da personale qualificato, revisione soddisfacente della valutazione del rischio ed esito analitico < 100 UFC/L.',
+        dettaglio:
+          'SOSPENSIONE IMMEDIATA DELL\'UTILIZZO (chiusura della vasca all\'utenza) e gestione completa da parte di personale qualificato fino a revisione soddisfacente della valutazione del rischio ed esito analitico conforme (< 100 UFC/L).'
+      }
+    };
+    azioni.push(
+      vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio,
+      ...vascaDettaglio.verificaMisureControllo,
+      vascaDettaglio.necessitaRevisioneValutazione.dettaglio,
+      vascaDettaglio.necessitaRicampionamento.dettaglio
+    );
+  }
+
+  return {
+    tabellaApplicata: 'TABELLA_8',
+    tabellaTitolo,
+    fasciaConcentrazione: fascia,
+    fasciaLabel,
+    concentrazioneMassimaRilevataUfcL: maxEffUfc,
+    numeroCampioniTotali: activeRows.length,
+    numeroCampioniValidi: validCount,
+    numeroCampioniInAttesa: inAttesa.length,
+    numeroCampioniPositivi: positivesCount,
+    percentualePositivita: perc,
+    presenzaCasi,
+    confermaRisultato: conferma,
+    sogliaPrevalenzaSuperata: sogliaSuperata,
+    richiedeValutazioneManuale,
+    motivoValutazioneManuale,
+    esitoInterpretazione,
+    severitaEsito: severita,
+    azioniControllo: azioni,
+    raccomandazioniTecniche: raccomandazioni,
+    avvertenze,
+    riferimentoNormativo: ref,
+    vascaDettaglio,
+    distribuzioneFasce
+  };
+}
+
+/**
+ * TABELLA 11 — Impianti idrici in strutture nosocomiali / sanitarie.
+ * Riferimento: Linee guida 7 maggio 2015, Pag. 47.
+ * NOTA NORMATIVA: sono esclusi i reparti ospedalieri con pazienti a rischio molto elevato
+ * e le vasche per parto in acqua (valutati con evaluateCriticalWardAndWaterBirth).
+ */
+export function evaluateTable11(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
+  const tabellaTitolo = 'Tabella 11 — Impianti idrici in strutture nosocomiali / sanitarie';
+  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 11, pag. 47';
+  const activeRows = getActiveRows(input.rows);
+  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
+  const conferma = normalizeConfirmationArg(input.confermaRisultato);
+
+  const parsed = activeRows.map(parseLegionellaSampleReading);
+  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
+  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
+
+  const validCount = valid.length;
+  if (validCount === 0) {
+    return {
+      tabellaApplicata: 'TABELLA_11',
+      tabellaTitolo,
+      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
+      fasciaLabel: 'Nessun risultato analitico valido disponibile',
+      concentrazioneMassimaRilevataUfcL: null,
+      numeroCampioniTotali: activeRows.length,
+      numeroCampioniValidi: 0,
+      numeroCampioniInAttesa: inAttesa.length,
+      numeroCampioniPositivi: 0,
+      percentualePositivita: 0,
+      presenzaCasi,
+      confermaRisultato: conferma,
+      sogliaPrevalenzaSuperata: false,
+      richiedeValutazioneManuale: false,
+      esitoInterpretazione:
+        activeRows.length > 0
+          ? `Sono presenti ${activeRows.length} punti di prelievo in struttura sanitaria in attesa di esito valido.`
+          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 11.',
+      severitaEsito: 'IN_ATTESA',
+      azioniControllo: [],
+      raccomandazioniTecniche: [
+        'Mantenere il monitoraggio di temperatura/disinfezione e il protocollo di sorveglianza sanitaria in attesa dei referti.'
+      ],
+      avvertenze: [
+        'Esclusione normativa LG 2015 (pag. 46): la Tabella 11 non si applica ai reparti con pazienti a rischio molto elevato né alle vasche per parto in acqua (< LoD).'
+      ],
+      riferimentoNormativo: ref
+    };
+  }
+
+  let maxEffUfc: number | null = null;
+  let positivesCount = 0;
+  let hasQualitativeOnly = false;
+  const distribuzioneFasce: Record<Table11BandId, number> = {
+    SINO_100: 0,
+    TRA_101_1000: 0,
+    TRA_1001_10000: 0,
+    OLTRE_10000: 0,
+    NESSUN_CAMPIONE_VALIDO: 0
+  };
+
+  for (const p of valid) {
+    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
+      positivesCount++;
+      hasQualitativeOnly = true;
+      distribuzioneFasce.TRA_101_1000++;
+      continue;
+    }
+    if (p.status === 'VALID_ND') {
+      distribuzioneFasce.SINO_100++;
+      if (maxEffUfc === null) maxEffUfc = 0;
+      continue;
+    }
+    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
+      if (p.upperBoundUfcL <= 100) {
+        distribuzioneFasce.SINO_100++;
+      } else if (p.upperBoundUfcL <= 1000) {
+        distribuzioneFasce.TRA_101_1000++;
+        positivesCount++;
+      } else if (p.upperBoundUfcL <= 10000) {
+        distribuzioneFasce.TRA_1001_10000++;
+        positivesCount++;
+      } else {
+        distribuzioneFasce.OLTRE_10000++;
+        positivesCount++;
+      }
+      continue;
+    }
+    const val = p.effectiveForBandUfcL ?? 0;
+    if (maxEffUfc === null || val > maxEffUfc) {
+      maxEffUfc = val;
+    }
+    if (val <= 100) {
+      distribuzioneFasce.SINO_100++;
+    } else if (val <= 1000) {
+      distribuzioneFasce.TRA_101_1000++;
+      positivesCount++;
+    } else if (val <= 10000) {
+      distribuzioneFasce.TRA_1001_10000++;
+      positivesCount++;
+    } else {
+      distribuzioneFasce.OLTRE_10000++;
+      positivesCount++;
+    }
+  }
+
+  let fascia: Table11BandId = 'SINO_100';
+  let fasciaLabel = 'Fino a 100 UFC/L';
+  if (distribuzioneFasce.OLTRE_10000 > 0) {
+    fascia = 'OLTRE_10000';
+    fasciaLabel = 'Oltre 10.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
+    fascia = 'TRA_1001_10000';
+    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
+  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
+    fascia = 'TRA_101_1000';
+    fasciaLabel = 'Da 101 a 1.000 UFC/L';
+  }
+
+  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
+  // Confronti esatti senza arrotondamenti: 30% = 3/10, 20% = 1/5
+  const exact30 = positivesCount * 10 === 3 * validCount;
+  const gt30 = positivesCount * 10 > 3 * validCount;
+  const lt30 = positivesCount * 10 < 3 * validCount;
+  const exact20 = positivesCount * 5 === validCount;
+  const gt20 = positivesCount * 5 > validCount;
+  const lt20 = positivesCount * 5 < validCount;
+
+  const azioni: string[] = [];
+  const raccomandazioni: string[] = [];
+  const avvertenze: string[] = [
+    'Esclusione normativa LG 2015 (pag. 46): i reparti ospedalieri con pazienti a rischio molto elevato e le vasche per parto in acqua sono esclusi dalla Tabella 11 (richiesta assenza < LoD).'
+  ];
+
+  let sogliaRiferimento: number | undefined;
+  let sogliaSuperata = false;
+  let paritaEsatta = false;
+  let richiedeValutazioneManuale = false;
+  let motivoValutazioneManuale: string | undefined;
+  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
+  let esitoInterpretazione = '';
+
+  if (inAttesa.length > 0) {
+    avvertenze.push(`${inAttesa.length} campione/i in attesa di referto esclusi dal denominatore di prevalenza.`);
+  }
+  if (hasQualitativeOnly) {
+    richiedeValutazioneManuale = true;
+    motivoValutazioneManuale =
+      'Almeno un campione riporta positività qualitativa senza valore numerico in UFC/L: inserire il risultato quantitativo per applicare le fasce della Tabella 11.';
+    avvertenze.push(motivoValutazioneManuale);
+  }
+  if (conferma === 'non_confermato' && fascia !== 'SINO_100') {
+    avvertenze.push(
+      'Segnalato esito "Non confermato al ricampionamento": verificare con CIO/Direzione Sanitaria il mantenimento della sorveglianza potenziata.'
+    );
+  }
+
+  if (fascia === 'SINO_100') {
+    if (presenzaCasi === 'SI') {
+      severita = 'ATTENZIONE';
+      esitoInterpretazione =
+        'Concentrazioni fino a 100 UFC/L in struttura sanitaria ma in presenza di almeno un caso nosocomiale segnalato: attivare verifica epidemiologica/ambientale sui terminali e sorveglianza clinica secondo protocollo sanitario.';
+      azioni.push(
+        'Eseguire ricampionamento mirato sui terminali utilizzati dal paziente ed eventuale controllo sui punti a rischio molto elevato (< LoD).',
+        'Valutare con il CIO / Direzione Sanitaria l\'eventuale aggiornamento della valutazione del rischio.'
+      );
+    } else {
+      severita = 'CONFORME';
+      esitoInterpretazione =
+        'Concentrazioni fino a 100 UFC/L in assenza di casi (reparti non molto critici): nessun intervento specifico di bonifica richiesto dalla Tabella 11.';
+      raccomandazioni.push(
+        'Mantenere il programma di sorveglianza ordinaria (controllo temperature, flussaggio e verifica disinfezione in continuo ove presente).'
+      );
+    }
+  } else if (fascia === 'TRA_101_1000') {
+    sogliaRiferimento = 30;
+    if (presenzaCasi === 'SI') {
+      sogliaSuperata = true;
+      severita = 'CRITICO';
+      esitoInterpretazione =
+        'Fascia 101–1.000 UFC/L in struttura sanitaria con presenza di casi: richiesta disinfezione dell\'impianto, revisione della valutazione del rischio e sorveglianza clinica.';
+      azioni.push(
+        'Attivare misure immediate di disinfezione e protezione sui terminali esposti (inclusa valutazione filtri terminali 0,2 µm da parte di CIO/Direzione Sanitaria).',
+        'Procedere alla revisione della valutazione del rischio della struttura sanitaria.',
+        'Attivare/mantenere sorveglianza clinica sui pazienti e ricampionamento post-bonifica.'
+      );
+    } else {
+      if (presenzaCasi === 'NON_VERIFICATO') {
+        richiedeValutazioneManuale = true;
+        motivoValutazioneManuale =
+          motivoValutazioneManuale ||
+          'Fascia 101–1.000 UFC/L (Tabella 11) con stato "Presenza casi" non verificato: accertare l\'assenza o presenza di casi nosocomiali.';
+        avvertenze.push(motivoValutazioneManuale);
+      }
+
+      if (exact30) {
+        paritaEsatta = true;
+        richiedeValutazioneManuale = true;
+        severita = 'VALUTAZIONE_MANUALE';
+        motivoValutazioneManuale =
+          `Prevalenza esattamente pari al 30% (${positivesCount}/${validCount} campioni positivi) in fascia 101–1.000 UFC/L (Tabella 11): le Linee Guida 2015 distinguono "< 30%" e "> 30%" senza assegnare automaticamente il valore esatto 30%. È richiesta decisione congiunta di professionista, CIO e Direzione Sanitaria.`;
+        esitoInterpretazione =
+          `Fascia 101–1.000 UFC/L in assenza di casi con prevalenza esattamente pari al 30% (${positivesCount}/${validCount}): richiesta valutazione manuale tecnico-sanitaria.`;
+        azioni.push(
+          'Ripetere immediatamente il campionamento per conferma analitica.',
+          'Valutazione manuale richiesta (soglia 30%): decidere con il CIO / Direzione Sanitaria l\'attivazione immediata della disinfezione estesa e della revisione del DVR/PSA.'
+        );
+      } else if (gt30) {
+        sogliaSuperata = true;
+        severita = conferma === 'non_confermato' ? 'ATTENZIONE' : 'AZIONE_RICHIESTA';
+        esitoInterpretazione =
+          `Fascia 101–1.000 UFC/L in assenza di casi con oltre il 30% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento; se il risultato è confermato, eseguire disinfezione dell'impianto e revisione della valutazione del rischio.`;
+        if (conferma === 'confermato') {
+          severita = 'CRITICO';
+          azioni.push(
+            'Risultato confermato su oltre il 30% dei campioni: eseguire la disinfezione dell\'impianto tramite personale tecnico qualificato.',
+            'Procedere alla revisione della valutazione del rischio (PSA/DVR sanitario).',
+            'Ripetere il campionamento di controllo al termine delle operazioni di bonifica.'
+          );
+        } else {
+          azioni.push(
+            'Ripetere il campionamento su punti rappresentativi/positivi per verificare la conferma del risultato.',
+            'Se il superamento è confermato, procedere alla disinfezione dell\'impianto e alla revisione della valutazione del rischio.'
+          );
+        }
+      } else if (lt30) {
+        severita = 'ATTENZIONE';
+        esitoInterpretazione =
+          `Fascia 101–1.000 UFC/L in assenza di casi con meno del 30% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento almeno nei punti positivi; se confermato, adottare idonee misure di controllo.`;
+        if (conferma === 'confermato') {
+          azioni.push(
+            'Risultato confermato su meno del 30% dei campioni: adottare idonee misure di controllo (bonifica mirata punti positivi, verifica termica/biocida, flussaggi) e monitorare l\'andamento.'
+          );
+        } else {
+          azioni.push(
+            'Ripetere il campionamento almeno nei punti risultati positivi per conferma del dato analitico.',
+            'Qualora confermato, applicare le misure correttive mirate definite con il CIO/responsabile impianto.'
+          );
+        }
+      }
+    }
+  } else if (fascia === 'TRA_1001_10000') {
+    sogliaRiferimento = 20;
+    if (presenzaCasi === 'SI') {
+      sogliaSuperata = true;
+      severita = 'CRITICO';
+      esitoInterpretazione =
+        'Fascia 1.001–10.000 UFC/L in struttura sanitaria con presenza di casi: disinfezione immediata, revisione della valutazione del rischio, sorveglianza clinica e divieto/restrizione aerosol (docce).';
+      azioni.push(
+        'Eseguire la disinfezione immediata dell\'impianto tramite personale qualificato e ripetere il campionamento di controllo.',
+        'Attivare o intensificare la sorveglianza clinica nei reparti coinvolti.',
+        'Evitare l\'uso di docce o dispositivi generanti aerosol (ovvero installare filtrazione terminale assoluta secondo disposizione sanitaria) fino al rientro dei valori.',
+        'Eseguire la revisione della valutazione del rischio.'
+      );
+    } else {
+      if (presenzaCasi === 'NON_VERIFICATO') {
+        richiedeValutazioneManuale = true;
+        motivoValutazioneManuale =
+          motivoValutazioneManuale ||
+          'Fascia 1.001–10.000 UFC/L (Tabella 11) con stato "Presenza casi" non verificato: verificare in Sezione 7/8.8 l\'eventuale presenza di casi nosocomiali.';
+        avvertenze.push(motivoValutazioneManuale);
+      }
+
+      if (exact20) {
+        paritaEsatta = true;
+        richiedeValutazioneManuale = true;
+        severita = 'VALUTAZIONE_MANUALE';
+        motivoValutazioneManuale =
+          `Prevalenza esattamente pari al 20% (${positivesCount}/${validCount} campioni positivi) in fascia 1.001–10.000 UFC/L (Tabella 11): la linea guida distingue "< 20%" e "> 20%" senza classificare automaticamente la parità esatta. Richiesta decisione tecnica e sanitaria (CIO/Direzione Sanitaria).`;
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L in assenza di casi con prevalenza esattamente pari al 20% (${positivesCount}/${validCount}): valutazione manuale richiesta.`;
+        azioni.push(
+          'Valutazione manuale richiesta sulla soglia del 20% (CIO / Direzione Sanitaria / Professionista).',
+          'In via cautelativa: eseguire ricampionamento immediato di conferma, disporre la disinfezione/revisione VR se la contaminazione risulta sistemica, attivare sorveglianza clinica e valutare restrizioni sulle docce.'
+        );
+      } else if (gt20) {
+        sogliaSuperata = true;
+        severita = 'CRITICO';
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L in assenza di casi con oltre il 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): disinfezione dell'impianto, revisione della valutazione del rischio, sorveglianza clinica e sospensione/cautela su docce e aerosol.`;
+        azioni.push(
+          'Eseguire la disinfezione dell\'impianto idrico tramite personale qualificato e ripetere il campionamento di controllo.',
+          'Effettuare la revisione urgente della valutazione del rischio.',
+          'Attivare la sorveglianza clinica sui pazienti dei reparti esposti.',
+          'Sospendere l\'uso di docce o pratiche che generano aerosol (salvo installazione di idonei filtri terminali approvati dal CIO) fino a verifica del rientro analitico.'
+        );
+      } else if (lt20) {
+        severita = conferma === 'confermato' ? 'CRITICO' : 'AZIONE_RICHIESTA';
+        sogliaSuperata = conferma === 'confermato';
+        esitoInterpretazione =
+          `Fascia 1.001–10.000 UFC/L in assenza di casi con meno del 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento per conferma; se confermato, eseguire disinfezione e revisione della valutazione del rischio.`;
+        if (conferma === 'confermato') {
+          azioni.push(
+            'Risultato confermato su meno del 20% dei campioni: procedere alla disinfezione dell\'impianto/settore interessato tramite personale qualificato.',
+            'Eseguire la revisione della valutazione del rischio e verificare con ricampionamento l\'efficacia dell\'intervento.',
+            'Valutare misure di protezione cautelativa sull\'erogazione ad aerosol (docce) nei locali risultati positivi fino a negativizzazione.'
+          );
+        } else {
+          azioni.push(
+            'Ripetere immediatamente il campionamento per confermare la colonizzazione nella fascia 1.001–10.000 UFC/L.',
+            'Se il dato viene confermato, eseguire disinfezione e revisione della valutazione del rischio.'
+          );
+        }
+      }
+    }
+  } else {
+    // OLTRE_10000
+    sogliaSuperata = true;
+    severita = 'CRITICO';
+    esitoInterpretazione =
+      'Concentrazione oltre 10.000 UFC/L in struttura sanitaria (sia in assenza che in presenza di casi): disinfezione immediata, revisione urgente della valutazione del rischio, sorveglianza clinica e blocco dell\'esposizione ad aerosol (docce/abluzioni).';
+    azioni.push(
+      'Attivare immediatamente la disinfezione dell\'impianto tramite personale qualificato e ripetere i campionamenti post-bonifica.',
+      'Eseguire la revisione urgente della valutazione del rischio e dell\'assetto impiantistico.',
+      'Attivare la sorveglianza clinica attiva nei reparti interessati.',
+      'Vietare l\'utilizzo di docce e terminali generanti aerosol (o installare idonei filtri terminali 0,2 µm su indicazione della Direzione Sanitaria) fino a esito conforme di verifica.'
+    );
+  }
+
+  return {
+    tabellaApplicata: 'TABELLA_11',
+    tabellaTitolo,
+    fasciaConcentrazione: fascia,
+    fasciaLabel,
+    concentrazioneMassimaRilevataUfcL: maxEffUfc,
+    numeroCampioniTotali: activeRows.length,
+    numeroCampioniValidi: validCount,
+    numeroCampioniInAttesa: inAttesa.length,
+    numeroCampioniPositivi: positivesCount,
+    percentualePositivita: perc,
+    presenzaCasi,
+    confermaRisultato: conferma,
+    sogliaPrevalenzaRiferimento: sogliaRiferimento,
+    sogliaPrevalenzaSuperata: sogliaSuperata,
+    paritaEsattaSogliaPrevalenza: paritaEsatta,
+    richiedeValutazioneManuale,
+    motivoValutazioneManuale,
+    esitoInterpretazione,
+    severitaEsito: severita,
+    azioniControllo: azioni,
+    raccomandazioniTecniche: raccomandazioni,
+    avvertenze,
+    riferimentoNormativo: ref,
+    distribuzioneFasce
+  };
+}
+
+/**
+ * ESCLUSIONE TABELLA 11 — Reparti ospedalieri con pazienti a rischio molto elevato
+ * e vasche per parto in acqua.
+ * Riferimento: Linee guida 7 maggio 2015, Pag. 46 e Pag. 48.
+ * Criterio: assenza di Legionella inferiore al limite di rilevabilità del metodo analitico normato
+ * (< LoD, e comunque sempre < 100 UFC/L), non assimilabile a una generica tolleranza di 100 UFC/L.
+ */
+export function evaluateCriticalWardAndWaterBirth(
+  input: AnalyticalEvaluationInput
+): AnalyticalTableEvaluation {
+  const tabellaTitolo = 'Esclusione Tabella 11 — Reparti a rischio molto elevato e vasche parto in acqua';
+  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Esclusione Tabella 11, pag. 46 e pag. 48';
+  const activeRows = getActiveRows(input.rows);
+  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
+  const conferma = normalizeConfirmationArg(input.confermaRisultato);
+  const globalLod =
+    typeof input.metodoLoDUfcL === 'number' && Number.isFinite(input.metodoLoDUfcL) && input.metodoLoDUfcL > 0
+      ? Math.round(input.metodoLoDUfcL)
+      : null;
+
+  const parsed = activeRows.map(parseLegionellaSampleReading);
+  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
+  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
+  const validCount = valid.length;
+
+  if (validCount === 0) {
+    return {
+      tabellaApplicata: 'CRITICI_PARTO_ACQUA',
+      tabellaTitolo,
+      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
+      fasciaLabel: 'Nessun risultato analitico valido disponibile',
+      concentrazioneMassimaRilevataUfcL: null,
+      numeroCampioniTotali: activeRows.length,
+      numeroCampioniValidi: 0,
+      numeroCampioniInAttesa: inAttesa.length,
+      numeroCampioniPositivi: 0,
+      percentualePositivita: 0,
+      presenzaCasi,
+      confermaRisultato: conferma,
+      sogliaPrevalenzaRiferimento: 0,
+      sogliaPrevalenzaSuperata: false,
+      richiedeValutazioneManuale: false,
+      esitoInterpretazione:
+        activeRows.length > 0
+          ? `Sono presenti ${activeRows.length} campioni di reparto molto critico/parto in acqua in attesa di referto valido (< LoD).`
+          : 'Nessun campione registrato per la verifica di assenza (< LoD) nei reparti a rischio molto elevato / vasche parto in acqua.',
+      severitaEsito: 'IN_ATTESA',
+      azioniControllo: [],
+      raccomandazioniTecniche: [
+        'Verificare con il laboratorio accreditato il limite di rilevabilità (LoD) del metodo ISO 11731 adottato (comunque < 100 UFC/L).'
+      ],
+      avvertenze: [],
+      riferimentoNormativo: ref
+    };
+  }
+
+  let detectedCount = 0;
+  let undeterminedLodCount = 0;
+  let maxEffUfc: number | null = null;
+  let missingExplicitLod = globalLod === null;
+  const distribuzioneFasce: Record<CriticalLodBandId, number> = {
+    NON_RILEVABILE_LT_LOD: 0,
+    RILEVATA_GE_LOD: 0,
+    LOD_NON_DETERMINATO: 0,
+    NESSUN_CAMPIONE_VALIDO: 0
+  };
+
+  for (const p of valid) {
+    const rowLod =
+      typeof p.row.metodoLoDUfcL === 'number' && Number.isFinite(p.row.metodoLoDUfcL) && p.row.metodoLoDUfcL > 0
+        ? Math.round(p.row.metodoLoDUfcL)
+        : globalLod;
+    if (rowLod === null) {
+      missingExplicitLod = true;
+    }
+
+    if (p.status === 'VALID_ND') {
+      distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
+      if (maxEffUfc === null) maxEffUfc = 0;
+      continue;
+    }
+
+    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
+      detectedCount++;
+      distribuzioneFasce.RILEVATA_GE_LOD++;
+      continue;
+    }
+
+    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
+      const bound = p.upperBoundUfcL;
+      const effectiveLodCap = rowLod ?? 100;
+      if (bound > 100 || (rowLod !== null && bound > rowLod)) {
+        undeterminedLodCount++;
+        distribuzioneFasce.LOD_NON_DETERMINATO++;
+      } else if (bound <= effectiveLodCap) {
+        distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
+      }
+      continue;
+    }
+
+    const val = p.effectiveForBandUfcL ?? 0;
+    if (maxEffUfc === null || val > maxEffUfc) {
+      maxEffUfc = val;
+    }
+    if (val > 0) {
+      // Qualsiasi carica rilevata (≥ LoD e comunque > 0 UFC/L) in reparto molto critico / parto in acqua è non conforme
+      detectedCount++;
+      distribuzioneFasce.RILEVATA_GE_LOD++;
+    } else {
+      distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
+    }
+  }
+
+  const perc = Math.round((detectedCount / validCount) * 1000) / 10;
+  const avvertenze: string[] = [];
+  if (missingExplicitLod) {
+    avvertenze.push(
+      'LoD analitico del laboratorio non specificato esplicitamente: nei reparti a rischio molto elevato e per le vasche parto in acqua l\'assenza di Legionella va verificata rispetto al LoD del metodo normato (< LoD, e comunque sempre < 100 UFC/L).'
+    );
+  }
+  if (inAttesa.length > 0) {
+    avvertenze.push(`${inAttesa.length} campione/i in attesa di referto.`);
+  }
+
+  let fascia: CriticalLodBandId = 'NON_RILEVABILE_LT_LOD';
+  let fasciaLabel = globalLod
+    ? `Non rilevabile (< LoD = ${globalLod} UFC/L)`
+    : 'Assenza (< LoD del metodo; < 100 UFC/L)';
+  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
+  let esitoInterpretazione = '';
+  let richiedeValutazioneManuale = false;
+  let motivoValutazioneManuale: string | undefined;
+  const azioni: string[] = [];
+  const raccomandazioni: string[] = [];
+
+  if (detectedCount > 0) {
+    fascia = 'RILEVATA_GE_LOD';
+    fasciaLabel = 'Legionella rilevata (≥ LoD) — Non conforme al criterio di assenza';
+    severita = 'CRITICO';
+    esitoInterpretazione =
+      `Rilevata presenza di Legionella in ${detectedCount}/${validCount} campioni (${perc}%) in reparto a rischio molto elevato / parto in acqua: esclusa applicazione della Tabella 11, richiesta assenza (< LoD) non rispettata.`;
+    azioni.push(
+      'Sospendere immediatamente l\'uso dell\'acqua tal quale per pazienti altamente vulnerabili o per vasche parto in acqua e garantire utilizzo di acqua sterile o dotata di filtrazione terminale assoluta (0,2 µm) su indicazione del CIO/Direzione Sanitaria.',
+      'Eseguire bonifica/disinfezione mirata del circuito tramite personale tecnico qualificato e revisione urgente della valutazione del rischio.',
+      'Ripetere il campionamento di verifica fino a documentata assenza inferiore al LoD del metodo (< LoD).'
+    );
+  } else if (undeterminedLodCount > 0) {
+    fascia = 'LOD_NON_DETERMINATO';
+    fasciaLabel = globalLod
+      ? `Verifica LoD incompleta (valori "< X" superiori a LoD ${globalLod} UFC/L)`
+      : 'Verifica LoD non conclusiva';
+    severita = 'VALUTAZIONE_MANUALE';
+    richiedeValutazioneManuale = true;
+    motivoValutazioneManuale =
+      globalLod !== null
+        ? `${undeterminedLodCount} campione/i riportano limite "< X" superiore al LoD impostato (${globalLod} UFC/L): il referto non dimostra l'assenza sotto il LoD del metodo.`
+        : `${undeterminedLodCount} campione/i riportano un limite superiore a 100 UFC/L: non è dimostrato il criterio < LoD e < 100 UFC/L.`;
+    esitoInterpretazione = motivoValutazioneManuale;
+    azioni.push(
+      'Verificare sul rapporto di prova originale il LoD esatto del laboratorio accreditato o ripetere l\'analisi con sensibilità adeguata (< LoD).'
+    );
+  } else {
+    esitoInterpretazione =
+      'Assenza di Legionella (< LoD del metodo analitico): condizione conforme per reparti a rischio molto elevato e vasche per parto in acqua.';
+    raccomandazioni.push(
+      'Mantenere il monitoraggio frequente dedicato, le barriere terminali previste dal PSA e il controllo rigoroso di temperature e disinfezione.'
+    );
+  }
+
+  return {
+    tabellaApplicata: 'CRITICI_PARTO_ACQUA',
+    tabellaTitolo,
+    fasciaConcentrazione: fascia,
+    fasciaLabel,
+    concentrazioneMassimaRilevataUfcL: maxEffUfc,
+    numeroCampioniTotali: activeRows.length,
+    numeroCampioniValidi: validCount,
+    numeroCampioniInAttesa: inAttesa.length,
+    numeroCampioniPositivi: detectedCount,
+    percentualePositivita: perc,
+    presenzaCasi,
+    confermaRisultato: conferma,
+    sogliaPrevalenzaRiferimento: 0,
+    sogliaPrevalenzaSuperata: detectedCount > 0,
+    richiedeValutazioneManuale,
+    motivoValutazioneManuale,
+    esitoInterpretazione,
+    severitaEsito: severita,
+    azioniControllo: azioni,
+    raccomandazioniTecniche: raccomandazioni,
+    avvertenze,
+    riferimentoNormativo: ref,
+    distribuzioneFasce
+  };
+}
+
+function evaluateByTableId(
+  tableId: AnalyticalTableId,
+  input: AnalyticalEvaluationInput
+): AnalyticalTableEvaluation {
+  switch (tableId) {
+    case 'TABELLA_7':
+      return evaluateTable7(input);
+    case 'TABELLA_8':
+      return evaluateTable8(input);
+    case 'TABELLA_11':
+      return evaluateTable11(input);
+    case 'CRITICI_PARTO_ACQUA':
+      return evaluateCriticalWardAndWaterBirth(input);
+    case 'TABELLA_6':
+    default:
+      return evaluateTable6(input);
+  }
+}
+
+export function evaluateAnalyticalResultsForSurvey(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): MultiPlantAnalyticalEvaluation {
+  void thresholds;
+  const s = data.structure || ({} as StructureIdentification);
+  const activeRows = getActiveRows(data.legionellaRows || []);
+  const primaryTable = resolveApplicableAnalyticalTable(data);
+  const presenzaCasi = resolveCasesPresence(data);
+  const confermaRisultato = resolveConfirmationState(data);
+  const metodoLoDUfcL = s.legionellaMetodoLoDUfcL ?? null;
+
+  const isSanitaria = isHealthcareFacility(data);
+  const selectedRaw = normalizeAnalyticalTableId(s.tabellaRiferimento || primaryTable);
+
+  // Controllo coerenza tra tipologia d'impianto/struttura reale e tabella selezionata
+  let conflittoTabellaImpianto = false;
+  const conflictNotes: string[] = [];
+
+  if (selectedRaw === 'TABELLA_11' && s.tipologia && !isSanitaria && s.tipologia !== 'altro') {
+    conflittoTabellaImpianto = true;
+    conflictNotes.push(
+      'Incongruenza impianto/tabella: è stata selezionata la Tabella 11 (strutture nosocomiali/sanitarie), ma la struttura non è dichiarata sanitaria né presenta locali sanitari interni.'
+    );
+  }
+  if (selectedRaw === 'TABELLA_6' && isSanitaria && s.repartiCriticiPartoAcqua !== 'SI') {
+    conflittoTabellaImpianto = true;
+    conflictNotes.push(
+      'Incongruenza impianto/tabella: la struttura è sanitaria/nosocomiale (o contiene locali sanitari), quindi per gli impianti idrici si applica la Tabella 11 LG 2015 e non la Tabella 6.'
+    );
+  }
+  if (selectedRaw === 'TABELLA_7' && data.coolingTowers?.presente === 'NO') {
+    conflittoTabellaImpianto = true;
+    conflictNotes.push(
+      'Incongruenza impianto/tabella: selezionata Tabella 7 (torri evaporative), ma in Sezione 3 le torri evaporative risultano assenti.'
+    );
+  }
+  if (
+    selectedRaw === 'TABELLA_8' &&
+    (data.otherPlantsPresence?.vasche === 'assente' || data.otherPlantsPresence?.vasche === 'na')
+  ) {
+    conflittoTabellaImpianto = true;
+    conflictNotes.push(
+      'Incongruenza impianto/tabella: selezionata Tabella 8 (vasche idromassaggio), ma in Sezione 5 le vasche risultano assenti/N.A.'
+    );
+  }
+
+  // Raggruppa campioni per ambito impiantistico specifico quando dichiarato nelle singole righe
+  const rowsWithScope = activeRows.filter((r) => !!r.impiantoAssociato);
+  const scopeGroups = new Map<AnalyticalTableId, LegionellaSamplingRow[]>();
+
+  if (rowsWithScope.length > 0) {
+    for (const r of activeRows) {
+      const rowTable = r.impiantoAssociato
+        ? resolveApplicableAnalyticalTable(data, r.impiantoAssociato)
+        : primaryTable;
+      const existing = scopeGroups.get(rowTable) || [];
+      existing.push(r);
+      scopeGroups.set(rowTable, existing);
+    }
+  } else {
+    scopeGroups.set(primaryTable, activeRows);
+  }
+
+  const primaryRows = scopeGroups.get(primaryTable) || (rowsWithScope.length === 0 ? activeRows : []);
+  const valutazionePrincipale = evaluateByTableId(primaryTable, {
+    rows: primaryRows,
+    presenzaCasi,
+    confermaRisultato,
+    metodoLoDUfcL
+  });
+
+  if (conflictNotes.length > 0) {
+    valutazionePrincipale.avvertenze = [...conflictNotes, ...valutazionePrincipale.avvertenze];
+  }
+
+  const valutazioniSecondarie: AnalyticalTableEvaluation[] = [];
+  for (const [tableId, groupRows] of scopeGroups.entries()) {
+    if (tableId === primaryTable) continue;
+    valutazioniSecondarie.push(
+      evaluateByTableId(tableId, {
+        rows: groupRows,
+        presenzaCasi,
+        confermaRisultato,
+        metodoLoDUfcL
+      })
+    );
+  }
+
+  // Avviso se presenti torri o vasche o reparti critici nello stesso edificio ma non separati in righe con ambito specifico
+  if (primaryTable === 'TABELLA_11' && s.repartiCriticiPartoAcqua === 'SI' && !scopeGroups.has('CRITICI_PARTO_ACQUA')) {
+    valutazionePrincipale.avvertenze.push(
+      'Reparti critici / vasche parto in acqua dichiarati "Sì": attribuire l\'ambito "Reparto critico / Parto in acqua (< LoD)" ai relativi campioni in Sezione 8.8 per valutarli separatamente rispetto alla Tabella 11.'
+    );
+  }
+  if (primaryTable !== 'TABELLA_7' && data.coolingTowers?.presente === 'SI' && !scopeGroups.has('TABELLA_7')) {
+    valutazionePrincipale.avvertenze.push(
+      'Torri evaporative presenti nella struttura: gli eventuali campioni delle torri vanno associati all\'ambito "Torre evaporativa (Tab. 7)" per non confonderli con l\'impianto idrico.'
+    );
+  }
+  if (primaryTable !== 'TABELLA_8' && data.otherPlantsPresence?.vasche === 'presente' && !scopeGroups.has('TABELLA_8')) {
+    valutazionePrincipale.avvertenze.push(
+      'Vasche idromassaggio presenti nella struttura: associare i relativi campioni all\'ambito "Vasca idromassaggio (Tab. 8)".'
+    );
+  }
+
+  const notaSelezioneTabella =
+    'La tabella di riferimento è determinata dalla tipologia reale dell\'impianto e del contesto espositivo (Tab. 6 impianti idrici civili/industriali, Tab. 7 torri/condensatori, Tab. 8 vasche idromassaggio, Tab. 11 strutture sanitarie, esclusione < LoD per reparti molto critici/parto in acqua), mai dalla sola classe di priorità Allegato VIII.';
+
+  return {
+    valutazionePrincipale,
+    valutazioniSecondarie,
+    notaSelezioneTabella,
+    conflittoTabellaImpianto
+  };
 }
 
 export function calculateLeadAssessment(rows: LeadSamplingRow[]): LeadSamplingAssessment {
@@ -939,29 +3076,62 @@ export function calculateLeadAssessment(rows: LeadSamplingRow[]): LeadSamplingAs
   };
 }
 
+export interface CalculateLotPrevalenceOptions {
+  presenzaCasi?: AnalyticalCasesState | boolean;
+  confermaRisultato?: AnalyticalConfirmationState | boolean;
+  repartiCriticiPartoAcqua?: FourState;
+  metodoLoDUfcL?: number | null;
+  isSanitaria?: boolean;
+}
+
 export function calculateLotPrevalence(
   rows: LegionellaSamplingRow[],
   tabellaRiferimento: string,
-  classePriorita?: string,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+  _classePriorita?: string,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS,
+  options?: CalculateLotPrevalenceOptions
 ): LotPrevalenceAssessment {
   const t = sanitizeAlertThresholds(thresholds);
-  const validRows = (rows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
-  const totali = validRows.length;
+  const normTable = normalizeAnalyticalTableId(tabellaRiferimento);
+  const activeRows = getActiveRows(rows || []);
 
-  const isZeroTolerance =
-    tabellaRiferimento === 'LIMITE_100_UFCL' ||
-    tabellaRiferimento === 'LIMITE_100_UFC' ||
-    classePriorita === 'CLASSE_A';
+  // Nota: _classePriorita è mantenuto solo per retrocompatibilità della firma,
+  // ma NON determina mai la tabella né la soglia di prevalenza (LG 2015 dipende dall'impianto/contesto reale).
+  const evalInput: AnalyticalEvaluationInput = {
+    rows: activeRows,
+    presenzaCasi: options?.presenzaCasi ?? 'NON_VERIFICATO',
+    confermaRisultato: options?.confermaRisultato ?? 'NON_SPECIFICATO',
+    metodoLoDUfcL: options?.metodoLoDUfcL ?? null
+  };
 
-  let soglia = 20;
-  if (isZeroTolerance) {
-    soglia = 1; // Any positive sample triggers action
-  } else if (tabellaRiferimento === 'TABELLA_11') {
-    soglia = 30;
-  } else {
-    soglia = 20;
+  const analytical = evaluateByTableId(normTable, evalInput);
+
+  // Supporto a soglie di allerta interne personalizzate dall'utente nelle Impostazioni
+  const isCustomThresholds = !areAlertThresholdsDefault(t);
+  let customPositivesCount: number | null = null;
+  if (isCustomThresholds && activeRows.length > 0) {
+    const customFallbackLimit =
+      normTable === 'CRITICI_PARTO_ACQUA' || normTable === 'TABELLA_8' || options?.repartiCriticiPartoAcqua === 'SI'
+        ? formatLegionellaLimitLabel(t.legionellaCriticoUfcL)
+        : formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+    let cPos = 0;
+    for (const r of activeRows) {
+      const esito =
+        evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || customFallbackLimit, false, t) ||
+        r.esitoConformita;
+      if (esito === 'superamento') cPos++;
+    }
+    customPositivesCount = cPos;
   }
+
+  const totali = analytical.numeroCampioniValidi > 0 ? analytical.numeroCampioniValidi : activeRows.length;
+  const positivi = customPositivesCount !== null ? customPositivesCount : analytical.numeroCampioniPositivi;
+  const perc = totali > 0 ? Math.round((positivi / totali) * 1000) / 10 : 0;
+
+  let soglia = analytical.sogliaPrevalenzaRiferimento ?? 20;
+  if (normTable === 'TABELLA_7') soglia = 0;
+  if (normTable === 'TABELLA_8') soglia = 0;
+  if (normTable === 'CRITICI_PARTO_ACQUA') soglia = 0;
 
   if (totali === 0) {
     return {
@@ -970,64 +3140,44 @@ export function calculateLotPrevalence(
       percentualePositivi: 0,
       sogliaAttivazione: soglia,
       sogliaSuperata: false,
-      tabellaApplicata: tabellaRiferimento,
-      giudizioPrevalenza: 'Nessun campione registrato',
-      azioniRichieste: []
+      tabellaApplicata: normTable,
+      giudizioPrevalenza: analytical.esitoInterpretazione,
+      azioniRichieste: [],
+      richiedeValutazioneManuale: analytical.richiedeValutazioneManuale,
+      analyticalEvaluation: analytical
     };
   }
 
-  const fallbackLimitStr = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
-  let positivi = 0;
-  for (const r of validRows) {
-    const computedEsito = evaluateSampleConformity(
-      r.valoreRilevato || '',
-      r.limiteRiferimento || fallbackLimitStr,
-      false,
-      t
-    );
-    const esito = computedEsito || r.esitoConformita;
-    if (esito === 'superamento') {
-      positivi++;
-    }
-  }
-
-  const perc = totali > 0 ? Math.round((positivi / totali) * 1000) / 10 : 0;
-  const superata = isZeroTolerance ? positivi > 0 : perc >= soglia;
-  const azioni: string[] = [];
-
-  if (superata) {
-    if (tabellaRiferimento === 'TABELLA_11' || isZeroTolerance) {
-      azioni.push('SUPERAMENTO SOGLIA PREVALENZA TABELLA 11 / CLASSE A (≥ 30% o qualsiasi positività in area critica): Attivazione immediata delle misure di bonifica straordinaria e shock termico/chimico.');
-      azioni.push('Installazione immediata di filtri antibatterici assoluti (0,2 µm) su tutte le docce e rubinetti di degenza.');
-      azioni.push('Revisione urgente del Piano di Sicurezza delle Acque (PSA) e comunicazione formale al Dipartimento di Prevenzione ATS/ASL.');
-      azioni.push('Ricampionamento di controllo a 48 ore post-bonifica su tutti i punti del lotto.');
-    } else {
-      azioni.push(`SUPERAMENTO SOGLIA PREVALENZA TABELLA 6 (≥ 20% campioni positivi): Presenza di contaminazione diffusa del lotto.`);
-      azioni.push('Sanificazione immediata del circuito mediante shock termico o disinfezione chimica e bonifica terminali.');
-      azioni.push(`Verifica della corretta temperatura di accumulo (≥ ${t.acsAccumuloMinC} °C) e ritorno ricircolo (≥ ${t.acsRicircoloMinC} °C).`);
-      azioni.push('Ripetizione del campionamento su almeno il doppio dei punti entro 30 giorni.');
-    }
+  let giudizio = '';
+  if (analytical.richiedeValutazioneManuale && analytical.paritaEsattaSogliaPrevalenza) {
+    giudizio = `VALUTAZIONE MANUALE: Prevalenza esattamente pari a ${perc}% (${positivi}/${totali}) su soglia ${soglia}% (${analytical.fasciaLabel})`;
+  } else if (analytical.sogliaPrevalenzaSuperata) {
+    giudizio =
+      normTable === 'CRITICI_PARTO_ACQUA'
+        ? `NON CONFORME (< LoD): ${positivi} campione/i rilevati su ${totali} (${perc}%)`
+        : `AZIONE / CRITICITÀ (${analytical.fasciaLabel}): ${positivi}/${totali} positivi (${perc}%)`;
   } else if (positivi > 0) {
-    azioni.push(`Contaminazione localizzata (< ${soglia}% dei punti): bonifica e decalcificazione dei terminali risultati positivi, flussaggi prolungati e ricampionamento mirato.`);
+    giudizio = `MONITORAGGIO (${analytical.fasciaLabel}): ${positivi}/${totali} (${perc}%) — ${analytical.esitoInterpretazione}`;
   } else {
-    azioni.push('Lotto microbiologicamente conforme: mantenere le procedure ordinarie del Piano di Autocontrollo e monitoraggio temperature.');
+    giudizio = `CONFORME (${analytical.fasciaLabel}): 0 positivi su ${totali} campioni`;
   }
+
+  const azioniRichieste =
+    analytical.azioniControllo.length > 0
+      ? analytical.azioniControllo
+      : analytical.raccomandazioniTecniche;
 
   return {
     totaleCampioni: totali,
     positiviConta: positivi,
     percentualePositivi: perc,
     sogliaAttivazione: soglia,
-    sogliaSuperata: superata,
-    tabellaApplicata: tabellaRiferimento,
-    giudizioPrevalenza: superata
-      ? isZeroTolerance
-        ? `CRITICITÀ ELEVATA: ${positivi} campione/i positivo/i in area prioritaria (tolleranza zero, ${perc}%)`
-        : `CRITICITÀ ELEVATA: Prevalenza del lotto ${perc}% (≥ soglia ${soglia}%)`
-      : positivi > 0
-      ? `MONITORAGGIO: Prevalenza del lotto ${perc}% (< soglia ${soglia}%)`
-      : 'CONFORME: Nessun campione positivo (0% prevalenza)',
-    azioniRichieste: azioni
+    sogliaSuperata: analytical.sogliaPrevalenzaSuperata,
+    tabellaApplicata: normTable,
+    giudizioPrevalenza: giudizio,
+    azioniRichieste,
+    richiedeValutazioneManuale: analytical.richiedeValutazioneManuale,
+    analyticalEvaluation: analytical
   };
 }
 
@@ -1234,150 +3384,545 @@ export function evaluateMaterialBiocideCompatibility(
   return result;
 }
 
-export function getThreeStageRiskLevel(score: number): 'BASSO' | 'MEDIO' | 'ALTO' {
-  if (score >= 13) return 'ALTO';
-  if (score >= 7) return 'MEDIO';
-  return 'BASSO';
+export function getThreeStageRiskLevel(
+  pOrScore: number | null | undefined,
+  g?: number | null
+): IstisanRiskLevel {
+  if (typeof g === 'number') {
+    return classifyIstisanMatrixCell(pOrScore, g);
+  }
+  return 'INCOMPLETO';
 }
 
 export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageRiskNode {
-  const p0 = Math.min(5, Math.max(1, Math.round(Number(node.probabilitaIniziale) || 1)));
-  const g0 = Math.min(5, Math.max(1, Math.round(Number(node.gravitaIniziale) || 1)));
-  const cRaw = Math.round(Number(node.efficaciaControlloC) || 1);
-  const c = cRaw === 3 ? 3 : cRaw === 2 ? 2 : 1;
+  const sistemaInteressato = (node.sistemaInteressato || '').trim();
+  const componente = (node.componente || '').trim();
+  const pericolo = (node.pericolo || '').trim();
+  const eventoPericoloso = (node.eventoPericoloso || node.descrizionePericolo || '').trim();
+  const fontePericolo = (node.fontePericolo || '').trim();
+  const modalitaEsposizione = (node.modalitaEsposizione || '').trim();
+  const evidenzaIniziale = (node.evidenzaIniziale || '').trim();
+  const motivazioneIniziale = (node.motivazioneIniziale || '').trim();
 
-  // Stadio 1: R0 = P0 x G0
-  const rischioIniziale = p0 * g0;
-  const livelloIniziale = getThreeStageRiskLevel(rischioIniziale);
+  const nomeNodo =
+    (node.nomeNodo || '').trim() ||
+    [sistemaInteressato, componente].filter(Boolean).join(' · ') ||
+    'Evento pericoloso';
+  const descrizionePericolo = eventoPericoloso || (node.descrizionePericolo || '').trim();
 
-  // Stadio 2: G0 bloccata across all 3 stages; C in {1, 2, 3} abbatte P di 0, 1 o 2
-  const deltaP = c === 3 ? 2 : c === 2 ? 1 : 0;
-  const pRes = Math.max(1, p0 - deltaP);
-  const rischioResiduo = pRes * g0;
-  const livelloResiduo = getThreeStageRiskLevel(rischioResiduo);
+  // Fase 1 — Rischio iniziale P x G secondo matrice ISTISAN 22/32 Tabella 6
+  const p0 = parseScore1to5(node.probabilitaIniziale);
+  const g0 = parseScore1to5(node.gravitaIniziale);
+  const rischioIniziale = p0 && g0 ? p0 * g0 : null;
+  const livelloIniziale = classifyIstisanMatrixCell(p0, g0);
 
-  // Stadio 3: R_post = P_post x G0 con P_post = max(1, P_res - 1)
-  const pPost = Math.max(1, pRes - 1);
-  const rischioPostIntervento = pPost * g0;
-  const livelloPostIntervento = getThreeStageRiskLevel(rischioPostIntervento);
+  // Fase 2 — Valutazione delle misure di controllo esistenti
+  // Una misura NON può essere considerata efficace solo perché dichiarata presente.
+  const misuraControllo = (node.misuraControllo || '').trim();
+  const descrizioneMisura = (node.descrizioneMisura || '').trim();
+  const evidenzaDocumentaleMisura = (node.evidenzaDocumentaleMisura || '').trim();
+  const evidenzaStrumentaleMisura = (node.evidenzaStrumentaleMisura || '').trim();
+  const ultimaVerificaMisura = (node.ultimaVerificaMisura || '').trim();
+  const frequenzaMonitoraggioMisura = (node.frequenzaMonitoraggioMisura || '').trim();
+  const responsabileMisura = (node.responsabileMisura || '').trim();
+  const giudizioEfficaciaMisura: ControlMeasureEffectiveness =
+    node.giudizioEfficaciaMisura === 'EFFICACE' ||
+    node.giudizioEfficaciaMisura === 'PARZIALMENTE_EFFICACE' ||
+    node.giudizioEfficaciaMisura === 'INEFFICACE' ||
+    node.giudizioEfficaciaMisura === 'NON_VERIFICATA'
+      ? node.giudizioEfficaciaMisura
+      : 'NON_VERIFICATA';
+  const motivazioneGiudizioMisura = (node.motivazioneGiudizioMisura || '').trim();
+
+  const hasControlEvidence = Boolean(evidenzaDocumentaleMisura || evidenzaStrumentaleMisura);
+  const efficaciaConEvidenza =
+    giudizioEfficaciaMisura === 'EFFICACE' &&
+    hasControlEvidence &&
+    Boolean(ultimaVerificaMisura) &&
+    Boolean(motivazioneGiudizioMisura);
+
+  const misuraValidazioneAvvisi: string[] = [];
+  if (giudizioEfficaciaMisura === 'EFFICACE' && !efficaciaConEvidenza) {
+    misuraValidazioneAvvisi.push(
+      'Misura dichiarata "Efficace" priva di evidenza documentale/strumentale, data ultima verifica o motivazione: l\'efficacia del controllo deve essere dimostrata attraverso evidenze.'
+    );
+  }
+
+  // Fase 3A — Rivalutazione manuale del rischio dopo la verifica delle misure
+  // Regola tassativa: NESSUNA riduzione automatica della probabilità in funzione del campo storico C (efficaciaControlloC).
+  // Retrocompatibilità: preserva eventuali valori già salvati in vecchi sopralluoghi (probabilitaResidua + rischioResiduo).
+  const hasLegacyResidual =
+    node.probabilitaRivalutata === undefined &&
+    parseScore1to5(node.probabilitaResidua) !== null &&
+    (Boolean(node.motivazioneRivalutazione?.trim()) ||
+      (typeof node.rischioResiduo === 'number' && node.rischioResiduo > 0));
+
+  const rawPRiv =
+    node.probabilitaRivalutata !== undefined
+      ? node.probabilitaRivalutata
+      : hasLegacyResidual
+      ? node.probabilitaResidua
+      : null;
+  const rawGRiv =
+    node.gravitaRivalutata !== undefined
+      ? node.gravitaRivalutata
+      : hasLegacyResidual && parseScore1to5(rawPRiv) !== null
+      ? node.gravitaIniziale
+      : null;
+
+  const pRiv = parseScore1to5(rawPRiv);
+  const gRiv = parseScore1to5(rawGRiv);
+  const rischioRivalutato = pRiv && gRiv ? pRiv * gRiv : null;
+  const livelloRivalutato = classifyIstisanMatrixCell(pRiv, gRiv);
+  const motivazioneRivalutazione = (node.motivazioneRivalutazione || '').trim();
+  const evidenzeRivalutazione = (node.evidenzeRivalutazione || '').trim();
+
+  if (
+    p0 !== null &&
+    pRiv !== null &&
+    pRiv < p0 &&
+    (giudizioEfficaciaMisura === 'NON_VERIFICATA' || giudizioEfficaciaMisura === 'INEFFICACE')
+  ) {
+    misuraValidazioneAvvisi.push(
+      'Riduzione della probabilità in Fase 3A non supportata: la misura di controllo risulta «Non verificata» o «Inefficace». Dimostrare prima l\'efficacia con evidenze.'
+    );
+  }
+
+  // Fase 3B — Valutazione previsionale dopo azioni di miglioramento programmate (NESSUNA riduzione automatica)
+  const azioneMiglioramento = (node.azioneMiglioramento || '').trim();
+  const responsabileMiglioramento = (node.responsabileMiglioramento || '').trim();
+  const scadenzaMiglioramento = (node.scadenzaMiglioramento || '').trim();
+  const statoAttuazioneMiglioramento: ImprovementImplementationStatus =
+    node.statoAttuazioneMiglioramento === 'PROGRAMMATA' ||
+    node.statoAttuazioneMiglioramento === 'IN_CORSO' ||
+    node.statoAttuazioneMiglioramento === 'REALIZZATA_VERIFICATA' ||
+    node.statoAttuazioneMiglioramento === 'NON_PREVISTA'
+      ? node.statoAttuazioneMiglioramento
+      : 'PROGRAMMATA';
+
+  const pAtt = parseScore1to5(node.probabilitaPostIntervento);
+  const rawGAtt =
+    node.gravitaPostIntervento !== undefined
+      ? node.gravitaPostIntervento
+      : pAtt !== null && typeof node.rischioPostIntervento === 'number' && node.rischioPostIntervento > 0
+      ? node.gravitaIniziale
+      : null;
+  const gAtt = parseScore1to5(rawGAtt);
+  const rischioPostIntervento = pAtt && gAtt ? pAtt * gAtt : null;
+  const livelloPostIntervento = classifyIstisanMatrixCell(pAtt, gAtt);
+  const rischioAttesoNonAncoraRaggiunto = statoAttuazioneMiglioramento !== 'REALIZZATA_VERIFICATA';
+
+  // Controllo completezza per singolo evento
+  const missing: string[] = [];
+  if (!sistemaInteressato) missing.push('Sistema interessato');
+  if (!componente) missing.push('Componente');
+  if (!pericolo) missing.push('Pericolo');
+  if (!eventoPericoloso) missing.push('Evento pericoloso');
+  if (!fontePericolo) missing.push('Fonte del pericolo');
+  if (!modalitaEsposizione) missing.push('Modalità di esposizione');
+  if (!evidenzaIniziale) missing.push('Evidenza documentale/strumentale iniziale');
+  if (!p0 || !g0) missing.push('Probabilità P e Gravità G iniziali');
+  if (!motivazioneIniziale) missing.push('Motivazione punteggi iniziali');
+
+  if (!misuraControllo) missing.push('Misura di controllo esistente');
+  if (!descrizioneMisura) missing.push('Descrizione della misura di controllo');
+  if (!hasControlEvidence) missing.push('Evidenza documentale o strumentale della misura');
+  if (!ultimaVerificaMisura) missing.push('Data ultima verifica misura');
+  if (!frequenzaMonitoraggioMisura) missing.push('Frequenza monitoraggio misura');
+  if (!responsabileMisura) missing.push('Responsabile misura');
+  if (giudizioEfficaciaMisura === 'NON_VERIFICATA') missing.push('Giudizio di efficacia misura');
+  if (!motivazioneGiudizioMisura) missing.push('Motivazione giudizio efficacia misura');
+
+  if (!pRiv || !gRiv) missing.push('P e G rivalutate dal tecnico');
+  if (!motivazioneRivalutazione) missing.push('Motivazione della rivalutazione');
+  if (!evidenzeRivalutazione) missing.push('Evidenze a supporto della rivalutazione');
+
+  if (azioneMiglioramento && statoAttuazioneMiglioramento !== 'NON_PREVISTA') {
+    if (!responsabileMiglioramento) missing.push('Responsabile azione di miglioramento');
+    if (!scadenzaMiglioramento) missing.push('Scadenza azione di miglioramento');
+    if (!pAtt || !gAtt) missing.push('P e G attese post-miglioramento');
+  }
+
+  const valutazioneCompleta = missing.length === 0 && misuraValidazioneAvvisi.length === 0;
+  const etichettaCompletezza = valutazioneCompleta ? 'COMPLETA' : INCOMPLETE_EVALUATION_MESSAGE;
 
   return {
     ...node,
+    sistemaInteressato,
+    componente,
+    pericolo,
+    eventoPericoloso,
+    fontePericolo,
+    modalitaEsposizione,
+    evidenzaIniziale,
+    nomeNodo,
+    descrizionePericolo,
     probabilitaIniziale: p0,
     gravitaIniziale: g0,
+    motivazioneIniziale,
     rischioIniziale,
     livelloIniziale,
-    efficaciaControlloC: c,
-    probabilitaResidua: pRes,
-    rischioResiduo,
-    livelloResiduo,
-    probabilitaPostIntervento: pPost,
+    misuraControllo,
+    descrizioneMisura,
+    evidenzaDocumentaleMisura,
+    evidenzaStrumentaleMisura,
+    ultimaVerificaMisura,
+    frequenzaMonitoraggioMisura,
+    responsabileMisura,
+    giudizioEfficaciaMisura,
+    motivazioneGiudizioMisura,
+    efficaciaConEvidenza,
+    misuraValidazioneAvvisi,
+    probabilitaRivalutata: pRiv,
+    gravitaRivalutata: gRiv,
+    motivazioneRivalutazione,
+    evidenzeRivalutazione,
+    rischioRivalutato,
+    livelloRivalutato,
+    probabilitaResidua: pRiv,
+    rischioResiduo: rischioRivalutato,
+    livelloResiduo: livelloRivalutato,
+    azioneMiglioramento,
+    responsabileMiglioramento,
+    scadenzaMiglioramento,
+    statoAttuazioneMiglioramento,
+    probabilitaPostIntervento: pAtt,
+    gravitaPostIntervento: gAtt,
+    motivazioneRischioAtteso: (node.motivazioneRischioAtteso || '').trim(),
     rischioPostIntervento,
-    livelloPostIntervento
+    livelloPostIntervento,
+    rischioAttesoNonAncoraRaggiunto,
+    valutazioneCompleta,
+    campiMancantiValutazione: missing,
+    etichettaCompletezza
   };
 }
 
+/**
+ * Crea un singolo nodo di rischio a tre stadi completamente vuoto,
+ * privo di pericoli, punteggi, misure di controllo, giudizi o azioni precompilate.
+ */
+export function createEmptyThreeStageNode(nodoId?: string): ThreeStageRiskNode {
+  return recalculateThreeStageNode({
+    nodoId: nodoId || `evento-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    sistemaInteressato: '',
+    componente: '',
+    pericolo: '',
+    eventoPericoloso: '',
+    fontePericolo: '',
+    modalitaEsposizione: '',
+    evidenzaIniziale: '',
+    nomeNodo: '',
+    descrizionePericolo: '',
+    probabilitaIniziale: null,
+    gravitaIniziale: null,
+    motivazioneIniziale: '',
+    rischioIniziale: null,
+    livelloIniziale: 'INCOMPLETO',
+    misuraControllo: '',
+    descrizioneMisura: '',
+    evidenzaDocumentaleMisura: '',
+    evidenzaStrumentaleMisura: '',
+    ultimaVerificaMisura: '',
+    frequenzaMonitoraggioMisura: '',
+    responsabileMisura: '',
+    giudizioEfficaciaMisura: 'NON_VERIFICATA',
+    motivazioneGiudizioMisura: '',
+    efficaciaConEvidenza: false,
+    probabilitaRivalutata: null,
+    gravitaRivalutata: null,
+    motivazioneRivalutazione: '',
+    evidenzeRivalutazione: '',
+    rischioRivalutato: null,
+    livelloRivalutato: 'INCOMPLETO',
+    probabilitaResidua: null,
+    rischioResiduo: null,
+    livelloResiduo: 'INCOMPLETO',
+    azioneMiglioramento: '',
+    responsabileMiglioramento: '',
+    scadenzaMiglioramento: '',
+    statoAttuazioneMiglioramento: 'PROGRAMMATA',
+    probabilitaPostIntervento: null,
+    gravitaPostIntervento: null,
+    motivazioneRischioAtteso: '',
+    rischioPostIntervento: null,
+    livelloPostIntervento: 'INCOMPLETO',
+    rischioAttesoNonAncoraRaggiunto: true,
+    isExample: false
+  });
+}
+
+/**
+ * Un nuovo sopralluogo non contiene nodi di rischio a tre stadi precompilati:
+ * i nodi predefiniti sono vuoti (nessun pericolo, punteggio, misura, efficacia o azione generata automaticamente).
+ * Per consultazione didattica utilizzare getDidacticExampleThreeStageNodes() nella sezione separata ESEMPI DIMOSTRATIVI.
+ */
 export function createDefaultThreeStageNodes(): ThreeStageRiskNode[] {
-  const rawNodes: ThreeStageRiskNode[] = [
+  return [];
+}
+
+/**
+ * Esempi didattici ad esclusivo uso dimostrativo nella sezione separata ESEMPI DIMOSTRATIVI.
+ * NON vengono mai inclusi nel sopralluogo predefinito, nel documento Word né nel DVR reale.
+ */
+export function getDidacticExampleThreeStageNodes(): ThreeStageRiskNode[] {
+  return createDemoThreeStageNodes().map((node) => ({
+    ...node,
+    isExample: true
+  }));
+}
+
+export function createDemoThreeStageNodes(): ThreeStageRiskNode[] {
+  const demoNodes: ThreeStageRiskNode[] = [
     {
       nodoId: 'nodo-1',
-      nomeNodo: 'Punto di Consegna e Trattamento Acque (Filtrazione/Addolcimento)',
-      descrizionePericolo: 'Penetrazione di sedimenti o fornitura idrica non potabile; cessione di metalli o mancata disinfezione sodica delle resine.',
+      sistemaInteressato: 'Impianto Acqua Fredda Sanitaria (AFS)',
+      componente: 'Punto di consegna, filtrazione e trattamento acqua',
+      pericolo: 'Ingresso sedimenti o contaminazione locale addolcitore',
+      eventoPericoloso: 'Accumulo di sedimenti su filtri e perdita efficacia disinfezione resine addolcitore.',
+      fontePericolo: 'Acquedotto / locale trattamento idrico',
+      modalitaEsposizione: 'Ingestione e aerosolizzazione ai terminali serviti',
+      evidenzaIniziale: 'Rilievi Sez. 7 (A1-A11) e analisi cloro residuo al punto consegna (0,20 mg/L).',
+      nomeNodo: 'Impianto AFS · Punto di consegna e filtrazione',
+      descrizionePericolo: 'Accumulo di sedimenti su filtri e perdita efficacia disinfezione resine addolcitore.',
       probabilitaIniziale: 2,
-      gravitaIniziale: 3,
-      rischioIniziale: 6,
-      livelloIniziale: 'BASSO',
-      misuraControllo: 'Filtro di sicurezza autopulente 50 µm con manometro differenziale; disinfezione automatica ad ogni rigenerazione addolcitore; campionamento semestrale.',
-      efficaciaControlloC: 2,
-      rischioResiduo: 3,
-      livelloResiduo: 'BASSO',
-      azioneMiglioramento: 'Installazione conta-litri volumetrico con allarme blocco rigenerazione.',
-      rischioPostIntervento: 3,
-      livelloPostIntervento: 'BASSO'
+      gravitaIniziale: 5,
+      motivazioneIniziale: 'Struttura sanitaria RSA con utenza fragile (G=5); circuito potabile protetto da disconnettore (P=2).',
+      rischioIniziale: 10,
+      livelloIniziale: 'ALTO',
+      misuraControllo: 'Filtro autopulente 50 µm, disconnettore e disinfezione automatica resine',
+      descrizioneMisura: 'Pulizia/controlavaggio settimanale filtro e rigenerazione automatica con salamoia disinfettata.',
+      evidenzaDocumentaleMisura: 'Schede manutenzione addolcitore e registro d\'igiene aggiornato al 2026-10-15.',
+      evidenzaStrumentaleMisura: 'Cloro residuo rilevato 0,20 mg/L, temperatura AFS 14,8 °C.',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Mensile / semestrale',
+      responsabileMisura: 'Ing. Marco Rossi (Resp. Tecnico / GIDI)',
+      giudizioEfficaciaMisura: 'EFFICACE',
+      motivazioneGiudizioMisura: 'Evidenze documentali e strumentali regolari e coerenti con le frequenze previste.',
+      probabilitaRivalutata: 1,
+      gravitaRivalutata: 5,
+      motivazioneRivalutazione: 'Misure verificate efficaci riducono la probabilità di ingresso/rilascio (P=1), fermo restando G=5 per utenza fragile.',
+      evidenzeRivalutazione: 'Registro 2026-10-15, misura AFS 14,8 °C, conformità analisi ingresso.',
+      rischioResiduo: 5,
+      livelloResiduo: 'ALTO',
+      azioneMiglioramento: 'Mantenimento sorveglianza ordinaria e teleallarme blocco rigenerazione.',
+      responsabileMiglioramento: 'Ing. Marco Rossi',
+      scadenzaMiglioramento: '2027-03-31',
+      statoAttuazioneMiglioramento: 'PROGRAMMATA',
+      probabilitaPostIntervento: 1,
+      gravitaPostIntervento: 5,
+      motivazioneRischioAtteso: 'Monitoraggio continuo dell\'allarme blocco riduce ulteriormente il tempo di risposta.',
+      rischioPostIntervento: 5,
+      livelloPostIntervento: 'ALTO'
     },
     {
       nodoId: 'nodo-2',
-      nomeNodo: 'Centrale Termica e Accumuli ACS (Bollitori/Scambiatori)',
-      descrizionePericolo: 'Stratificazione termica con fondo accumulo < 60 °C, deposito di fango/calcare sul fondo e proliferazione massiva di Legionella.',
-      probabilitaIniziale: 4,
-      gravitaIniziale: 4,
-      rischioIniziale: 16,
-      livelloIniziale: 'ALTO',
-      misuraControllo: 'Mantenimento temperatura fondo ≥ 60 °C; spurgo settimanale della valvola di fondo; disinfezione semestrale programmata con registrazione.',
-      efficaciaControlloC: 3,
-      rischioResiduo: 8,
-      livelloResiduo: 'MEDIO',
-      azioneMiglioramento: 'Installazione pompa di miscelazione fondo-mandata (destratificatore) per omogeneizzare la temperatura.',
-      rischioPostIntervento: 4,
-      livelloPostIntervento: 'BASSO'
+      sistemaInteressato: 'Impianto Acqua Calda Sanitaria (ACS)',
+      componente: 'Centrale termica e accumuli/bollitori ACS',
+      pericolo: 'Proliferazione Legionella spp. sul fondo dei bollitori ACS',
+      eventoPericoloso: 'Stratificazione termica < 60 °C sul fondo bollitore con proliferazione batterica e rilascio in mandata.',
+      fontePericolo: 'Bollitori ad accumulo ACS (Centrale Termica)',
+      modalitaEsposizione: 'Inalazione di aerosol ai punti doccia/lavabo di degenza',
+      evidenzaIniziale: 'Rilievi Sez. 7 (B1-B12), sonde temperatura centrale (mandata 61,5 °C) e rapporti di prova.',
+      nomeNodo: 'Impianto ACS · Centrale termica e bollitori',
+      descrizionePericolo: 'Stratificazione termica < 60 °C sul fondo bollitore con proliferazione batterica e rilascio in mandata.',
+      probabilitaIniziale: 3,
+      gravitaIniziale: 5,
+      motivazioneIniziale: 'Accumulo verticale ACS in struttura sanitaria RSA con ospiti vulnerabili (G=5; P iniziale media=3).',
+      rischioIniziale: 15,
+      livelloIniziale: 'ELEVATO',
+      misuraControllo: 'Mantenimento stoccaggio ≥ 60 °C, spurgo settimanale fondo e disinfezione termica/chimica',
+      descrizioneMisura: 'Controllo sonda superiore/fondo bollitore, spurgo valvola di fondo e trattamento biossido di cloro in linea.',
+      evidenzaDocumentaleMisura: 'Registro manutenzione centrale termica e schede spurghi settimanali.',
+      evidenzaStrumentaleMisura: 'T mandata bollitori 61,5 °C, residuo ClO2 0,20 mg/L in centrale.',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Settimanale (spurgo) / Mensile (T °C)',
+      responsabileMisura: 'Ing. Marco Rossi (Resp. Tecnico / GIDI)',
+      giudizioEfficaciaMisura: 'EFFICACE',
+      motivazioneGiudizioMisura: 'Temperature di accumulo > 60 °C documentate e copertura biocida regolare.',
+      probabilitaRivalutata: 2,
+      gravitaRivalutata: 5,
+      motivazioneRivalutazione: 'Controllo termico e biocida documentato contiene la probabilità a P=2; G rimane 5 per vulnerabilità degenti.',
+      evidenzeRivalutazione: 'Misure strumentali centrale 2026-10-27 (61,5 °C; ClO2 0,20 mg/L) e registro spurghi.',
+      rischioResiduo: 10,
+      livelloResiduo: 'ALTO',
+      azioneMiglioramento: 'Installazione pompa destratificatrice fondo-mandata su bollitore secondario e registrazione continua BMS.',
+      responsabileMiglioramento: 'Ditta Manutenzione Impianti / GIDI',
+      scadenzaMiglioramento: '2027-01-31',
+      statoAttuazioneMiglioramento: 'PROGRAMMATA',
+      probabilitaPostIntervento: 1,
+      gravitaPostIntervento: 5,
+      motivazioneRischioAtteso: 'La destratificazione continua elimina il gradiente termico sul fondo dell\'accumulo.',
+      rischioPostIntervento: 5,
+      livelloPostIntervento: 'ALTO'
     },
     {
       nodoId: 'nodo-3',
-      nomeNodo: 'Rete di Ricircolo ACS e Montanti di Piano',
-      descrizionePericolo: 'Sbilanciamento idraulico delle colonne con ritorno < 50 °C; ristagno prolungato nelle diramazioni orizzontali.',
-      probabilitaIniziale: 3,
-      gravitaIniziale: 4,
-      rischioIniziale: 12,
-      livelloIniziale: 'MEDIO',
-      misuraControllo: 'Pompa di ricircolo in marcia continua 24/7; valvole di bilanciamento termostatico alla base di ciascuna colonna; rilievo mensile temperature di ritorno.',
-      efficaciaControlloC: 2,
-      rischioResiduo: 8,
-      livelloResiduo: 'MEDIO',
-      azioneMiglioramento: 'Taratura dinamica delle valvole di ritorno e isolamento termico dei tratti di colonna esposti nei cavedi.',
-      rischioPostIntervento: 4,
-      livelloPostIntervento: 'BASSO'
+      sistemaInteressato: 'Rete di Distribuzione e Ricircolo ACS',
+      componente: 'Colonne montanti Ala Est/Ovest e valvole di bilanciamento',
+      pericolo: 'Perdita termica su ritorno ricircolo e crescita Legionella spp.',
+      eventoPericoloso: 'Raffreddamento dell\'acqua calda < 50 °C sulla colonna di ritorno Ala Est con colonizzazione della rete.',
+      fontePericolo: 'Colonne di ricircolo ACS',
+      modalitaEsposizione: 'Inalazione aerosol in bagno/doccia delle camere di degenza',
+      evidenzaIniziale: 'Rilievi Sez. 8.6 (ricircolo Ala Est 46,8 °C < 50 °C; campione positivo 1.800 UFC/L).',
+      nomeNodo: 'Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento',
+      descrizionePericolo: 'Raffreddamento dell\'acqua calda < 50 °C sulla colonna di ritorno Ala Est con colonizzazione della rete.',
+      probabilitaIniziale: 4,
+      gravitaIniziale: 5,
+      motivazioneIniziale: 'Anomalia termica accertata (46,8 °C su colonna 2) associata a positività analitica L. pneumophila sg 2-14 (1.800 UFC/L) in RSA.',
+      rischioIniziale: 20,
+      livelloIniziale: 'ELEVATO',
+      misuraControllo: 'Pompa ricircolo continua H24 e valvole di taratura termostatica di colonna',
+      descrizioneMisura: 'Ricircolo continuo con controllo mensile temperature ai collettori di ritorno.',
+      evidenzaDocumentaleMisura: 'Schede rilievo mensile temperature ricircolo (evidenziata deriva su Colonna 2).',
+      evidenzaStrumentaleMisura: 'T ritorno Colonna 2 = 46,8 °C; rapporto prova Legionella 1.800 UFC/L su Doccia 104.',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Mensile (temperature) / Trimestrale (campionamento)',
+      responsabileMisura: 'Ing. Marco Rossi (GIDI)',
+      giudizioEfficaciaMisura: 'PARZIALMENTE_EFFICACE',
+      motivazioneGiudizioMisura: 'La pompa è attiva ma la valvola di bilanciamento della Colonna 2 non garantisce ≥ 50 °C al ritorno.',
+      probabilitaRivalutata: 4,
+      gravitaRivalutata: 5,
+      motivazioneRivalutazione: 'In attesa di riequilibrio idraulico della Colonna 2 e verifica di rientro analitico, la probabilità resta P=4.',
+      evidenzeRivalutazione: 'Termometria Sez. 8.6 (46,8 °C) e rapporto di prova Sez. 8.8 (1.800 UFC/L).',
+      rischioResiduo: 20,
+      livelloResiduo: 'ELEVATO',
+      azioneMiglioramento: 'Sostituzione/taratura valvola di bilanciamento Colonna 2, disinfezione mirata e ricampionamento di verifica.',
+      responsabileMiglioramento: 'Termoidraulico qualificato / GIDI',
+      scadenzaMiglioramento: '2026-11-30',
+      statoAttuazioneMiglioramento: 'IN_CORSO',
+      probabilitaPostIntervento: 2,
+      gravitaPostIntervento: 5,
+      motivazioneRischioAtteso: 'Ripristino ritorno ≥ 50 °C e negativizzazione analitica attesa dopo taratura e bonifica.',
+      rischioPostIntervento: 10,
+      livelloPostIntervento: 'ALTO'
     },
     {
       nodoId: 'nodo-4',
-      nomeNodo: 'Rami Morti e Tubazioni a Scarso Utilizzo',
-      descrizionePericolo: 'Ristagno idrico completo (> 7 giorni) in tratti ciechi dismessi o erogatori non flussati con sviluppo di biofilm maturo e rilascio a valle.',
-      probabilitaIniziale: 4,
-      gravitaIniziale: 4,
-      rischioIniziale: 16,
-      livelloIniziale: 'ALTO',
-      misuraControllo: 'Procedura documentata di flussaggio settimanale 15-20 min per tutti i terminali poco usati.',
-      efficaciaControlloC: 2,
-      rischioResiduo: 12,
-      livelloResiduo: 'MEDIO',
-      azioneMiglioramento: 'Taglio fisico e sezionamento a filo colonna di tutti i rami morti individuati.',
-      rischioPostIntervento: 8,
-      livelloPostIntervento: 'MEDIO'
+      sistemaInteressato: 'Rete Idrica Interna (AFS / ACS)',
+      componente: 'Rami morti e terminali a scarso utilizzo',
+      pericolo: 'Stagnazione idrica e proliferazione biofilm in tratti ciechi',
+      eventoPericoloso: 'Ristagno in bagni di degenza temporaneamente non occupati o tratti sezionati parzialmente.',
+      fontePericolo: 'Terminali poco usati / rami morti',
+      modalitaEsposizione: 'Inalazione aerosol al primo utilizzo dopo fermo',
+      evidenzaIniziale: 'Verifica Sez. 8.5 (flussaggio settimanale registrato; nessun ramo morto permanente attivo).',
+      nomeNodo: 'Rete Idrica · Rami morti e terminali a scarso utilizzo',
+      descrizionePericolo: 'Ristagno in bagni di degenza temporaneamente non occupati o tratti sezionati parzialmente.',
+      probabilitaIniziale: 3,
+      gravitaIniziale: 5,
+      motivazioneIniziale: 'Presenza potenziale di camere temporaneamente vuote in RSA con ospiti fragili (G=5).',
+      rischioIniziale: 15,
+      livelloIniziale: 'ELEVATO',
+      misuraControllo: 'Procedura settimanale di flussaggio 15–20 min con registrazione',
+      descrizioneMisura: 'Flussaggio sistematico ACS/AFS dei terminali a scarso utilizzo con annotazione data e operatore.',
+      evidenzaDocumentaleMisura: 'Registro flussaggi settimanali firmato fino al 2026-10-25.',
+      evidenzaStrumentaleMisura: 'Verifica visiva e temperatura a scorrimento 53,2 °C sui terminali campionati.',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Settimanale',
+      responsabileMisura: 'Squadra Manutenzione Interna',
+      giudizioEfficaciaMisura: 'EFFICACE',
+      motivazioneGiudizioMisura: 'Procedura applicata con continuità settimanale e tracciabilità completa sul registro.',
+      probabilitaRivalutata: 2,
+      gravitaRivalutata: 5,
+      motivazioneRivalutazione: 'Flussaggio regolare riduce il ristagno (P=2); G resta 5 per l\'utenza sanitaria.',
+      evidenzeRivalutazione: 'Registro flussaggi 2026-10-25 e rilievi Sez. 8.5.',
+      rischioResiduo: 10,
+      livelloResiduo: 'ALTO',
+      azioneMiglioramento: 'Installazione flussatori temporizzati automatici nelle camere di degenza di riserva.',
+      responsabileMiglioramento: 'Ing. Marco Rossi (GIDI)',
+      scadenzaMiglioramento: '2027-02-28',
+      statoAttuazioneMiglioramento: 'PROGRAMMATA',
+      probabilitaPostIntervento: 1,
+      gravitaPostIntervento: 5,
+      motivazioneRischioAtteso: 'L\'automazione del flussaggio elimina il rischio di omissioni umane nei periodi di fermo.',
+      rischioPostIntervento: 5,
+      livelloPostIntervento: 'ALTO'
     },
     {
       nodoId: 'nodo-5',
-      nomeNodo: 'Terminali di Erogazione (Docce, Rubinetti, Soffioni)',
-      descrizionePericolo: 'Generazione di aerosol inalabile contaminato da Legionella; incrostazioni calcaree sui rompigetto favorenti la carica batterica; cessione piombo.',
+      sistemaInteressato: 'Terminali di Erogazione e Valvole TMV',
+      componente: 'Docce, soffioni, rompigetto e gruppi termostatici (TMV)',
+      pericolo: 'Incrostazioni sui diffusori e sviluppo microbico nel tratto miscelato',
+      eventoPericoloso: 'Formazione di biofilm nei soffioni doccia o nel tratto tiepido a valle delle valvole TMV.',
+      fontePericolo: 'Diffusori doccia, rompigetto e valvole TMV',
+      modalitaEsposizione: 'Inalazione diretta aerosol durante l\'igiene assistita degli ospiti',
+      evidenzaIniziale: 'Check-list Sez. 8-ter TMV (2 dispositivi censiti conformi, tratto < 1,5 m, fail-safe regolare).',
+      nomeNodo: 'Terminali e TMV · Docce, rubinetti e miscelatori',
+      descrizionePericolo: 'Formazione di biofilm nei soffioni doccia o nel tratto tiepido a valle delle valvole TMV.',
       probabilitaIniziale: 3,
-      gravitaIniziale: 4,
-      rischioIniziale: 12,
-      livelloIniziale: 'MEDIO',
-      misuraControllo: 'Pulizia e decalcificazione trimestrale di rompigetto e doccette con acido citrico/disinfettante; sostituzione semestrale guarnizioni.',
-      efficaciaControlloC: 2,
-      rischioResiduo: 8,
-      livelloResiduo: 'MEDIO',
-      azioneMiglioramento: 'Installazione filtri terminali assoluti 0,2 µm nei reparti degenza ad alto rischio o utenza fragile.',
-      rischioPostIntervento: 4,
-      livelloPostIntervento: 'BASSO'
+      gravitaIniziale: 5,
+      motivazioneIniziale: 'Esposizione diretta ad aerosol respirabile in utenza fragile (G=5; rischio intrinseco terminali P=3).',
+      rischioIniziale: 15,
+      livelloIniziale: 'ELEVATO',
+      misuraControllo: 'Decalcificazione trimestrale terminali e manutenzione semestrale TMV',
+      descrizioneMisura: 'Smontaggio, disincrostazione e sostituzione periodica filtri/soffioni; test fail-safe e taratura TMV a 40 °C.',
+      evidenzaDocumentaleMisura: 'Schede manutenzione TMV e verbale sostituzione soffioni 2026-09-15.',
+      evidenzaStrumentaleMisura: 'T miscelata rilevata 39,8–40,5 °C; tratto valle 0,4–1,1 m; test fail-safe Sì.',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Trimestrale (terminali) / Semestrale (TMV)',
+      responsabileMisura: 'Manutentore Qualificato / GIDI',
+      giudizioEfficaciaMisura: 'EFFICACE',
+      motivazioneGiudizioMisura: 'Check-list TMV interamente conforme con misure termiche e verifiche fail-safe documentate.',
+      probabilitaRivalutata: 2,
+      gravitaRivalutata: 5,
+      motivazioneRivalutazione: 'Manutenzione TMV e decalcificazione regolari riducono la probabilità a P=2 (G=5 per RSA).',
+      evidenzeRivalutazione: 'Audit Sez. 8-ter TMV (tutti i check SI) e rilievi T miscelata.',
+      rischioResiduo: 10,
+      livelloResiduo: 'ALTO',
+      azioneMiglioramento: 'Mantenimento filtri terminali assoluti 0,2 µm sui punti di erogazione in area critica/immunodepressi.',
+      responsabileMiglioramento: 'Direzione Sanitaria / GIDI',
+      scadenzaMiglioramento: '2026-12-31',
+      statoAttuazioneMiglioramento: 'PROGRAMMATA',
+      probabilitaPostIntervento: 1,
+      gravitaPostIntervento: 5,
+      motivazioneRischioAtteso: 'Barriera fisica assoluta ai punti d\'uso critici.',
+      rischioPostIntervento: 5,
+      livelloPostIntervento: 'ALTO'
     },
     {
       nodoId: 'nodo-6',
-      nomeNodo: 'Impianti Speciali (UTA / Torri Evaporative / Idromassaggi)',
-      descrizionePericolo: 'Aerosolizzazione massiva su ampie volumetrie d\'aria (torri) o inalazione diretta in ambienti confinati (vasche/UTA).',
+      sistemaInteressato: 'Impianti Tecnologici / Speciali (UTA)',
+      componente: 'Unità Trattamento Aria (UTA) senza umidificazione ad acqua liquida',
+      pericolo: 'Contaminazione da condensa in vasche di raccolta UTA',
+      eventoPericoloso: 'Ristagno di condensa sulle batterie fredde UTA con possibile sviluppo microbico.',
+      fontePericolo: 'Vasche raccolta condensa UTA',
+      modalitaEsposizione: 'Inalazione aerosol trasportato nei condotti aeraulici (rischio trascurabile in assenza di umidificazione ad acqua)',
+      evidenzaIniziale: 'Ispezione Sez. 3.4 e Sez. 5 FR.IA (UTA senza umidificazione adiabatica ad acqua, scarichi sifonati).',
+      nomeNodo: 'Impianti Speciali · UTA e trattamento aria',
+      descrizionePericolo: 'Ristagno di condensa sulle batterie fredde UTA con possibile sviluppo microbico.',
       probabilitaIniziale: 2,
-      gravitaIniziale: 5,
-      rischioIniziale: 10,
-      livelloIniziale: 'MEDIO',
-      misuraControllo: 'Trattamento biocida continuo in linea; sanificazione semestrale registrata; iscrizione a catasto comunale/regionale.',
-      efficaciaControlloC: 2,
-      rischioResiduo: 5,
+      gravitaIniziale: 3,
+      motivazioneIniziale: 'UTA prive di umidificazione ad acqua liquida (solo scambio termico con scarico condensa sifonato).',
+      rischioIniziale: 6,
+      livelloIniziale: 'BASSO',
+      misuraControllo: 'Pulizia e sanificazione semestrale vasche condensa e controllo sifoni',
+      descrizioneMisura: 'Ispezione visiva semestrale delle vasche di raccolta condensa e pulizia filtri UTA.',
+      evidenzaDocumentaleMisura: 'Rapporto manutenzione impianti aeraulici 2026-09-20.',
+      evidenzaStrumentaleMisura: 'Ispezione Sez. 5 FR.IA (tutte le voci applicabili conformi).',
+      ultimaVerificaMisura: '2026-10-27',
+      frequenzaMonitoraggioMisura: 'Semestrale',
+      responsabileMisura: 'Ditta Manutenzione Impianti HVAC',
+      giudizioEfficaciaMisura: 'EFFICACE',
+      motivazioneGiudizioMisura: 'Manutenzione semestrale documentata e scarichi liberi da ristagni.',
+      probabilitaRivalutata: 1,
+      gravitaRivalutata: 3,
+      motivazioneRivalutazione: 'Assenza di umidificazione liquida e manutenzione regolare mantengono P=1, G=3.',
+      evidenzeRivalutazione: 'Rapporto HVAC 2026-09-20 e rilievo Sez. 3.4.',
+      rischioResiduo: 3,
       livelloResiduo: 'BASSO',
-      azioneMiglioramento: 'Installazione sensore di conducibilità e spurgo automatico in continuo per evitare sovrasaturazione sali.',
-      rischioPostIntervento: 5,
+      azioneMiglioramento: 'Mantenimento ispezione semestrale e registrazione fotografica vasche condensa.',
+      responsabileMiglioramento: 'Ditta HVAC / GIDI',
+      scadenzaMiglioramento: '2027-03-31',
+      statoAttuazioneMiglioramento: 'PROGRAMMATA',
+      probabilitaPostIntervento: 1,
+      gravitaPostIntervento: 3,
+      motivazioneRischioAtteso: 'Conferma del presidio ordinario.',
+      rischioPostIntervento: 3,
       livelloPostIntervento: 'BASSO'
     }
   ];
 
-  return rawNodes.map(recalculateThreeStageNode);
+  return demoNodes.map(recalculateThreeStageNode);
 }
 
 export function checkAccessibilityDependencyWarnings(
@@ -1874,7 +4419,12 @@ export function validateSurveyState(
     }
   }
 
-  const defaultOrdLegLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  const defaultOrdLegLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
+  );
   for (const row of data.legionellaRows || []) {
     if (!row.puntoPrelievo?.trim() && !row.valoreRilevato?.trim()) continue;
     const lim = row.limiteRiferimento || defaultOrdLegLimit;
@@ -1887,7 +4437,42 @@ export function validateSurveyState(
         targetId: 'sec-8-legionella',
         code: 'SOGLIA-LEGIONELLA',
         message: `Superamento soglia Legionella in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
-        hint: 'Attivare misure correttive e bonifica secondo Tabella di riferimento.'
+        hint: 'Attivare misure correttive e verifica secondo la Tabella LG 2015 applicabile.'
+      });
+    }
+  }
+
+  // Diagnostica del motore analitico LG 2015 (parità esatte 20%/30%, conflitto tabella-impianto, casi clinici/LoD mancanti)
+  const analyticalSummary = evaluateAnalyticalResultsForSurvey(data, t);
+  if (analyticalSummary.conflittoTabellaImpianto) {
+    for (const msg of analyticalSummary.valutazionePrincipale.avvertenze.filter((a) =>
+      a.startsWith('Incongruenza impianto/tabella:')
+    )) {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 2 / 8.8',
+        sectionId: 'sec-2',
+        targetId: 'field-structure-tabella',
+        code: 'CONFLITTO-TABELLA-IMPIANTO',
+        message: msg,
+        hint: 'Allineare la Tabella di riferimento in Sez. 2 alla tipologia reale dell\'impianto o associare l\'ambito specifico per ogni riga in Sez. 8.8.'
+      });
+    }
+  }
+  const allEvaluations = [
+    analyticalSummary.valutazionePrincipale,
+    ...analyticalSummary.valutazioniSecondarie
+  ];
+  for (const ev of allEvaluations) {
+    if (ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale) {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 8.8',
+        sectionId: 'sec-8',
+        targetId: 'sec-8-legionella',
+        code: ev.paritaEsattaSogliaPrevalenza ? 'PARITA-SOGLIA-PREVALENZA' : 'VALUTAZIONE-ANALITICA-MANUALE',
+        message: `${ev.tabellaTitolo}: ${ev.motivoValutazioneManuale}`,
+        hint: 'Esprimere la decisione tecnica professionale e verificare i dati di contesto (casi clinici, conferma o LoD).'
       });
     }
   }
@@ -1936,6 +4521,84 @@ export function validateSurveyState(
           hint: 'Allineare la risposta B10 in Sez. 7 a "No" oppure risolvere le non conformità TMV registrate.'
         });
       }
+    }
+  }
+
+  // 8. Coerenza Classificazione Strutture Prioritarie (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
+  const normClassDiag = normalizePriorityClass(data.structure?.classePriorita);
+  const isNormativeClassAD =
+    normClassDiag === 'CLASSE_A' ||
+    normClassDiag === 'CLASSE_B' ||
+    normClassDiag === 'CLASSE_C' ||
+    normClassDiag === 'CLASSE_D';
+
+  if (isNormativeClassAD && (!data.general?.gidi?.denominazioneReferente || !data.general.gidi.denominazioneReferente.trim())) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 1 / 2 (GIDI)',
+      sectionId: 'sec-1',
+      targetId: 'sec-1-gidi',
+      code: 'GIDI-PRIORITARIO',
+      message: `Struttura in ${normClassDiag.replace('CLASSE_', 'Classe ')} (Allegato VIII): l'identificazione del GIDI è prevista per tutte le classi A, B, C e D, ma il nominativo GIDI in Sezione 1 non risulta compilato.`,
+      hint: 'Compilare l\'identificazione e il ruolo formale del Gestore della Distribuzione Idrica Interna (GIDI) in Sezione 1.'
+    });
+  }
+
+  if (data.structure?.classePrioritaStorica === 'CLASSE_E' && !data.structure?.classePrioritaConfermata) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 2 (Allegato VIII)',
+      sectionId: 'sec-2',
+      targetId: 'field-structure-priorita',
+      code: 'MIGRAZIONE-CLASSE-E',
+      message: 'Sopralluogo storico con valore "CLASSE_E": la Classe E non esiste nell\'Allegato VIII del D.Lgs. 18/2023 (mod. D.Lgs. 102/2025) ed è stata migrata allo stato interno NON_CLASSIFICATO.',
+      hint: 'Verificare la tipologia effettiva della struttura in Sezione 2, confermare la classificazione corretta e registrare la motivazione.'
+    });
+  }
+
+  if (normClassDiag && !data.structure?.classePrioritaConfermata) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 2 (Allegato VIII)',
+      sectionId: 'sec-2',
+      targetId: 'field-structure-priorita',
+      code: 'CLASSIFICAZIONE-NON-CONFERMATA',
+      message: 'La classificazione Allegato VIII proposta/selezionata non risulta ancora confermata manualmente dal tecnico incaricato.',
+      hint: 'Verificare tipologia, obblighi e raccomandazioni nella Sezione 2, inserire la motivazione e cliccare "Conferma classificazione".'
+    });
+  }
+
+  const proposalDiag = proposePriorityClassForStructure(data.structure || {});
+  if (
+    normClassDiag &&
+    proposalDiag.classeProposta &&
+    normClassDiag !== proposalDiag.classeProposta &&
+    (!data.structure?.classePrioritaMotivazione || !data.structure.classePrioritaMotivazione.trim())
+  ) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 2 (Allegato VIII)',
+      sectionId: 'sec-2',
+      targetId: 'field-structure-priorita',
+      code: 'CLASSIFICAZIONE-SENZA-MOTIVAZIONE',
+      message: `La classe selezionata (${normClassDiag}) differisce dalla classe proposta (${proposalDiag.classeProposta}) senza motivazione registrata.`,
+      hint: 'Registrare nel campo "Motivazione della classificazione" le ragioni tecniche/normative della scelta.'
+    });
+  }
+
+  // Verifica misure dichiarate EFFICACE o riduzioni P prive di evidenze/data/motivazione in Matrice ISTISAN
+  for (const rawNode of (data.threeStageRiskNodes || []).filter((n) => !n.isExample)) {
+    const evalNode = recalculateThreeStageNode(rawNode);
+    for (const avviso of evalNode.misuraValidazioneAvvisi || []) {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 6 (Matrice ISTISAN 22/32)',
+        sectionId: 'sec-6',
+        targetId: 'istisan-risk-box',
+        code: 'ISTISAN-MISURA-SENZA-EVIDENZA',
+        message: `${evalNode.nomeNodo}: ${avviso}`,
+        hint: 'Allegare evidenza documentale/strumentale, data di ultima verifica e motivazione tecnica del giudizio di efficacia.'
+      });
     }
   }
 
@@ -2013,8 +4676,18 @@ export function createInitialChecklistData(): VracuChecklistData {
       tipologia: '',
       tipologiaAltro: '',
       classePriorita: '',
+      sottotipoPrioritario: '',
+      classePrioritaProposta: '',
+      classePrioritaConfermata: false,
+      classePrioritaMotivazione: '',
+      classePrioritaDataVerifica: '',
+      classePrioritaStorica: '',
+      penitenziarioDerogaClasseD: false,
       tabellaRiferimento: 'TABELLA_6',
       repartiCriticiPartoAcqua: 'NON_VERIFICATO',
+      legionellaCasiSegnalati: 'NON_VERIFICATO',
+      legionellaConfermaEsito: 'NON_SPECIFICATO',
+      legionellaMetodoLoDUfcL: null,
       remfa: {
         conformitaDm174: 'NON_VERIFICATO',
         tipoBiocida: '',
@@ -2196,8 +4869,9 @@ export function createInitialChecklistData(): VracuChecklistData {
       configurazione: '',
       parametroRicercato: 'legionella_spp',
       valoreRilevato: '',
-      limiteRiferimento: '< 1000 UFC/L',
-      esitoConformita: ''
+      limiteRiferimento: '≤ 100 UFC/L',
+      esitoConformita: '',
+      impiantoAssociato: ''
     })),
     leadRows: Array.from({ length: 4 }, (_, i) => ({
       id: `lead-${i + 1}`,
@@ -2258,7 +4932,13 @@ export function applyStructuralTemplate(
 
   if (templateType === 'sanitaria_rsa') {
     updated.structure.tipologia = 'nosocomiale';
+    updated.structure.sottotipoPrioritario = 'sanitaria_con_ricovero';
+    updated.structure.classePrioritaProposta = 'CLASSE_A';
     updated.structure.classePriorita = 'CLASSE_A';
+    updated.structure.classePrioritaConfermata = true;
+    updated.structure.classePrioritaMotivazione =
+      'Struttura sanitaria/socio-assistenziale in regime di ricovero (RSA / lungodegenza) ai sensi del D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII Classe A.';
+    updated.structure.penitenziarioDerogaClasseD = false;
     updated.structure.tabellaRiferimento = 'TABELLA_11';
     updated.structure.repartiCriticiPartoAcqua = 'SI';
     updated.structure.remfa = {
@@ -2289,11 +4969,17 @@ export function applyStructuralTemplate(
     updated.hotWater.ricircoloInFunzione = 'SI';
     updated.hotWater.disinfezioneSemestraleBollitori = 'SI';
     if (!updated.descrizioneLiberaImpianto) {
-      updated.descrizioneLiberaImpianto = 'Struttura nosocomiale / RSA: allacciamento da rete idrica municipale. Centrale termica con bollitori ad accumulo coibentati, rete di ricircolo continuo con disinfezione chimica in linea. Locale prioritario Classe A soggetto a Tabella 11.';
+      updated.descrizioneLiberaImpianto = 'Struttura sanitaria/socio-assistenziale con ricovero / RSA: allacciamento da rete idrica municipale. Centrale termica con bollitori ad accumulo coibentati, rete di ricircolo continuo con disinfezione chimica in linea. Edificio prioritario Classe A (Allegato VIII) soggetto a PSA interno e Tabella 11 LG 2015.';
     }
   } else if (templateType === 'recettivo_hotel') {
     updated.structure.tipologia = 'recettivo';
-    updated.structure.classePriorita = 'CLASSE_B';
+    updated.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
+    updated.structure.classePrioritaProposta = 'CLASSE_C';
+    updated.structure.classePriorita = 'CLASSE_C';
+    updated.structure.classePrioritaConfermata = true;
+    updated.structure.classePrioritaMotivazione =
+      'Struttura ricettiva alberghiera classificata in Classe C (D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII), indipendentemente dal numero di posti letto.';
+    updated.structure.penitenziarioDerogaClasseD = false;
     updated.structure.tabellaRiferimento = 'TABELLA_6';
     updated.structure.repartiCriticiPartoAcqua = 'NO';
     updated.structure.remfa = {
@@ -2319,11 +5005,17 @@ export function applyStructuralTemplate(
     updated.hotWater.reteRicircoloPresente = 'SI';
     updated.hotWater.ricircoloInFunzione = 'SI';
     if (!updated.descrizioneLiberaImpianto) {
-      updated.descrizioneLiberaImpianto = 'Struttura ricettiva alberghiera: rete ad anello con centrale termica a bollitori di accumulo ACS e anello di ricircolo continuo. Trattamento di addolcimento dell\'acqua sanitaria.';
+      updated.descrizioneLiberaImpianto = 'Struttura ricettiva alberghiera (Classe C Allegato VIII): rete ad anello con centrale termica a bollitori di accumulo ACS e anello di ricircolo continuo. Trattamento di addolcimento dell\'acqua sanitaria.';
     }
   } else if (templateType === 'terziario_uffici') {
     updated.structure.tipologia = 'collettivo';
+    updated.structure.sottotipoPrioritario = 'altra_collettiva';
+    updated.structure.classePrioritaProposta = 'CLASSE_D';
     updated.structure.classePriorita = 'CLASSE_D';
+    updated.structure.classePrioritaConfermata = false;
+    updated.structure.classePrioritaMotivazione =
+      'Edificio direzionale ad uso collettivo: verificare se ricade tra le altre strutture ad uso collettivo (Classe D), se ospita mensa aziendale (Classe C) o se non prioritario ai sensi Allegato VIII.';
+    updated.structure.penitenziarioDerogaClasseD = false;
     updated.structure.tabellaRiferimento = 'TABELLA_6';
     updated.structure.repartiCriticiPartoAcqua = 'NO';
     updated.structure.remfa = {
@@ -2401,8 +5093,19 @@ export function createDemoChecklistData(): VracuChecklistData {
     tipologia: 'nosocomiale',
     tipologiaAltro: '',
     classePriorita: 'CLASSE_A',
+    sottotipoPrioritario: 'sanitaria_con_ricovero',
+    classePrioritaProposta: 'CLASSE_A',
+    classePrioritaConfermata: true,
+    classePrioritaMotivazione:
+      'Residenza Sanitaria Assistenziale (RSA) in regime di ricovero con ospiti anziani fragili (D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII Classe A).',
+    classePrioritaDataVerifica: '2026-10-27',
+    classePrioritaStorica: '',
+    penitenziarioDerogaClasseD: false,
     tabellaRiferimento: 'TABELLA_11',
     repartiCriticiPartoAcqua: 'SI',
+    legionellaCasiSegnalati: 'NO',
+    legionellaConfermaEsito: 'NON_SPECIFICATO',
+    legionellaMetodoLoDUfcL: 100,
     remfa: {
       conformitaDm174: 'SI',
       tipoBiocida: 'PT5',
@@ -2733,8 +5436,10 @@ export function createDemoChecklistData(): VracuChecklistData {
     configurazione: 'con_terminale',
     parametroRicercato: 'legionella_pneumophila_sg1',
     valoreRilevato: '< 100 UFC/L',
-    limiteRiferimento: '< 100 UFC/L (Nosocomiale Reparto Degenza)',
-    esitoConformita: 'conforme'
+    limiteRiferimento: '< LoD (100 UFC/L)',
+    esitoConformita: 'conforme',
+    impiantoAssociato: 'REPARTO_CRITICO_PARTO',
+    metodoLoDUfcL: 100
   };
   data.legionellaRows[1] = {
     id: 'leg-2',
@@ -2745,8 +5450,9 @@ export function createDemoChecklistData(): VracuChecklistData {
     configurazione: 'con_terminale',
     parametroRicercato: 'legionella_pneumophila_sg2_14',
     valoreRilevato: '< 100 UFC/L',
-    limiteRiferimento: '< 1000 UFC/L (Linee Guida 2015 Tab. 6/11)',
-    esitoConformita: 'conforme'
+    limiteRiferimento: '≤ 100 UFC/L (Linee Guida 2015 Tab. 11)',
+    esitoConformita: 'conforme',
+    impiantoAssociato: 'IMPIANTO_IDRICO'
   };
   data.legionellaRows[2] = {
     id: 'leg-3',
@@ -2757,8 +5463,9 @@ export function createDemoChecklistData(): VracuChecklistData {
     configurazione: 'con_terminale',
     parametroRicercato: 'legionella_spp',
     valoreRilevato: '< 100 UFC/L',
-    limiteRiferimento: '< 1000 UFC/L (Tabella 6)',
-    esitoConformita: 'conforme'
+    limiteRiferimento: '≤ 100 UFC/L (Linee Guida 2015 Tab. 11)',
+    esitoConformita: 'conforme',
+    impiantoAssociato: 'IMPIANTO_IDRICO'
   };
 
   data.leadRows = [
@@ -2863,7 +5570,7 @@ export function createDemoChecklistData(): VracuChecklistData {
     temperaturaAcqua: 22,
     includiNelReport: true
   });
-  data.threeStageRiskNodes = createDefaultThreeStageNodes();
+  data.threeStageRiskNodes = createDemoThreeStageNodes();
 
   // Sez. 8-ter: Check-list manutenzione Valvole Termostatiche (TMV) e Miscelatori (conforme)
   const demoTmv = createDefaultTmvAuditData();
@@ -3286,7 +5993,8 @@ export function recalculateSurveyForAlertThresholds(
   const recommendedLimit = getDefaultLegionellaLimit(
     data.structure?.tabellaRiferimento || 'TABELLA_6',
     data.structure?.repartiCriticiPartoAcqua,
-    t
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
   );
 
   const nextLegionellaRows = (data.legionellaRows || []).map((row) => {
@@ -3639,8 +6347,10 @@ export function buildCapitolo5DeterministicText(data: VracuChecklistData): strin
       ? formatFourStateLabel('NA', data.naMotivi?.['uta_presente'])
       : 'presenza non ancora verificata';
 
+  const prioritySummary = evaluateStructurePriorityClassification(data);
   const paragraphs: string[] = [
     `CAPITOLO 5 — DESCRIZIONE TECNICA DEGLI IMPIANTI IDRICI E AERAULICI (${g.denominazione || 'Struttura in esame'})`,
+    `5.0 Inquadramento Struttura Prioritaria (${prioritySummary.riferimentoNormativo}): Tipologia "${prioritySummary.tipologiaStrutturaLabel}" — Classificazione: ${prioritySummary.classeLabel}. Obblighi applicabili: ${prioritySummary.obblighiApplicabili.join('; ') || 'Verifica ordinaria'}.${prioritySummary.raccomandazioni.length > 0 ? ` Raccomandazioni tecniche: ${prioritySummary.raccomandazioni.join('; ')}.` : ''}${prioritySummary.condizioniParticolari.length > 0 ? ` Condizioni particolari: ${prioritySummary.condizioniParticolari.join(' ')}` : ''} ${prioritySummary.notaDistinzioneRischio}`,
     `5.1 Approvvigionamento e Rete di Acqua Fredda Sanitaria (AFS): L'approvvigionamento idrico avviene tramite ${cw.fonte || g.circuitoValutazione || 'fonte non ancora verificata'}. Le condutture di distribuzione interna AFS sono realizzate in ${matsCw.join(', ') || 'materiale non ancora rilevato'} (epoca di costruzione: ${formatFourStateLabel(cw.epocaCostruzioneEdificio)}; presenza piombo: ${formatLeadPipeLabel(cw.presenzaTubazioniPiombo, data.naMotivi?.['cw_piombo'])}). Serbatoi di stoccaggio AFS: ${serbatoiCwText}.`,
     `5.2 Produzione, Accumulo e Distribuzione Acqua Calda Sanitaria (ACS): La rete ACS utilizza tubazioni in ${matsHw.join(', ') || 'materiale non ancora rilevato'}. Accumuli/bollitori: ${formatFourStateLabel(hw.bollitoriAccumuloPresenti, data.naMotivi?.['hw_bollitoriAccumuloPresenti'])} (n. ${hw.numeroBollitori || 'non indicato'}, capacità complessiva: ${hw.capacitaTotale || 'non indicata'} L; isolamento termico: ${formatFourStateLabel(hw.bollitoriIsolati)}; collegamento: ${formatFourStateLabel(hw.collegamentoBollitori)}; disinfezione semestrale: ${formatFourStateLabel(hw.disinfezioneSemestraleBollitori)}). La rete di ricircolo ACS risulta ${data.ricircoloNonPresente ? 'non presente' : `${formatFourStateLabel(hw.reteRicircoloPresente, data.naMotivi?.['hw_reteRicircoloPresente'])} (pompa: ${data.ricircoloFooter.pompaRicircolo || 'non verificata'}, valvole bilanciamento: ${data.ricircoloFooter.valvoleBilanciamento || 'non verificate'})`}.`,
     `5.3 Trattamento Acqua, Torri Evaporative e Impianti Aeraulici: Sistema di disinfezione in continuo: ${formatFourStateLabel(s.sistemaDisinfezione, data.naMotivi?.['sistemaDisinfezione'])} (dosaggio: ${formatFourStateLabel(s.dosaggioDisinfezione)}). Torri evaporative / condensatori: ${ctText}. Impianti aeraulici (UTA): ${utaText}.`
@@ -3822,14 +6532,26 @@ export function collectUncompiledFields(data: VracuChecklistData): UncompiledFie
       targetId: 'field-structure-tipologia'
     });
   }
-  if (isEmpty(s.classePriorita)) {
+  if (isEmpty(normalizePriorityClass(s.classePriorita))) {
     items.push({
       id: 'anag-classe-priorita',
       category: 'anagrafica',
       categoryLabel: 'Anagrafica obbligatoria',
       sectionLabel: 'Sez. 2 · Identificazione',
       fieldLabel: 'Classe di priorità (Allegato VIII)',
-      detail: 'Classe di priorità edificio (A-E) non selezionata.',
+      detail: 'Classificazione Allegato VIII (Classi A–D o stato Non prioritario) non selezionata.',
+      step: 1,
+      sectionId: 'sec-2',
+      targetId: 'field-structure-priorita'
+    });
+  } else if (!s.classePrioritaConfermata) {
+    items.push({
+      id: 'anag-classe-priorita-conferma',
+      category: 'anagrafica',
+      categoryLabel: 'Anagrafica obbligatoria',
+      sectionLabel: 'Sez. 2 · Identificazione',
+      fieldLabel: 'Conferma tecnica Classificazione All. VIII',
+      detail: 'La classificazione selezionata deve essere verificata, motivata e confermata manualmente dal tecnico.',
       step: 1,
       sectionId: 'sec-2',
       targetId: 'field-structure-priorita'
@@ -4254,7 +6976,7 @@ export function getRecommendedCorrectiveActionIds(
     recommended.add('AC-DIS-02');
   }
   const istisan = calculateIstisanRisk(data, t);
-  if (hasLegionellaPos || istisan.livelloRischio === 'ALTO') {
+  if (hasLegionellaPos || istisan.livelloRischio === 'ALTO' || istisan.livelloRischio === 'ELEVATO') {
     recommended.add('AC-DIS-03');
   }
 
@@ -4383,11 +7105,11 @@ function parsePositiveIntOrFallback(raw: string | number | undefined | null, fal
 export function createDefaultSamplingCalculatorConfig(): SamplingCalculatorConfig {
   return {
     usaParametriAutomatici: true,
-    numeroImpiantiAcs: 1,
+    numeroImpiantiAcs: 0,
     numeroBollitoriAcs: 0,
-    reteRicircoloPresente: true,
-    numeroColonneRicircolo: 1,
-    numeroImpiantiAfs: 1,
+    reteRicircoloPresente: false,
+    numeroColonneRicircolo: 0,
+    numeroImpiantiAfs: 0,
     numeroSerbatoiAfs: 0,
     postiLetto: 0,
     numeroUnitaCamere: 0,
@@ -4400,21 +7122,45 @@ export function createDefaultSamplingCalculatorConfig(): SamplingCalculatorConfi
     copriTutteColonne: true,
     includiPuntiCriticiRilievi: true,
     includiPiomboDls18: false,
-    noteMetodologiche: ''
+    noteMetodologiche: '',
+    puntiAggiuntiviTecnico: [],
+    overridePuntiTecnico: {}
   };
 }
 
-export function deriveSamplingInputsFromSurvey(data: VracuChecklistData): SamplingCalculatorConfig {
-  const saved = {
+function isLegionellaRowExecuted(row: LegionellaSamplingRow): boolean {
+  if (!(row.puntoPrelievo || '').trim()) return false;
+  if ((row.valoreRilevato || '').trim() !== '') return true;
+  if ((row.tempPrelievo || '').trim() !== '') return true;
+  if (row.esitoConformita === 'conforme' || row.esitoConformita === 'superamento') return true;
+  return false;
+}
+
+interface DerivedSamplingInputsResult {
+  inputs: SamplingCalculatorConfig;
+  configurazioneIncompleta: boolean;
+  campiConfigurazioneIncompleti: string[];
+  acsAssente: boolean;
+  afsAssente: boolean;
+}
+
+function deriveSamplingInputsWithDiagnostics(data: VracuChecklistData): DerivedSamplingInputsResult {
+  const savedRaw: Partial<SamplingCalculatorConfig> = data.samplingCalculator || {};
+  const saved: SamplingCalculatorConfig = {
     ...createDefaultSamplingCalculatorConfig(),
-    ...(data.samplingCalculator || {})
+    ...savedRaw,
+    puntiAggiuntiviTecnico: Array.isArray(savedRaw.puntiAggiuntiviTecnico)
+      ? savedRaw.puntiAggiuntiviTecnico.map((p) => ({ ...p }))
+      : [],
+    overridePuntiTecnico: savedRaw.overridePuntiTecnico ? { ...savedRaw.overridePuntiTecnico } : {}
   };
 
   if (!saved.usaParametriAutomatici) {
-    return {
+    const manualInputs: SamplingCalculatorConfig = {
       ...saved,
       numeroImpiantiAcs: Math.max(0, Math.floor(saved.numeroImpiantiAcs || 0)),
       numeroBollitoriAcs: Math.max(0, Math.floor(saved.numeroBollitoriAcs || 0)),
+      reteRicircoloPresente: Boolean(saved.reteRicircoloPresente),
       numeroColonneRicircolo: saved.reteRicircoloPresente ? Math.max(0, Math.floor(saved.numeroColonneRicircolo || 0)) : 0,
       numeroImpiantiAfs: Math.max(0, Math.floor(saved.numeroImpiantiAfs || 0)),
       numeroSerbatoiAfs: Math.max(0, Math.floor(saved.numeroSerbatoiAfs || 0)),
@@ -4426,51 +7172,174 @@ export function deriveSamplingInputsFromSurvey(data: VracuChecklistData): Sampli
       numeroVascheIdromassaggio: Math.max(0, Math.floor(saved.numeroVascheIdromassaggio || 0)),
       numeroRiunitiPiscineFontane: Math.max(0, Math.floor(saved.numeroRiunitiPiscineFontane || 0))
     };
+    return {
+      inputs: manualInputs,
+      configurazioneIncompleta: false,
+      campiConfigurazioneIncompleti: [],
+      acsAssente: manualInputs.numeroImpiantiAcs === 0,
+      afsAssente: manualInputs.numeroImpiantiAfs === 0
+    };
   }
 
-  // Derive ACS circuits from compartiGeneratori (ignoring completely blank placeholder rows)
+  const campiIncompleti: string[] = [];
+
+  // --- 1. IMPIANTO ACS ---
   const compartiAttivi = (data.hotWater?.compartiGeneratori || []).filter(
     (g) => (g.compartoEdificio || '').trim() !== '' || (g.generatore || '').trim() !== '' || (g.utenzeServite || '').trim() !== ''
   ).length;
-  const numeroImpiantiAcs = data.hotWater?.modalitaProduzione === 'NA' ? 0 : Math.max(1, compartiAttivi);
+  const frAcIds = VRACU_SCHEMA.section5.find((p) => p.id === 'FR_AC')?.factors.map((f) => f.code) || [];
+  const allFrAcNa = frAcIds.length > 0 && frAcIds.every((code) => data.frAnswers?.[code]?.risposta === 'NA');
 
+  const hwProd = data.hotWater?.modalitaProduzione || '';
+  const hwBoll = data.hotWater?.bollitoriAccumuloPresenti || '';
+  const hwRec = data.hotWater?.reteRicircoloPresente || '';
+  const hwFonte = (data.hotWater?.fonte || '').trim();
+
+  const acsAssente =
+    hwProd === 'NA' ||
+    (allFrAcNa && compartiAttivi === 0 && isUnverifiedState(hwProd) && hwBoll !== 'SI' && hwRec !== 'SI');
+
+  const acsConfermato =
+    !acsAssente &&
+    (!isUnverifiedState(hwProd) ||
+      compartiAttivi > 0 ||
+      hwBoll === 'SI' ||
+      hwRec === 'SI' ||
+      hwRec === 'NO' ||
+      hwBoll === 'NO' ||
+      hwFonte !== '');
+
+  let numeroImpiantiAcs = 0;
   let numeroBollitoriAcs = 0;
-  if (data.hotWater?.bollitoriAccumuloPresenti === 'SI') {
-    numeroBollitoriAcs = Math.max(1, parsePositiveIntOrFallback(data.hotWater.numeroBollitori, 1));
+  let reteRicircoloPresente = false;
+  let numeroColonneRicircolo = 0;
+
+  if (acsConfermato) {
+    numeroImpiantiAcs = Math.max(1, compartiAttivi);
+
+    if (isUnverifiedState(hwProd)) {
+      campiIncompleti.push('ACS: modalità di produzione non ancora specificata (Sez. 3.B).');
+    }
+
+    if (hwBoll === 'SI') {
+      numeroBollitoriAcs = Math.max(1, parsePositiveIntOrFallback(data.hotWater?.numeroBollitori, 1));
+    } else if (hwBoll === 'NO' || hwBoll === 'NA' || hwProd === 'istantanea') {
+      numeroBollitoriAcs = 0;
+    } else {
+      numeroBollitoriAcs = 0;
+      campiIncompleti.push(
+        'ACS: presenza bollitori/accumuli non verificata (Sez. 3.B) — il punto su fondo accumulo non è incluso automaticamente finché non confermato.'
+      );
+    }
+
+    if (!data.ricircoloNonPresente && hwRec === 'SI') {
+      reteRicircoloPresente = true;
+      const colonneCompilate = (data.ricircoloRows || []).filter(
+        (r) => (r.colonnaMontante || '').trim() !== '' || (r.tempMandata || '').trim() !== '' || (r.tempRitorno || '').trim() !== ''
+      ).length;
+      numeroColonneRicircolo = Math.max(1, colonneCompilate);
+    } else if (data.ricircoloNonPresente || hwRec === 'NO' || hwRec === 'NA') {
+      reteRicircoloPresente = false;
+      numeroColonneRicircolo = 0;
+    } else {
+      reteRicircoloPresente = false;
+      numeroColonneRicircolo = 0;
+      campiIncompleti.push(
+        'ACS: presenza rete di ricircolo non verificata (Sez. 3.B) — il punto di ritorno ricircolo non è incluso automaticamente finché non confermato.'
+      );
+    }
+  } else if (!acsAssente) {
+    campiIncompleti.push(
+      'ACS: presenza e configurazione impianto acqua calda sanitaria non ancora verificate (Sez. 3.B).'
+    );
   }
 
-  const reteRicircoloPresente =
-    !data.ricircoloNonPresente &&
-    data.hotWater?.reteRicircoloPresente !== 'NO' &&
-    data.hotWater?.reteRicircoloPresente !== 'NA';
+  // --- 2. IMPIANTO AFS ---
+  const frAfIds = VRACU_SCHEMA.section5.find((p) => p.id === 'FR_AF')?.factors.map((f) => f.code) || [];
+  const allFrAfNa = frAfIds.length > 0 && frAfIds.every((code) => data.frAnswers?.[code]?.risposta === 'NA');
 
-  const colonneCompilate = (data.ricircoloRows || []).filter(
-    (r) => (r.colonnaMontante || '').trim() !== '' || (r.tempMandata || '').trim() !== '' || (r.tempRitorno || '').trim() !== ''
-  ).length;
-  const numeroColonneRicircolo = reteRicircoloPresente ? Math.max(1, colonneCompilate) : 0;
+  const cwSerb = data.coldWater?.serbatoiRaccolta || '';
+  const cwFonte = (data.coldWater?.fonte || '').trim();
+  const genCircuito = (data.general?.circuitoValutazione || '').trim();
+  const cwFonteAttiva = cwFonte !== '' && cwFonte !== 'NA';
 
-  const numeroImpiantiAfs = 1;
+  const afsAssente =
+    cwFonte === 'NA' ||
+    (cwSerb === 'NA' && !cwFonteAttiva && !genCircuito) ||
+    (allFrAfNa && !cwFonteAttiva && !genCircuito && (cwSerb === 'NA' || isUnverifiedState(cwSerb)));
+
+  const afsConfermato =
+    !afsAssente &&
+    (cwFonteAttiva || genCircuito !== '' || (!isUnverifiedState(cwSerb) && cwSerb !== 'NA'));
+
+  let numeroImpiantiAfs = 0;
   let numeroSerbatoiAfs = 0;
-  const serb = data.coldWater?.serbatoiRaccolta;
-  if (serb && serb !== 'NO' && serb !== 'NA' && !isUnverifiedState(serb)) {
-    numeroSerbatoiAfs = Math.max(1, parsePositiveIntOrFallback(data.coldWater?.numeroSerbatoi, 1));
+
+  if (afsConfermato) {
+    numeroImpiantiAfs = 1;
+    if (
+      cwSerb === 'SI_MURATURA' ||
+      cwSerb === 'SI_PREFABBRICATI' ||
+      cwSerb === 'SI_CEMENTO' ||
+      cwSerb === 'SI_ALTRO'
+    ) {
+      numeroSerbatoiAfs = Math.max(1, parsePositiveIntOrFallback(data.coldWater?.numeroSerbatoi, 1));
+    } else if (cwSerb === 'NO' || cwSerb === 'NA') {
+      numeroSerbatoiAfs = 0;
+    } else {
+      numeroSerbatoiAfs = 0;
+      campiIncompleti.push(
+        'AFS: presenza serbatoi di accumulo non verificata (Sez. 3.A) — il punto su fondo serbatoio non è incluso automaticamente finché non confermato.'
+      );
+    }
+  } else if (!afsAssente) {
+    campiIncompleti.push(
+      'AFS: presenza e configurazione impianto acqua fredda sanitaria non ancora verificate (Sez. 3.A).'
+    );
+  }
+
+  // --- 3. STRUTTURA, REPARTI CRITICI & IMPIANTI SPECIALI ---
+  const normSamplingClass = normalizePriorityClass(data.structure?.classePriorita);
+  const anySpecialPresent =
+    data.coolingTowers?.presente === 'SI' ||
+    (data.aeraulic?.presente === 'SI' && data.aeraulic?.umidificazioneAcquaLiquida === 'SI') ||
+    data.otherPlantsPresence?.vasche === 'presente' ||
+    data.otherPlantsPresence?.riuniti === 'presente' ||
+    data.otherPlantsPresence?.piscine === 'presente' ||
+    data.otherPlantsPresence?.fontane === 'presente';
+
+  if (
+    !(acsAssente && afsAssente && !anySpecialPresent) &&
+    !data.structure?.tipologia &&
+    (!normSamplingClass || normSamplingClass === 'NON_CLASSIFICATO')
+  ) {
+    campiIncompleti.push(
+      'Struttura: tipologia edificio / classe di priorità D.Lgs. 18/2023 non ancora definita (Sez. 2).'
+    );
   }
 
   const repartiCriticiPresenti =
     data.structure?.repartiCriticiPartoAcqua === 'SI' ||
     data.structure?.localiPrioritari === 'SI' ||
     data.structure?.utenzaFragile === 'SI' ||
-    data.structure?.classePriorita === 'CLASSE_A';
+    normSamplingClass === 'CLASSE_A';
 
   const numeroTorriEvaporative =
     data.coolingTowers?.presente === 'SI'
       ? Math.max(1, parsePositiveIntOrFallback(data.coolingTowers.numeroTorri, 1))
       : 0;
 
-  const numeroUtaAcqua =
-    data.aeraulic?.presente === 'SI' && data.aeraulic?.umidificazioneAcquaLiquida === 'SI'
-      ? Math.max(1, parsePositiveIntOrFallback(data.aeraulic.numeroUta, 1))
-      : 0;
+  let numeroUtaAcqua = 0;
+  if (data.aeraulic?.presente === 'SI' && data.aeraulic?.umidificazioneAcquaLiquida === 'SI') {
+    if (data.aeraulic.statoUmidificazione !== 'dismessa' && data.aeraulic.statoUmidificazione !== 'non_in_funzione') {
+      numeroUtaAcqua = Math.max(1, parsePositiveIntOrFallback(data.aeraulic.numeroUta, 1));
+      if (isUnverifiedState(data.aeraulic.statoUmidificazione)) {
+        campiIncompleti.push(
+          'Impianti aeraulici: stato di esercizio della sezione di umidificazione ad acqua non verificato (Sez. 3.D).'
+        );
+      }
+    }
+  }
 
   const numeroVascheIdromassaggio = data.otherPlantsPresence?.vasche === 'presente' ? 1 : 0;
 
@@ -4489,7 +7358,7 @@ export function deriveSamplingInputsFromSurvey(data: VracuChecklistData): Sampli
     data.coldWater?.epocaCostruzioneEdificio === 'ante_1970' ||
     data.hotWater?.epocaCostruzioneEdificio === 'ante_1970';
 
-  return {
+  const derivedInputs: SamplingCalculatorConfig = {
     ...saved,
     numeroImpiantiAcs,
     numeroBollitoriAcs,
@@ -4507,6 +7376,18 @@ export function deriveSamplingInputsFromSurvey(data: VracuChecklistData): Sampli
     numeroRiunitiPiscineFontane,
     includiPiomboDls18: saved.includiPiomboDls18 || autoPiombo
   };
+
+  return {
+    inputs: derivedInputs,
+    configurazioneIncompleta: campiIncompleti.length > 0,
+    campiConfigurazioneIncompleti: campiIncompleti,
+    acsAssente,
+    afsAssente
+  };
+}
+
+export function deriveSamplingInputsFromSurvey(data: VracuChecklistData): SamplingCalculatorConfig {
+  return deriveSamplingInputsWithDiagnostics(data).inputs;
 }
 
 function regimeDisplayLabel(regime: SamplingRegime): string {
@@ -4523,21 +7404,23 @@ function regimeDisplayLabel(regime: SamplingRegime): string {
 }
 
 export function buildSamplingQuickSummary(
-  puntiConsigliati: RecommendedSamplingPoint[],
+  puntiAttivi: RecommendedSamplingPoint[],
   inputs: SamplingCalculatorConfig,
   puntiPiomboConsigliati: number,
   criticalLimit: string
 ): SamplingGlobalSummary {
   const vociRiepilogo: SamplingQuickSummaryItem[] = [];
 
-  const centraleAcsPts = puntiConsigliati.filter(
-    (p) => p.id.startsWith('rec-acs-') && (p.id.endsWith('-mandata') || p.id.endsWith('-ricircolo') || p.id.endsWith('-fondo'))
+  const centraleAcsPts = puntiAttivi.filter(
+    (p) =>
+      (p.id.startsWith('rec-acs-') && (p.id.endsWith('-mandata') || p.id.endsWith('-ricircolo') || p.id.endsWith('-fondo'))) ||
+      p.id.startsWith('rec-acs-boiler-')
   );
   if (centraleAcsPts.length > 0) {
     vociRiepilogo.push({
       id: 'sum-centrale-acs',
       zonaOPunto: 'Centrale Termica e Accumuli ACS',
-      puntiElenco: centraleAcsPts.slice(0, 4).map((p) => p.etichettaPunto),
+      puntiElenco: centraleAcsPts.slice(0, 5).map((p) => p.etichettaPunto),
       regime: 'SOLO_ACS',
       regimeLabel: regimeDisplayLabel('SOLO_ACS'),
       puntiAcs: centraleAcsPts.length,
@@ -4546,19 +7429,23 @@ export function buildSamplingQuickSummary(
       puntiPb: 0,
       totalePunti: centraleAcsPts.length,
       indicazioneOperativa: inputs.reteRicircoloPresente
-        ? 'Prelevare SOLO acqua calda (ACS) su mandata centrale, collettore ritorno ricircolo e valvola di fondo bollitore. Non prelevare AFS.'
-        : 'Prelevare SOLO acqua calda (ACS) su mandata e fondo/collettore di produzione. Non prelevare AFS.'
+        ? inputs.numeroBollitoriAcs > 0
+          ? 'Prelevare SOLO acqua calda (ACS) su mandata centrale, collettore ritorno ricircolo e valvola di fondo bollitore. Non prelevare AFS.'
+          : 'Prelevare SOLO acqua calda (ACS) su mandata centrale e collettore ritorno ricircolo (nessun bollitore di accumulo). Non prelevare AFS.'
+        : inputs.numeroBollitoriAcs > 0
+        ? 'Prelevare SOLO acqua calda (ACS) su mandata e valvola di fondo bollitore (rete di ricircolo assente). Non prelevare AFS.'
+        : 'Prelevare SOLO acqua calda (ACS) su mandata di produzione (assenza di accumulo e ricircolo). Non prelevare AFS.'
     });
   }
 
-  const centraleAfsPts = puntiConsigliati.filter(
+  const centraleAfsPts = puntiAttivi.filter(
     (p) => (p.id.startsWith('rec-afs-') && p.id.endsWith('-fondo')) || p.id.startsWith('rec-afs-tank-')
   );
   if (centraleAfsPts.length > 0) {
     vociRiepilogo.push({
       id: 'sum-centrale-afs',
       zonaOPunto: 'Centrale Idrica e Serbatoi di Accumulo AFS',
-      puntiElenco: centraleAfsPts.slice(0, 4).map((p) => p.etichettaPunto),
+      puntiElenco: centraleAfsPts.slice(0, 5).map((p) => p.etichettaPunto),
       regime: 'SOLO_AFS',
       regimeLabel: regimeDisplayLabel('SOLO_AFS'),
       puntiAcs: 0,
@@ -4571,7 +7458,7 @@ export function buildSamplingQuickSummary(
     });
   }
 
-  const terminaliDistaliPts = puntiConsigliati.filter(
+  const terminaliDistaliPts = puntiAttivi.filter(
     (p) => /^rec-acs-\d+-term-\d+$/.test(p.id) || /^rec-afs-\d+-(lontano|caldo)$/.test(p.id)
   );
   if (terminaliDistaliPts.length > 0) {
@@ -4599,7 +7486,7 @@ export function buildSamplingQuickSummary(
     });
   }
 
-  const degenzaPlPts = puntiConsigliati.filter(
+  const degenzaPlPts = puntiAttivi.filter(
     (p) => p.id.startsWith('rec-acs-pl-') || p.id.startsWith('rec-afs-pl-')
   );
   if (degenzaPlPts.length > 0) {
@@ -4609,7 +7496,7 @@ export function buildSamplingQuickSummary(
       acsCount > 0 && afsCount > 0 ? 'ACS_E_AFS' : acsCount > 0 ? 'SOLO_ACS' : 'SOLO_AFS';
     vociRiepilogo.push({
       id: 'sum-degenza-pl',
-      zonaOPunto: `Degenza / Aree Aggiuntive (Scaglione > 150 p.l.: ${inputs.postiLetto} p.l.)`,
+      zonaOPunto: `Degenza / Aree Aggiuntive Struttura Sanitaria (> 150 p.l.: ${inputs.postiLetto} p.l.)`,
       puntiElenco: degenzaPlPts.slice(0, 4).map((p) => p.etichettaPunto),
       regime,
       regimeLabel: regimeDisplayLabel(regime),
@@ -4620,51 +7507,53 @@ export function buildSamplingQuickSummary(
       totalePunti: degenzaPlPts.length,
       indicazioneOperativa:
         regime === 'ACS_E_AFS'
-          ? 'Nelle ali/degenze eccedenti i 150 posti letto prelevare SIA acqua calda (ACS) SIA acqua fredda (AFS) (+1 ACS e +1 AFS ogni 100 p.l.).'
+          ? 'Nelle ali/degenze eccedenti i 150 posti letto prelevare SIA acqua calda (ACS) SIA acqua fredda (AFS) (+1 ACS e +1 AFS ogni 100 p.l., LG 2015 Cap. 4 / All. 3).'
           : regime === 'SOLO_ACS'
           ? 'Prelevare SOLO acqua calda (ACS) nei settori di degenza aggiuntivi.'
           : 'Prelevare SOLO acqua fredda (AFS) nei settori di degenza aggiuntivi.'
     });
   }
 
-  const repartiCriticiPts = puntiConsigliati.filter((p) => p.id.startsWith('rec-acs-crit-'));
+  const repartiCriticiPts = puntiAttivi.filter((p) => p.id.startsWith('rec-acs-crit-') || p.id.startsWith('rec-afs-crit-'));
   if (repartiCriticiPts.length > 0) {
+    const acsCount = repartiCriticiPts.filter((p) => p.circuito === 'ACS').length;
+    const afsCount = repartiCriticiPts.filter((p) => p.circuito === 'AFS').length;
+    const regime: SamplingRegime =
+      acsCount > 0 && afsCount > 0 ? 'ACS_E_AFS' : acsCount > 0 ? 'SOLO_ACS' : 'SOLO_AFS';
     vociRiepilogo.push({
       id: 'sum-reparti-critici',
-      zonaOPunto: 'Reparti Critici / Utenza Fragile / Parto in Acqua',
+      zonaOPunto: 'Reparti Critici / Utenza Vulnerabile (Sentinella Raccomandato)',
       puntiElenco: repartiCriticiPts.map((p) => p.etichettaPunto),
-      regime: 'SOLO_ACS',
-      regimeLabel: regimeDisplayLabel('SOLO_ACS'),
-      puntiAcs: repartiCriticiPts.length,
-      puntiAfs: 0,
+      regime,
+      regimeLabel: regimeDisplayLabel(regime),
+      puntiAcs: acsCount,
+      puntiAfs: afsCount,
       puntiSpeciali: 0,
       puntiPb: 0,
       totalePunti: repartiCriticiPts.length,
-      indicazioneOperativa: `Prelevare con priorità acqua calda (ACS) a primo getto su docce/lavabi di area protetta (limite restrittivo ${criticalLimit}).`
+      indicazioneOperativa: `Sorveglianza raccomandata in area ad alta vulnerabilità (soglia restrittiva ${criticalLimit}). Integrare con punti aggiuntivi motivati per ogni reparto critico effettivo.`
     });
   }
 
-  const colonneCamerePts = puntiConsigliati.filter(
-    (p) => p.id.startsWith('rec-acs-col-') || p.id.startsWith('rec-acs-room-')
-  );
-  if (colonneCamerePts.length > 0) {
+  const colonnePts = puntiAttivi.filter((p) => p.id.startsWith('rec-acs-col-'));
+  if (colonnePts.length > 0) {
     vociRiepilogo.push({
       id: 'sum-colonne-camere',
-      zonaOPunto: 'Colonne Montanti ACS / Ali Camere',
-      puntiElenco: colonneCamerePts.slice(0, 4).map((p) => p.etichettaPunto),
+      zonaOPunto: 'Colonne Montanti ACS Aggiuntive (ISTISAN 22/32)',
+      puntiElenco: colonnePts.slice(0, 4).map((p) => p.etichettaPunto),
       regime: 'SOLO_ACS',
       regimeLabel: regimeDisplayLabel('SOLO_ACS'),
-      puntiAcs: colonneCamerePts.length,
+      puntiAcs: colonnePts.length,
       puntiAfs: 0,
       puntiSpeciali: 0,
       puntiPb: 0,
-      totalePunti: colonneCamerePts.length,
+      totalePunti: colonnePts.length,
       indicazioneOperativa:
-        'Prelevare SOLO acqua calda (ACS) all’ultimo piano servito o all’ala camere per coprire le colonne di ricircolo scoperte.'
+        'Prelevare SOLO acqua calda (ACS) all’ultimo piano servito per coprire le colonne di ricircolo non coperte dai terminali base.'
     });
   }
 
-  const critTermPts = puntiConsigliati.filter((p) => p.id.startsWith('rec-crit-temp-'));
+  const critTermPts = puntiAttivi.filter((p) => p.id.startsWith('rec-crit-temp-'));
   if (critTermPts.length > 0) {
     const acsCount = critTermPts.filter((p) => p.circuito === 'ACS').length;
     const afsCount = critTermPts.filter((p) => p.circuito === 'AFS').length;
@@ -4690,7 +7579,7 @@ export function buildSamplingQuickSummary(
     });
   }
 
-  const critDlPts = puntiConsigliati.filter((p) => p.id.startsWith('rec-crit-dl-'));
+  const critDlPts = puntiAttivi.filter((p) => p.id.startsWith('rec-crit-dl-'));
   if (critDlPts.length > 0) {
     const acsCount = critDlPts.filter((p) => p.circuito === 'ACS').length;
     const afsCount = critDlPts.filter((p) => p.circuito === 'AFS').length;
@@ -4716,7 +7605,7 @@ export function buildSamplingQuickSummary(
     });
   }
 
-  const specialiPts = puntiConsigliati.filter((p) => p.categoria === 'IMPIANTI_SPECIALI');
+  const specialiPts = puntiAttivi.filter((p) => p.categoria === 'IMPIANTI_SPECIALI' && !p.isCustomTecnico);
   if (specialiPts.length > 0) {
     vociRiepilogo.push({
       id: 'sum-impianti-speciali',
@@ -4730,7 +7619,36 @@ export function buildSamplingQuickSummary(
       puntiPb: 0,
       totalePunti: specialiPts.length,
       indicazioneOperativa:
-        'Prelievo dedicato direttamente su bacini di raccolta torri, vasche di compenso idromassaggio, umidificatori UTA o apparecchiature speciali.'
+        'Prelievo dedicato direttamente su bacini di raccolta torri, vasche di compenso idromassaggio, umidificatori UTA in esercizio o apparecchiature speciali.'
+    });
+  }
+
+  const customPts = puntiAttivi.filter((p) => p.isCustomTecnico);
+  if (customPts.length > 0) {
+    const acsCount = customPts.filter((p) => p.circuito === 'ACS').length;
+    const afsCount = customPts.filter((p) => p.circuito === 'AFS').length;
+    const specCount = customPts.filter((p) => !p.circuito).length;
+    const regime: SamplingRegime =
+      acsCount > 0 && afsCount > 0
+        ? 'ACS_E_AFS'
+        : acsCount > 0
+        ? 'SOLO_ACS'
+        : afsCount > 0
+        ? 'SOLO_AFS'
+        : 'SPECIALE';
+    vociRiepilogo.push({
+      id: 'sum-aggiuntivi-tecnico',
+      zonaOPunto: 'Punti Aggiuntivi Individuati dal Tecnico (Valutazione Specifica)',
+      puntiElenco: customPts.slice(0, 5).map((p) => p.etichettaPunto),
+      regime,
+      regimeLabel: regimeDisplayLabel(regime),
+      puntiAcs: acsCount,
+      puntiAfs: afsCount,
+      puntiSpeciali: specCount,
+      puntiPb: 0,
+      totalePunti: customPts.length,
+      indicazioneOperativa:
+        'Punti integrativi aggiunti dal professionista sulla base della valutazione specifica dell’impianto e delle evidenze di sopralluogo.'
     });
   }
 
@@ -4740,7 +7658,7 @@ export function buildSamplingQuickSummary(
       zonaOPunto: 'Monitoraggio Chimico Piombo (Pb) — D.Lgs. 18/2023 (Tab. 8.8.B)',
       puntiElenco: [
         'Punto di consegna acquedotto (contatore generale)',
-        'Terminale/i potabile a uso umano distale (primo getto dopo ristagno 4–8h)'
+        'Terminale potabile a uso umano distale (primo getto dopo ristagno / RDT)'
       ],
       regime: 'SOLO_AFS',
       regimeLabel: regimeDisplayLabel('SOLO_AFS'),
@@ -4750,7 +7668,7 @@ export function buildSamplingQuickSummary(
       puntiPb: puntiPiomboConsigliati,
       totalePunti: puntiPiomboConsigliati,
       indicazioneOperativa:
-        'Prelevare SOLO acqua fredda potabile (AFS) a primo getto senza flussaggio (analisi chimica Piombo separata da Legionella, limite 10 µg/L).'
+        'Prelevare SOLO acqua fredda potabile (AFS) a primo getto/RDT (analisi chimica Piombo separata da Legionella, limite 10 µg/L; numero definitivo definito nel PSA/piano di autocontrollo).'
     });
   }
 
@@ -4764,39 +7682,44 @@ export function buildSamplingQuickSummary(
   const puntiSoloAfsPb = soloAfsItems.reduce((acc, v) => acc + v.puntiPb, 0);
   const puntiEntrambiAcs = entrambiItems.reduce((acc, v) => acc + v.puntiAcs, 0);
   const puntiEntrambiAfs = entrambiItems.reduce((acc, v) => acc + v.puntiAfs, 0);
-  const puntiSpeciali = specialiItems.reduce((acc, v) => acc + v.puntiSpeciali, 0);
+  const puntiSpeciali = vociRiepilogo.reduce((acc, v) => acc + v.puntiSpeciali, 0);
 
   const totaleAcsAll = puntiSoloAcs + puntiEntrambiAcs;
   const totaleAfsAll = puntiSoloAfs + puntiEntrambiAfs;
 
   let regimeGlobale: SamplingGlobalSummary['regimeGlobale'] = 'NESSUNO';
-  let titoloRegimeGlobale = 'NESSUNA RETE IDRICA ACS/AFS CONFIGURATA';
-  let descrizioneRegimeGlobale = 'Imposta almeno un impianto ACS o AFS per calcolare i punti di campionamento.';
+  let titoloRegimeGlobale = 'NESSUNA RETE IDRICA ACS/AFS CONFIGURATA O CONFERMATA';
+  let descrizioneRegimeGlobale =
+    'Conferma gli impianti presenti in Sezione 3 (o imposta la modalità manuale) per generare il piano di campionamento.';
 
   if (totaleAcsAll > 0 && totaleAfsAll > 0) {
     regimeGlobale = 'ACS_E_AFS';
     titoloRegimeGlobale = 'PRELIEVI SU ENTRAMBE LE RETI: ACQUA CALDA (ACS) + ACQUA FREDDA (AFS)';
     descrizioneRegimeGlobale =
-      `Sono previsti ${totaleAcsAll} campioni su Acqua Calda (ACS) e ${totaleAfsAll} campioni su Acqua Fredda (AFS)` +
+      `Sono pianificati ${totaleAcsAll} punti su Acqua Calda (ACS) e ${totaleAfsAll} punti su Acqua Fredda (AFS)` +
       (puntiSpeciali > 0 ? `, oltre a ${puntiSpeciali} su impianti speciali` : '') +
-      (puntiSoloAfsPb > 0 ? ` e ${puntiSoloAfsPb} punti Piombo (Pb) su AFS potabile` : '') +
+      (puntiSoloAfsPb > 0 ? ` e ${puntiSoloAfsPb} punti indicativi Piombo (Pb) su AFS potabile` : '') +
       '. Consulta la mappa sotto per sapere in ogni zona se prelevare solo calda, solo fredda o entrambe.';
   } else if (totaleAcsAll > 0) {
     regimeGlobale = 'SOLO_ACS';
     titoloRegimeGlobale = 'PRELIEVI SU SOLA ACQUA CALDA (ACS)';
     descrizioneRegimeGlobale =
-      `Sono previsti ${totaleAcsAll} campioni esclusivamente su Acqua Calda (ACS) e nessun campione Legionella su rete fredda AFS` +
+      `Sono pianificati ${totaleAcsAll} punti esclusivamente su Acqua Calda (ACS) e nessun campione Legionella su rete fredda AFS` +
       (puntiSpeciali > 0 ? ` (+ ${puntiSpeciali} su impianti speciali)` : '') +
-      (puntiSoloAfsPb > 0 ? `. Previsti inoltre ${puntiSoloAfsPb} prelievi Pb su AFS potabile` : '') +
+      (puntiSoloAfsPb > 0 ? `. Previsti inoltre ${puntiSoloAfsPb} punti indicativi Pb su AFS potabile` : '') +
       '.';
   } else if (totaleAfsAll > 0 || puntiSoloAfsPb > 0) {
     regimeGlobale = 'SOLO_AFS';
     titoloRegimeGlobale = 'PRELIEVI SU SOLA ACQUA FREDDA (AFS)';
     descrizioneRegimeGlobale =
-      `Circuito ACS assente o escluso: sono previsti ${totaleAfsAll} campioni Legionella su Acqua Fredda (AFS)` +
+      `Circuito ACS assente o non confermato: sono pianificati ${totaleAfsAll} punti Legionella su Acqua Fredda (AFS)` +
       (puntiSpeciali > 0 ? ` (+ ${puntiSpeciali} su impianti speciali)` : '') +
-      (puntiSoloAfsPb > 0 ? ` e ${puntiSoloAfsPb} prelievi chimici Piombo (Pb) su AFS potabile` : '') +
+      (puntiSoloAfsPb > 0 ? ` e ${puntiSoloAfsPb} punti indicativi Piombo (Pb) su AFS potabile` : '') +
       '.';
+  } else if (puntiSpeciali > 0) {
+    regimeGlobale = 'NESSUNO';
+    titoloRegimeGlobale = `PRELIEVI SU SOLI IMPIANTI SPECIALI (${puntiSpeciali} PUNTI)`;
+    descrizioneRegimeGlobale = `Nessun circuito ACS/AFS configurato; previsti ${puntiSpeciali} punti su impianti speciali a rischio aerosol.`;
   }
 
   return {
@@ -4822,65 +7745,107 @@ export function calculateSamplingPointsPlan(
   thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): SamplingPointsPlan {
   const t = sanitizeAlertThresholds(thresholds);
-  const inputs = deriveSamplingInputsFromSurvey(data);
+  const derived = deriveSamplingInputsWithDiagnostics(data);
+  const inputs = derived.inputs;
 
+  const normClass = normalizePriorityClass(data.structure?.classePriorita);
+  const isHealthcareInpatient =
+    isHealthcareFacility(data) || normClass === 'CLASSE_A';
   const isSanitarioOrPrioritario =
-    data.structure?.tipologia === 'nosocomiale' ||
-    data.structure?.classePriorita === 'CLASSE_A' ||
-    data.structure?.localiSanitariInImmobile === 'SI' ||
-    inputs.repartiCriticiPresenti;
+    isHealthcareInpatient || inputs.repartiCriticiPresenti;
 
-  const tabellaApplicata = data.structure?.tabellaRiferimento || (isSanitarioOrPrioritario ? 'TABELLA_11' : 'TABELLA_6');
+  const tabellaApplicata =
+    data.structure?.tabellaRiferimento || (isSanitarioOrPrioritario ? 'TABELLA_11' : 'TABELLA_6');
   const defaultLimit = getDefaultLegionellaLimit(
     tabellaApplicata,
     inputs.repartiCriticiPresenti ? 'SI' : data.structure?.repartiCriticiPartoAcqua || 'NO',
-    t
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
   );
-  const criticalLimit = formatLegionellaLimitLabel(t.legionellaCriticoUfcL);
-  const ordinaryLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
+  const criticalLimit = getDefaultLegionellaLimit(
+    'CRITICI_PARTO_ACQUA',
+    'SI',
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
+  );
+  const ordinaryLimit = getDefaultLegionellaLimit(
+    tabellaApplicata,
+    'NO',
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
+  );
 
   const vociCalcolo: SamplingCalculationLine[] = [];
-  const puntiConsigliati: RecommendedSamplingPoint[] = [];
+  const rawPoints: RecommendedSamplingPoint[] = [];
   const avvertenzeNormative: string[] = [];
 
+  if (derived.configurazioneIncompleta) {
+    avvertenzeNormative.push(
+      `Configurazione impiantistica incompleta (${derived.campiConfigurazioneIncompleti.length} campi non verificati): il piano calcolato è provvisorio e considera esclusivamente i circuiti e i componenti effettivamente confermati, senza assumere automaticamente ricircoli o serbatoi non verificati.`
+    );
+  }
+
   // --------------------------------------------------------------------------
-  // 1. IMPIANTI ACS (Linee Guida 7 maggio 2015 - min. 6 punti per impianto)
+  // 1. IMPIANTI ACS — Configurazione reale (LG 7 maggio 2015 Cap. 4 & All. 3)
+  //    - 1 mandata per impianto (minimo d'impianto)
+  //    - 1 ricircolo per impianto SOLO SE reteRicircoloPresente === true (NESSUNA sostituzione automatica!)
+  //    - 1 fondo bollitore per impianto coperto da accumulo reale (fino a min(impianti, bollitori))
+  //    - 3 terminali rappresentativi / sentinella per impianto (minimo sentinella)
   // --------------------------------------------------------------------------
-  let minimoNormativoAcs = 0;
-  let estensioniDimensioneAcs = 0;
+  let minimoTeoricoAcs = 0;
 
   if (inputs.numeroImpiantiAcs > 0) {
     const compNames = (data.hotWater?.compartiGeneratori || [])
       .map((g) => g.compartoEdificio?.trim())
       .filter(Boolean);
 
-    minimoNormativoAcs = inputs.numeroImpiantiAcs * 6;
+    const mandateCount = inputs.numeroImpiantiAcs;
+    const ricircoliCount = inputs.reteRicircoloPresente ? inputs.numeroImpiantiAcs : 0;
+    const fondiBaseCount = Math.min(inputs.numeroImpiantiAcs, inputs.numeroBollitoriAcs);
+    const terminaliBaseCount = inputs.numeroImpiantiAcs * 3;
+    minimoTeoricoAcs = mandateCount + ricircoliCount + fondiBaseCount + terminaliBaseCount;
+
+    const formulaParts: string[] = [`${mandateCount} mandata/e`];
+    if (ricircoliCount > 0) formulaParts.push(`${ricircoliCount} ricircolo/i`);
+    if (fondiBaseCount > 0) formulaParts.push(`${fondiBaseCount} fondo/i accumulo`);
+    formulaParts.push(`${terminaliBaseCount} terminali sentinella (3 × ${inputs.numeroImpiantiAcs} imp.)`);
+
     vociCalcolo.push({
       id: 'calc-acs-base',
       categoria: 'ACS',
-      titolo: `Impianto/i ACS — Minimo obbligatorio (${inputs.numeroImpiantiAcs} ${inputs.numeroImpiantiAcs === 1 ? 'impianto' : 'impianti'})`,
-      formula: inputs.reteRicircoloPresente
-        ? `${inputs.numeroImpiantiAcs} × (1 mandata + 1 ricircolo + 1 fondo accumulo + 3 terminali sentinella)`
-        : `${inputs.numeroImpiantiAcs} × (1 mandata + 1 fondo/produzione + 4 terminali distali — assenza ricircolo compensata su terminali)`,
-      punti: minimoNormativoAcs,
-      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3 & All. 3)',
+      categoriaPiano: 'minimo',
+      titolo: `Impianto/i ACS — Minimo da fonte su configurazione reale (${inputs.numeroImpiantiAcs} ${inputs.numeroImpiantiAcs === 1 ? 'impianto' : 'impianti'})`,
+      formula: formulaParts.join(' + '),
+      punti: minimoTeoricoAcs,
+      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3)',
       obbligatorio: true
     });
 
     if (!inputs.reteRicircoloPresente) {
       avvertenzeNormative.push(
-        'Rete di ricircolo ACS assente: il punto di prelievo sul ritorno è riallocato su un ulteriore erogatore terminale distale per garantire comunque il minimo di 6 punti per impianto ACS.'
+        'Rete di ricircolo ACS assente (o non confermata): il campione sul ricircolo non è applicabile e non viene sostituito automaticamente con un terminale aggiuntivo. Se la rete presenta tratti distali critici privi di ricircolo, il tecnico può aggiungere punti dedicati nella categoria "Aggiuntivo".'
+      );
+    }
+
+    if (inputs.numeroBollitoriAcs === 0) {
+      avvertenzeNormative.push(
+        'Nessun bollitore/serbatoio di accumulo ACS confermato (produzione istantanea o dato non verificato): il campione sul fondo serbatoio non è inserito nel minimo normativo.'
       );
     }
 
     for (let imp = 1; imp <= inputs.numeroImpiantiAcs; imp++) {
-      const impLabel = compNames[imp - 1] || (inputs.numeroImpiantiAcs > 1 ? `Impianto ACS ${imp}` : 'Impianto ACS Centrale');
+      const impLabel =
+        compNames[imp - 1] || (inputs.numeroImpiantiAcs > 1 ? `Impianto ACS ${imp}` : 'Impianto ACS Centrale');
 
-      puntiConsigliati.push({
+      rawPoints.push({
         id: `rec-acs-${imp}-mandata`,
         codice: `ACS-${imp}.1`,
+        sistema: impLabel,
+        ubicazione: 'Centrale Termica - Mandata ACS (rubinetto più vicino al generatore/accumulo)',
         categoria: 'ACS',
-        categoriaLabel: 'ACS Obbligatorio',
+        categoriaLabel: 'Minimo impianto ACS',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'minimo_impianto',
         etichettaPunto: `${impLabel} - Centrale Termica - Mandata ACS (rubinetto più vicino al generatore/accumulo)`,
         circuito: 'ACS',
         tipologiaPrelievo: 'dopo_scorrimento',
@@ -4888,15 +7853,22 @@ export function calculateSamplingPointsPlan(
         parametroRicercato: 'legionella_spp',
         limiteRiferimento: ordinaryLimit,
         obbligatorioNorma: true,
-        motivazione: 'Punto obbligatorio LG 2015: verifica della temperatura e contaminazione in uscita dalla centrale termica.'
+        motivazione: 'Verifica microbiologica e termica sull’acqua calda in uscita dalla centrale termica / produzione.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Mandata ACS)',
+        stato: 'programmato',
+        noteTecnico: ''
       });
 
       if (inputs.reteRicircoloPresente) {
-        puntiConsigliati.push({
+        rawPoints.push({
           id: `rec-acs-${imp}-ricircolo`,
           codice: `ACS-${imp}.2`,
+          sistema: impLabel,
+          ubicazione: 'Collettore di Ritorno - Rete di Ricircolo ACS',
           categoria: 'ACS',
-          categoriaLabel: 'ACS Obbligatorio',
+          categoriaLabel: 'Minimo impianto ACS',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'minimo_impianto',
           etichettaPunto: `${impLabel} - Collettore di Ritorno - Rete di Ricircolo ACS`,
           circuito: 'ACS',
           tipologiaPrelievo: 'dopo_scorrimento',
@@ -4904,414 +7876,524 @@ export function calculateSamplingPointsPlan(
           parametroRicercato: 'legionella_spp',
           limiteRiferimento: ordinaryLimit,
           obbligatorioNorma: true,
-          motivazione: 'Punto obbligatorio LG 2015: controllo microbiologico sull\'anello di ritorno prima del reintegro in centrale.'
+          motivazione: 'Controllo microbiologico sull’anello di ritorno del ricircolo ACS prima del rientro in centrale.',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Ricircolo ACS)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
 
-      puntiConsigliati.push({
-        id: `rec-acs-${imp}-fondo`,
-        codice: `ACS-${imp}.3`,
-        categoria: 'ACS',
-        categoriaLabel: 'ACS Obbligatorio',
-        etichettaPunto:
-          inputs.numeroBollitoriAcs > 0
-            ? `${impLabel} - Centrale Termica - Fondo serbatoio / bollitore ACS (valvola di spurgo)`
-            : `${impLabel} - Centrale Termica - Collettore principale di produzione ACS`,
-        circuito: 'ACS',
-        tipologiaPrelievo: 'primo_getto',
-        configurazione: 'senza_terminale',
-        parametroRicercato: 'legionella_spp',
-        limiteRiferimento: ordinaryLimit,
-        obbligatorioNorma: true,
-        motivazione:
-          inputs.numeroBollitoriAcs > 0
-            ? 'Punto obbligatorio LG 2015: prelievo dal fondo dell\'accumulo dove si concentrano sedimenti e biofilm.'
-            : 'Produzione ACS senza accumulo: punto di controllo immediato su collettore di uscita scambiatore.'
-      });
-
-      const terminalCountForBase = inputs.reteRicircoloPresente ? 3 : 4;
-      for (let tIdx = 1; tIdx <= terminalCountForBase; tIdx++) {
-        puntiConsigliati.push({
-          id: `rec-acs-${imp}-term-${tIdx}`,
-          codice: `ACS-${imp}.${3 + tIdx}`,
+      if (imp <= inputs.numeroBollitoriAcs) {
+        rawPoints.push({
+          id: `rec-acs-${imp}-fondo`,
+          codice: `ACS-${imp}.3`,
+          sistema: impLabel,
+          ubicazione: 'Centrale Termica - Fondo serbatoio / bollitore ACS (valvola di spurgo)',
           categoria: 'ACS',
-          categoriaLabel: 'ACS Obbligatorio',
-          etichettaPunto:
-            tIdx === 1
-              ? `${impLabel} - Terminale sentinella 1 (erogatore più lontano nella rete)`
-              : tIdx === 2
-              ? `${impLabel} - Terminale sentinella 2 (erogatore con T ACS più fredda)`
-              : `${impLabel} - Terminale sentinella ${tIdx} (ramo/piano rappresentativo)`,
+          categoriaLabel: 'Minimo impianto ACS',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'minimo_impianto',
+          etichettaPunto: `${impLabel} - Centrale Termica - Fondo serbatoio / bollitore ACS (valvola di spurgo)`,
+          circuito: 'ACS',
+          tipologiaPrelievo: 'primo_getto',
+          configurazione: 'senza_terminale',
+          parametroRicercato: 'legionella_spp',
+          limiteRiferimento: ordinaryLimit,
+          obbligatorioNorma: true,
+          motivazione: 'Prelievo dal fondo dell’accumulo ACS dove tendono a concentrarsi sedimenti, fanghi e biofilm.',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Fondo del serbatoio/i)',
+          stato: 'programmato',
+          noteTecnico: ''
+        });
+      }
+
+      for (let tIdx = 1; tIdx <= 3; tIdx++) {
+        const ubicazione =
+          tIdx === 1
+            ? 'Terminale sentinella 1 (erogatore più lontano nella rete di distribuzione)'
+            : tIdx === 2
+            ? 'Terminale sentinella 2 (erogatore con temperatura ACS più bassa)'
+            : 'Terminale sentinella 3 (ramo/piano rappresentativo della rete)';
+        rawPoints.push({
+          id: `rec-acs-${imp}-term-${tIdx}`,
+          codice: `ACS-${imp}.S${tIdx}`,
+          sistema: impLabel,
+          ubicazione,
+          categoria: 'ACS',
+          categoriaLabel: 'Sentinella ACS (Minimo)',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'sentinella',
+          etichettaPunto: `${impLabel} - ${ubicazione}`,
           circuito: 'ACS',
           tipologiaPrelievo: 'dopo_scorrimento',
           configurazione: 'con_terminale',
           parametroRicercato: inputs.repartiCriticiPresenti ? 'legionella_pneumophila_sg1' : 'legionella_spp',
           limiteRiferimento: inputs.repartiCriticiPresenti && tIdx === 1 ? criticalLimit : defaultLimit,
           obbligatorioNorma: true,
-          motivazione: 'Almeno 3 punti terminali rappresentativi (più distali e più freddi) per impianto ACS (LG 2015).'
+          motivazione: inputs.repartiCriticiPresenti && tIdx === 1
+            ? 'Punto sentinella rappresentativo minimo (da posizionare prioritariamente nei locali con utenza vulnerabile/reparti critici).'
+            : 'Almeno 3 punti terminali rappresentativi (sentinella: più distali e/o più freddi) per impianto ACS.',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Almeno 3 punti rappresentativi)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
     }
 
-    // Regola Strutture Sanitarie > 150 posti letto (LG 2015 pag. 45: +1 ogni 100 p.l. in più)
-    if (isSanitarioOrPrioritario && inputs.postiLetto > 150) {
+    // Bollitori / accumuli ACS aggiuntivi oltre 1 per impianto -> RACCOMANDATO (LG 2015 All. 3: "fondo del serbatoio/i")
+    if (inputs.numeroBollitoriAcs > inputs.numeroImpiantiAcs) {
+      const extraBoilers = inputs.numeroBollitoriAcs - inputs.numeroImpiantiAcs;
+      vociCalcolo.push({
+        id: 'calc-acs-bollitori-extra',
+        categoria: 'ACS',
+        categoriaPiano: 'raccomandato',
+        titolo: `Bollitori / accumuli ACS aggiuntivi (${inputs.numeroBollitoriAcs} accumuli su ${inputs.numeroImpiantiAcs} ${inputs.numeroImpiantiAcs === 1 ? 'impianto' : 'impianti'})`,
+        formula: `+${extraBoilers} prelievo/i raccomandato/i sui bollitori di accumulo ulteriori`,
+        punti: extraBoilers,
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (All. 3 — fondo del serbatoio/i)',
+        obbligatorio: false
+      });
+      for (let bIdx = inputs.numeroImpiantiAcs + 1; bIdx <= inputs.numeroBollitoriAcs; bIdx++) {
+        const ubic = `Centrale Termica - Fondo bollitore / accumulo ACS aggiuntivo n. ${bIdx}`;
+        rawPoints.push({
+          id: `rec-acs-boiler-${bIdx}`,
+          codice: `ACS-B${bIdx}`,
+          sistema: 'Accumuli ACS',
+          ubicazione: ubic,
+          categoria: 'ACS',
+          categoriaLabel: 'Accumulo ACS Raccomandato',
+          categoriaPiano: 'raccomandato',
+          ruoloPunto: 'minimo_impianto',
+          etichettaPunto: `Accumuli ACS - ${ubic}`,
+          circuito: 'ACS',
+          tipologiaPrelievo: 'primo_getto',
+          configurazione: 'senza_terminale',
+          parametroRicercato: 'legionella_spp',
+          limiteRiferimento: ordinaryLimit,
+          obbligatorioNorma: false,
+          motivazione: 'Campionamento raccomandato sui serbatoi/bollitori ACS multipli (specialmente se collegati in parallelo o con diversa temperatura di stratificazione).',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (All. 3 — estensione a serbatoi multipli)',
+          stato: 'programmato',
+          noteTecnico: ''
+        });
+      }
+    }
+
+    // Regola Strutture Sanitarie > 150 posti letto (confermata da LG 2015 Cap. 4 / All. 3: +1 ogni 100 p.l. in più)
+    if (isHealthcareInpatient && inputs.postiLetto > 150) {
       const extraPlAcs = Math.ceil((inputs.postiLetto - 150) / 100);
-      estensioniDimensioneAcs += extraPlAcs;
       vociCalcolo.push({
         id: 'calc-acs-postiletto',
         categoria: 'ACS',
-        titolo: `Estensione capacità ricettiva sanitaria (> 150 posti letto: ${inputs.postiLetto} p.l.)`,
-        formula: `ceil((${inputs.postiLetto} - 150) / 100) = +${extraPlAcs} punto/i ACS`,
+        categoriaPiano: 'minimo',
+        titolo: `Estensione struttura sanitaria di ricovero (> 150 posti letto: ${inputs.postiLetto} p.l.)`,
+        formula: `ceil((${inputs.postiLetto} - 150) / 100) = +${extraPlAcs} punto/i sentinella ACS`,
         punti: extraPlAcs,
-        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.3, pag. 45)',
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — strutture sanitarie > 150 p.l.)',
         obbligatorio: true
       });
       for (let i = 1; i <= extraPlAcs; i++) {
-        puntiConsigliati.push({
+        const ubic = `Degenza / Ala aggiuntiva ${i} - Erogatore doccia/lavabo (scaglione > 150 p.l.)`;
+        rawPoints.push({
           id: `rec-acs-pl-${i}`,
           codice: `ACS-PL.${i}`,
+          sistema: 'Impianto ACS (Degenza)',
+          ubicazione: ubic,
           categoria: 'ACS',
-          categoriaLabel: 'Estensione Posti Letto',
-          etichettaPunto: `Degenza / Ala aggiuntiva ${i} - Erogatore doccia/lavabo (scaglione > 150 p.l.)`,
+          categoriaLabel: 'Sentinella > 150 p.l. (Minimo)',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'sentinella',
+          etichettaPunto: `Impianto ACS - ${ubic}`,
           circuito: 'ACS',
           tipologiaPrelievo: 'dopo_scorrimento',
           configurazione: 'con_terminale',
           parametroRicercato: 'legionella_pneumophila_sg1',
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: true,
-          motivazione: `Strutture sanitarie > 150 posti letto (${inputs.postiLetto}): +1 punto ogni 100 p.l. eccedenti (LG 2015).`
+          motivazione: `Struttura sanitaria con ${inputs.postiLetto} posti letto (> 150): almeno +1 punto ACS ogni 100 posti letto eccedenti.`,
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — strutture sanitarie > 150 p.l.)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
+    } else if (!isHealthcareInpatient && inputs.postiLetto > 150) {
+      avvertenzeNormative.push(
+        `Inseriti ${inputs.postiLetto} posti letto in struttura non sanitaria di ricovero: la regola '+1 punto ogni 100 posti letto oltre 150' delle LG 2015 è riferita alle strutture sanitarie. Valutare l'aggiunta di punti motivati dal tecnico in base all'estensione reale delle reti.`
+      );
     }
 
-    // Reparti critici / immunodepressi / parto in acqua
+    // Reparti critici / utenza vulnerabile: NESSUNA aggiunta automatica obbligatoria di +2 punti!
+    // Propone 1 punto sentinella RACCOMANDATO indicativo + avvertenza per dimensionamento tecnico per reparto reale.
     if (inputs.repartiCriticiPresenti) {
-      const extraCrit = 2;
-      estensioniDimensioneAcs += extraCrit;
       vociCalcolo.push({
         id: 'calc-acs-reparti-critici',
         categoria: 'ACS',
-        titolo: 'Reparti critici / Utenza fragile / Parto in acqua',
-        formula: '+2 punti sentinella dedicati in area ad alta vulnerabilità (soglia < 100 UFC/L o assenza)',
-        punti: extraCrit,
-        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.3) & D.Lgs. 18/2023 Tab. 11',
-        obbligatorio: true
+        categoriaPiano: 'raccomandato',
+        titolo: 'Sorveglianza dedicata reparti critici / utenza vulnerabile (indicativo)',
+        formula: '+1 punto sentinella raccomandato (da integrare a cura del tecnico per ciascun reparto critico reale)',
+        punti: 1,
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.3 & Tab. 11) · ISTISAN 22/32',
+        obbligatorio: false
       });
-      for (let i = 1; i <= extraCrit; i++) {
-        puntiConsigliati.push({
-          id: `rec-acs-crit-${i}`,
-          codice: `ACS-CR.${i}`,
-          categoria: 'ACS',
-          categoriaLabel: 'Area Critica / Fragili',
-          etichettaPunto: `Reparto Critico / Degenza Protetta ${i} - Terminale doccia/lavabo paziente fragile`,
-          circuito: 'ACS',
-          tipologiaPrelievo: 'primo_getto',
-          configurazione: 'con_terminale',
-          parametroRicercato: 'legionella_pneumophila_sg1',
-          limiteRiferimento: criticalLimit,
-          obbligatorioNorma: true,
-          motivazione: 'Sorveglianza dedicata in locali prioritari / utenza fragile con valore limite restrittivo.'
-        });
-      }
+      rawPoints.push({
+        id: 'rec-acs-crit-1',
+        codice: 'ACS-CR.1',
+        sistema: 'Reparti Critici / Utenza Fragile (ACS)',
+        ubicazione: 'Reparto Critico / Degenza Protetta / Parto in acqua - Terminale sentinella dedicato',
+        categoria: 'ACS',
+        categoriaLabel: 'Sentinella Area Critica (Raccomandato)',
+        categoriaPiano: 'raccomandato',
+        ruoloPunto: 'sentinella',
+        etichettaPunto: 'Reparto Critico / Degenza Protetta - Terminale sentinella ACS dedicato',
+        circuito: 'ACS',
+        tipologiaPrelievo: 'primo_getto',
+        configurazione: 'con_terminale',
+        parametroRicercato: 'legionella_pneumophila_sg1',
+        limiteRiferimento: criticalLimit,
+        obbligatorioNorma: false,
+        motivazione: 'Sorveglianza mirata su locali ad alta vulnerabilità con soglia restrittiva; non costituisce una formula fissa automatica (+2), ma un presidio raccomandato da dimensionare per singolo reparto.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.3 & Tab. 11) · Valutazione tecnica dedicata',
+        stato: 'programmato',
+        noteTecnico: ''
+      });
+      avvertenzeNormative.push(
+        'Presenza di reparti critici / utenza vulnerabile: le Linee Guida 2015 (Cap. 3.3 / Tab. 11) non impongono automaticamente "+2 campioni obbligatori", ma richiedono una sorveglianza mirata con soglia restrittiva e frequenza adeguata. È stato inserito 1 punto sentinella raccomandato: il tecnico/GIDI deve integrare punti "Aggiuntivi" motivati in funzione dei reparti critici effettivamente presenti.'
+      );
     }
 
-    // Copertura colonne montanti eccedenti i 3 terminali base per impianto
+    // Copertura colonne montanti eccedenti i 3 terminali sentinella base per impianto -> RACCOMANDATO (ISTISAN 22/32)
     const baseTerminalCoverage = inputs.numeroImpiantiAcs * 3;
     if (inputs.copriTutteColonne && inputs.reteRicircoloPresente && inputs.numeroColonneRicircolo > baseTerminalCoverage) {
       const extraCol = inputs.numeroColonneRicircolo - baseTerminalCoverage;
-      estensioniDimensioneAcs += extraCol;
       vociCalcolo.push({
         id: 'calc-acs-colonne',
         categoria: 'ACS',
-        titolo: `Copertura integrale colonne montanti (${inputs.numeroColonneRicircolo} colonne rilevate)`,
-        formula: `${inputs.numeroColonneRicircolo} colonne - ${baseTerminalCoverage} terminali base = +${extraCol} punto/i`,
+        categoriaPiano: 'raccomandato',
+        titolo: `Copertura colonne montanti ACS (${inputs.numeroColonneRicircolo} colonne rilevate)`,
+        formula: `${inputs.numeroColonneRicircolo} colonne - ${baseTerminalCoverage} terminali sentinella base = +${extraCol} punto/i`,
         punti: extraCol,
-        riferimentoNormativo: 'Criterio tecnico di rappresentatività idraulica (ISTISAN 22/32)',
+        riferimentoNormativo: 'Rapporto ISTISAN 22/32 — rappresentatività idraulica colonne montanti',
         obbligatorio: false
       });
       for (let i = 1; i <= extraCol; i++) {
         const colIdx = baseTerminalCoverage + i;
-        puntiConsigliati.push({
+        const ubic = `Colonna Montante ${colIdx} - Terminale sentinella ultimo piano servito`;
+        rawPoints.push({
           id: `rec-acs-col-${colIdx}`,
           codice: `ACS-C${colIdx}`,
+          sistema: 'Rete Distribuzione ACS',
+          ubicazione: ubic,
           categoria: 'ACS',
-          categoriaLabel: 'Copertura Colonne',
-          etichettaPunto: `Colonna Montante ${colIdx} - Terminale ultimo piano servito`,
+          categoriaLabel: 'Sentinella Colonna (Raccomandato)',
+          categoriaPiano: 'raccomandato',
+          ruoloPunto: 'sentinella',
+          etichettaPunto: `Rete ACS - ${ubic}`,
           circuito: 'ACS',
           tipologiaPrelievo: 'dopo_scorrimento',
           configurazione: 'con_terminale',
           parametroRicercato: 'legionella_spp',
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: false,
-          motivazione: 'Estensione consigliata per assicurare almeno un terminale campionato per ciascuna colonna montante.'
+          motivazione: 'Estensione tecnica raccomandata per assicurare almeno un terminale sentinella campionato per ciascuna colonna montante.',
+          fonteNormativaTecnica: 'Rapporto ISTISAN 22/32 — criterio tecnico di rappresentatività colonne',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
     }
 
-    // Estensione dimensionale strutture ricettive / collettive di grandi dimensioni (> 60 camere/unità)
-    if (!isSanitarioOrPrioritario && inputs.numeroUnitaCamere > 60) {
-      const extraRooms = Math.floor((inputs.numeroUnitaCamere - 1) / 50);
-      if (extraRooms > 0) {
-        estensioniDimensioneAcs += extraRooms;
-        vociCalcolo.push({
-          id: 'calc-acs-camere',
-          categoria: 'ACS',
-          titolo: `Estensione dimensionale camere / unità (${inputs.numeroUnitaCamere} unità)`,
-          formula: `+1 punto rappresentativo ogni 50 camere oltre le 50 = +${extraRooms} punto/i`,
-          punti: extraRooms,
-          riferimentoNormativo: 'Criterio dimensionale per estensione ali/piani (LG 2015 Cap. 3.1)',
-          obbligatorio: false
-        });
-        for (let i = 1; i <= extraRooms; i++) {
-          puntiConsigliati.push({
-            id: `rec-acs-room-${i}`,
-            codice: `ACS-ALA.${i}`,
-            categoria: 'ACS',
-            categoriaLabel: 'Copertura Dimensionale',
-            etichettaPunto: `Ala / Blocco Camere ${i} - Erogatore doccia distale`,
-            circuito: 'ACS',
-            tipologiaPrelievo: 'dopo_scorrimento',
-            configurazione: 'con_terminale',
-            parametroRicercato: 'legionella_spp',
-            limiteRiferimento: ordinaryLimit,
-            obbligatorioNorma: false,
-            motivazione: `Struttura con ${inputs.numeroUnitaCamere} camere/unità: campionamento esteso a più settori.`
-          });
-        }
-      }
+    // Nessuna soglia arbitraria sul numero di camere/piani: sola indicazione tecnica al professionista
+    if (!isHealthcareInpatient && (inputs.numeroUnitaCamere >= 30 || inputs.numeroPiani >= 3)) {
+      avvertenzeNormative.push(
+        `Struttura con ${inputs.numeroUnitaCamere > 0 ? `${inputs.numeroUnitaCamere} camere/unità` : ''}${inputs.numeroUnitaCamere > 0 && inputs.numeroPiani > 0 ? ' e ' : ''}${inputs.numeroPiani > 0 ? `${inputs.numeroPiani} piani` : ''}: le LG 2015 non fissano una soglia numerica fissa per camera/piano, ma richiedono che il numero di campioni sia proporzionato alle dimensioni e alle diramazioni dell'impianto. Aggiungere eventuali punti per ali/blocchi come campioni "Aggiuntivi" motivati.`
+      );
     }
   }
 
-  const totaleAcs = minimoNormativoAcs + estensioniDimensioneAcs;
-
   // --------------------------------------------------------------------------
-  // 2. IMPIANTI AFS (LG 2015 - min. 3 con serbatoi oppure 2 senza serbatoi)
+  // 2. IMPIANTI AFS — Configurazione reale (LG 7 maggio 2015 Cap. 4 & All. 3)
+  //    - 1 fondo serbatoio per impianto coperto da serbatoio reale (fino a min(impianti, serbatoi))
+  //    - 2 terminali rappresentativi / sentinella per impianto (più lontano + più caldo)
   // --------------------------------------------------------------------------
-  let minimoNormativoAfs = 0;
-  let estensioniDimensioneAfs = 0;
-
   if (inputs.numeroImpiantiAfs > 0) {
-    const hasSerbatoi = inputs.numeroSerbatoiAfs > 0;
-    const basePerAfs = hasSerbatoi ? 3 : 2;
-    minimoNormativoAfs = inputs.numeroImpiantiAfs * basePerAfs;
+    const afsFondiBase = Math.min(inputs.numeroImpiantiAfs, inputs.numeroSerbatoiAfs);
+    const afsTerminaliBase = inputs.numeroImpiantiAfs * 2;
+    const minimoTeoricoAfs = afsFondiBase + afsTerminaliBase;
+    const hasSerbatoi = afsFondiBase > 0;
 
     vociCalcolo.push({
       id: 'calc-afs-base',
       categoria: 'AFS',
-      titolo: `Impianto/i AFS — Minimo normativo (${hasSerbatoi ? 'con serbatoi accumulo' : 'senza serbatoi'})`,
+      categoriaPiano: 'minimo',
+      titolo: `Impianto/i AFS — Minimo da fonte (${hasSerbatoi ? 'con serbatoio di accumulo' : 'senza serbatoio di accumulo'})`,
       formula: hasSerbatoi
-        ? `${inputs.numeroImpiantiAfs} × (1 fondo serbatoio + 2 terminali sentinella: più lontano e più caldo)`
-        : `${inputs.numeroImpiantiAfs} × (2 terminali sentinella: più lontano nella rete ed il più caldo)`,
-      punti: minimoNormativoAfs,
-      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3 & All. 3)',
+        ? `${afsFondiBase} fondo/i serbatoio + ${afsTerminaliBase} terminali sentinella (più lontano e più caldo)`
+        : `${afsTerminaliBase} terminali sentinella (più lontano nella rete e più caldo)`,
+      punti: minimoTeoricoAfs,
+      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3)',
       obbligatorio: true
     });
 
-    if (inputs.numeroSerbatoiAfs > 1) {
-      const extraTanks = inputs.numeroSerbatoiAfs - 1;
-      estensioniDimensioneAfs += extraTanks;
+    for (let imp = 1; imp <= inputs.numeroImpiantiAfs; imp++) {
+      const afsPrefix = inputs.numeroImpiantiAfs > 1 ? `Impianto AFS ${imp}` : 'Rete AFS';
+      if (imp <= inputs.numeroSerbatoiAfs) {
+        const ubic = 'Centrale Idrica - Fondo serbatoio di accumulo AFS';
+        rawPoints.push({
+          id: `rec-afs-${imp}-fondo`,
+          codice: `AFS-${imp}.1`,
+          sistema: afsPrefix,
+          ubicazione: ubic,
+          categoria: 'AFS',
+          categoriaLabel: 'Minimo impianto AFS',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'minimo_impianto',
+          etichettaPunto: `${afsPrefix} - ${ubic}`,
+          circuito: 'AFS',
+          tipologiaPrelievo: 'primo_getto',
+          configurazione: 'senza_terminale',
+          parametroRicercato: 'legionella_spp',
+          limiteRiferimento: defaultLimit,
+          obbligatorioNorma: true,
+          motivazione: 'Prelievo sul fondo del serbatoio di accumulo acqua fredda (punto soggetto a ristagno e sedimentazione).',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Fondo serbatoio AFS)',
+          stato: 'programmato',
+          noteTecnico: ''
+        });
+      }
+
+      const ubicLontano = 'Terminale sentinella 1 (più lontano dalla consegna idrica / estremità rete)';
+      rawPoints.push({
+        id: `rec-afs-${imp}-lontano`,
+        codice: `AFS-${imp}.S1`,
+        sistema: afsPrefix,
+        ubicazione: ubicLontano,
+        categoria: 'AFS',
+        categoriaLabel: 'Sentinella AFS (Minimo)',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'sentinella',
+        etichettaPunto: `${afsPrefix} - ${ubicLontano}`,
+        circuito: 'AFS',
+        tipologiaPrelievo: 'dopo_scorrimento',
+        configurazione: 'con_terminale',
+        parametroRicercato: 'legionella_spp',
+        limiteRiferimento: defaultLimit,
+        obbligatorioNorma: true,
+        motivazione: 'Terminale AFS più distante dal punto di consegna dell’acquedotto/alimentazione.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Almeno 2 punti rappresentativi AFS)',
+        stato: 'programmato',
+        noteTecnico: ''
+      });
+
+      const ubicCaldo = 'Terminale sentinella 2 (erogatore AFS più caldo / tratta esposta)';
+      rawPoints.push({
+        id: `rec-afs-${imp}-caldo`,
+        codice: `AFS-${imp}.S2`,
+        sistema: afsPrefix,
+        ubicazione: ubicCaldo,
+        categoria: 'AFS',
+        categoriaLabel: 'Sentinella AFS (Minimo)',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'sentinella',
+        etichettaPunto: `${afsPrefix} - ${ubicCaldo}`,
+        circuito: 'AFS',
+        tipologiaPrelievo: 'dopo_scorrimento',
+        configurazione: 'con_terminale',
+        parametroRicercato: 'legionella_spp',
+        limiteRiferimento: defaultLimit,
+        obbligatorioNorma: true,
+        motivazione: 'Terminale AFS con temperatura dell’acqua fredda più elevata (maggiore rischio di riscaldamento/proliferazione).',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — Almeno 2 punti rappresentativi AFS)',
+        stato: 'programmato',
+        noteTecnico: ''
+      });
+    }
+
+    // Serbatoi AFS aggiuntivi oltre 1 per impianto -> RACCOMANDATO
+    if (inputs.numeroSerbatoiAfs > inputs.numeroImpiantiAfs) {
+      const extraTanks = inputs.numeroSerbatoiAfs - inputs.numeroImpiantiAfs;
       vociCalcolo.push({
         id: 'calc-afs-serbatoi-extra',
         categoria: 'AFS',
+        categoriaPiano: 'raccomandato',
         titolo: `Serbatoi di accumulo AFS aggiuntivi (${inputs.numeroSerbatoiAfs} serbatoi censiti)`,
-        formula: `+1 prelievo per ciascun serbatoio AFS aggiuntivo non condiviso (${extraTanks})`,
+        formula: `+${extraTanks} prelievo/i raccomandato/i sui serbatoi AFS aggiuntivi`,
         punti: extraTanks,
-        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (All. 3)',
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (All. 3 — fondo del serbatoio/i)',
         obbligatorio: false
       });
-      for (let sIdx = 2; sIdx <= inputs.numeroSerbatoiAfs; sIdx++) {
-        puntiConsigliati.push({
+      for (let sIdx = inputs.numeroImpiantiAfs + 1; sIdx <= inputs.numeroSerbatoiAfs; sIdx++) {
+        const ubic = `Centrale Idrica - Fondo serbatoio AFS aggiuntivo n. ${sIdx}`;
+        rawPoints.push({
           id: `rec-afs-tank-${sIdx}`,
           codice: `AFS-S${sIdx}`,
+          sistema: 'Serbatoi AFS',
+          ubicazione: ubic,
           categoria: 'AFS',
-          categoriaLabel: 'Serbatoi AFS',
-          etichettaPunto: `Centrale Idrica - Fondo serbatoio AFS n. ${sIdx}`,
+          categoriaLabel: 'Serbatoio AFS Raccomandato',
+          categoriaPiano: 'raccomandato',
+          ruoloPunto: 'minimo_impianto',
+          etichettaPunto: `Rete AFS - ${ubic}`,
           circuito: 'AFS',
           tipologiaPrelievo: 'primo_getto',
           configurazione: 'senza_terminale',
           parametroRicercato: 'legionella_spp',
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: false,
-          motivazione: 'Campionamento integrativo su serbatoi di stoccaggio AFS multipli.'
+          motivazione: 'Campionamento integrativo raccomandato su serbatoi di stoccaggio AFS multipli.',
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (All. 3 — serbatoi multipli)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
     }
 
-    for (let imp = 1; imp <= inputs.numeroImpiantiAfs; imp++) {
-      const afsPrefix = inputs.numeroImpiantiAfs > 1 ? `Impianto AFS ${imp}` : 'Rete AFS';
-      if (hasSerbatoi) {
-        puntiConsigliati.push({
-          id: `rec-afs-${imp}-fondo`,
-          codice: `AFS-${imp}.1`,
-          categoria: 'AFS',
-          categoriaLabel: 'AFS Obbligatorio',
-          etichettaPunto: `${afsPrefix} - Centrale Idrica - Fondo serbatoio di accumulo AFS`,
-          circuito: 'AFS',
-          tipologiaPrelievo: 'primo_getto',
-          configurazione: 'senza_terminale',
-          parametroRicercato: 'legionella_spp',
-          limiteRiferimento: defaultLimit,
-          obbligatorioNorma: true,
-          motivazione: 'Punto obbligatorio LG 2015 quando presenti serbatoi di accumulo di acqua fredda.'
-        });
-      }
-
-      puntiConsigliati.push({
-        id: `rec-afs-${imp}-lontano`,
-        codice: `AFS-${imp}.${hasSerbatoi ? 2 : 1}`,
-        categoria: 'AFS',
-        categoriaLabel: 'AFS Obbligatorio',
-        etichettaPunto: `${afsPrefix} - Terminale più lontano dalla consegna idrica (estremità rete)`,
-        circuito: 'AFS',
-        tipologiaPrelievo: 'dopo_scorrimento',
-        configurazione: 'con_terminale',
-        parametroRicercato: 'legionella_spp',
-        limiteRiferimento: defaultLimit,
-        obbligatorioNorma: true,
-        motivazione: 'Punto obbligatorio LG 2015: terminale AFS più distante dalla rete di alimentazione.'
-      });
-
-      puntiConsigliati.push({
-        id: `rec-afs-${imp}-caldo`,
-        codice: `AFS-${imp}.${hasSerbatoi ? 3 : 2}`,
-        categoria: 'AFS',
-        categoriaLabel: 'AFS Obbligatorio',
-        etichettaPunto: `${afsPrefix} - Terminale AFS più caldo (ultimo piano / tratta esposta)`,
-        circuito: 'AFS',
-        tipologiaPrelievo: 'dopo_scorrimento',
-        configurazione: 'con_terminale',
-        parametroRicercato: 'legionella_spp',
-        limiteRiferimento: defaultLimit,
-        obbligatorioNorma: true,
-        motivazione: 'Punto obbligatorio LG 2015: terminale con temperatura dell\'acqua fredda più elevata.'
-      });
-    }
-
-    // Regola Strutture Sanitarie > 150 posti letto anche su AFS (LG 2015 pag. 46)
-    if (isSanitarioOrPrioritario && inputs.postiLetto > 150) {
+    // Regola Strutture Sanitarie > 150 posti letto anche su AFS (confermata da LG 2015 Cap. 4 / All. 3)
+    if (isHealthcareInpatient && inputs.postiLetto > 150) {
       const extraPlAfs = Math.ceil((inputs.postiLetto - 150) / 100);
-      estensioniDimensioneAfs += extraPlAfs;
       vociCalcolo.push({
         id: 'calc-afs-postiletto',
         categoria: 'AFS',
-        titolo: `Estensione AFS struttura sanitaria (> 150 posti letto: ${inputs.postiLetto} p.l.)`,
-        formula: `ceil((${inputs.postiLetto} - 150) / 100) = +${extraPlAfs} punto/i AFS`,
+        categoriaPiano: 'minimo',
+        titolo: `Estensione AFS struttura sanitaria di ricovero (> 150 posti letto: ${inputs.postiLetto} p.l.)`,
+        formula: `ceil((${inputs.postiLetto} - 150) / 100) = +${extraPlAfs} punto/i sentinella AFS`,
         punti: extraPlAfs,
-        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.3, pag. 46)',
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — strutture sanitarie > 150 p.l.)',
         obbligatorio: true
       });
       for (let i = 1; i <= extraPlAfs; i++) {
-        puntiConsigliati.push({
+        const ubic = `Degenza / Settore ${i} - Terminale sentinella AFS aggiuntivo (scaglione > 150 p.l.)`;
+        rawPoints.push({
           id: `rec-afs-pl-${i}`,
           codice: `AFS-PL.${i}`,
+          sistema: 'Rete AFS (Degenza)',
+          ubicazione: ubic,
           categoria: 'AFS',
-          categoriaLabel: 'Estensione Posti Letto',
-          etichettaPunto: `Degenza / Settore ${i} - Terminale AFS aggiuntivo (scaglione > 150 p.l.)`,
+          categoriaLabel: 'Sentinella > 150 p.l. (Minimo)',
+          categoriaPiano: 'minimo',
+          ruoloPunto: 'sentinella',
+          etichettaPunto: `Rete AFS - ${ubic}`,
           circuito: 'AFS',
           tipologiaPrelievo: 'dopo_scorrimento',
           configurazione: 'con_terminale',
           parametroRicercato: 'legionella_spp',
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: true,
-          motivazione: `Strutture sanitarie > 150 posti letto (${inputs.postiLetto}): +1 punto AFS ogni 100 p.l. aggiuntivi.`
+          motivazione: `Struttura sanitaria con ${inputs.postiLetto} posti letto (> 150): almeno +1 punto AFS ogni 100 posti letto eccedenti.`,
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 4 & All. 3 — strutture sanitarie > 150 p.l.)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
       }
     }
 
-    // Check if AFS temperatures measured in Sec. 8.1 are all <= 20 °C
+    // Se solo AFS presente e reparti critici attivi (senza ACS), inserisci 1 sentinella raccomandato AFS
+    if (inputs.numeroImpiantiAcs === 0 && inputs.repartiCriticiPresenti) {
+      vociCalcolo.push({
+        id: 'calc-afs-reparti-critici',
+        categoria: 'AFS',
+        categoriaPiano: 'raccomandato',
+        titolo: 'Sorveglianza dedicata reparti critici su rete AFS (indicativo)',
+        formula: '+1 punto sentinella AFS raccomandato (da integrare per singolo reparto critico)',
+        punti: 1,
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.3 & Tab. 11)',
+        obbligatorio: false
+      });
+      rawPoints.push({
+        id: 'rec-afs-crit-1',
+        codice: 'AFS-CR.1',
+        sistema: 'Reparti Critici / Utenza Fragile (AFS)',
+        ubicazione: 'Reparto Critico / Degenza Protetta - Terminale sentinella AFS dedicato',
+        categoria: 'AFS',
+        categoriaLabel: 'Sentinella Area Critica (Raccomandato)',
+        categoriaPiano: 'raccomandato',
+        ruoloPunto: 'sentinella',
+        etichettaPunto: 'Reparto Critico / Degenza Protetta - Terminale sentinella AFS dedicato',
+        circuito: 'AFS',
+        tipologiaPrelievo: 'primo_getto',
+        configurazione: 'con_terminale',
+        parametroRicercato: 'legionella_pneumophila_sg1',
+        limiteRiferimento: criticalLimit,
+        obbligatorioNorma: false,
+        motivazione: 'Sorveglianza raccomandata in area con utenza vulnerabile su circuito freddo (ACS assente).',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.3 & Tab. 11)',
+        stato: 'programmato',
+        noteTecnico: ''
+      });
+    }
+
+    // Check if AFS temperatures measured in Sec. 8.1 are all <= afsMaxC
     const afsReadings = (data.temperatureRows || [])
       .map((r) => parseFloat((r.tempAfs || '').replace(',', '.')))
       .filter((v) => !Number.isNaN(v));
     if (afsReadings.length > 0 && afsReadings.every((v) => v <= t.afsMaxC)) {
       avvertenzeNormative.push(
-        `All. 3 LG 2015: le temperature AFS misurate risultano tutte ≤ ${t.afsMaxC} °C (max ${Math.max(...afsReadings).toFixed(1)} °C). In sede di programmazione ordinaria il numero di campioni AFS può essere ridotto previa motivazione nel piano di autocontrollo.`
+        `All. 3 LG 2015: le temperature AFS misurate risultano tutte ≤ ${t.afsMaxC} °C (max ${Math.max(...afsReadings).toFixed(1)} °C). Il tecnico può valutare l'eventuale riduzione motivata dei punti AFS nel piano di autocontrollo tramite l'apposita funzione di esclusione motivata.`
       );
     }
   }
 
-  const totaleAfs = minimoNormativoAfs + estensioniDimensioneAfs;
-
   // --------------------------------------------------------------------------
-  // 3. ALTRI IMPIANTI A RISCHIO AEROSOL (Torri, UTA, Vasche, Riuniti/Piscine)
+  // 3. ALTRI IMPIANTI A RISCHIO AEROSOL (Torri, Vasche, UTA, Riuniti/Piscine)
   // --------------------------------------------------------------------------
-  let totaleImpiantiSpeciali = 0;
-
   if (inputs.numeroTorriEvaporative > 0) {
-    totaleImpiantiSpeciali += inputs.numeroTorriEvaporative;
     vociCalcolo.push({
       id: 'calc-spec-torri',
       categoria: 'IMPIANTI_SPECIALI',
+      categoriaPiano: 'minimo',
       titolo: `Torri evaporative / Condensatori evaporativi (${inputs.numeroTorriEvaporative} unità)`,
-      formula: `${inputs.numeroTorriEvaporative} unità × 1 campione bacino / ritorno caldo`,
+      formula: `${inputs.numeroTorriEvaporative} unità × 1 campione bacino di raccolta / ritorno caldo`,
       punti: inputs.numeroTorriEvaporative,
-      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (All. 3)',
+      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.4 & All. 3)',
       obbligatorio: true
     });
     for (let i = 1; i <= inputs.numeroTorriEvaporative; i++) {
-      puntiConsigliati.push({
+      const ubic = 'Vasca di raccolta / ritorno acqua calda';
+      rawPoints.push({
         id: `rec-spec-torre-${i}`,
         codice: `TC-${i}`,
+        sistema: `Torre Evaporativa ${i}`,
+        ubicazione: ubic,
         categoria: 'IMPIANTI_SPECIALI',
-        categoriaLabel: 'Torri Evaporative',
-        etichettaPunto: `Torre Evaporativa ${i} - Vasca di raccolta / ritorno acqua calda`,
+        categoriaLabel: 'Torre Evaporativa (Minimo)',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'speciale',
+        etichettaPunto: `Torre Evaporativa ${i} - ${ubic}`,
         circuito: '',
         tipologiaPrelievo: 'primo_getto',
         configurazione: 'senza_terminale',
         parametroRicercato: 'legionella_spp',
         limiteRiferimento: '< 1000 UFC/L',
         obbligatorioNorma: true,
-        motivazione: 'Prelievo obbligatorio dal bacino o ritorno di ciascuna torre/condensatore evaporativo.'
-      });
-    }
-  }
-
-  if (inputs.numeroUtaAcqua > 0) {
-    totaleImpiantiSpeciali += inputs.numeroUtaAcqua;
-    vociCalcolo.push({
-      id: 'calc-spec-uta',
-      categoria: 'IMPIANTI_SPECIALI',
-      titolo: `UTA con umidificazione ad acqua liquida (${inputs.numeroUtaAcqua} unità)`,
-      formula: `${inputs.numeroUtaAcqua} UTA × 1 campione acqua di umidificazione / vasca`,
-      punti: inputs.numeroUtaAcqua,
-      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.4 & All. 3)',
-      obbligatorio: true
-    });
-    for (let i = 1; i <= inputs.numeroUtaAcqua; i++) {
-      puntiConsigliati.push({
-        id: `rec-spec-uta-${i}`,
-        codice: `UTA-${i}`,
-        categoria: 'IMPIANTI_SPECIALI',
-        categoriaLabel: 'Impianti Aeraulici',
-        etichettaPunto: `Centrale Trattamento Aria UTA ${i} - Vasca sezione di umidificazione ad acqua`,
-        circuito: '',
-        tipologiaPrelievo: 'primo_getto',
-        configurazione: 'senza_terminale',
-        parametroRicercato: 'legionella_spp',
-        limiteRiferimento: '< 100 UFC/L',
-        obbligatorioNorma: true,
-        motivazione: 'Controllo acqua ricircolata/nebulizzata nelle sezioni di umidificazione adiabatica in esercizio.'
+        motivazione: 'Prelievo minimo previsto dal bacino o linea di ritorno di ciascuna torre / condensatore evaporativo.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.4, Tab. 7 & All. 3)',
+        stato: 'programmato',
+        noteTecnico: ''
       });
     }
   }
 
   if (inputs.numeroVascheIdromassaggio > 0) {
     const vaschePts = inputs.numeroVascheIdromassaggio * 2;
-    totaleImpiantiSpeciali += vaschePts;
     vociCalcolo.push({
       id: 'calc-spec-vasche',
       categoria: 'IMPIANTI_SPECIALI',
-      titolo: `Vasche idromassaggio / Spa (${inputs.numeroVascheIdromassaggio} vasche)`,
-      formula: `${inputs.numeroVascheIdromassaggio} × 2 punti (1 acqua vasca + 1 vasca di compenso)`,
+      categoriaPiano: 'minimo',
+      titolo: `Vasche idromassaggio ad uso collettivo (${inputs.numeroVascheIdromassaggio} vasche)`,
+      formula: `${inputs.numeroVascheIdromassaggio} × 2 punti (1 acqua in vasca + 1 vasca di compenso)`,
       punti: vaschePts,
-      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.1.2, pag. 38)',
+      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.1.2, Tab. 8 & All. 3)',
       obbligatorio: true
     });
     for (let i = 1; i <= inputs.numeroVascheIdromassaggio; i++) {
-      puntiConsigliati.push({
+      rawPoints.push({
         id: `rec-spec-vasca-${i}-a`,
         codice: `VI-${i}.1`,
+        sistema: `Vasca Idromassaggio ${i}`,
+        ubicazione: 'Prelievo acqua in vasca (1 L)',
         categoria: 'IMPIANTI_SPECIALI',
-        categoriaLabel: 'Idromassaggio',
+        categoriaLabel: 'Idromassaggio (Minimo)',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'speciale',
         etichettaPunto: `Vasca Idromassaggio ${i} - Prelievo acqua in vasca (1 L)`,
         circuito: '',
         tipologiaPrelievo: 'primo_getto',
@@ -5319,13 +8401,20 @@ export function calculateSamplingPointsPlan(
         parametroRicercato: 'legionella_spp',
         limiteRiferimento: 'Assente (0 UFC/L)',
         obbligatorioNorma: true,
-        motivazione: 'Controllo trimestrale obbligatorio su acqua in vasca idromassaggio.'
+        motivazione: 'Controllo trimestrale su acqua in vasca idromassaggio ad uso collettivo.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.1.2, Tab. 8 & All. 3)',
+        stato: 'programmato',
+        noteTecnico: ''
       });
-      puntiConsigliati.push({
+      rawPoints.push({
         id: `rec-spec-vasca-${i}-b`,
         codice: `VI-${i}.2`,
+        sistema: `Vasca Idromassaggio ${i}`,
+        ubicazione: 'Vasca di compenso / circuito filtrazione',
         categoria: 'IMPIANTI_SPECIALI',
-        categoriaLabel: 'Idromassaggio',
+        categoriaLabel: 'Idromassaggio (Minimo)',
+        categoriaPiano: 'minimo',
+        ruoloPunto: 'speciale',
         etichettaPunto: `Vasca Idromassaggio ${i} - Vasca di compenso / circuito filtrazione`,
         circuito: '',
         tipologiaPrelievo: 'primo_getto',
@@ -5333,16 +8422,56 @@ export function calculateSamplingPointsPlan(
         parametroRicercato: 'legionella_spp',
         limiteRiferimento: 'Assente (0 UFC/L)',
         obbligatorioNorma: true,
-        motivazione: 'Controllo trimestrale obbligatorio nella vasca di compenso dell\'impianto idromassaggio.'
+        motivazione: 'Controllo trimestrale nella vasca di compenso / circuito di ricircolo della vasca idromassaggio.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.1.2, Tab. 8 & All. 3)',
+        stato: 'programmato',
+        noteTecnico: ''
+      });
+    }
+  }
+
+  if (inputs.numeroUtaAcqua > 0) {
+    vociCalcolo.push({
+      id: 'calc-spec-uta',
+      categoria: 'IMPIANTI_SPECIALI',
+      categoriaPiano: 'raccomandato',
+      titolo: `UTA con umidificazione ad acqua liquida in esercizio (${inputs.numeroUtaAcqua} unità)`,
+      formula: `${inputs.numeroUtaAcqua} UTA × 1 campione vasca sezione umidificazione`,
+      punti: inputs.numeroUtaAcqua,
+      riferimentoNormativo: 'Linee Guida 7 maggio 2015 (Cap. 3.4 & All. 3)',
+      obbligatorio: false
+    });
+    for (let i = 1; i <= inputs.numeroUtaAcqua; i++) {
+      const ubic = 'Vasca sezione di umidificazione ad acqua liquida';
+      rawPoints.push({
+        id: `rec-spec-uta-${i}`,
+        codice: `UTA-${i}`,
+        sistema: `UTA ${i} (Impianto Aeraulico)`,
+        ubicazione: ubic,
+        categoria: 'IMPIANTI_SPECIALI',
+        categoriaLabel: 'Impianto Aeraulico (Raccomandato)',
+        categoriaPiano: 'raccomandato',
+        ruoloPunto: 'speciale',
+        etichettaPunto: `Centrale Trattamento Aria UTA ${i} - ${ubic}`,
+        circuito: '',
+        tipologiaPrelievo: 'primo_getto',
+        configurazione: 'senza_terminale',
+        parametroRicercato: 'legionella_spp',
+        limiteRiferimento: '< 100 UFC/L',
+        obbligatorioNorma: false,
+        motivazione: 'Controllo raccomandato dell’acqua ricircolata/nebulizzata nelle sezioni di umidificazione adiabatica in esercizio.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.4 & All. 3)',
+        stato: 'programmato',
+        noteTecnico: ''
       });
     }
   }
 
   if (inputs.numeroRiunitiPiscineFontane > 0) {
-    totaleImpiantiSpeciali += inputs.numeroRiunitiPiscineFontane;
     vociCalcolo.push({
       id: 'calc-spec-altri',
       categoria: 'IMPIANTI_SPECIALI',
+      categoriaPiano: 'raccomandato',
       titolo: `Altri impianti a rischio aerosol (riuniti odontoiatrici / piscine / fontane)`,
       formula: `${inputs.numeroRiunitiPiscineFontane} impianti/apparecchiature × 1 punto mirato`,
       punti: inputs.numeroRiunitiPiscineFontane,
@@ -5350,27 +8479,35 @@ export function calculateSamplingPointsPlan(
       obbligatorio: false
     });
     for (let i = 1; i <= inputs.numeroRiunitiPiscineFontane; i++) {
-      puntiConsigliati.push({
+      const ubic = 'Punto uscita acqua aerosolizzata / ugello';
+      rawPoints.push({
         id: `rec-spec-altro-${i}`,
         codice: `SP-${i}`,
+        sistema: `Apparecchiatura / Impianto speciale ${i}`,
+        ubicazione: ubic,
         categoria: 'IMPIANTI_SPECIALI',
-        categoriaLabel: 'Altri Impianti',
-        etichettaPunto: `Apparecchiatura / Impianto speciale ${i} - Punto uscita acqua aerosolizzata`,
+        categoriaLabel: 'Altro Impianto (Raccomandato)',
+        categoriaPiano: 'raccomandato',
+        ruoloPunto: 'speciale',
+        etichettaPunto: `Apparecchiatura / Impianto speciale ${i} - ${ubic}`,
         circuito: 'AFS',
         tipologiaPrelievo: 'dopo_scorrimento',
         configurazione: 'con_terminale',
         parametroRicercato: 'legionella_spp',
         limiteRiferimento: defaultLimit,
         obbligatorioNorma: false,
-        motivazione: 'Verifica microbiologica su riuniti odontoiatrici, docce bordo piscina o fontane con aerosol.'
+        motivazione: 'Verifica microbiologica raccomandata su riuniti odontoiatrici, docce bordo piscina o fontane con generazione di aerosol.',
+        fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (Cap. 3.5–3.6)',
+        stato: 'programmato',
+        noteTecnico: ''
       });
     }
   }
 
   // --------------------------------------------------------------------------
-  // 4. PUNTI AGGIUNTIVI DA CRITICITÀ RILEVATE IN CAMPO (Sez. 8.1 / 8.5 / 8.6)
+  // 4. PUNTI RACCOMANDATI DA CRITICITÀ RILEVATE IN CAMPO (Sez. 8.1 / Sez. 8.5)
+  //    (Nessun tetto numerico arbitrario: tutti i rilievi reali fuori soglia/stagnanti)
   // --------------------------------------------------------------------------
-  let totaleCriticitaRilievi = 0;
   if (inputs.includiPuntiCriticiRilievi) {
     const outOfTempRows = (data.temperatureRows || []).filter((r) => {
       if (!(r.puntoControllo || '').trim()) return false;
@@ -5380,31 +8517,34 @@ export function calculateSamplingPointsPlan(
     });
 
     const activeDeadLegs = (data.ramiMortiRows || []).filter(
-      (r) => (r.ubicazione || '').trim() !== '' && (r.condizione === 'ramo_morto' || r.condizione === 'limitato_utilizzo' || r.condizione === 'linea_stagionale')
+      (r) =>
+        (r.ubicazione || '').trim() !== '' &&
+        (r.condizione === 'ramo_morto' || r.condizione === 'limitato_utilizzo' || r.condizione === 'linea_stagionale')
     );
 
-    const critThermCount = Math.min(3, outOfTempRows.length);
-    const critDeadLegCount = Math.min(2, activeDeadLegs.length);
-    totaleCriticitaRilievi = critThermCount + critDeadLegCount;
-
-    if (critThermCount > 0) {
+    if (outOfTempRows.length > 0) {
       vociCalcolo.push({
         id: 'calc-crit-term',
         categoria: 'CRITICITA',
+        categoriaPiano: 'raccomandato',
         titolo: `Anomalie termiche rilevate in Sez. 8.1 (${outOfTempRows.length} punti fuori target)`,
-        formula: `+${critThermCount} punti mirati sui terminali con T ACS < ${t.acsErogazioneMinC} °C o T AFS > ${t.afsMaxC} °C`,
-        punti: critThermCount,
-        riferimentoNormativo: 'Linee Guida 7 maggio 2015 (criterio di scelta dei punti più critici)',
+        formula: `+${outOfTempRows.length} punti sentinella raccomandati sui terminali con T ACS < ${t.acsErogazioneMinC} °C o T AFS > ${t.afsMaxC} °C`,
+        punti: outOfTempRows.length,
+        riferimentoNormativo: 'Linee Guida 7 maggio 2015 & ISTISAN 22/32 (scelta dei punti più critici)',
         obbligatorio: false
       });
-      for (const r of outOfTempRows.slice(0, critThermCount)) {
+      outOfTempRows.forEach((r, idx) => {
         const tAcs = parseFloat((r.tempAcs || '').replace(',', '.'));
         const isAcsCrit = !Number.isNaN(tAcs) && tAcs < t.acsErogazioneMinC;
-        puntiConsigliati.push({
+        rawPoints.push({
           id: `rec-crit-temp-${r.id}`,
-          codice: `CR-T`,
+          codice: `CR-T${idx + 1}`,
+          sistema: isAcsCrit ? 'Impianto ACS (Anomalia Termica)' : 'Rete AFS (Anomalia Termica)',
+          ubicazione: `${r.puntoControllo} (verifica anomalia termica rilevata)`,
           categoria: 'CRITICITA',
-          categoriaLabel: 'Criticità Termica',
+          categoriaLabel: 'Criticità Termica (Raccomandato)',
+          categoriaPiano: 'raccomandato',
+          ruoloPunto: 'sentinella',
           etichettaPunto: `${r.puntoControllo} (verifica anomalia termica rilevata)`,
           circuito: isAcsCrit ? 'ACS' : 'AFS',
           tipologiaPrelievo: 'dopo_scorrimento',
@@ -5413,87 +8553,253 @@ export function calculateSamplingPointsPlan(
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: false,
           motivazione: isAcsCrit
-            ? `Temperatura ACS rilevata (${r.tempAcs} °C) inferiore alla soglia di ${t.acsErogazioneMinC} °C.`
-            : `Temperatura AFS rilevata (${r.tempAfs} °C) superiore alla soglia di ${t.afsMaxC} °C.`
+            ? `Temperatura ACS rilevata (${r.tempAcs} °C) inferiore alla soglia di ${t.acsErogazioneMinC} °C in Sez. 8.1.`
+            : `Temperatura AFS rilevata (${r.tempAfs} °C) superiore alla soglia di ${t.afsMaxC} °C in Sez. 8.1.`,
+          fonteNormativaTecnica: 'Linee Guida 7 maggio 2015 (All. 3 — scelta punti termicamente sfavorevoli)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
-      }
+      });
     }
 
-    if (critDeadLegCount > 0) {
+    if (activeDeadLegs.length > 0) {
       vociCalcolo.push({
         id: 'calc-crit-ramimorti',
         categoria: 'CRITICITA',
+        categoriaPiano: 'raccomandato',
         titolo: `Rami morti / linee a scarso utilizzo in Sez. 8.5 (${activeDeadLegs.length} tratti)`,
-        formula: `+${critDeadLegCount} prelievi a valle / in corrispondenza dei tratti stagnanti censiti`,
-        punti: critDeadLegCount,
-        riferimentoNormativo: 'ISTISAN 22/32 & Linee Guida 2015 (ristagno idrico)',
+        formula: `+${activeDeadLegs.length} prelievi mirati raccomandati a valle dei tratti stagnanti censiti`,
+        punti: activeDeadLegs.length,
+        riferimentoNormativo: 'Rapporto ISTISAN 22/32 & Linee Guida 2015 (ristagno idrico)',
         obbligatorio: false
       });
-      for (const dl of activeDeadLegs.slice(0, critDeadLegCount)) {
-        puntiConsigliati.push({
+      activeDeadLegs.forEach((dl, idx) => {
+        const circuito = dl.linea === 'AFS' ? 'AFS' : 'ACS';
+        rawPoints.push({
           id: `rec-crit-dl-${dl.id}`,
-          codice: `CR-RM`,
+          codice: `CR-RM${idx + 1}`,
+          sistema: circuito === 'AFS' ? 'Rete AFS (Ramo Morto / Stasi)' : 'Impianto ACS (Ramo Morto / Stasi)',
+          ubicazione: `${dl.ubicazione} - Erogatore limitrofo a valle (${dl.condizione === 'ramo_morto' ? 'ramo morto' : dl.condizione === 'linea_stagionale' ? 'linea stagionale' : 'scarso utilizzo'})`,
           categoria: 'CRITICITA',
-          categoriaLabel: 'Ramo Morto / Stasi',
-          etichettaPunto: `${dl.ubicazione} - Erogatore limitrofo a valle (${dl.condizione === 'ramo_morto' ? 'ramo morto' : 'scarso utilizzo'})`,
-          circuito: dl.linea === 'AFS' ? 'AFS' : 'ACS',
+          categoriaLabel: 'Ramo Morto / Stasi (Raccomandato)',
+          categoriaPiano: 'raccomandato',
+          ruoloPunto: 'sentinella',
+          etichettaPunto: `${dl.ubicazione} - Erogatore limitrofo a valle (${dl.condizione === 'ramo_morto' ? 'ramo morto' : dl.condizione === 'linea_stagionale' ? 'linea stagionale' : 'scarso utilizzo'})`,
+          circuito,
           tipologiaPrelievo: 'primo_getto',
           configurazione: 'con_terminale',
           parametroRicercato: 'legionella_spp',
           limiteRiferimento: defaultLimit,
           obbligatorioNorma: false,
-          motivazione: `Tratto critico censito in Sez. 8.5 (${dl.ubicazione}): campionamento mirato per escludere rilascio di biofilm a valle.`
+          motivazione: `Tratto critico censito in Sez. 8.5 (${dl.ubicazione}): campionamento mirato raccomandato per verificare eventuale rilascio di biofilm a valle.`,
+          fonteNormativaTecnica: 'Rapporto ISTISAN 22/32 & Linee Guida 2015 (tratti a ristagno)',
+          stato: 'programmato',
+          noteTecnico: ''
         });
-      }
+      });
     }
   }
 
   // --------------------------------------------------------------------------
-  // 5. PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 & D.Lgs. 102/2025) - SEPARATO
+  // 5. PUNTI AGGIUNTIVI INDIVIDUATI DAL TECNICO (Categoria 'aggiuntivo')
   // --------------------------------------------------------------------------
-  let puntiPiomboConsigliati = 0;
-  let motivazionePiombo = 'Nessun indizio di tubazioni in piombo: campionamento Pb non richiesto in via ordinaria.';
-  if (inputs.includiPiomboDls18) {
-    puntiPiomboConsigliati = inputs.numeroImpiantiAcs > 1 ? 3 : 2;
-    motivazionePiombo = `Presenza/sospetto Piombo o edificio ante 1970: previsti ${puntiPiomboConsigliati} prelievi a primo getto (1 punto consegna acquedotto + ${puntiPiomboConsigliati - 1} terminale/i potabile distale dopo ristagno notturno 4–8h, limite 10 µg/L).`;
-    vociCalcolo.push({
-      id: 'calc-pb-dls18',
-      categoria: 'PIOMBO',
-      titolo: 'Monitoraggio chimico Piombo (Pb) a primo getto (separato da Legionella)',
-      formula: `${puntiPiomboConsigliati} punti (consegna + terminali potabili a uso umano dopo ristagno)`,
-      punti: puntiPiomboConsigliati,
-      riferimentoNormativo: 'D.Lgs. 18/2023 & D.Lgs. 102/2025 (All. I Parte B)',
-      obbligatorio: true
+  const customTechnicianPoints = inputs.puntiAggiuntiviTecnico || [];
+  if (customTechnicianPoints.length > 0) {
+    customTechnicianPoints.forEach((cp, idx) => {
+      const cat: RecommendedSamplingPoint['categoria'] =
+        cp.sistema === 'ACS'
+          ? 'ACS'
+          : cp.sistema === 'AFS'
+          ? 'AFS'
+          : cp.sistema === 'IMPIANTI_SPECIALI'
+          ? 'IMPIANTI_SPECIALI'
+          : 'CRITICITA';
+      const sistemaLabel =
+        cp.sistema === 'ACS'
+          ? 'Impianto ACS (Scelta Tecnico)'
+          : cp.sistema === 'AFS'
+          ? 'Rete AFS (Scelta Tecnico)'
+          : cp.sistema === 'IMPIANTI_SPECIALI'
+          ? 'Impianto Speciale (Scelta Tecnico)'
+          : 'Altro Circuito (Scelta Tecnico)';
+      const codice = (cp.codice || '').trim() || `TEC-${idx + 1}`;
+      const ubicazione = (cp.ubicazione || '').trim() || `Punto aggiuntivo tecnico ${idx + 1}`;
+      rawPoints.push({
+        id: cp.id || `rec-custom-${idx + 1}`,
+        codice,
+        sistema: sistemaLabel,
+        ubicazione,
+        categoria: cat,
+        categoriaLabel: 'Aggiuntivo del Tecnico',
+        categoriaPiano: 'aggiuntivo',
+        ruoloPunto: 'tecnico',
+        etichettaPunto: `${sistemaLabel} - ${ubicazione}`,
+        circuito: cp.circuito || (cp.sistema === 'ACS' ? 'ACS' : cp.sistema === 'AFS' ? 'AFS' : ''),
+        tipologiaPrelievo: cp.tipologiaPrelievo || 'dopo_scorrimento',
+        configurazione: cp.configurazione || 'con_terminale',
+        parametroRicercato: cp.parametroRicercato || 'legionella_spp',
+        limiteRiferimento: (cp.limiteRiferimento || '').trim() || defaultLimit,
+        obbligatorioNorma: false,
+        motivazione: (cp.motivazione || '').trim() || 'Punto aggiuntivo motivato dal professionista.',
+        fonteNormativaTecnica:
+          (cp.fonteNormativaTecnica || '').trim() || 'Valutazione specifica del tecnico / GIDI',
+        stato: 'programmato',
+        noteTecnico: (cp.noteTecnico || '').trim(),
+        isCustomTecnico: true
+      });
     });
   }
 
   // --------------------------------------------------------------------------
-  // 6. TOTALI, FREQUENZA CONSIGLIATA & CONFRONTO CON SEZIONE 8.8
+  // 6. PIOMBO (Pb) A PRIMO GETTO / RDT (D.Lgs. 18/2023 & ISTISAN 22/32) — SEPARATO
+  //    (Nessuna formula arbitraria legata al numero di impianti ACS)
   // --------------------------------------------------------------------------
-  const totaleMinimoNormativo =
-    minimoNormativoAcs +
-    (isSanitarioOrPrioritario && inputs.postiLetto > 150 ? Math.ceil((inputs.postiLetto - 150) / 100) * (inputs.numeroImpiantiAcs > 0 ? 1 : 0) : 0) +
-    (inputs.repartiCriticiPresenti && inputs.numeroImpiantiAcs > 0 ? 2 : 0) +
-    minimoNormativoAfs +
-    (isSanitarioOrPrioritario && inputs.postiLetto > 150 && inputs.numeroImpiantiAfs > 0 ? Math.ceil((inputs.postiLetto - 150) / 100) : 0) +
-    inputs.numeroTorriEvaporative +
-    inputs.numeroUtaAcqua +
-    inputs.numeroVascheIdromassaggio * 2;
+  let puntiPiomboConsigliati = 0;
+  let motivazionePiombo = 'Nessun indizio di tubazioni in piombo: campionamento Pb non attivato automaticamente.';
+  if (inputs.includiPiomboDls18) {
+    puntiPiomboConsigliati = 2;
+    motivazionePiombo =
+      'Presenza/sospetto Piombo o edificio ante 1970: indicati 2 punti raccomandati indicativi (1 consegna acquedotto + 1 terminale potabile a uso umano a primo getto/RDT, limite 10 µg/L). Il numero definitivo di punti Pb deve essere definito dal tecnico/GIDI nel PSA o piano di autocontrollo (D.Lgs. 18/2023 e ISTISAN 22/32 non fissano una formula automatica rigida).';
+    vociCalcolo.push({
+      id: 'calc-pb-dls18',
+      categoria: 'PIOMBO',
+      categoriaPiano: 'raccomandato',
+      titolo: 'Monitoraggio chimico Piombo (Pb) — Separato da Legionella (indicativo)',
+      formula: '2 punti indicativi (consegna + terminale potabile a primo getto/RDT; numero definitivo a cura del tecnico/GIDI)',
+      punti: puntiPiomboConsigliati,
+      riferimentoNormativo: 'D.Lgs. 18/2023 (All. I Parte B, All. VIII) · ISTISAN 22/32',
+      obbligatorio: false
+    });
+  }
 
-  const totaleConsigliato = totaleAcs + totaleAfs + totaleImpiantiSpeciali + totaleCriticitaRilievi;
+  // --------------------------------------------------------------------------
+  // 7. APPLICAZIONE OVERRIDE TECNICI (ESCLUSIONI MOTIVATE + NOTE) & STATO ESECUZIONE
+  //    Distingue nettamente PIANO PROGRAMMATO vs CAMPIONI REALMENTE PRELEVATI
+  // --------------------------------------------------------------------------
+  const overrides = inputs.overridePuntiTecnico || {};
+  const legRows = data.legionellaRows || [];
+  const normalizeLabel = (s: string) => s.trim().toLowerCase();
+
+  const puntiConsigliati: RecommendedSamplingPoint[] = rawPoints.map((pt) => {
+    const ov = overrides[pt.id];
+    const mergedNote = ov?.noteTecnico !== undefined ? ov.noteTecnico.trim() : pt.noteTecnico;
+
+    const exclusionReason = (ov?.motivoEsclusione || '').trim();
+    if (ov?.escluso && exclusionReason.length > 0) {
+      return {
+        ...pt,
+        stato: 'escluso' as SamplingPointStatus,
+        motivoEsclusione: exclusionReason,
+        noteTecnico: mergedNote
+      };
+    }
+
+    const matchedRow = legRows.find(
+      (r) =>
+        (r.planPointId && r.planPointId === pt.id) ||
+        (r.puntoPrelievo &&
+          (normalizeLabel(r.puntoPrelievo) === normalizeLabel(pt.etichettaPunto) ||
+            normalizeLabel(r.puntoPrelievo) === normalizeLabel(pt.ubicazione)))
+    );
+
+    const stato: SamplingPointStatus =
+      matchedRow && isLegionellaRowExecuted(matchedRow) ? 'eseguito' : 'programmato';
+
+    return {
+      ...pt,
+      stato,
+      motivoEsclusione: undefined,
+      noteTecnico: mergedNote
+    };
+  });
+
+  const activePoints = puntiConsigliati.filter((p) => p.stato !== 'escluso');
+  const activeCustomCount = activePoints.filter((p) => p.categoriaPiano === 'aggiuntivo').length;
+  if (activeCustomCount > 0) {
+    vociCalcolo.push({
+      id: 'calc-tecnico-aggiuntivi',
+      categoria: 'CRITICITA',
+      categoriaPiano: 'aggiuntivo',
+      titolo: `Campioni aggiuntivi individuati dal tecnico (${activeCustomCount} attivi)`,
+      formula: `+${activeCustomCount} punto/i aggiunto/i con motivazione professionale specifica`,
+      punti: activeCustomCount,
+      riferimentoNormativo: 'Valutazione specifica del tecnico / GIDI',
+      obbligatorio: false
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 8. TOTALI PER CATEGORIA (MINIMO / RACCOMANDATO / AGGIUNTIVO), RUOLI & ESECUZIONE
+  // --------------------------------------------------------------------------
+  const totaleMinimoFonteTeorico = puntiConsigliati.filter((p) => p.categoriaPiano === 'minimo').length;
+  const totaleMinimoNormativo = activePoints.filter((p) => p.categoriaPiano === 'minimo').length;
+  const totaleRaccomandatoAggiuntivo = activePoints.filter((p) => p.categoriaPiano === 'raccomandato').length;
+  const totaleAggiuntiviTecnico = activeCustomCount;
+  const totaleEsclusi = puntiConsigliati.filter((p) => p.stato === 'escluso').length;
+  const totalePianificatiAttivi = activePoints.length;
+  const totaleConsigliato = totalePianificatiAttivi;
+
+  const totalePuntiMinimiImpianto = activePoints.filter((p) => p.ruoloPunto === 'minimo_impianto').length;
+  const totalePuntiSentinella = activePoints.filter((p) => p.ruoloPunto === 'sentinella').length;
+
+  const minimoNormativoAcs = activePoints.filter((p) => p.categoria === 'ACS' && p.categoriaPiano === 'minimo').length;
+  const totaleAcs = activePoints.filter((p) => p.categoria === 'ACS').length;
+  const estensioniDimensioneAcs = Math.max(0, totaleAcs - minimoNormativoAcs);
+
+  const minimoNormativoAfs = activePoints.filter((p) => p.categoria === 'AFS' && p.categoriaPiano === 'minimo').length;
+  const totaleAfs = activePoints.filter((p) => p.categoria === 'AFS').length;
+  const estensioniDimensioneAfs = Math.max(0, totaleAfs - minimoNormativoAfs);
+
+  const totaleImpiantiSpeciali = activePoints.filter((p) => p.categoria === 'IMPIANTI_SPECIALI').length;
+  const totaleCriticitaRilievi = activePoints.filter((p) => p.categoria === 'CRITICITA').length;
+
+  if (totaleMinimoNormativo < totaleMinimoFonteTeorico) {
+    const excludedMinCount = totaleMinimoFonteTeorico - totaleMinimoNormativo;
+    avvertenzeNormative.push(
+      `Attenzione — Esclusione su punti minimi: il tecnico ha escluso ${excludedMinCount} punto/i della categoria "Minimo da fonte". Verificare che ogni esclusione sia adeguatamente motivata nel documento tecnico (es. punto non esistente o non pertinente alla reale configurazione).`
+    );
+  }
+
+  const impiantiAssenti =
+    inputs.numeroImpiantiAcs === 0 &&
+    inputs.numeroImpiantiAfs === 0 &&
+    inputs.numeroTorriEvaporative === 0 &&
+    inputs.numeroUtaAcqua === 0 &&
+    inputs.numeroVascheIdromassaggio === 0 &&
+    inputs.numeroRiunitiPiscineFontane === 0;
+
+  if (impiantiAssenti && !derived.configurazioneIncompleta) {
+    avvertenzeNormative.push(
+      'Nessun impianto idrico o speciale a rischio configurato/presente: il piano automatico prevede 0 punti di campionamento.'
+    );
+  }
 
   // Determine frequency according to LG 2015
   const lotPrev = calculateLotPrevalence(
-    data.legionellaRows || [],
+    legRows,
     tabellaApplicata,
     data.structure?.classePriorita,
-    t
+    t,
+    {
+      presenzaCasi: resolveCasesPresence(data),
+      confermaRisultato: resolveConfirmationState(data),
+      repartiCriticiPartoAcqua: data.structure?.repartiCriticiPartoAcqua,
+      metodoLoDUfcL: data.structure?.legionellaMetodoLoDUfcL,
+      isSanitaria: isSanitarioOrPrioritario
+    }
   );
 
   let frequenzaMonitoraggio = 'Annuale (o pre-riapertura stagionale)';
   let motivazioneFrequenza = 'Struttura non sanitaria a funzionamento ordinario (LG 2015 Cap. 3.1 / 3.2: almeno annuale).';
 
-  if (lotPrev.sogliaSuperata || lotPrev.positiviConta > 0) {
+  if (impiantiAssenti) {
+    frequenzaMonitoraggio = derived.configurazioneIncompleta
+      ? 'Da definire (configurazione incompleta)'
+      : 'Non applicabile (impianti assenti)';
+    motivazioneFrequenza = derived.configurazioneIncompleta
+      ? 'Completare la configurazione degli impianti in Sezione 3 per determinare la frequenza di monitoraggio.'
+      : 'Nessun impianto idrico o speciale a rischio presente nella configurazione corrente.';
+  } else if (lotPrev.sogliaSuperata || lotPrev.positiviConta > 0) {
     frequenzaMonitoraggio = 'Controllo post-bonifica (48h) + Mensile per 6 mesi';
     motivazioneFrequenza = 'Rilevate positività analitiche in Sez. 8.8: le Linee Guida 2015 richiedono ricampionamento post-intervento e monitoraggio ravvicinato.';
   } else if (inputs.repartiCriticiPresenti || inputs.numeroVascheIdromassaggio > 0) {
@@ -5507,22 +8813,39 @@ export function calculateSamplingPointsPlan(
       'Struttura sanitaria / prioritaria o presenza di torri evaporative (LG 2015 Cap. 3.3 e All. 3: controllo minimo semestrale).';
   } else if (data.structure?.periodoEsercizio === 'stagionale') {
     frequenzaMonitoraggio = 'Annuale prima della riapertura stagionale';
-    motivazioneFrequenza = 'Esercizio stagionale: campionamento obbligatorio prima della riapertura dopo periodo di chiusura.';
+    motivazioneFrequenza = 'Esercizio stagionale: campionamento previsto prima della riapertura dopo periodo di chiusura.';
   }
 
-  const puntiInseritiSez88 = (data.legionellaRows || []).filter((r) => (r.puntoPrelievo || '').trim() !== '').length;
+  // Distinzione esplicita: righe in tabella 8.8 vs campioni REALMENTE prelevati/refertati
+  const puntiInseritiSez88 = legRows.filter((r) => (r.puntoPrelievo || '').trim() !== '').length;
+  const campioniRealmentePrelevati = legRows.filter(isLegionellaRowExecuted).length;
+  const campioniConReferto = legRows.filter(
+    (r) => (r.puntoPrelievo || '').trim() !== '' && (r.valoreRilevato || '').trim() !== ''
+  ).length;
+  const puntiPianoEseguiti = activePoints.filter((p) => p.stato === 'eseguito').length;
+  const puntiPianoProgrammati = activePoints.filter((p) => p.stato === 'programmato').length;
   const puntiPiomboInseritiSez88 = (data.leadRows || []).filter((r) => (r.puntoPrelievo || '').trim() !== '').length;
+
   const coperturaPercentuale =
-    totaleConsigliato > 0 ? Math.min(100, Math.round((puntiInseritiSez88 / totaleConsigliato) * 100)) : 100;
+    totalePianificatiAttivi > 0
+      ? Math.min(100, Math.round((puntiInseritiSez88 / totalePianificatiAttivi) * 100))
+      : impiantiAssenti && !derived.configurazioneIncompleta
+      ? 100
+      : 0;
+
+  const coperturaEseguitiPercentuale =
+    totalePianificatiAttivi > 0
+      ? Math.min(100, Math.round((campioniRealmentePrelevati / totalePianificatiAttivi) * 100))
+      : 0;
 
   if (lotPrev.sogliaSuperata) {
     avvertenzeNormative.push(
-      `Attenzione — Prevalenza lotto superata in Sez. 8.8 (${lotPrev.percentualePositivi}%): ai sensi delle LG 2015, in caso di contaminazione diffusa è necessario raddoppiare il numero di punti campionati nella verifica successiva.`
+      `Attenzione — Prevalenza lotto superata in Sez. 8.8 (${lotPrev.percentualePositivi}%): ai sensi delle LG 2015, in caso di contaminazione diffusa è necessario ampliare/intensificare il campionamento nella verifica successiva.`
     );
   }
 
   const riepilogoRapido = buildSamplingQuickSummary(
-    puntiConsigliati,
+    activePoints,
     inputs,
     puntiPiomboConsigliati,
     criticalLimit
@@ -5530,6 +8853,9 @@ export function calculateSamplingPointsPlan(
 
   return {
     effectiveInputs: inputs,
+    configurazioneIncompleta: derived.configurazioneIncompleta,
+    campiConfigurazioneIncompleti: derived.campiConfigurazioneIncompleti,
+    impiantiAssenti,
     minimoNormativoAcs,
     estensioniDimensioneAcs,
     totaleAcs,
@@ -5539,17 +8865,29 @@ export function calculateSamplingPointsPlan(
     totaleImpiantiSpeciali,
     totaleCriticitaRilievi,
     totaleMinimoNormativo,
+    totaleMinimoFonteTeorico,
+    totaleRaccomandatoAggiuntivo,
+    totaleAggiuntiviTecnico,
+    totaleEsclusi,
     totaleConsigliato,
+    totalePianificatiAttivi,
+    totalePuntiMinimiImpianto,
+    totalePuntiSentinella,
     puntiPiomboConsigliati,
     motivazionePiombo,
     tabellaApplicata,
     frequenzaMonitoraggio,
     motivazioneFrequenza,
     puntiInseritiSez88,
+    campioniRealmentePrelevati,
+    campioniConReferto,
+    puntiPianoEseguiti,
+    puntiPianoProgrammati,
     puntiPiomboInseritiSez88,
     coperturaPercentuale,
+    coperturaEseguitiPercentuale,
     scostamentoMinimo: puntiInseritiSez88 - totaleMinimoNormativo,
-    scostamentoConsigliato: puntiInseritiSez88 - totaleConsigliato,
+    scostamentoConsigliato: puntiInseritiSez88 - totalePianificatiAttivi,
     vociCalcolo,
     puntiConsigliati,
     avvertenzeNormative,
@@ -5560,7 +8898,8 @@ export function calculateSamplingPointsPlan(
 export function syncRecommendedPointsToSection88(
   data: VracuChecklistData,
   plan: SamplingPointsPlan,
-  mode: 'append_missing' | 'replace_empty' = 'append_missing'
+  mode: 'append_missing' | 'replace_empty' = 'append_missing',
+  scope: 'all_active' | 'minimo_only' = 'all_active'
 ): {
   updatedLegionellaRows: LegionellaSamplingRow[];
   updatedLeadRows: LeadSamplingRow[];
@@ -5575,15 +8914,23 @@ export function syncRecommendedPointsToSection88(
     mode === 'replace_empty' ? [...filledRows] : [...existingRows];
 
   const existingNames = new Set(filledRows.map((r) => normalizeLabel(r.puntoPrelievo)));
+  const existingPlanIds = new Set(filledRows.map((r) => r.planPointId).filter((id): id is string => Boolean(id)));
   let addedLegionellaCount = 0;
 
-  for (const pt of plan.puntiConsigliati) {
-    if (existingNames.has(normalizeLabel(pt.etichettaPunto))) {
+  const eligiblePoints = plan.puntiConsigliati.filter((pt) => {
+    if (pt.stato === 'escluso') return false;
+    if (scope === 'minimo_only' && pt.categoriaPiano !== 'minimo') return false;
+    return true;
+  });
+
+  for (const pt of eligiblePoints) {
+    if (existingPlanIds.has(pt.id) || existingNames.has(normalizeLabel(pt.etichettaPunto))) {
       continue;
     }
 
     const newRow: LegionellaSamplingRow = {
       id: `leg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}-${pt.codice}`,
+      planPointId: pt.id,
       puntoPrelievo: pt.etichettaPunto,
       circuito: pt.circuito,
       tipologiaPrelievo: pt.tipologiaPrelievo,
@@ -5606,6 +8953,7 @@ export function syncRecommendedPointsToSection88(
     }
 
     existingNames.add(normalizeLabel(pt.etichettaPunto));
+    existingPlanIds.add(pt.id);
     addedLegionellaCount++;
   }
 
@@ -5615,11 +8963,10 @@ export function syncRecommendedPointsToSection88(
   const workingLead: LeadSamplingRow[] = mode === 'replace_empty' ? [...filledLead] : [...existingLeadRows];
   let addedLeadCount = 0;
 
-  if (plan.puntiPiomboConsigliati > 0) {
+  if (scope === 'all_active' && plan.puntiPiomboConsigliati > 0) {
     const leadTemplates = [
       'Centrale Idrica - Punto di consegna acquedotto (primo getto)',
-      'Terminale potabile distale - Rubinetto acqua fredda (primo getto dopo ristagno notturno)',
-      'Ala/Colonna secondaria - Rubinetto potabile piano superiore (primo getto)'
+      'Terminale potabile distale - Rubinetto acqua fredda (primo getto/RDT dopo ristagno)'
     ].slice(0, plan.puntiPiomboConsigliati);
 
     const existingLeadNames = new Set(filledLead.map((r) => normalizeLabel(r.puntoPrelievo)));
@@ -5768,7 +9115,6 @@ export function evaluateTmvMaintenance(
   const bioImpacts: string[] = [];
   const fisImpacts: string[] = [];
   const gestImpacts: string[] = [];
-  let weightedPoints = 0;
   let hasHighSeverityNo = false;
   let bumpGravityToFive = false;
 
@@ -5788,15 +9134,7 @@ export function evaluateTmvMaintenance(
       noCount++;
       noCodes.push(def.code);
       if (def.severityWeight === 3) {
-        weightedPoints += 0.55;
         hasHighSeverityNo = true;
-      } else if (def.severityWeight === 2) {
-        weightedPoints += 0.4;
-      } else {
-        weightedPoints += 0.25;
-      }
-      if (def.id === 'TMV-4' || def.id === 'TMV-6' || def.id === 'TMV-8') {
-        bumpGravityToFive = true;
       }
       const noteText = st?.note?.trim() ? ` — ${st.note.trim()}` : '';
       const msg = `[${def.code}] ${def.title}${noteText}`;
@@ -5814,11 +9152,8 @@ export function evaluateTmvMaintenance(
 
   for (const dev of deviceEvaluations) {
     if (dev.esito === 'CRITICO') {
-      weightedPoints += 0.65;
-      bumpGravityToFive = true;
       bioImpacts.push(`TMV critico (${dev.ubicazione}): ${dev.anomalie.join('; ')}`);
     } else if (dev.esito === 'ATTENZIONE') {
-      weightedPoints += 0.25;
       fisImpacts.push(`TMV in attenzione (${dev.ubicazione}): ${dev.anomalie.join('; ')}`);
     }
   }
@@ -5890,14 +9225,16 @@ export function evaluateTmvMaintenance(
     };
   }
 
-  const deltaProbPoints = Math.min(2.6, Math.round(weightedPoints * 100) / 100);
+  // Regola ISTISAN 22/32: nessun incremento numerico automatico su P o G da check-list TMV
+  const deltaProbPoints = 0;
+  bumpGravityToFive = false;
 
   let rischioTmvLivello: TmvRiskLevel = 'BASSO';
   let rischioTmvLabel = 'Rischio TMV Basso (Manutenzione Conforme)';
-  if (criticalDevices > 0 || deltaProbPoints >= 1.2 || noCount >= 3 || (hasHighSeverityNo && noCount >= 2)) {
+  if (criticalDevices > 0 || noCount >= 3 || (hasHighSeverityNo && noCount >= 2)) {
     rischioTmvLivello = 'ALTO';
     rischioTmvLabel = `Rischio TMV Alto (${noCount} voci NO · ${criticalDevices} dispositivi critici)`;
-  } else if (deltaProbPoints > 0 || noCount > 0 || attentionDevices > 0) {
+  } else if (noCount > 0 || attentionDevices > 0) {
     rischioTmvLivello = 'MEDIO';
     rischioTmvLabel = `Rischio TMV Medio (${noCount} voci NO · ${attentionDevices} in attenzione)`;
   } else if (siCount === 0 && naCount === 0 && conformingDevices === 0) {
@@ -5907,9 +9244,7 @@ export function evaluateTmvMaintenance(
 
   const suggestedThreeStageP0 =
     rischioTmvLivello === 'ALTO'
-      ? deltaProbPoints >= 1.8
-        ? 5
-        : 4
+      ? 5
       : rischioTmvLivello === 'MEDIO'
       ? 3
       : 2;
@@ -5942,10 +9277,10 @@ export function evaluateTmvMaintenance(
 
   const correlationSummary =
     rischioTmvLivello === 'BASSO'
-      ? `Manutenzione TMV conforme (${siCount}/${checklistDefs.length} check Sì, ${conformingDevices} dispositivi regolari): nessun aggravio su ISTISAN (+0,00 p.ti P), barriera terminali C=${suggestedThreeStageC}.`
+      ? `Manutenzione TMV conforme (${siCount}/${checklistDefs.length} check Sì, ${conformingDevices} dispositivi regolari): nessuna non conformità TMV rilevata.`
       : rischioTmvLivello === 'NON_VERIFICATO'
-      ? `TMV presenti in struttura: completare le ${unverifiedCount} verifiche ancora in "Non verificato" per consolidare la correlazione con la matrice.`
-      : `Correlazione attiva con Matrice di Rischio: +${deltaProbPoints.toFixed(2)} p.ti su Probabilità ISTISAN 5×5${bumpGravityToFive ? ' (potenziale G=5 su utenza fragile)' : ''} · Nodo 5 PSA 3-Stadi suggerito P₀=${suggestedThreeStageP0}, C=${suggestedThreeStageC}.`;
+      ? `TMV presenti in struttura: completare le ${unverifiedCount} verifiche ancora in "Non verificato" prima di attribuire o rivalutare P e G sui terminali.`
+      : `Evidenze TMV critiche (${noCount} voci NO, ${criticalDevices} dispositivi critici): aggiornare le evidenze e rivalutare manualmente P e G dell'evento Terminali / TMV (Nodo 5).`;
 
   return {
     presente,
@@ -5979,58 +9314,426 @@ export function applyTmvCorrelationToThreeStageNodes(
   thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): ThreeStageRiskNode[] {
   const tmvEval = evaluateTmvMaintenance(data, thresholds);
-  const nodes = (
-    Array.isArray(data.threeStageRiskNodes) && data.threeStageRiskNodes.length > 0
-      ? data.threeStageRiskNodes
-      : createDefaultThreeStageNodes()
-  ).map((raw) => ({ ...raw }));
+  const existingNodes = (Array.isArray(data.threeStageRiskNodes) ? data.threeStageRiskNodes : [])
+    .filter((n) => !n.isExample)
+    .map((raw) => ({ ...raw }));
 
   const cleanTag = (text: string): string => {
-    const idx = text.indexOf(' [Correlazione TMV:');
+    const idx = text.indexOf('[Correlazione TMV:');
     return idx >= 0 ? text.substring(0, idx).trim() : text.trim();
   };
 
-  return nodes.map((node) => {
-    if (node.nodoId !== 'nodo-5') {
+  // Individua un eventuale nodo Terminali/TMV già censito; in assenza, crea SOLO il singolo nodo TMV
+  // senza punteggi precompilati (non genera mai i 6 nodi predefiniti).
+  let targetIndex = existingNodes.findIndex(
+    (n) =>
+      n.nodoId === 'nodo-5' ||
+      `${n.sistemaInteressato || ''} ${n.componente || ''} ${n.nomeNodo || ''}`
+        .toLowerCase()
+        .includes('tmv')
+  );
+
+  if (targetIndex < 0) {
+    const tmvNode = createEmptyThreeStageNode('nodo-5');
+    tmvNode.sistemaInteressato = 'Terminali di Erogazione e Valvole TMV';
+    tmvNode.componente = 'Valvole miscelatrici termostatiche (TMV) e terminali';
+    tmvNode.nomeNodo = 'Terminali di Erogazione e Valvole TMV';
+    existingNodes.push(tmvNode);
+    targetIndex = existingNodes.length - 1;
+  }
+
+  return existingNodes.map((node, idx) => {
+    if (idx !== targetIndex) {
       return recalculateThreeStageNode(node);
     }
 
-    const baseHazard = cleanTag(node.descrizionePericolo || '');
+    const baseHazard = cleanTag(node.eventoPericoloso || node.descrizionePericolo || '');
     const baseControl = cleanTag(node.misuraControllo || '');
     const baseAction = cleanTag(node.azioneMiglioramento || '');
+    const baseEvidence = cleanTag(node.evidenzaStrumentaleMisura || '');
 
     let updatedHazard = baseHazard;
     let updatedControl = baseControl;
     let updatedAction = baseAction;
-    let nextP0 = node.probabilitaIniziale;
-    let nextC = node.efficaciaControlloC;
+    let updatedInstrEvidence = baseEvidence;
+    let updatedJudgment = node.giudizioEfficaciaMisura || 'NON_VERIFICATA';
+    let updatedJudgmentReason = node.motivazioneGiudizioMisura || '';
 
+    // Regola ISTISAN 22/32: non applica abbattimenti automatici né sostituisce P/G del tecnico;
+    // trasferisce esclusivamente evidenze documentali/strumentali TMV raccolte in Sez. 8-ter.
     if (tmvEval.rischioTmvLivello === 'ALTO' || tmvEval.rischioTmvLivello === 'MEDIO') {
-      nextP0 = Math.max(node.probabilitaIniziale, tmvEval.suggestedThreeStageP0);
-      nextC = Math.min(node.efficaciaControlloC, tmvEval.suggestedThreeStageC) as 1 | 2 | 3;
-      const critLabel = [...tmvEval.noCodes, ...tmvEval.deviceEvaluations.filter((d) => d.esito === 'CRITICO').map((d) => d.ubicazione)]
+      const critLabel = [
+        ...tmvEval.noCodes,
+        ...tmvEval.deviceEvaluations.filter((d) => d.esito === 'CRITICO').map((d) => d.ubicazione)
+      ]
         .slice(0, 4)
         .join(', ');
-      updatedHazard = `${baseHazard} [Correlazione TMV: ${tmvEval.rischioTmvLivello}${critLabel ? ' — ' + critLabel : ''}]`;
-      updatedControl = `${baseControl} [Correlazione TMV: controlli parziali/carenti, C=${nextC}]`;
-      updatedAction = `${baseAction} [Correlazione TMV: taratura 38-43 °C, pulizia filtri, test fail-safe e tratto a valle <= 2 m]`;
+      updatedHazard = `${baseHazard} [Correlazione TMV: ${tmvEval.rischioTmvLivello}${critLabel ? ' — ' + critLabel : ''}]`.trim();
+      updatedControl = `${baseControl} [Correlazione TMV: riscontrate criticità su valvole miscelatrici/TMV]`.trim();
+      updatedInstrEvidence = [
+        baseEvidence,
+        `Audit Sez. 8-ter TMV: ${tmvEval.noCount} anomalie checklist, ${tmvEval.criticalDevices} dispositivi critici.`
+      ]
+        .filter(Boolean)
+        .join(' ');
+      updatedJudgment = tmvEval.rischioTmvLivello === 'ALTO' ? 'INEFFICACE' : 'PARZIALMENTE_EFFICACE';
+      updatedJudgmentReason = `Esito Sez. 8-ter TMV (${tmvEval.rischioTmvLabel}): necessaria verifica/rivalutazione motivata di P e G da parte del tecnico.`;
+      updatedAction = `${baseAction} [Correlazione TMV: taratura 38-43 °C, pulizia filtri, test fail-safe e tratto a valle <= 2 m]`.trim();
     } else if (tmvEval.rischioTmvLivello === 'BASSO') {
-      nextP0 = Math.min(node.probabilitaIniziale, tmvEval.suggestedThreeStageP0);
-      nextC = 3;
-      updatedHazard = `${baseHazard} [Correlazione TMV: conforme (${tmvEval.siCount}/${tmvEval.totalChecklistItems} check)]`;
-      updatedControl = `${baseControl} [Correlazione TMV: manutenzione/taratura verificata]`;
+      updatedHazard = `${baseHazard} [Correlazione TMV: conforme (${tmvEval.siCount}/${tmvEval.totalChecklistItems} check)]`.trim();
+      updatedControl = `${baseControl} [Correlazione TMV: manutenzione/taratura verificata]`.trim();
+      updatedInstrEvidence = [
+        baseEvidence,
+        `Audit Sez. 8-ter TMV: ${tmvEval.siCount}/${tmvEval.totalChecklistItems} check regolari, ${tmvEval.conformingDevices} dispositivi conformi.`
+      ]
+        .filter(Boolean)
+        .join(' ');
     }
 
     return recalculateThreeStageNode({
       ...node,
+      eventoPericoloso: updatedHazard,
       descrizionePericolo: updatedHazard,
       misuraControllo: updatedControl,
-      azioneMiglioramento: updatedAction,
-      probabilitaIniziale: nextP0,
-      efficaciaControlloC: nextC
+      evidenzaStrumentaleMisura: updatedInstrEvidence,
+      giudizioEfficaciaMisura: updatedJudgment,
+      motivazioneGiudizioMisura: updatedJudgmentReason,
+      azioneMiglioramento: updatedAction
     });
   });
 }
+
+// ============================================================================
+// CLASSIFICAZIONE STRUTTURE PRIORITARIE — ALLEGATO VIII
+// D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025
+// ============================================================================
+
+export function normalizePriorityClass(
+  raw?: string | null
+): NormativePriorityClass | InternalNonPriorityClass | '' {
+  if (!raw) return '';
+  const trimmed = raw.trim().toUpperCase();
+  if (
+    trimmed === 'CLASSE_A' ||
+    trimmed === 'CLASSE_B' ||
+    trimmed === 'CLASSE_C' ||
+    trimmed === 'CLASSE_D' ||
+    trimmed === 'NON_PRIORITARIO' ||
+    trimmed === 'NON_CLASSIFICATO'
+  ) {
+    return trimmed;
+  }
+  if (trimmed === 'CLASSE_E') {
+    return 'NON_CLASSIFICATO';
+  }
+  return '';
+}
+
+export function migrateLegacyStructureData(
+  structure?: (Partial<Omit<StructureIdentification, 'classePriorita'>> & {
+    classePriorita?: PriorityClass | string | null;
+  }) | null
+): StructureIdentification {
+  const s = (structure || {}) as Partial<Omit<StructureIdentification, 'classePriorita'>> & {
+    classePriorita?: string | null;
+  };
+  const rawClass = (s.classePriorita || '').trim().toUpperCase();
+  const isLegacyClasseE = rawClass === 'CLASSE_E';
+  const normalizedClass = normalizePriorityClass(rawClass);
+  const storico = s.classePrioritaStorica || (isLegacyClasseE ? 'CLASSE_E' : '');
+
+  return {
+    tipologia: s.tipologia || '',
+    tipologiaAltro: s.tipologiaAltro || '',
+    classePriorita: normalizedClass,
+    sottotipoPrioritario: s.sottotipoPrioritario || '',
+    classePrioritaProposta: s.classePrioritaProposta || '',
+    classePrioritaConfermata: isLegacyClasseE ? false : Boolean(s.classePrioritaConfermata),
+    classePrioritaMotivazione:
+      s.classePrioritaMotivazione ||
+      (isLegacyClasseE
+        ? 'Valore storico CLASSE_E migrato automaticamente allo stato interno NON_CLASSIFICATO (la Classe E non è prevista dall\'Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025).'
+        : ''),
+    classePrioritaDataVerifica: s.classePrioritaDataVerifica || '',
+    classePrioritaStorica: storico,
+    penitenziarioDerogaClasseD: Boolean(s.penitenziarioDerogaClasseD),
+    tabellaRiferimento: s.tabellaRiferimento || 'TABELLA_6',
+    repartiCriticiPartoAcqua: s.repartiCriticiPartoAcqua || 'NON_VERIFICATO',
+    legionellaCasiSegnalati: s.legionellaCasiSegnalati || 'NON_VERIFICATO',
+    legionellaConfermaEsito: s.legionellaConfermaEsito || 'NON_SPECIFICATO',
+    legionellaMetodoLoDUfcL: s.legionellaMetodoLoDUfcL ?? null,
+    remfa: s.remfa || {
+      conformitaDm174: 'NON_VERIFICATO',
+      tipoBiocida: '',
+      archiviazione5Anni: 'NON_VERIFICATO',
+      noteReMaF: ''
+    },
+    localiSanitariInImmobile: s.localiSanitariInImmobile || 'NON_VERIFICATO',
+    localiSanitariQuali: s.localiSanitariQuali || '',
+    confineFisicoRete: s.confineFisicoRete || '',
+    periodoEsercizio: s.periodoEsercizio || 'NON_VERIFICATO',
+    stagionaleDa: s.stagionaleDa || '',
+    stagionaleA: s.stagionaleA || '',
+    valutazioneEffettuata: s.valutazioneEffettuata || 'NON_VERIFICATO',
+    dataUltimoDVRL: s.dataUltimoDVRL || '',
+    pianoGestione: s.pianoGestione || 'NON_VERIFICATO',
+    campionamentiEffettuati: s.campionamentiEffettuati || 'NON_VERIFICATO',
+    registroIgiene: s.registroIgiene || 'NON_VERIFICATO',
+    localiPrioritari: s.localiPrioritari || 'NON_VERIFICATO',
+    localiPrioritariQuali: s.localiPrioritariQuali || '',
+    utenzaFragile: s.utenzaFragile || 'NON_VERIFICATO',
+    utenzaFragileQuale: s.utenzaFragileQuale || '',
+    sistemaDisinfezione: s.sistemaDisinfezione || 'NON_VERIFICATO',
+    schedaSicurezzaDisponibile: s.schedaSicurezzaDisponibile || 'NON_VERIFICATO',
+    dosaggioDisinfezione: s.dosaggioDisinfezione || 'NON_VERIFICATO',
+    controlloAutomaticoDisinfezione: s.controlloAutomaticoDisinfezione || 'NON_VERIFICATO'
+  };
+}
+
+export function proposePriorityClassForStructure(
+  structure: Partial<StructureIdentification>
+): {
+  classeProposta: NormativePriorityClass | 'NON_PRIORITARIO' | '';
+  sottotipoSuggerito: PriorityStructureSubtype;
+  tipologiaSuggeritaLabel: string;
+  motivazioneAutomatica: string;
+  riferimentoNormativo: string;
+  condizioniParticolari: string[];
+} {
+  const subtypeId = structure.sottotipoPrioritario || '';
+  if (subtypeId) {
+    const def = PRIORITY_STRUCTURE_SUBTYPES.find((item) => item.id === subtypeId);
+    if (def) {
+      return {
+        classeProposta: def.classeProposta,
+        sottotipoSuggerito: def.id,
+        tipologiaSuggeritaLabel: def.label,
+        motivazioneAutomatica: def.noteClassificazione,
+        riferimentoNormativo: def.riferimentoNormativo,
+        condizioniParticolari: def.condizioniParticolari ? [def.condizioniParticolari] : []
+      };
+    }
+  }
+
+  // Fallback guidato solo dalla macro-tipologia (MAI in base ai soli posti letto)
+  switch (structure.tipologia) {
+    case 'nosocomiale': {
+      const hasInpatientIndicators =
+        structure.repartiCriticiPartoAcqua === 'SI' || structure.utenzaFragile === 'SI';
+      if (hasInpatientIndicators) {
+        return {
+          classeProposta: 'CLASSE_A',
+          sottotipoSuggerito: 'sanitaria_con_ricovero',
+          tipologiaSuggeritaLabel:
+            'Struttura sanitaria/socio-sanitaria (verificare regime di ricovero vs assenza di ricovero)',
+          motivazioneAutomatica:
+            'Proposta Classe A per indicatori di degenza/utenza fragile: confermare se la struttura opera in regime di ricovero (Classe A) o senza regime di ricovero (Classe B).',
+          riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classi A e B',
+          condizioniParticolari: []
+        };
+      }
+      return {
+        classeProposta: 'CLASSE_B',
+        sottotipoSuggerito: 'sanitaria_senza_ricovero',
+        tipologiaSuggeritaLabel:
+          'Struttura sanitaria/socio-sanitaria (selezionare se con o senza regime di ricovero)',
+        motivazioneAutomatica:
+          'Proposta Classe B in attesa di conferma: se la struttura prevede regime di ricovero deve essere classificata in Classe A; se senza ricovero rientra in Classe B.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classi A e B',
+        condizioniParticolari: []
+      };
+    }
+    case 'recettivo':
+      return {
+        classeProposta: 'CLASSE_C',
+        sottotipoSuggerito: 'ricettiva_alberghiera',
+        tipologiaSuggeritaLabel: 'Struttura ricettiva alberghiera / campeggio (Allegato VIII Classe C)',
+        motivazioneAutomatica:
+          'Le strutture ricettive alberghiere e i campeggi rientrano in Classe C ai sensi dell\'Allegato VIII, indipendentemente dal numero di posti letto.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe C',
+        condizioniParticolari: []
+      };
+    case 'termale':
+      return {
+        classeProposta: 'CLASSE_D',
+        sottotipoSuggerito: 'centro_benessere_spa',
+        tipologiaSuggeritaLabel: 'Centro benessere / SPA / struttura termale (verificare eventuale inquadramento sanitario A/B)',
+        motivazioneAutomatica:
+          'Centri benessere, SPA e wellness rientrano in Classe D. Se la struttura eroga prestazioni sanitarie in regime ambulatoriale o di ricovero, verificare l\'inquadramento in Classe B o Classe A.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classe D (o A/B se sanitaria)',
+        condizioniParticolari: []
+      };
+    case 'collettivo':
+      return {
+        classeProposta: 'CLASSE_D',
+        sottotipoSuggerito: 'altra_collettiva',
+        tipologiaSuggeritaLabel: 'Edificio ad uso collettivo (selezionare la categoria specifica Allegato VIII)',
+        motivazioneAutomatica:
+          'Selezionare la sottocategoria specifica: istituti penitenziari, navi, stazioni, aeroporti, ristorazione e mense rientrano in Classe C; caserme, istruzione con sport, palestre, benessere/SPA e altre collettive rientrano in Classe D.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII — Classi C / D',
+        condizioniParticolari: []
+      };
+    case 'industriale':
+      return {
+        classeProposta: 'NON_PRIORITARIO',
+        sottotipoSuggerito: 'non_prioritario',
+        tipologiaSuggeritaLabel: 'Edificio / sito industriale (non prioritario salvo presenza mensa aziendale o locali collettivi)',
+        motivazioneAutomatica:
+          'Gli stabilimenti industriali in quanto tali non rientrano tra gli edifici prioritari A–D dell\'Allegato VIII, salvo presenza di mensa aziendale (Classe C) o locali ad uso collettivo.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Fuori campo Allegato VIII (stato interno)',
+        condizioniParticolari: []
+      };
+    default:
+      return {
+        classeProposta: '',
+        sottotipoSuggerito: '',
+        tipologiaSuggeritaLabel: structure.tipologiaAltro || 'Tipologia da specificare',
+        motivazioneAutomatica:
+          'Selezionare la tipologia specifica dell\'edificio ai sensi dell\'Allegato VIII per ottenere la proposta normativa e verificare obblighi e raccomandazioni.',
+        riferimentoNormativo: 'D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025, Allegato VIII',
+        condizioniParticolari: []
+      };
+  }
+}
+
+export function evaluateStructurePriorityClassification(
+  data: VracuChecklistData
+): PriorityClassificationSummary {
+  const s = data?.structure || ({} as StructureIdentification);
+  const rawClass = (s.classePriorita || '').trim().toUpperCase();
+  const migrataDaStoricoClasseE =
+    rawClass === 'CLASSE_E' || s.classePrioritaStorica === 'CLASSE_E';
+  const classeNormativa = normalizePriorityClass(s.classePriorita);
+  const proposal = proposePriorityClassForStructure(s);
+
+  const subtypeId = s.sottotipoPrioritario || '';
+  const subtypeDef = subtypeId
+    ? PRIORITY_STRUCTURE_SUBTYPES.find((item) => item.id === subtypeId)
+    : undefined;
+
+  const macroLabels: Record<string, string> = {
+    nosocomiale: 'Sanitaria / Socio-sanitaria / Nosocomiale',
+    recettivo: 'Ricettiva / Turistica',
+    collettivo: 'Edificio / Struttura ad uso collettivo',
+    termale: 'Termale / Benessere / SPA',
+    industriale: 'Industriale',
+    altro: s.tipologiaAltro ? `Altro (${s.tipologiaAltro})` : 'Altro'
+  };
+
+  const tipologiaStrutturaLabel =
+    subtypeDef?.label ||
+    macroLabels[s.tipologia || ''] ||
+    'Tipologia non ancora specificata';
+
+  const classDef = PRIORITY_CLASSES_ALLEGATO_VIII.find((c) => c.id === classeNormativa);
+  const internalDef = INTERNAL_NON_PRIORITY_CLASS_DEFS.find((c) => c.id === classeNormativa);
+
+  const classeLabel =
+    classDef?.title ||
+    internalDef?.title ||
+    'Da classificare (selezionare Classe A–D Allegato VIII o stato interno Non prioritario)';
+
+  const proposalClassDef = PRIORITY_CLASSES_ALLEGATO_VIII.find(
+    (c) => c.id === proposal.classeProposta
+  );
+  const proposalInternalDef = INTERNAL_NON_PRIORITY_CLASS_DEFS.find(
+    (c) => c.id === proposal.classeProposta
+  );
+  const classePropostaLabel =
+    proposalClassDef?.title || proposalInternalDef?.title || 'Nessuna proposta automatica';
+
+  const isPrioritariaAllegatoVIII =
+    classeNormativa === 'CLASSE_A' ||
+    classeNormativa === 'CLASSE_B' ||
+    classeNormativa === 'CLASSE_C' ||
+    classeNormativa === 'CLASSE_D';
+
+  const isPenitentiary =
+    subtypeId === 'istituto_penitenziario' ||
+    Boolean(s.penitenziarioDerogaClasseD);
+  const penitenziarioDerogaClasseD = Boolean(isPenitentiary && s.penitenziarioDerogaClasseD && classeNormativa === 'CLASSE_C');
+
+  let obblighiApplicabili: string[] = [];
+  let raccomandazioni: string[] = [];
+  let riferimentoNormativo =
+    'D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025, Allegato VIII';
+  const condizioniParticolari: string[] = [];
+
+  if (classDef) {
+    obblighiApplicabili = [...classDef.obblighiApplicabili];
+    raccomandazioni = [...classDef.raccomandazioni];
+    riferimentoNormativo = classDef.riferimentoNormativo;
+  } else if (classeNormativa === 'NON_PRIORITARIO') {
+    obblighiApplicabili = [
+      'Edificio non ricadente nelle classi prioritarie A–D dell\'Allegato VIII: non si applicano gli obblighi specifici di classe A–D, fermo restando il rispetto dei requisiti generali di qualità dell\'acqua al punto di consegna / conformità (D.Lgs. 18/2023) e gli obblighi di sicurezza sul lavoro (D.Lgs. 81/2008) ove pertinenti.'
+    ];
+    raccomandazioni = [
+      'Valutazione tecnica periodica dello stato manutentivo dell\'impianto idrico interno e registrazione degli interventi in coerenza con la valutazione del rischio del professionista.'
+    ];
+    riferimentoNormativo =
+      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Fuori campo Allegato VIII (stato interno NON_PRIORITARIO)';
+  } else if (classeNormativa === 'NON_CLASSIFICATO') {
+    obblighiApplicabili = [];
+    raccomandazioni = [
+      'Completare la verifica tipologica per stabilire se l\'edificio rientra nelle Classi A, B, C o D dell\'Allegato VIII o nello stato interno NON_PRIORITARIO.'
+    ];
+    riferimentoNormativo =
+      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Classificazione interna in attesa di verifica';
+  }
+
+  if (isPenitentiary) {
+    condizioniParticolari.push(
+      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.'
+    );
+    if (penitenziarioDerogaClasseD) {
+      const classeDDef = PRIORITY_CLASSES_ALLEGATO_VIII.find((c) => c.id === 'CLASSE_D')!;
+      obblighiApplicabili = [...classeDDef.obblighiApplicabili];
+      raccomandazioni = [
+        'Piano di autocontrollo degli impianti idrici interni (raccomandazione tecnica; applicate le azioni minime previste per la Classe D ai sensi della nota Allegato VIII per istituti penitenziari in quanto le azioni di Classe C non risultano sostenibili con mezzi appropriati).'
+      ];
+      condizioniParticolari.push(
+        'Applicazione selezionata dal tecnico: mantenuta classificazione normativa in Classe C con adozione delle azioni minime previste per la Classe D (richiede adeguata motivazione tecnica e documentale).'
+      );
+    }
+  } else if (classeNormativa === 'CLASSE_C' && classDef?.condizioniParticolari) {
+    condizioniParticolari.push(classDef.condizioniParticolari);
+  }
+
+  if (migrataDaStoricoClasseE) {
+    condizioniParticolari.push(
+      'Compatibilità storico sopralluoghi: il precedente valore "CLASSE_E" non costituisce una classe prevista dall\'Allegato VIII ed è stato migrato automaticamente allo stato interno NON_CLASSIFICATO per verifica del professionista.'
+    );
+  }
+
+  const classificazioneModificataManualmente = Boolean(
+    classeNormativa && proposal.classeProposta && classeNormativa !== proposal.classeProposta
+  );
+
+  return {
+    classeNormativa,
+    classeLabel,
+    isPrioritariaAllegatoVIII,
+    sottotipoId: subtypeId,
+    tipologiaStrutturaLabel,
+    classeProposta: proposal.classeProposta,
+    classePropostaLabel,
+    propostaMotivazioneAutomatica: proposal.motivazioneAutomatica,
+    confermataDaTecnico: Boolean(s.classePrioritaConfermata),
+    classificazioneModificataManualmente,
+    motivazioneRegistrata: s.classePrioritaMotivazione || '',
+    obblighiApplicabili,
+    raccomandazioni,
+    riferimentoNormativo,
+    condizioniParticolari,
+    gidiRichiesto: isPrioritariaAllegatoVIII,
+    penitenziarioDerogaClasseD,
+    migrataDaStoricoClasseE,
+    classePrioritaStorica: s.classePrioritaStorica || (rawClass === 'CLASSE_E' ? 'CLASSE_E' : ''),
+    notaDistinzioneRischio:
+      'La Classe di Priorità dell\'edificio (Allegato VIII D.Lgs. 18/2023 e D.Lgs. 102/2025) individua gli obblighi e le raccomandazioni gestionali della struttura, ma NON va confusa né sostituita con il livello di rischio effettivo dell\'impianto (Allegato 12 LG 2015 / matrice ISTISAN 22/32), che resta oggetto di valutazione tecnica del professionista.'
+  };
+}
+
 
 
 

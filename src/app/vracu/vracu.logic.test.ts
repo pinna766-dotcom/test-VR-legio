@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applySection8AutoRules,
+  applyStructuralTemplate,
   applyTmvCorrelationToThreeStageNodes,
   areAlertThresholdsDefault,
   buildRecommendedCorrectiveActions,
@@ -11,28 +12,48 @@ import {
   calculatePlantRisk,
   calculateSamplingPointsPlan,
   checkAccessibilityDependencyWarnings,
+  classifyIstisanMatrixCell,
   createBlankResetChecklistData,
   createDefaultThreeStageNodes,
   createDemoChecklistData,
+  createEmptyThreeStageNode,
   createInitialChecklistData,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateCriticalWardAndWaterBirth,
   evaluateSampleConformity,
+  evaluateStructurePriorityClassification,
+  evaluateTable6,
+  evaluateTable7,
+  evaluateTable8,
+  evaluateTable11,
   evaluateTmvMaintenance,
   formatLegionellaLimitLabel,
   getDefaultLegionellaLimit,
+  getDidacticExampleThreeStageNodes,
   getRecommendedCorrectiveActionIds,
   getThreeStageRiskLevel,
+  INCOMPLETE_EVALUATION_MESSAGE,
+  migrateLegacyStructureData,
+  normalizePriorityClass,
+  proposePriorityClassForStructure,
   recalculateSurveyForAlertThresholds,
   recalculateThreeStageNode,
+  resolveApplicableAnalyticalTable,
   sanitizeAlertThresholds,
   syncPlantPresence,
   syncRecommendedPointsToSection88,
   toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
-import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import {
+  CORRECTIVE_ACTIONS_CATALOG,
+  DEFAULT_ALERT_THRESHOLDS,
+  PRIORITY_CLASSES_ALLEGATO_VIII,
+  PRIORITY_STRUCTURE_SUBTYPES
+} from './vracu.constants';
 import { buildWordReportModel } from './vracu.word-model';
 import { generateStandaloneHtml } from './vracu.html-export';
-import { FrItemState } from './vracu.types';
+import { FrItemState, PriorityStructureSubtype } from './vracu.types';
 
 test('calculatePlantRisk for Cold Water (FR_AF) thresholds', () => {
   // Up to 1 NO => VERDE (1 / 3 verde)
@@ -173,114 +194,156 @@ test('hotWater contains portataBollitori and Section 8 has non-present toggles',
   assert.equal(demo.altreMisureNonPresente, false);
 });
 
-test('calculateIstisanRisk evaluates risk matrix and hazard vectors correctly', () => {
+test('calculateIstisanRisk evaluates Table 6 matrix per event and technician override without weighted sums', () => {
   const demo = createDemoChecklistData();
   const assessment = calculateIstisanRisk(demo);
 
-  // RSA has nosocomiale tipologia and utenza fragile -> G = 5
+  // Demo has complete evaluated events; worst event is nodo-3 (P=4 x G=5 = 20 -> ELEVATO)
+  assert.equal(assessment.isIncompleta, false);
+  assert.equal(assessment.probabilitaCalcolata, 4);
   assert.equal(assessment.gravitaCalcolata, 5);
+  assert.equal(assessment.probabilitaEffettiva, 4);
   assert.equal(assessment.gravitaEffettiva, 5);
-  assert.ok(assessment.probabilitaCalcolata >= 1 && assessment.probabilitaCalcolata <= 5);
-  assert.ok(assessment.punteggioRischio >= 1 && assessment.punteggioRischio <= 25);
-  assert.ok(['BASSO', 'MEDIO', 'ALTO'].includes(assessment.livelloRischio));
+  assert.equal(assessment.punteggioRischio, 20);
+  assert.equal(assessment.livelloRischio, 'ELEVATO');
   assert.equal(assessment.pericoli.length, 4);
   assert.ok(assessment.azioniPrescritte.length > 0);
+  assert.match(assessment.notaMetodologicaIstisan, /Tabella 6.*ISTISAN 22\/32/i);
 
-  // Test high-risk scenario
-  const highRisk = createDemoChecklistData();
-  highRisk.frAnswers['FR.AF.2'] = { risposta: 'NO', note: 'Rami morti diffusi' };
-  highRisk.frAnswers['FR.AC.3'] = { risposta: 'NO', note: 'Rami morti ACS' };
-  highRisk.frAnswers['FR.AC.6'] = { risposta: 'NO', note: 'ACS a 38 °C terminali' };
-  highRisk.frAnswers['FR.AC.7'] = { risposta: 'NO', note: 'Accumulo ACS a 44 °C' };
-  highRisk.frAnswers['FR.AF.5'] = { risposta: 'NO', note: 'AFS a 27 °C' };
-  highRisk.structure.registroIgiene = 'NO';
-  highRisk.sez7Answers['F2'] = { risposta: 'NO', rilievoStatoDiFatto: 'Nessun registro' };
-
-  const highEval = calculateIstisanRisk(highRisk);
-  assert.equal(highEval.gravitaCalcolata, 5);
-  assert.ok(highEval.probabilitaCalcolata >= 3);
-  assert.ok(highEval.punteggioRischio >= 13);
-  assert.equal(highEval.livelloRischio, 'ALTO');
-  assert.ok(highEval.azioniPrescritte.some(a => a.toLowerCase().includes('sanificazione')));
-
-  // Test technician override
-  highRisk.istisanOverride = {
+  // Test technician synthesis override using exact Table 6 cell classification
+  const ovDemo = createDemoChecklistData();
+  ovDemo.istisanOverride = {
     attivaOverride: true,
     probabilita: 2,
     gravita: 3,
-    motivo: 'Filtri antibatterici assoluti già installati su tutti i terminali della struttura.'
+    motivo: 'Valutazione motivata dopo verifiche integrative.'
   };
-  const overrideEval = calculateIstisanRisk(highRisk);
+  const overrideEval = calculateIstisanRisk(ovDemo);
   assert.equal(overrideEval.hasOverride, true);
   assert.equal(overrideEval.probabilitaEffettiva, 2);
   assert.equal(overrideEval.gravitaEffettiva, 3);
   assert.equal(overrideEval.punteggioRischio, 6);
-  assert.equal(overrideEval.livelloRischio, 'BASSO');
+  // In Table 6, P=2 x G=3 is MEDIO (unlike old 1-6 threshold that marked 6 as BASSO)
+  assert.equal(overrideEval.livelloRischio, 'MEDIO');
 });
 
-test('3-Stage PSA Risk Matrix locks G0 across all stages and reduces P monotonically by integer C', () => {
-  // User-specified RSA case: P0=4, G0=5, C=3 => R0=20 (ALTO), P_res=2 => R_res=10 (MEDIO), P_post=1 => R_post=5 (BASSO)
-  const rsaCase = recalculateThreeStageNode({
-    nodoId: 'rsa-test',
-    nomeNodo: 'Nodo Test RSA',
-    descrizionePericolo: 'Test',
+test('ISTISAN 22/32 Table 6 Matrix classifies all 25 (P, G) cells strictly and avoids product-only thresholds', () => {
+  // Complete 5x5 Table 6 truth table: rows P=5..1, cols G=1..5
+  const expectedTable6: Record<number, ['BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO', 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO', 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO', 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO', 'BASSO' | 'MEDIO' | 'ALTO' | 'ELEVATO']> = {
+    5: ['MEDIO', 'ALTO', 'ALTO', 'ELEVATO', 'ELEVATO'],
+    4: ['MEDIO', 'MEDIO', 'ALTO', 'ALTO', 'ELEVATO'],
+    3: ['BASSO', 'MEDIO', 'MEDIO', 'ALTO', 'ELEVATO'],
+    2: ['BASSO', 'BASSO', 'MEDIO', 'ALTO', 'ALTO'],
+    1: ['BASSO', 'BASSO', 'BASSO', 'MEDIO', 'ALTO']
+  };
+
+  let cellCount = 0;
+  for (let p = 1; p <= 5; p++) {
+    for (let g = 1; g <= 5; g++) {
+      cellCount++;
+      assert.equal(
+        classifyIstisanMatrixCell(p, g),
+        expectedTable6[p][g - 1],
+        `Mismatch at cell P=${p}, G=${g}`
+      );
+    }
+  }
+  assert.equal(cellCount, 25);
+
+  // Null/invalid scores must return INCOMPLETO, never BASSO
+  assert.equal(classifyIstisanMatrixCell(null, 3), 'INCOMPLETO');
+  assert.equal(classifyIstisanMatrixCell(3, null), 'INCOMPLETO');
+  assert.equal(classifyIstisanMatrixCell(0, 5), 'INCOMPLETO');
+
+  // Same product R = P x G MUST yield different classes based on Table 6 coordinates
+  assert.equal(classifyIstisanMatrixCell(1, 5), 'ALTO');   // 1*5 = 5 -> A
+  assert.equal(classifyIstisanMatrixCell(5, 1), 'MEDIO');  // 5*1 = 5 -> M
+  assert.equal(classifyIstisanMatrixCell(3, 5), 'ELEVATO'); // 3*5 = 15 -> E
+  assert.equal(classifyIstisanMatrixCell(5, 3), 'ALTO');   // 5*3 = 15 -> A
+  assert.equal(classifyIstisanMatrixCell(2, 4), 'ALTO');   // 2*4 = 8 -> A
+  assert.equal(classifyIstisanMatrixCell(4, 2), 'MEDIO');  // 4*2 = 8 -> M
+  assert.equal(getThreeStageRiskLevel(2, 3), 'MEDIO');
+});
+
+test('Per-event ISTISAN evaluation rejects unverified EFFICACE claims, forbids auto-reduction from C, and isolates provisional forecast', () => {
+  // 1. Legacy efficaciaControlloC MUST NOT reduce probabilitaRivalutata automatically
+  const noAutoReduction = recalculateThreeStageNode({
+    nodoId: 'evt-no-auto',
+    sistemaInteressato: 'Rete ACS',
+    componente: 'Bollitori',
+    pericolo: 'Biologico (Legionella spp.)',
+    eventoPericoloso: 'Proliferazione in accumulo ACS < 55 °C',
+    fontePericolo: 'Bollitori di accumulo',
+    modalitaEsposizione: 'Inalazione aerosol',
+    evidenzaIniziale: 'Rilievo termometro 48 °C',
+    descrizionePericolo: 'Proliferazione in accumulo ACS < 55 °C',
     probabilitaIniziale: 4,
     gravitaIniziale: 5,
+    motivazioneIniziale: 'T accumulo < 55 °C in struttura sanitaria',
     rischioIniziale: 0,
-    livelloIniziale: 'BASSO',
-    misuraControllo: 'Barriere convalidate',
-    efficaciaControlloC: 3,
-    rischioResiduo: 0,
-    livelloResiduo: 'BASSO',
-    azioneMiglioramento: 'Mantenimento',
-    rischioPostIntervento: 0,
-    livelloPostIntervento: 'BASSO'
+    livelloIniziale: 'INCOMPLETO',
+    misuraControllo: 'Controllo termico e flussaggi',
+    descrizioneMisura: 'Verifica T e spurgo fondo settimanale',
+    evidenzaDocumentaleMisura: 'Registro manutenzione',
+    evidenzaStrumentaleMisura: 'Termometro tarato 61 °C',
+    ultimaVerificaMisura: '2026-10-20',
+    frequenzaMonitoraggioMisura: 'Settimanale',
+    responsabileMisura: 'GIDI',
+    giudizioEfficaciaMisura: 'EFFICACE',
+    motivazioneGiudizioMisura: 'Controlli documentati e T conforme',
+    efficaciaControlloC: 3, // legacy field present, must be ignored
+    azioneMiglioramento: 'Installazione sonda in continuo',
+    responsabileMiglioramento: 'Manutentore',
+    scadenzaMiglioramento: '2027-01-31',
+    statoAttuazioneMiglioramento: 'PROGRAMMATA',
+    probabilitaPostIntervento: 1,
+    gravitaPostIntervento: 5,
+    rischioResiduo: null,
+    livelloResiduo: 'INCOMPLETO',
+    rischioPostIntervento: null,
+    livelloPostIntervento: 'INCOMPLETO'
   });
 
-  assert.equal(rsaCase.gravitaIniziale, 5);
-  assert.equal(rsaCase.rischioIniziale, 20);
-  assert.equal(rsaCase.livelloIniziale, 'ALTO');
-  assert.equal(rsaCase.probabilitaResidua, 2);
-  assert.equal(rsaCase.rischioResiduo, 10);
-  assert.equal(rsaCase.livelloResiduo, 'MEDIO');
-  assert.equal(rsaCase.probabilitaPostIntervento, 1);
-  assert.equal(rsaCase.rischioPostIntervento, 5);
-  assert.equal(rsaCase.livelloPostIntervento, 'BASSO');
+  // Stage 1 computed deterministically from P0 x G0 and Table 6
+  assert.equal(noAutoReduction.rischioIniziale, 20);
+  assert.equal(noAutoReduction.livelloIniziale, 'ELEVATO');
+  // Stage 3A remains INCOMPLETO (null) because technician has NOT manually set probabilitaRivalutata / gravitaRivalutata
+  assert.equal(noAutoReduction.probabilitaRivalutata, null);
+  assert.equal(noAutoReduction.gravitaRivalutata, null);
+  assert.equal(noAutoReduction.rischioResiduo, null);
+  assert.equal(noAutoReduction.livelloResiduo, 'INCOMPLETO');
+  assert.equal(noAutoReduction.valutazioneCompleta, false);
+  // Stage 3B forecast is calculated separately and explicitly marked provisional
+  assert.equal(noAutoReduction.rischioPostIntervento, 5);
+  assert.equal(noAutoReduction.livelloPostIntervento, 'ALTO');
+  assert.equal(noAutoReduction.rischioAttesoNonAncoraRaggiunto, true);
 
-  // C=1 (no barrier reduction) with high P0=5, G0=5 => R0=25, R_res=25 (ALTO), P_post=4 => R_post=20 (ALTO)
-  const weakBarrier = recalculateThreeStageNode({ ...rsaCase, probabilitaIniziale: 5, efficaciaControlloC: 1 });
-  assert.equal(weakBarrier.probabilitaResidua, 5);
-  assert.equal(weakBarrier.rischioResiduo, 25);
-  assert.equal(weakBarrier.livelloResiduo, 'ALTO');
-  assert.equal(weakBarrier.probabilitaPostIntervento, 4);
-  assert.equal(weakBarrier.rischioPostIntervento, 20);
-  assert.equal(weakBarrier.livelloPostIntervento, 'ALTO');
+  // 2. Marking EFFICACE without evidence, verification date, or motivation triggers validation warning & incomplete status
+  const invalidEffective = recalculateThreeStageNode({
+    ...noAutoReduction,
+    evidenzaDocumentaleMisura: '',
+    evidenzaStrumentaleMisura: '',
+    ultimaVerificaMisura: '',
+    motivazioneGiudizioMisura: '',
+    probabilitaRivalutata: 2,
+    gravitaRivalutata: 5,
+    motivazioneRivalutazione: 'Test',
+    evidenzeRivalutazione: 'Test',
+    statoAttuazioneMiglioramento: 'REALIZZATA_VERIFICATA'
+  });
+  assert.ok((invalidEffective.misuraValidazioneAvvisi?.length || 0) > 0);
+  assert.equal(invalidEffective.valutazioneCompleta, false);
+  assert.equal(invalidEffective.rischioAttesoNonAncoraRaggiunto, false);
 
-  // C=2 reduces P by 1, clamped at min 1
-  const c2Case = recalculateThreeStageNode({ ...rsaCase, probabilitaIniziale: 1, gravitaIniziale: 4, efficaciaControlloC: 2 });
-  assert.equal(c2Case.probabilitaResidua, 1);
-  assert.equal(c2Case.rischioResiduo, 4);
-  assert.equal(c2Case.probabilitaPostIntervento, 1);
-  assert.equal(c2Case.rischioPostIntervento, 4);
-
-  // Exact 5x5 band boundaries
-  assert.equal(getThreeStageRiskLevel(6), 'BASSO');
-  assert.equal(getThreeStageRiskLevel(7), 'MEDIO');
-  assert.equal(getThreeStageRiskLevel(12), 'MEDIO');
-  assert.equal(getThreeStageRiskLevel(13), 'ALTO');
-
-  // All default nodes must satisfy formula invariants (every stage is integer P x locked G0)
-  for (const node of createDefaultThreeStageNodes()) {
-    const expectedR0 = node.probabilitaIniziale * node.gravitaIniziale;
-    const deltaP = node.efficaciaControlloC === 3 ? 2 : node.efficaciaControlloC === 2 ? 1 : 0;
-    const expectedPRes = Math.max(1, node.probabilitaIniziale - deltaP);
-    const expectedPPost = Math.max(1, expectedPRes - 1);
-    assert.equal(node.rischioIniziale, expectedR0);
-    assert.equal(node.probabilitaResidua, expectedPRes);
-    assert.equal(node.rischioResiduo, expectedPRes * node.gravitaIniziale);
-    assert.equal(node.probabilitaPostIntervento, expectedPPost);
-    assert.equal(node.rischioPostIntervento, expectedPPost * node.gravitaIniziale);
-  }
+  // 3. Default three-stage nodes are empty; newly added blank node starts unevaluated (INCOMPLETO, never defaulting to BASSO)
+  assert.deepEqual(createDefaultThreeStageNodes(), []);
+  const emptyNode = createEmptyThreeStageNode('nodo-empty-test');
+  assert.equal(emptyNode.probabilitaIniziale, null);
+  assert.equal(emptyNode.gravitaIniziale, null);
+  assert.equal(emptyNode.rischioIniziale, null);
+  assert.equal(emptyNode.livelloIniziale, 'INCOMPLETO');
+  assert.equal(emptyNode.giudizioEfficaciaMisura, 'NON_VERIFICATA');
+  assert.equal(emptyNode.valutazioneCompleta, false);
 });
 
 test('calculatePlantRisk handles all-NA and partial non-verificato states cleanly', () => {
@@ -297,9 +360,14 @@ test('calculatePlantRisk handles all-NA and partial non-verificato states cleanl
   assert.match(blankEval.levelLabel, /Non verificato/i);
 });
 
-test('getDefaultLegionellaLimit & calculateLotPrevalence handle LIMITE_100_UFCL and large lots (>100 samples)', () => {
-  assert.equal(getDefaultLegionellaLimit('LIMITE_100_UFCL', 'NO'), '< 100 UFC/L');
-  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'SI'), '< 100 UFC/L');
+test('getDefaultLegionellaLimit & calculateLotPrevalence handle critical < LoD and large lots (>100 samples)', () => {
+  assert.equal(getDefaultLegionellaLimit('LIMITE_100_UFCL', 'NO'), '< LoD (assenza; < 100 UFC/L)');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'SI'), '< LoD (assenza; < 100 UFC/L)');
+  assert.equal(getDefaultLegionellaLimit('CRITICI_PARTO_ACQUA', 'SI', undefined, 10), '< LoD (10 UFC/L)');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'NO'), '≤ 100 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_7', 'NO'), '≤ 1.000 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_8', 'NO'), '≤ 100 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_11', 'NO'), '≤ 100 UFC/L');
 
   // Zero-tolerance check on 150 samples with 1 positive: percentage ~0.7% < 20%, yet MUST trigger sogliaSuperata
   const bigLot = Array.from({ length: 150 }, (_, idx) => ({
@@ -330,13 +398,15 @@ test('evaluateSampleConformity parses Lead units, word-boundary n.d., indetermin
   assert.equal(evaluateSampleConformity('presente (colonie)', '< 1000 UFC/L', false), 'superamento');
 });
 
-test('calculateIstisanRisk integrates Lead, Section 8 temperatures/kinetics/Legionella, and marks unverified surveys preliminary', () => {
+test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks Lead/Legionella hazard findings', () => {
   const initial = createInitialChecklistData();
   const initialIstisan = calculateIstisanRisk(initial);
-  assert.equal(initialIstisan.isPreliminare, true);
-  assert.match(initialIstisan.livelloLabel, /Stima Preliminare/);
+  assert.equal(initialIstisan.isIncompleta, true);
+  assert.equal(initialIstisan.livelloRischio, 'INCOMPLETO');
+  assert.equal(initialIstisan.livelloLabel, INCOMPLETE_EVALUATION_MESSAGE);
+  assert.equal(initialIstisan.punteggioRischio, null);
 
-  // Lead superamento with units raises chemical hazard score >= 4
+  // Lead superamento with units raises chemical hazard criticalPoints count and marks chimico ALTO
   const leadTest = createDemoChecklistData();
   leadTest.leadRows = [
     {
@@ -352,9 +422,9 @@ test('calculateIstisanRisk integrates Lead, Section 8 temperatures/kinetics/Legi
   ];
   const leadEval = calculateIstisanRisk(leadTest);
   const chemVector = leadEval.pericoli.find((p) => p.id === 'chimico');
-  assert.ok(chemVector && chemVector.score >= 4);
+  assert.ok(chemVector && chemVector.score >= 1 && chemVector.level === 'ALTO');
 
-  // Legionella high count raises microbiological vector to 5
+  // Legionella high count marks microbiological vector ALTO with critical points
   const legTest = createDemoChecklistData();
   legTest.legionellaRows = [
     {
@@ -372,7 +442,7 @@ test('calculateIstisanRisk integrates Lead, Section 8 temperatures/kinetics/Legi
   ];
   const legEval = calculateIstisanRisk(legTest);
   const microVector = legEval.pericoli.find((p) => p.id === 'microbiologico');
-  assert.equal(microVector?.score, 5);
+  assert.ok(microVector && microVector.level === 'ALTO' && microVector.score >= 1);
 });
 
 test('calculateDisinfectionKinetics preserves blank state and validates cloro_gas and perossido_argento', () => {
@@ -425,7 +495,7 @@ test('calculateDisinfectionKinetics preserves blank state and validates cloro_ga
 
   const reset = createBlankResetChecklistData();
   assert.equal(reset.disinfectionKinetics?.agenteDisinfettante, '');
-  assert.equal(reset.threeStageRiskNodes?.length, 6);
+  assert.equal(reset.threeStageRiskNodes?.length, 0);
   assert.deepEqual(reset.selectedCorrectiveActions, []);
 });
 
@@ -637,57 +707,176 @@ test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, con
   assert.equal(underDefault.updatedData.temperatureRows[0].afsConforme, true);
 });
 
-test('calculateSamplingPointsPlan computes base normative minimums (ACS=6, AFS=2/3)', () => {
-  const base = createInitialChecklistData();
-  base.coldWater.serbatoiRaccolta = 'NO';
-  base.hotWater.reteRicircoloPresente = 'SI';
-  const planNoTank = calculateSamplingPointsPlan(base);
+test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricircolo (nessuna sostituzione automatica)', () => {
+  // 1a. ACS con ricircolo + bollitore di accumulo => 1 mandata + 1 ricircolo + 1 fondo + 3 sentinella = 6 minimi
+  const acsRecWithBoiler = createInitialChecklistData();
+  acsRecWithBoiler.structure.tipologia = 'ricettiva';
+  acsRecWithBoiler.hotWater.modalitaProduzione = 'bollitore_accumulo';
+  acsRecWithBoiler.hotWater.bollitoriAccumuloPresenti = 'SI';
+  acsRecWithBoiler.hotWater.numeroBollitori = '1';
+  acsRecWithBoiler.hotWater.reteRicircoloPresente = 'SI';
+  acsRecWithBoiler.coldWater.fonte = 'NA';
+  acsRecWithBoiler.coldWater.serbatoiRaccolta = 'NO';
 
-  assert.equal(planNoTank.minimoNormativoAcs, 6);
-  assert.equal(planNoTank.minimoNormativoAfs, 2);
-  assert.equal(planNoTank.totaleMinimoNormativo, 8);
-  assert.equal(planNoTank.totaleConsigliato, 8);
-  assert.equal(planNoTank.puntiConsigliati.length, 8);
+  const planRecBoiler = calculateSamplingPointsPlan(acsRecWithBoiler);
+  assert.equal(planRecBoiler.configurazioneIncompleta, false);
+  assert.equal(planRecBoiler.minimoNormativoAcs, 6);
+  assert.equal(planRecBoiler.totaleMinimoNormativo, 6);
+  assert.equal(planRecBoiler.totaleRaccomandatoAggiuntivo, 0);
+  assert.equal(planRecBoiler.totalePuntiMinimiImpianto, 3); // mandata + ricircolo + fondo
+  assert.equal(planRecBoiler.totalePuntiSentinella, 3); // 3 terminali sentinella
+  assert.ok(planRecBoiler.puntiConsigliati.some((p) => p.id === 'rec-acs-1-ricircolo' && p.categoriaPiano === 'minimo'));
+  assert.ok(planRecBoiler.puntiConsigliati.some((p) => p.id === 'rec-acs-1-fondo' && p.categoriaPiano === 'minimo'));
 
-  // Con serbatoio AFS => min AFS sale a 3 (totale 9)
-  base.coldWater.serbatoiRaccolta = 'SI';
-  base.coldWater.numeroSerbatoi = '1';
-  const planWithTank = calculateSamplingPointsPlan(base);
-  assert.equal(planWithTank.minimoNormativoAfs, 3);
-  assert.equal(planWithTank.totaleMinimoNormativo, 9);
-  assert.equal(planWithTank.totaleConsigliato, 9);
+  // 1b. ACS con ricircolo SENZA bollitore (produzione istantanea) => 1 mandata + 1 ricircolo + 3 sentinella = 5 minimi
+  const acsRecNoBoiler = createInitialChecklistData();
+  acsRecNoBoiler.hotWater.modalitaProduzione = 'istantanea';
+  acsRecNoBoiler.hotWater.bollitoriAccumuloPresenti = 'NO';
+  acsRecNoBoiler.hotWater.numeroBollitori = '0';
+  acsRecNoBoiler.hotWater.reteRicircoloPresente = 'SI';
+  acsRecNoBoiler.coldWater.fonte = 'NA';
+  acsRecNoBoiler.coldWater.serbatoiRaccolta = 'NO';
 
-  // Ricircolo ACS assente mantiene 6 punti ACS riallocando su terminali + avvertenza normativa
-  base.hotWater.reteRicircoloPresente = 'NO';
-  const planNoRec = calculateSamplingPointsPlan(base);
-  assert.equal(planNoRec.minimoNormativoAcs, 6);
-  assert.ok(planNoRec.avvertenzeNormative.some((a) => a.includes('ricircolo')));
+  const planRecNoBoiler = calculateSamplingPointsPlan(acsRecNoBoiler);
+  assert.equal(planRecNoBoiler.minimoNormativoAcs, 5);
+  assert.equal(planRecNoBoiler.totalePuntiMinimiImpianto, 2); // mandata + ricircolo
+  assert.equal(planRecNoBoiler.totalePuntiSentinella, 3);
+  assert.equal(planRecNoBoiler.puntiConsigliati.some((p) => p.id === 'rec-acs-1-fondo'), false);
+
+  // 2a. ACS SENZA ricircolo con bollitore => 1 mandata + 1 fondo + 3 sentinella = 5 minimi (NESSUNA sostituzione con 4° terminale!)
+  const acsNoRecBoiler = createInitialChecklistData();
+  acsNoRecBoiler.hotWater.modalitaProduzione = 'bollitore_accumulo';
+  acsNoRecBoiler.hotWater.bollitoriAccumuloPresenti = 'SI';
+  acsNoRecBoiler.hotWater.numeroBollitori = '1';
+  acsNoRecBoiler.hotWater.reteRicircoloPresente = 'NO';
+  acsNoRecBoiler.coldWater.fonte = 'NA';
+  acsNoRecBoiler.coldWater.serbatoiRaccolta = 'NO';
+
+  const planNoRecBoiler = calculateSamplingPointsPlan(acsNoRecBoiler);
+  assert.equal(planNoRecBoiler.minimoNormativoAcs, 5);
+  assert.equal(planNoRecBoiler.totaleMinimoNormativo, 5);
+  assert.equal(planNoRecBoiler.totalePuntiMinimiImpianto, 2); // mandata + fondo
+  assert.equal(planNoRecBoiler.totalePuntiSentinella, 3); // esattamente 3, NON 4
+  assert.equal(planNoRecBoiler.puntiConsigliati.some((p) => p.id === 'rec-acs-1-ricircolo'), false);
+  assert.ok(planNoRecBoiler.avvertenzeNormative.some((a) => /non viene sostituito automaticamente/i.test(a)));
+
+  // 2b. ACS SENZA ricircolo e SENZA bollitore => 1 mandata + 3 sentinella = 4 minimi
+  const acsInstantNoRec = createInitialChecklistData();
+  acsInstantNoRec.hotWater.modalitaProduzione = 'istantanea';
+  acsInstantNoRec.hotWater.bollitoriAccumuloPresenti = 'NO';
+  acsInstantNoRec.hotWater.reteRicircoloPresente = 'NO';
+  acsInstantNoRec.coldWater.fonte = 'NA';
+  acsInstantNoRec.coldWater.serbatoiRaccolta = 'NO';
+
+  const planInstantNoRec = calculateSamplingPointsPlan(acsInstantNoRec);
+  assert.equal(planInstantNoRec.minimoNormativoAcs, 4);
+  assert.equal(planInstantNoRec.totalePuntiMinimiImpianto, 1);
+  assert.equal(planInstantNoRec.totalePuntiSentinella, 3);
 });
 
-test('calculateSamplingPointsPlan handles healthcare >150 beds, critical wards, special plants and demo survey', () => {
-  const demo = createDemoChecklistData();
-  const demoPlan = calculateSamplingPointsPlan(demo);
+test('calculateSamplingPointsPlan — 3 & 4. AFS con serbatoio e AFS senza serbatoio', () => {
+  // 3. AFS con 1 serbatoio => 1 fondo + 2 sentinella = 3 minimi
+  const afs1Tank = createInitialChecklistData();
+  afs1Tank.structure.tipologia = 'ricettiva';
+  afs1Tank.hotWater.modalitaProduzione = 'NA';
+  afs1Tank.coldWater.fonte = 'rete_municipale';
+  afs1Tank.coldWater.serbatoiRaccolta = 'SI_PREFABBRICATI';
+  afs1Tank.coldWater.numeroSerbatoi = '1';
 
-  assert.equal(demoPlan.tabellaApplicata, 'TABELLA_11');
-  assert.equal(demoPlan.minimoNormativoAcs, 12); // 2 comparti ACS in demo -> 2 * 6
-  assert.ok(demoPlan.totaleConsigliato >= demoPlan.totaleMinimoNormativo);
-  assert.equal(demoPlan.puntiConsigliati.length, demoPlan.totaleConsigliato);
-  assert.ok(demoPlan.vociCalcolo.some((v) => v.id === 'calc-acs-postiletto'));
-  assert.ok(demoPlan.vociCalcolo.some((v) => v.id === 'calc-acs-reparti-critici'));
+  const plan1Tank = calculateSamplingPointsPlan(afs1Tank);
+  assert.equal(plan1Tank.configurazioneIncompleta, false);
+  assert.equal(plan1Tank.minimoNormativoAfs, 3);
+  assert.equal(plan1Tank.totaleAcs, 0);
+  assert.equal(plan1Tank.totaleAfs, 3);
+  assert.equal(plan1Tank.totaleRaccomandatoAggiuntivo, 0);
+  assert.equal(plan1Tank.totalePuntiMinimiImpianto, 1); // fondo serbatoio
+  assert.equal(plan1Tank.totalePuntiSentinella, 2); // più lontano + più caldo
+  assert.equal(plan1Tank.riepilogoRapido.regimeGlobale, 'SOLO_AFS');
 
-  // Struttura con 350 posti letto => +ceil((350-150)/100) = +2 ACS e +2 AFS
+  // 3b. AFS con 2 serbatoi => 3 minimi + 1 raccomandato (2° serbatoio)
+  afs1Tank.coldWater.numeroSerbatoi = '2';
+  const plan2Tanks = calculateSamplingPointsPlan(afs1Tank);
+  assert.equal(plan2Tanks.minimoNormativoAfs, 3);
+  assert.equal(plan2Tanks.totaleRaccomandatoAggiuntivo, 1);
+  assert.equal(plan2Tanks.totaleAfs, 4);
+  const extraTankPt = plan2Tanks.puntiConsigliati.find((p) => p.id === 'rec-afs-tank-2');
+  assert.equal(extraTankPt?.categoriaPiano, 'raccomandato');
+  assert.equal(extraTankPt?.obbligatorioNorma, false);
+
+  // 4. AFS senza serbatoio => 2 sentinella = 2 minimi
+  const afsNoTank = createInitialChecklistData();
+  afsNoTank.structure.tipologia = 'ricettiva';
+  afsNoTank.hotWater.modalitaProduzione = 'NA';
+  afsNoTank.coldWater.fonte = 'rete_municipale';
+  afsNoTank.coldWater.serbatoiRaccolta = 'NO';
+
+  const planNoTank = calculateSamplingPointsPlan(afsNoTank);
+  assert.equal(planNoTank.configurazioneIncompleta, false);
+  assert.equal(planNoTank.minimoNormativoAfs, 2);
+  assert.equal(planNoTank.totaleAfs, 2);
+  assert.equal(planNoTank.totalePuntiMinimiImpianto, 0);
+  assert.equal(planNoTank.totalePuntiSentinella, 2);
+});
+
+test('calculateSamplingPointsPlan — 5. Più impianti ACS (con configurazioni reali diverse)', () => {
+  // 5a. 2 impianti ACS con ricircolo e 3 bollitori => 2*(1+1+1+3)=12 minimi + 1 bollitore extra raccomandato
+  const multiAcs = createInitialChecklistData();
+  multiAcs.samplingCalculator = {
+    ...multiAcs.samplingCalculator!,
+    usaParametriAutomatici: false,
+    numeroImpiantiAcs: 2,
+    numeroBollitoriAcs: 3,
+    reteRicircoloPresente: true,
+    numeroColonneRicircolo: 4,
+    numeroImpiantiAfs: 1,
+    numeroSerbatoiAfs: 0,
+    copriTutteColonne: false,
+    includiPuntiCriticiRilievi: false,
+    includiPiomboDls18: false
+  };
+  const planMulti = calculateSamplingPointsPlan(multiAcs);
+  assert.equal(planMulti.minimoNormativoAcs, 12);
+  assert.equal(planMulti.minimoNormativoAfs, 2);
+  assert.equal(planMulti.totaleMinimoNormativo, 14);
+  assert.equal(planMulti.totaleRaccomandatoAggiuntivo, 1); // 3° bollitore
+  assert.equal(planMulti.totalePianificatiAttivi, 15);
+
+  // 5b. 2 impianti ACS SENZA ricircolo e 1 solo bollitore => 2 mandate + 0 ricircoli + 1 fondo + 6 sentinella = 9 minimi
+  multiAcs.samplingCalculator = {
+    ...multiAcs.samplingCalculator!,
+    numeroImpiantiAcs: 2,
+    numeroBollitoriAcs: 1,
+    reteRicircoloPresente: false,
+    numeroImpiantiAfs: 0,
+    numeroSerbatoiAfs: 0
+  };
+  const planMultiAsym = calculateSamplingPointsPlan(multiAcs);
+  assert.equal(planMultiAsym.minimoNormativoAcs, 9);
+  assert.equal(planMultiAsym.totaleMinimoNormativo, 9);
+  assert.equal(planMultiAsym.totaleRaccomandatoAggiuntivo, 0);
+  assert.equal(planMultiAsym.riepilogoRapido.regimeGlobale, 'SOLO_ACS');
+});
+
+test('calculateSamplingPointsPlan — 6. Reparti critici, >150 p.l. solo sanitari, nessuna soglia arbitraria camere/Pb', () => {
+  // Struttura sanitaria con reparti critici e 350 posti letto
   const hosp = createInitialChecklistData();
   hosp.structure.tipologia = 'nosocomiale';
   hosp.structure.tabellaRiferimento = 'TABELLA_11';
   hosp.structure.classePriorita = 'CLASSE_A';
   hosp.structure.repartiCriticiPartoAcqua = 'SI';
+  hosp.coldWater.fonte = 'rete_municipale';
   hosp.coldWater.serbatoiRaccolta = 'NO';
+  hosp.hotWater.modalitaProduzione = 'bollitore_accumulo';
+  hosp.hotWater.bollitoriAccumuloPresenti = 'SI';
+  hosp.hotWater.numeroBollitori = '1';
+  hosp.hotWater.reteRicircoloPresente = 'SI';
   hosp.coolingTowers.presente = 'SI';
   hosp.coolingTowers.numeroTorri = '2';
   hosp.aeraulic.presente = 'SI';
   hosp.aeraulic.umidificazioneAcquaLiquida = 'SI';
+  hosp.aeraulic.statoUmidificazione = 'in_funzione';
   hosp.aeraulic.numeroUta = '1';
-  hosp.otherPlantsPresence.vasche = 'presente'; // 2 punti
+  hosp.otherPlantsPresence.vasche = 'presente';
   hosp.coldWater.presenzaTubazioniPiombo = 'accertata';
   hosp.samplingCalculator = {
     ...hosp.samplingCalculator!,
@@ -697,23 +886,116 @@ test('calculateSamplingPointsPlan handles healthcare >150 beds, critical wards, 
   };
 
   const hospPlan = calculateSamplingPointsPlan(hosp);
-  // ACS: 6 base + 2 (>150 p.l.) + 2 (reparti critici) = 10
-  assert.equal(hospPlan.totaleAcs, 10);
-  // AFS: 2 base + 2 (>150 p.l.) = 4
+  // ACS minimo: 6 base + 2 (>150 p.l.) = 8; reparti critici = +1 RACCOMANDATO (NON +2 obbligatori!)
+  assert.equal(hospPlan.minimoNormativoAcs, 8);
+  assert.equal(hospPlan.totaleAcs, 9);
+  const critPoint = hospPlan.puntiConsigliati.find((p) => p.id === 'rec-acs-crit-1');
+  assert.equal(critPoint?.categoriaPiano, 'raccomandato');
+  assert.equal(critPoint?.obbligatorioNorma, false);
+  assert.equal(hospPlan.puntiConsigliati.filter((p) => p.id.startsWith('rec-acs-crit-')).length, 1);
+  // AFS minimo: 2 base + 2 (>150 p.l.) = 4
+  assert.equal(hospPlan.minimoNormativoAfs, 4);
   assert.equal(hospPlan.totaleAfs, 4);
-  // Speciali: 2 torri + 1 UTA + 2 vasca = 5
+  // Impianti speciali: 2 torri (minimo) + 1 UTA (raccomandato) + 2 vasca (minimo) = 5 (4 min + 1 racc)
   assert.equal(hospPlan.totaleImpiantiSpeciali, 5);
-  assert.equal(hospPlan.totaleConsigliato, 19);
+  assert.equal(hospPlan.totaleMinimoNormativo, 16); // 8 ACS + 4 AFS + 2 torri + 2 vasca
+  assert.equal(hospPlan.totaleRaccomandatoAggiuntivo, 2); // 1 reparti critici + 1 UTA
+  assert.equal(hospPlan.totalePianificatiAttivi, 18);
+  // Piombo: indicativo 2 punti separati (nessuna formula arbitraria legata al numero impianti ACS)
   assert.equal(hospPlan.puntiPiomboConsigliati, 2);
   assert.match(hospPlan.frequenzaMonitoraggio, /Trimestrale/);
 
-  // Word model integration check
+  // Struttura ricettiva (hotel) con 180 camere e 250 posti letto: NON applica +1/100 p.l. né +1/50 camere arbitrari!
+  const hotel = createInitialChecklistData();
+  hotel.structure.tipologia = 'ricettiva';
+  hotel.structure.classePriorita = 'CLASSE_C';
+  hotel.hotWater.modalitaProduzione = 'bollitore_accumulo';
+  hotel.hotWater.bollitoriAccumuloPresenti = 'SI';
+  hotel.hotWater.numeroBollitori = '1';
+  hotel.hotWater.reteRicircoloPresente = 'SI';
+  hotel.coldWater.fonte = 'rete_municipale';
+  hotel.coldWater.serbatoiRaccolta = 'NO';
+  hotel.samplingCalculator = {
+    ...hotel.samplingCalculator!,
+    postiLetto: 250,
+    numeroUnitaCamere: 180,
+    numeroPiani: 5,
+    includiPuntiCriticiRilievi: false
+  };
+  const hotelPlan = calculateSamplingPointsPlan(hotel);
+  assert.equal(hotelPlan.minimoNormativoAcs, 6);
+  assert.equal(hotelPlan.minimoNormativoAfs, 2);
+  assert.equal(hotelPlan.totaleRaccomandatoAggiuntivo, 0);
+  assert.equal(hotelPlan.vociCalcolo.some((v) => v.id === 'calc-acs-postiletto'), false);
+  assert.equal(hotelPlan.vociCalcolo.some((v) => v.id === 'calc-acs-camere'), false);
+  assert.ok(hotelPlan.avvertenzeNormative.some((a) => /non fissano una soglia numerica fissa/i.test(a)));
+
+  // Verifica integrazione Word model
   const wordModel = buildWordReportModel(hosp);
-  assert.match(wordModel.cap7.dimensionamentoCampionamento, /19 punti/);
+  assert.match(wordModel.cap7.dimensionamentoCampionamento, /Minimo da fonte tecnica: 16 punti/);
+  assert.match(wordModel.cap7.dimensionamentoCampionamento, /Raccomandati da linee guida: 2 punti/);
   assert.match(wordModel.cap7.dimensionamentoCampionamento, /Piombo \(Pb\)/);
 });
 
-test('calculateSamplingPointsPlan respects manual overrides and syncRecommendedPointsToSection88 avoids duplicates/overwrites', () => {
+test('calculateSamplingPointsPlan — 7 & 8. Impianti assenti e configurazioni incomplete', () => {
+  // 7a. Impianti assenti (automatico: ACS=NA e AFS=NA)
+  const absentAuto = createInitialChecklistData();
+  absentAuto.hotWater.modalitaProduzione = 'NA';
+  absentAuto.coldWater.fonte = 'NA';
+  absentAuto.coldWater.serbatoiRaccolta = 'NO';
+  const planAbsentAuto = calculateSamplingPointsPlan(absentAuto);
+  assert.equal(planAbsentAuto.configurazioneIncompleta, false);
+  assert.equal(planAbsentAuto.impiantiAssenti, true);
+  assert.equal(planAbsentAuto.totaleMinimoNormativo, 0);
+  assert.equal(planAbsentAuto.totaleRaccomandatoAggiuntivo, 0);
+  assert.equal(planAbsentAuto.totalePianificatiAttivi, 0);
+  assert.equal(planAbsentAuto.puntiConsigliati.length, 0);
+  assert.equal(planAbsentAuto.riepilogoRapido.regimeGlobale, 'NESSUNO');
+
+  // 7b. Impianti assenti (manuale: tutto a 0)
+  const absentManual = createInitialChecklistData();
+  absentManual.samplingCalculator = {
+    ...absentManual.samplingCalculator!,
+    usaParametriAutomatici: false,
+    numeroImpiantiAcs: 0,
+    numeroBollitoriAcs: 0,
+    reteRicircoloPresente: false,
+    numeroImpiantiAfs: 0,
+    numeroSerbatoiAfs: 0,
+    numeroTorriEvaporative: 0,
+    numeroUtaAcqua: 0,
+    numeroVascheIdromassaggio: 0,
+    numeroRiunitiPiscineFontane: 0,
+    includiPuntiCriticiRilievi: false,
+    includiPiomboDls18: false
+  };
+  const planAbsentManual = calculateSamplingPointsPlan(absentManual);
+  assert.equal(planAbsentManual.impiantiAssenti, true);
+  assert.equal(planAbsentManual.totalePianificatiAttivi, 0);
+
+  // 8a. Configurazione completamente vuota (nuovo sopralluogo): NON forza 6 ACS + 2 AFS fittizi!
+  const emptySurvey = createInitialChecklistData();
+  const planEmpty = calculateSamplingPointsPlan(emptySurvey);
+  assert.equal(planEmpty.configurazioneIncompleta, true);
+  assert.ok(planEmpty.campiConfigurazioneIncompleti.length >= 2);
+  assert.equal(planEmpty.totaleMinimoNormativo, 0);
+  assert.equal(planEmpty.totalePianificatiAttivi, 0);
+  assert.equal(planEmpty.puntiConsigliati.length, 0);
+  assert.ok(planEmpty.avvertenzeNormative.some((a) => /Configurazione impiantistica incompleta/i.test(a)));
+
+  // 8b. Configurazione parziale: solo ACS produzione confermata, ma bollitori/ricircolo/AFS non verificati
+  const partialSurvey = createInitialChecklistData();
+  partialSurvey.hotWater.modalitaProduzione = 'bollitore_accumulo';
+  const planPartial = calculateSamplingPointsPlan(partialSurvey);
+  assert.equal(planPartial.configurazioneIncompleta, true);
+  assert.ok(planPartial.campiConfigurazioneIncompleti.some((c) => /ricircolo/i.test(c)));
+  assert.ok(planPartial.campiConfigurazioneIncompleti.some((c) => /AFS/i.test(c)));
+  // Senza conferma di ricircolo e bollitori => solo 1 mandata + 3 sentinella = 4 (non inventa 6!)
+  assert.equal(planPartial.minimoNormativoAcs, 4);
+  assert.equal(planPartial.minimoNormativoAfs, 0);
+});
+
+test('calculateSamplingPointsPlan — punti aggiuntivi del tecnico, esclusioni motivate e separazione piano vs campioni prelevati', () => {
   const survey = createInitialChecklistData();
   survey.samplingCalculator = {
     ...survey.samplingCalculator!,
@@ -734,24 +1016,62 @@ test('calculateSamplingPointsPlan respects manual overrides and syncRecommendedP
     repartiCriticiPresenti: false,
     copriTutteColonne: true,
     includiPuntiCriticiRilievi: false,
-    includiPiomboDls18: true
+    includiPiomboDls18: true,
+    puntiAggiuntiviTecnico: [
+      {
+        id: 'tech-pt-1',
+        sistema: 'Impianto ACS Ala Nord',
+        ubicazione: 'Piano 3 - Bagno camera 312 (ramo poco utilizzato)',
+        circuito: 'ACS',
+        tipologiaPrelievo: 'primo_getto',
+        configurazione: 'con_terminale',
+        ruoloPunto: 'sentinella',
+        motivazione: 'Camera frequentemente sfitta con temperatura instabile riscontrata in campo.',
+        noteTecnico: 'Verificare dopo 48h di inutilizzo'
+      }
+    ],
+    overridePuntiTecnico: {
+      'rec-acs-col-7': {
+        escluso: true,
+        motivoEsclusione: 'Colonna 7 intercettata e sezionata per lavori strutturali in corso.',
+        noteTecnico: 'Ripristinare nel piano al termine del cantiere'
+      },
+      'rec-acs-col-8': {
+        escluso: true,
+        motivoEsclusione: '   ' // Nota vuota: l'esclusione non deve essere applicata
+      }
+    }
   };
 
   const plan = calculateSamplingPointsPlan(survey);
-  // ACS: 2*6 = 12 base + (8 colonne - 6 terminali base) = 14
-  assert.equal(plan.totaleAcs, 14);
-  // AFS: 3 base (con serbatoi) + 1 serbatoio aggiuntivo = 4
-  assert.equal(plan.totaleAfs, 4);
-  // Vasca idro: 2
-  assert.equal(plan.totaleImpiantiSpeciali, 2);
-  assert.equal(plan.totaleConsigliato, 20);
-  // >1 impianti ACS + piombo => 3 punti Pb
-  assert.equal(plan.puntiPiomboConsigliati, 3);
+  // Minimo teorico: ACS 12 + AFS 3 + Vasca 2 = 17
+  assert.equal(plan.totaleMinimoNormativo, 17);
+  // Raccomandati teorici: 2 colonne (7 e 8) + 1 serbatoio AFS extra = 3; colonna 7 esclusa con nota, colonna 8 resta attiva perché senza nota => 2 attivi
+  assert.equal(plan.totaleRaccomandatoAggiuntivo, 2);
+  // Aggiuntivi tecnico: 1
+  assert.equal(plan.totaleAggiuntiviTecnico, 1);
+  // Esclusi: 1 (solo colonna 7 con nota obbligatoria)
+  assert.equal(plan.totaleEsclusi, 1);
+  assert.equal(plan.puntiConsigliati.find((p) => p.id === 'rec-acs-col-8')?.stato, 'programmato');
+  // Totale attivo: 17 + 2 + 1 = 20
+  assert.equal(plan.totalePianificatiAttivi, 20);
+  // Piombo indicativo: 2 (non più 3 legato ad ACS > 1)
+  assert.equal(plan.puntiPiomboConsigliati, 2);
 
-  // Pre-seed a user row that already has a measurement
+  const excludedPt = plan.puntiConsigliati.find((p) => p.id === 'rec-acs-col-7');
+  assert.equal(excludedPt?.stato, 'escluso');
+  assert.match(excludedPt?.motivoEsclusione || '', /sezionata/);
+
+  const customPt = plan.puntiConsigliati.find((p) => p.id === 'tech-pt-1');
+  assert.equal(customPt?.categoriaPiano, 'aggiuntivo');
+  assert.equal(customPt?.isCustomTecnico, true);
+  assert.equal(customPt?.stato, 'programmato');
+
+  // Pre-seed una riga eseguita (con T e referto) e una riga solo programmata (in attesa senza misure)
   survey.legionellaRows = [
     {
       id: 'existing-1',
+      planPointId: plan.puntiConsigliati[0].id,
       puntoPrelievo: plan.puntiConsigliati[0].etichettaPunto,
       circuito: 'ACS',
       tipologiaPrelievo: 'dopo_scorrimento',
@@ -763,89 +1083,59 @@ test('calculateSamplingPointsPlan respects manual overrides and syncRecommendedP
       esitoConformita: 'conforme'
     },
     {
-      id: 'empty-slot',
-      puntoPrelievo: '',
+      id: 'planned-only-slot',
+      planPointId: plan.puntiConsigliati[1].id,
+      puntoPrelievo: plan.puntiConsigliati[1].etichettaPunto,
       circuito: 'ACS',
       tipologiaPrelievo: 'dopo_scorrimento',
       tempPrelievo: '',
-      configurazione: 'con_terminale',
+      configurazione: 'senza_terminale',
       parametroRicercato: 'legionella_spp',
       valoreRilevato: '',
       limiteRiferimento: '< 1000 UFC/L',
-      esitoConformita: ''
+      esitoConformita: 'in_attesa'
     }
   ];
 
-  const synced = syncRecommendedPointsToSection88(survey, plan, 'append_missing');
-  // 19 new points added because 1 was already present; empty slot reused so total = 20
-  assert.equal(synced.addedLegionellaCount, 19);
+  // Verifica netta separazione tra piano programmato e campioni realmente prelevati
+  const planWithSamples = calculateSamplingPointsPlan(survey);
+  assert.equal(planWithSamples.puntiInseritiSez88, 2);
+  assert.equal(planWithSamples.campioniRealmentePrelevati, 1); // Solo existing-1 ha prelievo reale!
+  assert.equal(planWithSamples.campioniConReferto, 1);
+  assert.equal(planWithSamples.puntiConsigliati[0].stato, 'eseguito');
+  assert.equal(planWithSamples.puntiConsigliati[1].stato, 'programmato'); // In Sez 8.8 ma senza prelievo -> resta programmato
+
+  // Sync in Sez. 8.8: NON inserisce i punti esclusi (solo i 20 attivi, meno i 2 già presenti = +18)
+  const synced = syncRecommendedPointsToSection88(survey, planWithSamples, 'append_missing', 'all_active');
+  assert.equal(synced.addedLegionellaCount, 18);
   assert.equal(synced.updatedLegionellaRows.length, 20);
-  // Existing measurement must remain untouched
+  assert.equal(synced.updatedLegionellaRows.some((r) => r.planPointId === 'rec-acs-col-7'), false);
+  assert.equal(synced.updatedLegionellaRows.some((r) => r.planPointId === 'tech-pt-1'), true);
   assert.equal(synced.updatedLegionellaRows[0].valoreRilevato, '< 100 UFC/L');
-  assert.equal(synced.updatedLegionellaRows[0].tempPrelievo, '61.2');
-  // Lead rows populated (3 non-empty points filling initial blank slots)
-  assert.equal(synced.addedLeadCount, 3);
-  assert.equal(synced.updatedLeadRows.filter((r) => r.puntoPrelievo.trim() !== '').length, 3);
+  assert.equal(synced.addedLeadCount, 2);
 
   // Re-running sync is idempotent
   survey.legionellaRows = synced.updatedLegionellaRows;
   survey.leadRows = synced.updatedLeadRows;
-  const secondSync = syncRecommendedPointsToSection88(survey, plan, 'append_missing');
+  const secondSync = syncRecommendedPointsToSection88(survey, planWithSamples, 'append_missing', 'all_active');
   assert.equal(secondSync.addedLegionellaCount, 0);
   assert.equal(secondSync.addedLeadCount, 0);
-});
 
-test('calculateSamplingPointsPlan builds accurate riepilogoRapido for ACS_E_AFS, SOLO_ACS and SOLO_AFS', () => {
-  // 1. Demo / standard dual-network facility -> ACS_E_AFS
+  // Verifica anche il sopralluogo demo (coerenza totale riepilogoRapido vs piano attivo)
   const demo = createDemoChecklistData();
   const demoPlan = calculateSamplingPointsPlan(demo);
-  const demoSum = demoPlan.riepilogoRapido;
-
-  assert.equal(demoSum.regimeGlobale, 'ACS_E_AFS');
-  assert.match(demoSum.titoloRegimeGlobale, /ENTRAMBE LE RETI/i);
+  assert.equal(demoPlan.configurazioneIncompleta, false);
+  assert.equal(demoPlan.tabellaApplicata, 'TABELLA_11');
+  assert.equal(demoPlan.minimoNormativoAcs, 13); // 2 comparti ACS con bollitori e ricircolo (12) + 1 per >150 p.l. (180 p.l. in RSA Classe A)
   assert.equal(
-    demoSum.puntiSoloAcs + demoSum.puntiSoloAfs + demoSum.puntiEntrambiAcs + demoSum.puntiEntrambiAfs + demoSum.puntiSpeciali,
-    demoPlan.totaleConsigliato
+    demoPlan.riepilogoRapido.puntiSoloAcs +
+      demoPlan.riepilogoRapido.puntiSoloAfs +
+      demoPlan.riepilogoRapido.puntiEntrambiAcs +
+      demoPlan.riepilogoRapido.puntiEntrambiAfs +
+      demoPlan.riepilogoRapido.puntiSpeciali,
+    demoPlan.totalePianificatiAttivi
   );
-  const centAcs = demoSum.vociRiepilogo.find((v) => v.id === 'sum-centrale-acs');
-  const termDist = demoSum.vociRiepilogo.find((v) => v.id === 'sum-terminali-distali');
-  assert.equal(centAcs?.regime, 'SOLO_ACS');
-  assert.equal(termDist?.regime, 'ACS_E_AFS');
-
-  // 2. Manual override with AFS = 0 -> SOLO_ACS
-  const onlyAcsSurvey = createInitialChecklistData();
-  onlyAcsSurvey.samplingCalculator = {
-    ...onlyAcsSurvey.samplingCalculator!,
-    usaParametriAutomatici: false,
-    numeroImpiantiAcs: 1,
-    numeroBollitoriAcs: 1,
-    reteRicircoloPresente: true,
-    numeroColonneRicircolo: 2,
-    numeroImpiantiAfs: 0,
-    numeroSerbatoiAfs: 0,
-    includiPuntiCriticiRilievi: false,
-    includiPiomboDls18: false
-  };
-  const onlyAcsPlan = calculateSamplingPointsPlan(onlyAcsSurvey);
-  assert.equal(onlyAcsPlan.totaleAcs, 6);
-  assert.equal(onlyAcsPlan.totaleAfs, 0);
-  assert.equal(onlyAcsPlan.riepilogoRapido.regimeGlobale, 'SOLO_ACS');
-  assert.equal(onlyAcsPlan.riepilogoRapido.puntiSoloAcs, 6);
-  assert.equal(onlyAcsPlan.riepilogoRapido.puntiEntrambiAcs, 0);
-  assert.ok(onlyAcsPlan.riepilogoRapido.vociRiepilogo.every((v) => v.regime === 'SOLO_ACS'));
-
-  // 3. Hot water modalitaProduzione = NA -> SOLO_AFS
-  const onlyAfsSurvey = createInitialChecklistData();
-  onlyAfsSurvey.hotWater.modalitaProduzione = 'NA';
-  onlyAfsSurvey.coldWater.serbatoiRaccolta = 'SI';
-  onlyAfsSurvey.coldWater.numeroSerbatoi = '1';
-  const onlyAfsPlan = calculateSamplingPointsPlan(onlyAfsSurvey);
-  assert.equal(onlyAfsPlan.totaleAcs, 0);
-  assert.equal(onlyAfsPlan.totaleAfs, 3);
-  assert.equal(onlyAfsPlan.riepilogoRapido.regimeGlobale, 'SOLO_AFS');
-  assert.equal(onlyAfsPlan.riepilogoRapido.puntiSoloAfs, 3);
-  assert.equal(onlyAfsPlan.riepilogoRapido.puntiSoloAcs, 0);
-  assert.ok(onlyAfsPlan.riepilogoRapido.vociRiepilogo.every((v) => v.regime === 'SOLO_AFS'));
+  assert.equal(demoPlan.riepilogoRapido.regimeGlobale, 'ACS_E_AFS');
 });
 
 test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Stage PSA risk matrices', () => {
@@ -908,30 +1198,31 @@ test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Sta
   const critTmv = evaluateTmvMaintenance(survey);
   assert.equal(critTmv.rischioTmvLivello, 'ALTO');
   assert.equal(critTmv.criticalDevices, 1);
-  assert.ok(critTmv.deltaProbPoints > 1.5);
-  assert.equal(critTmv.suggestedThreeStageP0, 5);
-  assert.equal(critTmv.suggestedThreeStageC, 1);
+  // ISTISAN 22/32 compliance: TMV audit emits NO arbitrary weighted probability increments
+  assert.equal(critTmv.deltaProbPoints, 0);
+  assert.equal(critTmv.bumpGravityToFive, false);
   assert.ok(critTmv.recommendedActionIds.includes('AC-TERM-TMV-01'));
   assert.ok(critTmv.recommendedActionIds.includes('AC-TERM-TMV-02'));
 
   const escalatedIstisan = calculateIstisanRisk(survey);
-  assert.ok(escalatedIstisan.probabilitaCalcolata > baselineIstisan.probabilitaCalcolata);
-  assert.equal(escalatedIstisan.gravitaCalcolata, 5);
-  assert.ok(escalatedIstisan.punteggioRischio > baselineIstisan.punteggioRischio);
+  const escalatedMicro = escalatedIstisan.pericoli.find((p) => p.id === 'microbiologico');
+  assert.ok(escalatedMicro && escalatedMicro.score > (baselineIstisan.pericoli.find((p) => p.id === 'microbiologico')?.score || 0));
   assert.ok(
     escalatedIstisan.pericoli.some((p) => p.criticalPoints.some((c) => c.includes('TMV')))
   );
 
-  // 4. 3-Stage Matrix correlation updates nodo-5 idempotently keeping 6 nodes
+  // 4. Evidence correlation adds only the single TMV node idempotently (never spawning 6 precompiled defaults) WITHOUT overwriting manual P/G
   survey.threeStageRiskNodes = applyTmvCorrelationToThreeStageNodes(survey);
-  assert.equal(survey.threeStageRiskNodes.length, 6);
+  assert.equal(survey.threeStageRiskNodes.length, 1);
   const nodo5Once = survey.threeStageRiskNodes.find((n) => n.nodoId === 'nodo-5')!;
-  assert.equal(nodo5Once.probabilitaIniziale, 5);
-  assert.equal(nodo5Once.efficaciaControlloC, 1);
-  assert.match(nodo5Once.descrizionePericolo, /Correlazione TMV: ALTO/);
+  assert.equal(nodo5Once.probabilitaIniziale, null);
+  assert.equal(nodo5Once.giudizioEfficaciaMisura, 'INEFFICACE');
+  assert.match(nodo5Once.eventoPericoloso || nodo5Once.descrizionePericolo, /Correlazione TMV: ALTO/);
+  assert.match(nodo5Once.evidenzaStrumentaleMisura || '', /Audit Sez\. 8-ter TMV/);
   const reapplied = applyTmvCorrelationToThreeStageNodes(survey);
+  assert.equal(reapplied.length, 1);
   const nodo5Twice = reapplied.find((n) => n.nodoId === 'nodo-5')!;
-  assert.equal(nodo5Twice.descrizionePericolo, nodo5Once.descrizionePericolo);
+  assert.equal(nodo5Twice.eventoPericoloso, nodo5Once.eventoPericoloso);
 
   // 5. Recommended corrective actions & cross-check diagnostics
   const recIds = getRecommendedCorrectiveActionIds(survey);
@@ -954,5 +1245,712 @@ test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Sta
   );
   assert.match(html, /SEZIONE 8-TER/);
   assert.match(html, /Docce Reparto 2/);
+});
+
+test('Allegato VIII D.Lgs. 18/2023 (mod. D.Lgs. 102/2025): classes A-D only, exact subtype mapping, and no CLASSE_E', () => {
+  // 1. Catalog exposes strictly Classes A-D (never CLASSE_E) and requires GIDI for all four
+  assert.deepEqual(
+    PRIORITY_CLASSES_ALLEGATO_VIII.map((c) => c.id),
+    ['CLASSE_A', 'CLASSE_B', 'CLASSE_C', 'CLASSE_D']
+  );
+  assert.ok(PRIORITY_CLASSES_ALLEGATO_VIII.every((c) => c.gidiObbligatorio === true));
+
+  // 2. Verify all normative subtypes map to the exact Allegato VIII class
+  const expectedMappings: [PriorityStructureSubtype, string][] = [
+    ['sanitaria_con_ricovero', 'CLASSE_A'],
+    ['sanitaria_senza_ricovero', 'CLASSE_B'],
+    ['ricettiva_alberghiera', 'CLASSE_C'],
+    ['campeggio', 'CLASSE_C'],
+    ['istituto_penitenziario', 'CLASSE_C'],
+    ['nave', 'CLASSE_C'],
+    ['stazione', 'CLASSE_C'],
+    ['aeroporto', 'CLASSE_C'],
+    ['ristorazione_pubblica_collettiva', 'CLASSE_C'],
+    ['mensa_aziendale', 'CLASSE_C'],
+    ['mensa_scolastica', 'CLASSE_C'],
+    ['caserma', 'CLASSE_D'],
+    ['istituto_istruzione_sport', 'CLASSE_D'],
+    ['palestra_centro_sportivo_fitness', 'CLASSE_D'],
+    ['centro_benessere_spa', 'CLASSE_D'],
+    ['altra_collettiva', 'CLASSE_D'],
+    ['non_prioritario', 'NON_PRIORITARIO']
+  ];
+
+  for (const [subtype, expectedClass] of expectedMappings) {
+    const def = PRIORITY_STRUCTURE_SUBTYPES.find((s) => s.id === subtype);
+    assert.ok(def, `Missing subtype definition: ${subtype}`);
+    assert.equal(def.classeProposta, expectedClass);
+
+    const proposal = proposePriorityClassForStructure({ sottotipoPrioritario: subtype });
+    assert.equal(proposal.classeProposta, expectedClass);
+  }
+
+  // 3. Bed count alone does not assign/change hotel priority class (hotel with 10 beds is still Classe C)
+  const smallHotel = createInitialChecklistData();
+  smallHotel.structure.tipologia = 'recettivo';
+  smallHotel.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
+  smallHotel.general.postiLettoStruttura = '10';
+  assert.equal(proposePriorityClassForStructure(smallHotel.structure).classeProposta, 'CLASSE_C');
+
+  const templatedHotel = applyStructuralTemplate(createInitialChecklistData(), 'recettivo_hotel');
+  assert.equal(templatedHotel.structure.classePriorita, 'CLASSE_C');
+  assert.equal(templatedHotel.structure.sottotipoPrioritario, 'ricettiva_alberghiera');
+  assert.equal(templatedHotel.structure.classePrioritaConfermata, true);
+});
+
+test('Allegato VIII obligations vs recommendations: Classe D autocontrollo as recommendation, Penitentiary Classe C/D condition, and GIDI across A-D', () => {
+  // 1. Classe A obligations include PSA & Team multidisciplinare
+  const rsa = createInitialChecklistData();
+  rsa.structure.sottotipoPrioritario = 'sanitaria_con_ricovero';
+  rsa.structure.classePriorita = 'CLASSE_A';
+  rsa.structure.classePrioritaConfermata = true;
+  const rsaInfo = evaluateStructurePriorityClassification(rsa);
+  assert.equal(rsaInfo.isPrioritariaAllegatoVIII, true);
+  assert.equal(rsaInfo.gidiRichiesto, true);
+  assert.ok(rsaInfo.obblighiApplicabili.some((o) => /Piano di Sicurezza dell'Acqua/i.test(o)));
+  assert.ok(rsaInfo.obblighiApplicabili.some((o) => /Team multidisciplinare/i.test(o)));
+  assert.ok(rsaInfo.obblighiApplicabili.some((o) => /piombo.*Legionella spp/i.test(o)));
+
+  // 2. Classe D: verifica igienico-sanitaria is mandatory; piano di autocontrollo is a recommendation ONLY
+  const gym = createInitialChecklistData();
+  gym.structure.sottotipoPrioritario = 'palestra_centro_sportivo_fitness';
+  gym.structure.classePriorita = 'CLASSE_D';
+  gym.structure.classePrioritaConfermata = true;
+  const gymInfo = evaluateStructurePriorityClassification(gym);
+  assert.equal(gymInfo.gidiRichiesto, true);
+  assert.ok(gymInfo.obblighiApplicabili.some((o) => /verifica igienico-sanitaria/i.test(o)));
+  assert.ok(!gymInfo.obblighiApplicabili.some((o) => /piano di autocontrollo/i.test(o)));
+  assert.ok(gymInfo.raccomandazioni.some((r) => /autocontrollo/i.test(r)));
+
+  // 3. Istituti penitenziari: Classe C + special Allegato VIII note & optional Classe D action fallback
+  const prison = createInitialChecklistData();
+  prison.structure.sottotipoPrioritario = 'istituto_penitenziario';
+  prison.structure.classePriorita = 'CLASSE_C';
+  prison.structure.classePrioritaConfermata = true;
+  const prisonInfoStd = evaluateStructurePriorityClassification(prison);
+  assert.equal(prisonInfoStd.classeNormativa, 'CLASSE_C');
+  assert.ok(prisonInfoStd.condizioniParticolari.some((c) => /penitenziari/i.test(c) && /Classe D/i.test(c)));
+  assert.ok(prisonInfoStd.obblighiApplicabili.some((o) => /autocontrollo/i.test(o)));
+
+  prison.structure.penitenziarioDerogaClasseD = true;
+  const prisonInfoFallback = evaluateStructurePriorityClassification(prison);
+  assert.equal(prisonInfoFallback.classeNormativa, 'CLASSE_C');
+  assert.equal(prisonInfoFallback.penitenziarioDerogaClasseD, true);
+  assert.ok(prisonInfoFallback.obblighiApplicabili.some((o) => /verifica igienico-sanitaria/i.test(o)));
+  assert.ok(prisonInfoFallback.raccomandazioni.some((r) => /autocontrollo/i.test(r)));
+
+  // 4. GIDI diagnostic triggers for all Classes A, B, C, and D when denominazioneReferente is missing
+  for (const cls of ['CLASSE_A', 'CLASSE_B', 'CLASSE_C', 'CLASSE_D'] as const) {
+    const s = createInitialChecklistData();
+    s.structure.classePriorita = cls;
+    s.structure.classePrioritaConfermata = true;
+    const diags = validateSurveyState(s);
+    assert.ok(
+      diags.some((d) => d.code === 'GIDI-PRIORITARIO'),
+      `Expected GIDI-PRIORITARIO diagnostic for ${cls}`
+    );
+  }
+});
+
+test('Priority class never gets conflated with plant risk level and CLASSE_E migrates cleanly with backward compatibility', () => {
+  // 1. Changing statutory classePriorita alone on a collective structure does not alter ISTISAN clinical gravity
+  const sC = createInitialChecklistData();
+  sC.structure.tipologia = 'collettivo';
+  sC.structure.sottotipoPrioritario = 'ristorazione_pubblica_collettiva';
+  sC.structure.classePriorita = 'CLASSE_C';
+  sC.structure.classePrioritaConfermata = true;
+
+  const sD = createInitialChecklistData();
+  sD.structure.tipologia = 'collettivo';
+  sD.structure.sottotipoPrioritario = 'palestra_centro_sportivo_fitness';
+  sD.structure.classePriorita = 'CLASSE_D';
+  sD.structure.classePrioritaConfermata = true;
+
+  const riskC = calculateIstisanRisk(sC);
+  const riskD = calculateIstisanRisk(sD);
+  // Unverified surveys must stay INCOMPLETO and never assume default gravita/livello BASSO
+  assert.equal(riskC.livelloRischio, 'INCOMPLETO');
+  assert.equal(riskD.livelloRischio, 'INCOMPLETO');
+  assert.equal(riskC.gravitaCalcolata, riskD.gravitaCalcolata);
+
+  // 2. Legacy CLASSE_E migrates to internal state NON_CLASSIFICATO while preserving historical audit trail
+  assert.equal(normalizePriorityClass('CLASSE_E'), 'NON_CLASSIFICATO');
+  const migrated = migrateLegacyStructureData({
+    tipologia: 'industriale',
+    classePriorita: 'CLASSE_E'
+  });
+  assert.equal(migrated.classePriorita, 'NON_CLASSIFICATO');
+  assert.equal(migrated.classePrioritaStorica, 'CLASSE_E');
+  assert.equal(migrated.classePrioritaConfermata, false);
+  assert.match(migrated.classePrioritaMotivazione || '', /NON_CLASSIFICATO/);
+
+  // 3. Migrated survey triggers verification warnings & Word/HTML never present CLASSE_E as Allegato VIII class
+  const legacySurvey = createInitialChecklistData();
+  legacySurvey.structure = migrated;
+  const legacyEval = evaluateStructurePriorityClassification(legacySurvey);
+  assert.equal(legacyEval.classeNormativa, 'NON_CLASSIFICATO');
+  assert.equal(legacyEval.isPrioritariaAllegatoVIII, false);
+  assert.equal(legacyEval.migrataDaStoricoClasseE, true);
+  assert.equal(legacyEval.gidiRichiesto, false);
+
+  const diags = validateSurveyState(legacySurvey);
+  assert.ok(diags.some((d) => d.code === 'MIGRAZIONE-CLASSE-E'));
+  assert.ok(diags.some((d) => d.code === 'CLASSIFICAZIONE-NON-CONFERMATA'));
+
+  // 4. Manual override without motivation raises CLASSIFICAZIONE-SENZA-MOTIVAZIONE
+  const manualNoMot = createInitialChecklistData();
+  manualNoMot.structure.tipologia = 'recettivo';
+  manualNoMot.structure.sottotipoPrioritario = 'ricettiva_alberghiera'; // proposes CLASSE_C
+  manualNoMot.structure.classePriorita = 'CLASSE_B'; // manual override without motivation
+  manualNoMot.structure.classePrioritaConfermata = true;
+  const manualDiags = validateSurveyState(manualNoMot);
+  assert.ok(manualDiags.some((d) => d.code === 'CLASSIFICAZIONE-SENZA-MOTIVAZIONE'));
+
+  // 5. Word model and HTML export display migrated state cleanly without CLASSE_E as Allegato VIII class
+  const wordModel = buildWordReportModel(legacySurvey);
+  assert.match(wordModel.cap2.normeTecnicheApplicabili, /NON_CLASSIFICATO|Non classificato/i);
+  assert.doesNotMatch(wordModel.cap2.normeTecnicheApplicabili, /Classe E\s*—/i);
+  assert.match(
+    wordModel.cap3.datiIdentificativi.find((r) => /Allegato VIII/i.test(r.label))?.value || '',
+    /Non classificato/i
+  );
+  const html = generateStandaloneHtml(
+    legacySurvey,
+    calculatePlantRisk('FR_AF', legacySurvey.frAnswers, true),
+    calculatePlantRisk('FR_AC', legacySurvey.frAnswers, true),
+    calculatePlantRisk('FR_TC', legacySurvey.frAnswers, false),
+    calculatePlantRisk('FR_IA', legacySurvey.frAnswers, false),
+    calculatePlantRisk('FR_ALTRI', legacySurvey.frAnswers, 'assente'),
+    diags
+  );
+  assert.doesNotMatch(html, /Classe E\s*—/i);
+  assert.match(html, /Non classificato/i);
+});
+
+const makeLegRow = (id: string, valoreRilevato: string, scope?: 'IMPIANTO_IDRICO' | 'TORRE_EVAPORATIVA' | 'VASCA_IDROMASSAGGIO' | 'REPARTO_CRITICO_PARTO') => ({
+  id,
+  puntoPrelievo: `Punto ${id}`,
+  circuito: 'ACS' as const,
+  impiantoAssociato: scope || ('' as const),
+  tipologiaPrelievo: 'dopo_scorrimento' as const,
+  tempPrelievo: '50',
+  configurazione: 'con_terminale' as const,
+  parametroRicercato: 'legionella_spp' as const,
+  valoreRilevato,
+  limiteRiferimento: '≤ 100 UFC/L',
+  esitoConformita: '' as const
+});
+
+test('LG 2015 Tabella 6 evaluates all 4 bands, cases/confirmation, exact 20% tie without auto-bucketing, and in-attesa samples', () => {
+  // Band 1: <= 100 UFC/L (boundaries 100 vs <100 vs ND)
+  const b1 = evaluateTable6({
+    rows: [makeLegRow('1', '100'), makeLegRow('2', '< 100 UFC/L'), makeLegRow('3', 'In attesa')],
+    presenzaCasi: 'NO',
+    confermaRisultato: 'primo_rilievo'
+  });
+  assert.equal(b1.tabellaApplicata, 'TABELLA_6');
+  assert.equal(b1.fasciaConcentrazione, 'SINO_100');
+  assert.equal(b1.numeroCampioniValidi, 2);
+  assert.equal(b1.numeroCampioniInAttesa, 1);
+  assert.equal(b1.numeroCampioniPositivi, 0);
+  assert.equal(b1.severitaEsito, 'CONFORME');
+
+  // Band 2: 101 - 1.000 UFC/L (without cases vs with cases)
+  const b2NoCases = evaluateTable6({
+    rows: [makeLegRow('1', '101'), makeLegRow('2', '1.000 UFC/L')],
+    presenzaCasi: 'NO',
+    confermaRisultato: 'confermato'
+  });
+  assert.equal(b2NoCases.fasciaConcentrazione, 'TRA_101_1000');
+  assert.equal(b2NoCases.severitaEsito, 'ATTENZIONE');
+  assert.match(b2NoCases.azioniControllo.join(' '), /condizioni termiche|valutazione del rischio/i);
+
+  const b2WithCases = evaluateTable6({
+    rows: [makeLegRow('1', '450')],
+    presenzaCasi: 'SI',
+    confermaRisultato: 'primo_rilievo'
+  });
+  assert.equal(b2WithCases.fasciaConcentrazione, 'TRA_101_1000');
+  assert.equal(b2WithCases.severitaEsito, 'AZIONE_RICHIESTA');
+  assert.match(b2WithCases.azioniControllo.join(' '), /ripetere immediatamente il campionamento/i);
+
+  // Band 3: 1.001 - 10.000 UFC/L without cases -> <20%, exact 20% tie, >20%
+  const b3Lt20 = evaluateTable6({
+    rows: [
+      makeLegRow('1', '2500'),
+      ...Array.from({ length: 5 }, (_, i) => makeLegRow(`ok-${i}`, '< 100'))
+    ], // 1/6 = 16.7% < 20%
+    presenzaCasi: 'NO',
+    confermaRisultato: 'primo_rilievo'
+  });
+  assert.equal(b3Lt20.fasciaConcentrazione, 'TRA_1001_10000');
+  assert.equal(b3Lt20.paritaEsattaSogliaPrevalenza, false);
+  assert.equal(b3Lt20.richiedeValutazioneManuale, false);
+  assert.equal(b3Lt20.sogliaPrevalenzaSuperata, false);
+  assert.equal(b3Lt20.severitaEsito, 'AZIONE_RICHIESTA');
+
+  // Exact 20%: 1 out of 5 MUST NOT be auto-converted to <20% or >20%
+  const b3Exact20 = evaluateTable6({
+    rows: [
+      makeLegRow('1', '1001'),
+      makeLegRow('2', '80'),
+      makeLegRow('3', '< 100'),
+      makeLegRow('4', 'n.d.'),
+      makeLegRow('5', '50')
+    ],
+    presenzaCasi: 'NO',
+    confermaRisultato: 'primo_rilievo'
+  });
+  assert.equal(b3Exact20.fasciaConcentrazione, 'TRA_1001_10000');
+  assert.equal(b3Exact20.percentualePositivita, 20);
+  assert.equal(b3Exact20.paritaEsattaSogliaPrevalenza, true);
+  assert.equal(b3Exact20.richiedeValutazioneManuale, true);
+  assert.equal(b3Exact20.severitaEsito, 'VALUTAZIONE_MANUALE');
+  assert.match(b3Exact20.motivoValutazioneManuale || '', /20%/);
+
+  const b3Gt20 = evaluateTable6({
+    rows: [makeLegRow('1', '10000'), makeLegRow('2', '< 100'), makeLegRow('3', '< 100')], // 33.3% > 20%
+    presenzaCasi: 'NO',
+    confermaRisultato: 'confermato'
+  });
+  assert.equal(b3Gt20.fasciaConcentrazione, 'TRA_1001_10000');
+  assert.equal(b3Gt20.sogliaPrevalenzaSuperata, true);
+  assert.equal(b3Gt20.severitaEsito, 'CRITICO');
+
+  // Band 4: > 10.000 UFC/L
+  const b4 = evaluateTable6({
+    rows: [makeLegRow('1', '10.001')],
+    presenzaCasi: 'NO'
+  });
+  assert.equal(b4.fasciaConcentrazione, 'OLTRE_10000');
+  assert.equal(b4.severitaEsito, 'CRITICO');
+  assert.match(b4.esitoInterpretazione, /disinfezione immediata/i);
+});
+
+test('LG 2015 Tabella 7 cooling towers covers all 4 bands, restart < 1.000, qualified personnel, and ZERO chemical dosages/recipes', () => {
+  const b1 = evaluateTable7({ rows: [makeLegRow('t1', '1.000')] });
+  assert.equal(b1.tabellaApplicata, 'TABELLA_7');
+  assert.equal(b1.fasciaConcentrazione, 'SINO_1000');
+  assert.equal(b1.severitaEsito, 'CONFORME');
+
+  const b2 = evaluateTable7({ rows: [makeLegRow('t2', '1001')] });
+  assert.equal(b2.fasciaConcentrazione, 'TRA_1001_10000');
+  assert.equal(b2.severitaEsito, 'ATTENZIONE');
+
+  const b3 = evaluateTable7({ rows: [makeLegRow('t3', '10001'), makeLegRow('t4', '100.000')] });
+  assert.equal(b3.fasciaConcentrazione, 'TRA_10001_100000');
+  assert.equal(b3.severitaEsito, 'AZIONE_RICHIESTA');
+
+  const b4 = evaluateTable7({ rows: [makeLegRow('t5', '100.001')] });
+  assert.equal(b4.fasciaConcentrazione, 'OLTRE_100000');
+  assert.equal(b4.severitaEsito, 'CRITICO');
+  const fullText = [b4.esitoInterpretazione, ...b4.azioniControllo, ...b4.raccomandazioniTecniche, ...b4.avvertenze].join(' ');
+  assert.match(fullText, /personale qualificato/i);
+  assert.match(fullText, /<\s*1\.000\s*UFC\/L/i);
+  assert.match(fullText, /48 ore.*1 mese.*3 mesi.*6 mesi/i);
+  // MUST NOT contain chemical dosages or recipes
+  assert.doesNotMatch(fullText, /\b\d+\s*(mg\/l|ppm)\b|cloro libero|ipoclorito|biossido di cloro/i);
+});
+
+test('LG 2015 Tabella 8 hot tubs covers all 3 bands, separates all 4 required criteria, and omits chemical dosages (50 mg/L)', () => {
+  const h1 = evaluateTable8({ rows: [makeLegRow('h1', '100')] });
+  assert.equal(h1.tabellaApplicata, 'TABELLA_8');
+  assert.equal(h1.fasciaConcentrazione, 'SINO_100');
+  assert.equal(h1.severitaEsito, 'CONFORME');
+  assert.ok(h1.vascaDettaglio);
+  assert.equal(h1.vascaDettaglio?.necessitaRicampionamento.richiesto, false);
+  assert.equal(h1.vascaDettaglio?.necessitaRevisioneValutazione.richiesto, false);
+  assert.equal(h1.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, false);
+
+  const h2 = evaluateTable8({ rows: [makeLegRow('h2', '101'), makeLegRow('h3', '1000')] });
+  assert.equal(h2.fasciaConcentrazione, 'TRA_101_1000');
+  assert.equal(h2.severitaEsito, 'AZIONE_RICHIESTA');
+  assert.equal(h2.vascaDettaglio?.necessitaRicampionamento.richiesto, true);
+  assert.equal(h2.vascaDettaglio?.necessitaRevisioneValutazione.richiesto, true);
+  assert.equal(h2.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, false);
+
+  const h3 = evaluateTable8({ rows: [makeLegRow('h4', '1001')] });
+  assert.equal(h3.fasciaConcentrazione, 'OLTRE_1000');
+  assert.equal(h3.severitaEsito, 'CRITICO');
+  assert.equal(h3.vascaDettaglio?.necessitaRicampionamento.richiesto, true);
+  assert.equal(h3.vascaDettaglio?.necessitaRevisioneValutazione.richiesto, true);
+  assert.equal(h3.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, true);
+  assert.match(h3.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.dettaglio || '', /SOSPENSIONE IMMEDIATA.*personale qualificato.*<\s*100\s*UFC\/L/i);
+
+  const hFullText = JSON.stringify(h3);
+  assert.doesNotMatch(hFullText, /\b\d+\s*(mg\/l|ppm)\b|cloro|ipoclorito|biossido/i);
+});
+
+test('LG 2015 Tabella 11 healthcare covers 30% & 20% thresholds, exact ties, cases, aerosol restriction, and critical ward exclusion', () => {
+  // Band 1 without cases -> conforme
+  const t1 = evaluateTable11({ rows: [makeLegRow('s1', '90')], presenzaCasi: 'NO' });
+  assert.equal(t1.fasciaConcentrazione, 'SINO_100');
+  assert.equal(t1.severitaEsito, 'CONFORME');
+  assert.match(t1.avvertenze.join(' '), /esclusi dalla Tabella 11/i);
+
+  // Band 2 (101 - 1.000): exact 30% (3/10) MUST trigger manual evaluation
+  const exact30Rows = [
+    makeLegRow('1', '500'),
+    makeLegRow('2', '400'),
+    makeLegRow('3', '200'),
+    ...Array.from({ length: 7 }, (_, i) => makeLegRow(`ok-${i}`, '< 100'))
+  ];
+  const t2Exact30 = evaluateTable11({ rows: exact30Rows, presenzaCasi: 'NO', confermaRisultato: 'primo_rilievo' });
+  assert.equal(t2Exact30.fasciaConcentrazione, 'TRA_101_1000');
+  assert.equal(t2Exact30.percentualePositivita, 30);
+  assert.equal(t2Exact30.paritaEsattaSogliaPrevalenza, true);
+  assert.equal(t2Exact30.richiedeValutazioneManuale, true);
+  assert.equal(t2Exact30.severitaEsito, 'VALUTAZIONE_MANUALE');
+
+  // Band 2 > 30% confirmed -> CRITICO
+  const t2Gt30 = evaluateTable11({
+    rows: [makeLegRow('1', '500'), makeLegRow('2', '< 100')], // 50% > 30%
+    presenzaCasi: 'NO',
+    confermaRisultato: 'confermato'
+  });
+  assert.equal(t2Gt30.sogliaPrevalenzaSuperata, true);
+  assert.equal(t2Gt30.severitaEsito, 'CRITICO');
+
+  // Band 3 (1.001 - 10.000): exact 20% tie & > 20% (includes shower/aerosol + clinical surveillance)
+  const t3Exact20 = evaluateTable11({
+    rows: [makeLegRow('1', '3000'), makeLegRow('2', '50'), makeLegRow('3', '50'), makeLegRow('4', '50'), makeLegRow('5', '50')],
+    presenzaCasi: 'NO'
+  });
+  assert.equal(t3Exact20.fasciaConcentrazione, 'TRA_1001_10000');
+  assert.equal(t3Exact20.paritaEsattaSogliaPrevalenza, true);
+  assert.equal(t3Exact20.richiedeValutazioneManuale, true);
+  assert.equal(t3Exact20.severitaEsito, 'VALUTAZIONE_MANUALE');
+
+  const t3Gt20 = evaluateTable11({
+    rows: [makeLegRow('1', '5000'), makeLegRow('2', '< 100')], // 50% > 20%
+    presenzaCasi: 'NO'
+  });
+  assert.equal(t3Gt20.severitaEsito, 'CRITICO');
+  assert.match(t3Gt20.azioniControllo.join(' '), /docce|aerosol/i);
+  assert.match(t3Gt20.azioniControllo.join(' '), /sorveglianza clinica/i);
+});
+
+test('LG 2015 Critical Wards & Water-Birth exclusion applies strict < LoD (and < 100 UFC/L) rather than generic 100 UFC/L tolerance', () => {
+  // 15 UFC/L would pass <=100 in Table 11, but MUST fail strict < LoD in critical wards/water birth
+  const detectedLow = evaluateCriticalWardAndWaterBirth({
+    rows: [makeLegRow('c1', '15 UFC/L')],
+    metodoLoDUfcL: 10
+  });
+  assert.equal(detectedLow.tabellaApplicata, 'CRITICI_PARTO_ACQUA');
+  assert.equal(detectedLow.fasciaConcentrazione, 'RILEVATA_GE_LOD');
+  assert.equal(detectedLow.severitaEsito, 'CRITICO');
+  assert.equal(detectedLow.sogliaPrevalenzaSuperata, true);
+
+  // "< 100" when method LoD is 10 UFC/L does not prove absence < LoD -> LOD_NON_DETERMINATO manual check
+  const coarseBound = evaluateCriticalWardAndWaterBirth({
+    rows: [makeLegRow('c2', '< 100 UFC/L')],
+    metodoLoDUfcL: 10
+  });
+  assert.equal(coarseBound.fasciaConcentrazione, 'LOD_NON_DETERMINATO');
+  assert.equal(coarseBound.richiedeValutazioneManuale, true);
+  assert.equal(coarseBound.severitaEsito, 'VALUTAZIONE_MANUALE');
+
+  // "< 10 UFC/L" with LoD = 10 -> compliant
+  const validLod = evaluateCriticalWardAndWaterBirth({
+    rows: [makeLegRow('c3', '< 10 UFC/L')],
+    metodoLoDUfcL: 10
+  });
+  assert.equal(validLod.fasciaConcentrazione, 'NON_RILEVABILE_LT_LOD');
+  assert.equal(validLod.severitaEsito, 'CONFORME');
+});
+
+test('Table resolution depends on real plant/context rather than priority class, supports multi-plant separation, and detects conflicts', () => {
+  // Priority class A/C/D NEVER forces Table 11/6 by itself without matching plant/context
+  const hotel = createInitialChecklistData();
+  hotel.structure.tipologia = 'recettivo';
+  hotel.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
+  hotel.structure.classePriorita = 'CLASSE_C';
+  hotel.structure.tabellaRiferimento = '';
+  assert.equal(resolveApplicableAnalyticalTable(hotel), 'TABELLA_6');
+  assert.equal(resolveApplicableAnalyticalTable(hotel, 'TORRE_EVAPORATIVA'), 'TABELLA_7');
+  assert.equal(resolveApplicableAnalyticalTable(hotel, 'VASCA_IDROMASSAGGIO'), 'TABELLA_8');
+
+  // Multi-plant hotel with cooling tower + hot tub + water supply evaluates each scope independently
+  hotel.structure.legionellaCasiSegnalati = 'NO';
+  hotel.coolingTowers.presente = 'SI';
+  hotel.otherPlantsPresence.vasche = 'presente';
+  hotel.legionellaRows = [
+    makeLegRow('w1', '2000', 'IMPIANTO_IDRICO'),
+    makeLegRow('w2', '< 100', 'IMPIANTO_IDRICO'),
+    makeLegRow('w3', '< 100', 'IMPIANTO_IDRICO'),
+    makeLegRow('w4', '< 100', 'IMPIANTO_IDRICO'),
+    makeLegRow('w5', '< 100', 'IMPIANTO_IDRICO'), // exact 20% in Table 6
+    makeLegRow('ct1', '120000', 'TORRE_EVAPORATIVA'), // Table 7 > 100.000
+    makeLegRow('ht1', '1500', 'VASCA_IDROMASSAGGIO') // Table 8 > 1.000
+  ];
+  const multi = evaluateAnalyticalResultsForSurvey(hotel);
+  assert.equal(multi.valutazionePrincipale.tabellaApplicata, 'TABELLA_6');
+  assert.equal(multi.valutazionePrincipale.richiedeValutazioneManuale, true);
+  assert.equal(multi.valutazioniSecondarie.length, 2);
+  const t7 = multi.valutazioniSecondarie.find((e) => e.tabellaApplicata === 'TABELLA_7');
+  const t8 = multi.valutazioniSecondarie.find((e) => e.tabellaApplicata === 'TABELLA_8');
+  assert.equal(t7?.fasciaConcentrazione, 'OLTRE_100000');
+  assert.equal(t8?.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, true);
+
+  // Conflict warning if user forces Tabella 11 on non-healthcare hotel
+  hotel.structure.tabellaRiferimento = 'TABELLA_11';
+  const conflictDiags = validateSurveyState(hotel);
+  assert.ok(conflictDiags.some((d) => d.code === 'CONFLITTO-TABELLA-IMPIANTO'));
+  assert.ok(conflictDiags.some((d) => d.code === 'PARITA-SOGLIA-PREVALENZA'));
+});
+
+test('buildWordReportModel exposes all 15 ISTISAN event fields, flags incomplete surveys, and validateSurveyState flags EFFICACE without evidence', () => {
+  const demo = createDemoChecklistData();
+  const demoModel = buildWordReportModel(demo);
+
+  assert.equal(demoModel.cap6.istisanSummary.isIncompleta, false);
+  assert.ok(demoModel.cap6.tabellaValutazione.length >= 1);
+
+  for (const row of demoModel.cap6.tabellaValutazione) {
+    assert.ok(row.pericolo.trim().length > 0, 'pericolo missing');
+    assert.ok(row.eventoPericoloso.trim().length > 0, 'eventoPericoloso missing');
+    assert.ok(row.evidenza.trim().length > 0, 'evidenza missing');
+    assert.ok(row.pIniziale.trim().length > 0, 'pIniziale missing');
+    assert.ok(row.gIniziale.trim().length > 0, 'gIniziale missing');
+    assert.ok(row.rIniziale.trim().length > 0, 'rIniziale missing');
+    assert.ok(row.misureControllo.trim().length > 0, 'misureControllo missing');
+    assert.ok(row.validazione.trim().length > 0, 'validazione missing');
+    assert.ok(row.pRivalutata.trim().length > 0, 'pRivalutata missing');
+    assert.ok(row.gRivalutata.trim().length > 0, 'gRivalutata missing');
+    assert.ok(row.rRivalutato.trim().length > 0, 'rRivalutato missing');
+    assert.ok(row.azioniMiglioramento.trim().length > 0, 'azioniMiglioramento missing');
+    assert.ok(row.responsabile.trim().length > 0, 'responsabile missing');
+    assert.ok(row.scadenza.trim().length > 0, 'scadenza missing');
+    assert.ok(row.rischioAtteso.trim().length > 0, 'rischioAtteso missing');
+  }
+
+  assert.ok(
+    demoModel.cap6.tabellaValutazione.some((r) => r.rischioAtteso.includes('Previsione non ancora raggiunta')),
+    'Unfinished improvement forecast must explicitly state Previsione non ancora raggiunta'
+  );
+
+  // Incomplete initial survey must stay INCOMPLETO and show exact incomplete message in Word model
+  const initial = createInitialChecklistData();
+  const initialIstisan = calculateIstisanRisk(initial);
+  assert.equal(initialIstisan.livelloRischio, 'INCOMPLETO');
+  assert.equal(initialIstisan.pericoli.length, 4);
+  for (const domain of initialIstisan.pericoli) {
+    assert.equal(domain.level, 'INCOMPLETO', `Unverified domain ${domain.id} must be INCOMPLETO, never BASSO`);
+  }
+  const initialModel = buildWordReportModel(initial);
+  assert.equal(initialModel.cap6.istisanSummary.isIncompleta, true);
+  assert.equal(initialModel.cap6.istisanSummary.livello, 'INCOMPLETO');
+  assert.equal(initialModel.cap6.istisanSummary.livelloLabel, INCOMPLETE_EVALUATION_MESSAGE);
+  assert.equal(initialModel.cap6.istisanSummary.punteggio, null);
+
+  // Clearing documentary + instrumental evidence on a measure marked EFFICACE triggers ISTISAN-MISURA-SENZA-EVIDENZA
+  const tampered = createDemoChecklistData();
+  tampered.threeStageRiskNodes = tampered.threeStageRiskNodes.map((n, idx) =>
+    idx === 0
+      ? {
+          ...n,
+          giudizioEfficaciaMisura: 'EFFICACE',
+          evidenzaDocumentaleMisura: '',
+          evidenzaStrumentaleMisura: ''
+        }
+      : n
+  );
+  const tamperedDiags = validateSurveyState(tampered);
+  assert.ok(tamperedDiags.some((d) => d.code === 'ISTISAN-MISURA-SENZA-EVIDENZA'));
+});
+
+test('PARTE A - Allegato 12 LG 2015: 4-state handling, no green when incomplete, provisional metrics, NA motivation, separation from ISTISAN 22/32', () => {
+  // 1. Missing/blank answers are NEVER treated as SI and NEVER produce a definitive VERDE level
+  const partialAnswers: Record<string, FrItemState> = {
+    'FR.AF.1': { risposta: 'SI', note: '' },
+    'FR.AF.2': { risposta: 'SI', note: '' },
+    'FR.AF.3': { risposta: 'NA', note: 'Assenza serbatoi di accumulo AFS' },
+    // FR.AF.4 missing, FR.AF.5 explicit NON_VERIFICATO, FR.AF.6 blank ''
+    'FR.AF.5': { risposta: 'NON_VERIFICATO', note: '' },
+    'FR.AF.6': { risposta: '', note: '' }
+  };
+  const partialAf = calculatePlantRisk('FR_AF', partialAnswers, true);
+  assert.equal(partialAf.siCount, 2);
+  assert.equal(partialAf.noCount, 0);
+  assert.equal(partialAf.naCount, 1);
+  assert.equal(partialAf.nonVerificatoCount, 3);
+  assert.equal(partialAf.unansweredCount, 3);
+  assert.equal(partialAf.applicableCount, 5);
+  assert.equal(partialAf.answeredApplicableCount, 2);
+  assert.equal(partialAf.completionPercentage, 50);
+  assert.equal(partialAf.level, 'NON_VALUTABILE');
+  assert.notEqual(partialAf.level, 'VERDE');
+  assert.equal(partialAf.isDefinitive, false);
+  assert.equal(partialAf.definitiveLevelImpossible, true);
+  assert.ok(partialAf.definitiveLevelImpossibleReason.includes('3'));
+  assert.equal(partialAf.provisionalLevel, 'VERDE');
+  assert.match(partialAf.provisionalLevelLabel || '', /Provvisorio/i);
+
+  // 2. Zero answered applicable items -> 0% completion, no provisional level, not VERDE
+  const emptyAc = calculatePlantRisk('FR_AC', {}, true);
+  assert.equal(emptyAc.siCount, 0);
+  assert.equal(emptyAc.noCount, 0);
+  assert.equal(emptyAc.naCount, 0);
+  assert.equal(emptyAc.nonVerificatoCount, 7);
+  assert.equal(emptyAc.completionPercentage, 0);
+  assert.equal(emptyAc.level, 'NON_VALUTABILE');
+  assert.equal(emptyAc.provisionalLevel, null);
+  assert.equal(emptyAc.provisionalLevelLabel, null);
+  assert.equal(emptyAc.definitiveLevelImpossible, true);
+
+  // 3. Complete verification (0 non-verificati) produces definitive level and 100% completion
+  const completeAf: Record<string, FrItemState> = {
+    'FR.AF.1': { risposta: 'SI', note: '' },
+    'FR.AF.2': { risposta: 'SI', note: '' },
+    'FR.AF.3': { risposta: 'NA', note: 'Nessun accumulo AFS presente' },
+    'FR.AF.4': { risposta: 'SI', note: '' },
+    'FR.AF.5': { risposta: 'NO', note: 'Temperatura AFS > 20 °C' },
+    'FR.AF.6': { risposta: 'SI', note: '' }
+  };
+  const evalCompleteAf = calculatePlantRisk('FR_AF', completeAf, true);
+  assert.equal(evalCompleteAf.siCount, 4);
+  assert.equal(evalCompleteAf.noCount, 1);
+  assert.equal(evalCompleteAf.naCount, 1);
+  assert.equal(evalCompleteAf.nonVerificatoCount, 0);
+  assert.equal(evalCompleteAf.completionPercentage, 100);
+  assert.equal(evalCompleteAf.level, 'VERDE');
+  assert.equal(evalCompleteAf.isDefinitive, true);
+  assert.equal(evalCompleteAf.definitiveLevelImpossible, false);
+  assert.equal(evalCompleteAf.provisionalLevel, null);
+
+  // 4. NA without technical motivation triggers diagnostic ERROR on the FR code (FR.AF.3)
+  const surveyNa = createInitialChecklistData();
+  surveyNa.frAnswers['FR.AF.3'] = { risposta: 'NA', note: '' };
+  const diagsNa = validateSurveyState(surveyNa);
+  assert.ok(
+    diagsNa.some(
+      (d) =>
+        d.code === 'FR.AF.3' &&
+        d.severity === 'ERROR' &&
+        d.targetId === 'fr-FR.AF.3' &&
+        /obbligatorio motivare/i.test(d.message)
+    )
+  );
+
+  // 5. Allegato 12 remains strictly independent of ISTISAN 22/32 three-stage risk nodes
+  const withHighIstisan = createInitialChecklistData();
+  withHighIstisan.frAnswers = { ...completeAf };
+  withHighIstisan.threeStageRiskNodes = [
+    recalculateThreeStageNode({
+      ...createEmptyThreeStageNode('nodo-sep'),
+      sistemaInteressato: 'Rete AFS',
+      componente: 'Serbatoio',
+      pericolo: 'Biologico',
+      eventoPericoloso: 'Proliferazione',
+      evidenzaIniziale: 'Rilievo 25 °C',
+      probabilitaIniziale: 5,
+      gravitaIniziale: 5
+    })
+  ];
+  const afAfterIstisan = calculatePlantRisk('FR_AF', withHighIstisan.frAnswers, true);
+  assert.equal(afAfterIstisan.level, 'VERDE');
+  assert.equal(afAfterIstisan.noCount, 1);
+});
+
+test('PARTE B - New survey has NO precompiled three-stage risk nodes, examples stay isolated from Word/DVR, and recalculateThreeStageNode keeps stages distinct', () => {
+  // 1. New survey and blank reset start with 0 precompiled three-stage risk nodes
+  const freshSurvey = createInitialChecklistData();
+  assert.deepEqual(freshSurvey.threeStageRiskNodes, []);
+  assert.equal(createDefaultThreeStageNodes().length, 0);
+  assert.equal(createBlankResetChecklistData().threeStageRiskNodes?.length, 0);
+
+  // 2. Didactic examples are strictly flagged isExample=true and NEVER included in ISTISAN, Word, or HTML outputs
+  const examples = getDidacticExampleThreeStageNodes();
+  assert.ok(examples.length >= 2);
+  assert.ok(examples.every((ex) => ex.isExample === true));
+
+  const surveyWithInjectedExamples = createInitialChecklistData();
+  surveyWithInjectedExamples.threeStageRiskNodes = examples;
+
+  const istisanWithExamplesOnly = calculateIstisanRisk(surveyWithInjectedExamples);
+  assert.equal(istisanWithExamplesOnly.isIncompleta, true);
+  assert.equal(istisanWithExamplesOnly.livelloRischio, 'INCOMPLETO');
+  assert.equal(istisanWithExamplesOnly.punteggioRischio, null);
+
+  const wordModelWithExamplesOnly = buildWordReportModel(surveyWithInjectedExamples);
+  assert.equal(wordModelWithExamplesOnly.cap6.tabellaValutazione.length, 0);
+  assert.ok(!wordModelWithExamplesOnly.cap6.tabellaValutazione.some((r) => r.sistemaId.startsWith('esempio-')));
+
+  const htmlWithExamplesOnly = generateStandaloneHtml(
+    surveyWithInjectedExamples,
+    calculatePlantRisk('FR_AF', surveyWithInjectedExamples.frAnswers, true),
+    calculatePlantRisk('FR_AC', surveyWithInjectedExamples.frAnswers, true),
+    calculatePlantRisk('FR_TC', surveyWithInjectedExamples.frAnswers, false),
+    calculatePlantRisk('FR_IA', surveyWithInjectedExamples.frAnswers, false),
+    calculatePlantRisk('FR_ALTRI', surveyWithInjectedExamples.frAnswers, false),
+    []
+  );
+  assert.match(htmlWithExamplesOnly, /Nessun evento pericoloso ancora inserito/i);
+  assert.ok(!htmlWithExamplesOnly.includes('esempio-acs'));
+
+  // 3. recalculateThreeStageNode: never applies C-based reduction, requires evidence for control effectiveness & P reduction, keeps R0 / R_riv / R_att distinct
+  const noEvidenceReduction = recalculateThreeStageNode({
+    ...createEmptyThreeStageNode('nodo-check-ev'),
+    sistemaInteressato: 'Rete ACS',
+    componente: 'Bollitore 1',
+    pericolo: 'Biologico (Legionella spp.)',
+    eventoPericoloso: 'Stratificazione termica',
+    evidenzaIniziale: 'Sonda fondo bollitore 43 °C',
+    probabilitaIniziale: 4,
+    gravitaIniziale: 5,
+    motivazioneIniziale: 'Temperatura in fascia critica',
+    efficaciaControlloC: 3, // Legacy C must NOT reduce probability automatically
+    misuraControllo: 'Controllo termico',
+    giudizioEfficaciaMisura: 'NON_VERIFICATA',
+    evidenzaDocumentaleMisura: '',
+    evidenzaStrumentaleMisura: '',
+    probabilitaRivalutata: 2, // Reduction attempted without verified/effective control
+    gravitaRivalutata: 5,
+    probabilitaPostIntervento: 1,
+    gravitaPostIntervento: 4,
+    azioneMiglioramento: 'Installazione pompa destratificatrice',
+    statoAttuazioneMiglioramento: 'PROGRAMMATA'
+  });
+  assert.equal(noEvidenceReduction.rischioIniziale, 20);
+  assert.equal(noEvidenceReduction.livelloIniziale, 'ELEVATO');
+  assert.equal(noEvidenceReduction.rischioRivalutato, 10);
+  assert.equal(noEvidenceReduction.rischioResiduo, 10);
+  assert.equal(noEvidenceReduction.livelloRivalutato, 'ALTO');
+  assert.equal(noEvidenceReduction.rischioPostIntervento, 4);
+  assert.equal(noEvidenceReduction.livelloPostIntervento, 'MEDIO');
+  assert.equal(noEvidenceReduction.efficaciaConEvidenza, false);
+  assert.equal(noEvidenceReduction.rischioAttesoNonAncoraRaggiunto, true);
+  assert.ok(
+    (noEvidenceReduction.misuraValidazioneAvvisi || []).some((m) => /Riduzione della probabilità/i.test(m)),
+    'Must warn when probabilitaRivalutata < probabilitaIniziale with unverified/ineffective control'
+  );
+
+  // 4. Legacy saved node is preserved cleanly without losing existing user data
+  const legacySavedNode = recalculateThreeStageNode({
+    nodoId: 'legacy-1',
+    nomeNodo: 'Nodo storico personalizzato',
+    descrizionePericolo: 'Evento già salvato in vecchio sopralluogo',
+    probabilitaIniziale: 4,
+    gravitaIniziale: 4,
+    rischioIniziale: 16,
+    livelloIniziale: 'ELEVATO',
+    efficaciaControlloC: 2,
+    misuraControllo: 'Spurgo settimanale documentato',
+    probabilitaResidua: 3,
+    rischioResiduo: 12,
+    livelloResiduo: 'ALTO',
+    azioneMiglioramento: 'Coibentazione montante',
+    probabilitaPostIntervento: 2,
+    rischioPostIntervento: 8,
+    livelloPostIntervento: 'MEDIO'
+  });
+  assert.equal(legacySavedNode.nodoId, 'legacy-1');
+  assert.equal(legacySavedNode.nomeNodo, 'Nodo storico personalizzato');
+  assert.equal(legacySavedNode.eventoPericoloso, 'Evento già salvato in vecchio sopralluogo');
+  assert.equal(legacySavedNode.rischioIniziale, 16);
+  assert.equal(legacySavedNode.probabilitaRivalutata, 3);
+  assert.equal(legacySavedNode.gravitaRivalutata, 4);
+  assert.equal(legacySavedNode.rischioRivalutato, 12);
+  assert.equal(legacySavedNode.rischioPostIntervento, 8);
 });
 

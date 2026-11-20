@@ -573,31 +573,89 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
           ),
           pHeading2('6.2 Sistemi e punti potenzialmente a rischio'),
           pBody(m.cap6.sistemiPuntiRischio),
-          pHeading2('6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015)'),
+          pHeading2('6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015 — sistema separato da ISTISAN 22/32)'),
           createStyledTable(
-            ['Impianto', 'SI', 'NO (+1)', 'N.A.', 'Codici NO', 'Livello Attribuito'],
-            m.cap6.fattoriRischioAllegato12.map((f) => [f.impianto, String(f.si), String(f.no), String(f.na), f.codiciNo, f.esito]),
-            [28, 8, 10, 8, 24, 22]
+            ['Impianto', 'SI', 'NO (+1)', 'N.A.', 'Non verif.', 'Compl.', 'Codici NO', 'Esito / Livello'],
+            m.cap6.fattoriRischioAllegato12.map((f) => [
+              f.impianto,
+              String(f.si),
+              String(f.no),
+              String(f.na),
+              String(f.nonVerificato),
+              `${f.completamentoPercentuale}%`,
+              f.codiciNo,
+              f.esito
+            ]),
+            [22, 6, 8, 6, 9, 8, 17, 24]
           ),
+          ...(m.cap6.fattoriRischioAllegato12.some((f) => f.livelloDefinitivoImpossibile)
+            ? [
+                createCalloutBox(
+                  'Checklist Allegato 12 incompleta:',
+                  'Uno o più impianti presentano risposte applicabili in stato «Non verificato». Le risposte mancanti non sono mai considerate Sì e non è attribuito alcun livello definitivo fino al completamento delle verifiche.'
+                )
+              ]
+            : []),
           pHeading2('6.4 Misure preventive esistenti'),
           pBody(m.cap6.misurePreventiveEsistenti),
           pHeading2('6.5 Metodo e risultato della valutazione'),
           pBody(m.cap6.metodoRisultatoIntro),
+          ...(m.cap6.istisanSummary.isIncompleta
+            ? [
+                createCalloutBox(
+                  'Completezza valutazione:',
+                  `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.motiviIncompletezza.join(' ')}`
+                )
+              ]
+            : []),
           pBody(
-            `Esito sintetico Matrice ISTISAN 22/32: Probabilità effettiva P = ${m.cap6.istisanSummary.probabilita}/5 · Gravità G = ${m.cap6.istisanSummary.gravita}/5 · Punteggio R = ${m.cap6.istisanSummary.punteggio}/25 (${m.cap6.istisanSummary.livello}). ${m.cap6.istisanSummary.giudizioSintetico}`,
+            m.cap6.istisanSummary.punteggio !== null
+              ? `P = ${m.cap6.istisanSummary.probabilita}/5 · G = ${m.cap6.istisanSummary.gravita}/5 · R = ${m.cap6.istisanSummary.punteggio}/25 (${m.cap6.istisanSummary.livelloLabel}). ${m.cap6.istisanSummary.worstEventSummary} ${m.cap6.istisanSummary.giudizioSintetico}`
+              : `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.giudizioSintetico}`,
             { boldPrefix: 'Sintesi ISTISAN 22/32: ' }
           ),
-          createStyledTable(
-            ['Sistema / ID', 'Pericolo o evento', 'R₀ (P₀×G₀)', 'Misure presenti (C)', 'R_res (P_res×G₀)', 'Priorità / azione (R_post)'],
-            m.cap6.tabellaValutazione.map((t) => [t.sistemaId, t.pericoloEvento, t.evidenzaFonte, t.misurePresenti, t.valutazioneMotivata, t.prioritaAzione])
-          ),
+          ...(m.cap6.tabellaValutazione.length > 0
+            ? m.cap6.tabellaValutazione.flatMap((t, idx) => [
+                pBody(`${idx + 1}. ${t.sistemaComponente} — Stato: ${t.statoCompletezza}`, {
+                  boldPrefix: 'Evento pericoloso: ',
+                  spaceAfter: 40
+                }),
+                createStyledTable(
+                  ['Campo valutazione (ISTISAN 22/32)', 'Valore / Evidenza rilevata'],
+                  [
+                    ['Pericolo', t.pericolo],
+                    ['Evento pericoloso', t.eventoPericoloso],
+                    ['Evidenza', t.evidenza],
+                    ['P iniziale', t.pIniziale],
+                    ['G iniziale', t.gIniziale],
+                    ['R iniziale', t.rIniziale],
+                    ['Misure di controllo', t.misureControllo],
+                    ['Validazione', t.validazione],
+                    ['P rivalutata', t.pRivalutata],
+                    ['G rivalutata', t.gRivalutata],
+                    ['R rivalutato', t.rRivalutato],
+                    ['Azioni di miglioramento', t.azioniMiglioramento],
+                    ['Responsabile', t.responsabile],
+                    ['Scadenza', t.scadenza],
+                    ['Rischio atteso', t.rischioAtteso]
+                  ],
+                  [30, 70]
+                ),
+                new Paragraph({ text: '', spacing: { after: 120 } })
+              ])
+            : [
+                pBody(
+                  'Nessun evento pericoloso risulta ancora inserito dal professionista nella tabella di valutazione a tre stadi (ISTISAN 22/32). Gli eventuali esempi dimostrativi dell’applicativo sono esclusi dal presente documento.',
+                  { italic: true, spaceAfter: 120 }
+                )
+              ]),
           pHeading2('6.6 Criticità e priorità'),
           pBody(m.cap6.criticitaPriorita),
-          pHeading2('6.7 Rischio residuo'),
+          pHeading2('6.7 Rischio residuo e ruolo professionale'),
           pBody(m.cap6.rischioResiduo, { spaceAfter: 120 }),
           createCalloutBox(
-            'Giudizio professionale:',
-            'La classificazione finale dei rischi è verificata sulla base dell’intero quadro delle evidenze raccolte in sito e delle condizioni specifiche di vulnerabilità dell’utenza.'
+            'Supporto tecnico e responsabilità professionale:',
+            `${m.cap6.istisanSummary.notaMetodologicaIstisan} L’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato e validato dal professionista incaricato sulla base dell’intero quadro delle evidenze raccolte in sito.`
           ),
 
           // CAPITOLO 7
