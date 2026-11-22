@@ -14,7 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
     >
       <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden">
         <!-- Modal Header -->
-        <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-3">
+        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between gap-3 border-b border-brand-800">
           <div class="flex items-center gap-3">
             <span class="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center shrink-0">
               <mat-icon class="text-xl! leading-none!">restart_alt</mat-icon>
@@ -23,7 +23,7 @@ import { MatIconModule } from '@angular/material/icon';
               <h2 id="reset-modal-title" class="font-semibold text-base text-white m-0">
                 Azzeramento completo campi compilabili
               </h2>
-              <p class="text-xs text-slate-300 mt-0.5">
+              <p class="text-xs text-sky-200/80 mt-0.5">
                 Ripristino del fascicolo corrente a sopralluogo vergine
               </p>
             </div>

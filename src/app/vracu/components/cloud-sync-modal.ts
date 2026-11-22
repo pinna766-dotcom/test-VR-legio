@@ -8,23 +8,23 @@ import { VracuService } from '../vracu.service';
   imports: [MatIconModule],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
         
         <!-- Header -->
-        <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
+        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between border-b border-brand-800">
           <div class="flex items-center gap-3">
-            <span class="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg">
+            <span class="p-2 bg-sky-500/20 text-sky-300 rounded-xl">
               <mat-icon class="leading-none!">cloud_sync</mat-icon>
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight">Sincronizzazione & Backup Cloud Multi-Dispositivo</h2>
-              <p class="text-xs text-slate-300">Archiviazione remota, backup Google Drive e condivisione sopralluoghi con l'ufficio</p>
+              <p class="text-xs text-sky-200/80">Archiviazione remota, backup Google Drive e condivisione sopralluoghi con l'ufficio</p>
             </div>
           </div>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Chiudi finestra sincronizzazione cloud"
           >
             <mat-icon>close</mat-icon>

@@ -128,24 +128,55 @@ export class App {
 
   // Active section tabs
   readonly navSections = [
-    { id: 'sec-0', label: '0. Guida Metodologica', icon: 'menu_book' },
-    { id: 'sec-1', label: '1. Dati Generali', icon: 'business' },
-    { id: 'sec-2', label: '2. Identificazione Struttura', icon: 'domain' },
-    { id: 'sec-3', label: '3. Dati Impianti', icon: 'precision_manufacturing' },
-    { id: 'sec-4', label: '4. Valori Temperature', icon: 'device_thermostat' },
-    { id: 'sec-5', label: '5. Fattori di Rischio (FR)', icon: 'rule' },
-    { id: 'sec-6', label: '6. Livelli di Rischio', icon: 'analytics' },
-    { id: 'sec-7', label: '7. Rilievi per Componente', icon: 'fact_check' },
-    { id: 'sec-8', label: '8. Misure di Campo', icon: 'straighten' },
-    { id: 'sec-campionamento', label: '8-bis. Calcolo Punti Campionamento', icon: 'calculate' },
-    { id: 'sec-tmv', label: '8-ter. Check-list TMV e Miscelatori', icon: 'thermostat' },
-    { id: 'sec-9', label: '9. Stato Corretto e di Fatto', icon: 'compare' },
-    { id: 'sec-10', label: '10. Note e Firme', icon: 'draw' },
-    { id: 'sec-nc', label: 'Registro Non Conformità', icon: 'report_problem' },
-    { id: 'sec-azioni', label: 'Azioni Correttive', icon: 'playlist_add_check' },
-    { id: 'sec-11', label: '11. Matrice Congruenza', icon: 'grid_on' },
-    { id: 'sec-diag', label: 'Diagnostica Sito', icon: 'troubleshoot' }
+    { id: 'sec-0', badge: '0', label: 'Guida Metodologica', icon: 'menu_book' },
+    { id: 'sec-1', badge: '1', label: 'Dati Generali', icon: 'business' },
+    { id: 'sec-2', badge: '2', label: 'Identificazione Struttura', icon: 'domain' },
+    { id: 'sec-3', badge: '3', label: 'Dati Impianti', icon: 'precision_manufacturing' },
+    { id: 'sec-4', badge: '4', label: 'Valori Temperature', icon: 'device_thermostat' },
+    { id: 'sec-5', badge: '5', label: 'Fattori di Rischio (FR)', icon: 'rule' },
+    { id: 'sec-6', badge: '6', label: 'Livelli di Rischio', icon: 'analytics' },
+    { id: 'sec-7', badge: '7', label: 'Rilievi per Componente', icon: 'fact_check' },
+    { id: 'sec-8', badge: '8', label: 'Misure di Campo', icon: 'straighten' },
+    { id: 'sec-campionamento', badge: '8b', label: 'Calcolo Punti Campionamento', icon: 'calculate' },
+    { id: 'sec-tmv', badge: '8t', label: 'Check-list TMV e Miscelatori', icon: 'thermostat' },
+    { id: 'sec-9', badge: '9', label: 'Stato Corretto e di Fatto', icon: 'compare' },
+    { id: 'sec-10', badge: '10', label: 'Note e Firme', icon: 'draw' },
+    { id: 'sec-nc', badge: 'NC', label: 'Registro Non Conformità', icon: 'report_problem' },
+    { id: 'sec-azioni', badge: 'AC', label: 'Azioni Correttive', icon: 'playlist_add_check' },
+    { id: 'sec-11', badge: '11', label: 'Matrice Congruenza', icon: 'grid_on' },
+    { id: 'sec-diag', badge: 'DG', label: 'Diagnostica Sito', icon: 'troubleshoot' }
   ];
+
+  // UI-only sidebar display counters (derived directly from existing service risk signals)
+  readonly sidebarActiveSectionId = computed(() => {
+    const current = this.vracuService.activeSection();
+    if (this.workspaceMode() === 'all') {
+      return current;
+    }
+    const stepSections = this.stepsConfig.find((s) => s.step === this.activeStep())?.sections ?? [];
+    return stepSections.includes(current) ? current : (stepSections[0] ?? current);
+  });
+
+  readonly sidebarFrCompiledCount = computed(() => {
+    const unanswered =
+      this.vracuService.riskAf().unansweredCount +
+      this.vracuService.riskAc().unansweredCount +
+      this.vracuService.riskTc().unansweredCount +
+      this.vracuService.riskIa().unansweredCount +
+      this.vracuService.riskAltri().unansweredCount;
+    return Math.max(0, Math.min(23, 23 - unanswered));
+  });
+
+  readonly sidebarFrProgressPercent = computed(() => Math.round((this.sidebarFrCompiledCount() / 23) * 100));
+
+  readonly sidebarTotalFrNoCount = computed(
+    () =>
+      this.vracuService.riskAf().noCount +
+      this.vracuService.riskAc().noCount +
+      this.vracuService.riskTc().noCount +
+      this.vracuService.riskIa().noCount +
+      this.vracuService.riskAltri().noCount
+  );
 
   setSection(sectionId: string): void {
     const targetStep = this.getStepForSection(sectionId);
@@ -1231,8 +1262,15 @@ export class App {
     return found ? found.step : 1;
   }
 
-  getNavSectionInfo(sectionId: string): { id: string; label: string; icon: string } {
-    return this.navSections.find((n) => n.id === sectionId) || { id: sectionId, label: sectionId, icon: 'article' };
+  getNavSectionInfo(sectionId: string): { id: string; badge: string; label: string; icon: string } {
+    return (
+      this.navSections.find((n) => n.id === sectionId) || {
+        id: sectionId,
+        badge: '•',
+        label: sectionId,
+        icon: 'article'
+      }
+    );
   }
 
   getActiveSectionLabel(): string {

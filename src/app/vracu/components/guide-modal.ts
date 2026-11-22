@@ -8,22 +8,22 @@ import { VRACU_SCHEMA } from '../vracu.constants';
   imports: [MatIconModule],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
         <!-- Header -->
-        <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
+        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between border-b border-brand-800">
           <div class="flex items-center gap-3">
-            <span class="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg">
+            <span class="p-2 bg-sky-500/20 text-sky-300 rounded-xl">
               <mat-icon class="leading-none!">menu_book</mat-icon>
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight">{{ schema.header.title }}</h2>
-              <p class="text-xs text-slate-300">{{ schema.header.subtitle }}</p>
+              <p class="text-xs text-sky-200/80">{{ schema.header.subtitle }}</p>
             </div>
           </div>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Chiudi guida"
           >
             <mat-icon>close</mat-icon>
@@ -76,11 +76,11 @@ import { VRACU_SCHEMA } from '../vracu.constants';
         </div>
 
         <!-- Footer -->
-        <div class="bg-stone-100 px-6 py-3 border-t border-stone-200 flex justify-end">
+        <div class="bg-slate-50 px-6 py-3 border-t border-slate-200 flex justify-end">
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+            class="px-5 py-2 bg-brand-700 text-white rounded-xl text-xs font-semibold hover:bg-brand-600 transition-colors cursor-pointer"
           >
             Chiudi e torna al sopralluogo
           </button>

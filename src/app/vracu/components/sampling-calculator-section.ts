@@ -23,16 +23,16 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
   template: `
     <div class="space-y-6">
       <!-- Barra Modalità & Azioni Rapide -->
-      <div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-stone-50 border border-stone-200 rounded-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
         <div class="flex items-start gap-3">
-          <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-brand-900 text-white flex items-center justify-center shrink-0 shadow-sm">
             <mat-icon class="text-lg!">calculate</mat-icon>
           </div>
           <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-900">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-brand-950">
               Piano di Campionamento Impianti Idrici (LG 7 maggio 2015 · ISTISAN 22/32 · D.Lgs. 18/2023)
             </div>
-            <p class="text-[11px] text-stone-600 mt-0.5 max-w-3xl">
+            <p class="text-[11px] text-slate-600 mt-0.5 max-w-3xl">
               Distingue in modo trasparente: <strong>1) Minimo da fonte normativa/tecnica</strong> sulla configurazione reale,
               <strong>2) Raccomandato dalla linea guida</strong> e <strong>3) Campioni aggiuntivi del tecnico</strong>.
               Il piano programmato è tenuto distinto dai campioni effettivamente prelevati e refertati in Sezione 8.8.
@@ -41,13 +41,13 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex rounded-lg border border-stone-300 bg-white p-0.5">
+          <div class="inline-flex rounded-xl border border-slate-300 bg-white p-0.5">
             <button
               type="button"
               (click)="setMode(false)"
               [class]="effectiveConfig().usaParametriAutomatici
-                ? 'px-3 py-1.5 text-xs font-bold rounded-md bg-slate-900 text-white cursor-pointer flex items-center gap-1.5 transition-colors'
-                : 'px-3 py-1.5 text-xs font-semibold rounded-md text-stone-600 hover:text-stone-900 cursor-pointer flex items-center gap-1.5 transition-colors'"
+                ? 'px-3 py-1.5 text-xs font-bold rounded-lg bg-brand-800 text-white cursor-pointer flex items-center gap-1.5 transition-colors'
+                : 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5 transition-colors'"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">sync</mat-icon>
               <span>Automatico dai rilievi</span>
@@ -56,8 +56,8 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
               type="button"
               (click)="setMode(true)"
               [class]="!effectiveConfig().usaParametriAutomatici
-                ? 'px-3 py-1.5 text-xs font-bold rounded-md bg-slate-900 text-white cursor-pointer flex items-center gap-1.5 transition-colors'
-                : 'px-3 py-1.5 text-xs font-semibold rounded-md text-stone-600 hover:text-stone-900 cursor-pointer flex items-center gap-1.5 transition-colors'"
+                ? 'px-3 py-1.5 text-xs font-bold rounded-lg bg-brand-800 text-white cursor-pointer flex items-center gap-1.5 transition-colors'
+                : 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5 transition-colors'"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">tune</mat-icon>
               <span>Modifica manuale</span>
@@ -108,18 +108,18 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
           type="button"
           (click)="toggleNatureFilterFromKpi('minimo')"
           [class]="planNatureFilter() === 'minimo'
-            ? 'p-4 rounded-xl border-2 border-slate-900 ring-2 ring-slate-900/25 bg-slate-900 text-white flex flex-col justify-between gap-2 text-left cursor-pointer transition-all'
-            : 'p-4 rounded-xl border border-slate-900 bg-slate-900 text-white flex flex-col justify-between gap-2 text-left cursor-pointer hover:bg-slate-800 transition-all'"
+            ? 'p-4 rounded-xl border-2 border-brand-950 ring-2 ring-brand-500/30 bg-brand-900 text-white flex flex-col justify-between gap-2 text-left cursor-pointer transition-all shadow-sm'
+            : 'p-4 rounded-xl border border-brand-900 bg-brand-900 text-white flex flex-col justify-between gap-2 text-left cursor-pointer hover:bg-brand-800 transition-all shadow-sm'"
         >
-          <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-300 font-semibold w-full">
+          <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-sky-200 font-semibold w-full">
             <span>1. Minimo Obbligatorio</span>
-            <mat-icon class="text-base! text-emerald-400">gavel</mat-icon>
+            <mat-icon class="text-base! text-sky-400">gavel</mat-icon>
           </div>
           <div class="flex items-baseline gap-2">
             <span class="text-3xl font-black font-mono tabular-nums tracking-tight">{{ plan().totaleMinimoNormativo }}</span>
-            <span class="text-xs text-slate-300 font-medium">punti da fonte</span>
+            <span class="text-xs text-sky-200/90 font-medium">punti da fonte</span>
           </div>
-          <div class="text-[11px] text-slate-300 border-t border-slate-700/80 pt-2 space-y-0.5 w-full">
+          <div class="text-[11px] text-sky-200/90 border-t border-brand-800 pt-2 space-y-0.5 w-full">
             <div class="flex items-center justify-between gap-2">
               <span>Impianto / Sentinella:</span>
               <strong class="font-mono tabular-nums text-white">{{ plan().totalePuntiMinimiImpianto }} / {{ plan().totalePuntiSentinella }}</strong>
@@ -210,7 +210,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             <span class="font-bold uppercase tracking-wider text-stone-600">Composizione Visiva del Piano Attivo ({{ plan().totalePianificatiAttivi }} punti)</span>
             <div class="flex flex-wrap items-center gap-3">
               <span class="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                <span class="w-2.5 h-2.5 rounded-xs bg-slate-900 inline-block"></span>
+                <span class="w-2.5 h-2.5 rounded-xs bg-brand-900 inline-block"></span>
                 <span>Minimo obbligatorio: <strong class="font-mono">{{ plan().totaleMinimoNormativo }}</strong></span>
               </span>
               <span class="inline-flex items-center gap-1.5 font-semibold text-amber-900">
@@ -229,10 +229,10 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
               }
             </div>
           </div>
-          <div class="w-full h-2.5 rounded-full bg-stone-100 overflow-hidden flex">
+          <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
             @if (plan().totaleMinimoNormativo > 0) {
               <div
-                class="bg-slate-900 h-full transition-all duration-300"
+                class="bg-brand-900 h-full transition-all duration-300"
                 [style.width.%]="(plan().totaleMinimoNormativo / plan().totalePianificatiAttivi) * 100"
                 title="Minimo obbligatorio da fonte"
               ></div>
@@ -390,7 +390,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
         <!-- Matrice Operativa per Punto / Zona -->
         <div class="overflow-x-auto">
           <table class="w-full text-left divide-y divide-stone-200 text-xs min-w-[780px]">
-            <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[10px]">
+            <thead class="bg-brand-900 text-white font-bold uppercase text-[10px]">
               <tr>
                 <th class="px-4 py-2.5 w-72">Zona / Punti da Campionare</th>
                 <th class="px-3.5 py-2.5 w-52">Cosa Prelevare</th>
@@ -767,7 +767,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
 
         <div class="overflow-x-auto">
           <table class="w-full text-left divide-y divide-stone-200 text-xs min-w-[740px]">
-            <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[11px]">
+            <thead class="bg-brand-900 text-white font-bold uppercase text-[11px]">
               <tr>
                 <th class="px-3.5 py-2.5 w-24">Circuito</th>
                 <th class="px-3.5 py-2.5">Regola / Criterio Applicato</th>
@@ -827,7 +827,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             <button
               type="button"
               (click)="toggleAddCustomForm()"
-              class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-colors"
+              class="px-3 py-2 rounded-lg bg-brand-700 hover:bg-brand-600 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ showAddCustomForm() ? 'close' : 'add_location_alt' }}</mat-icon>
               <span>{{ showAddCustomForm() ? 'Chiudi Modulo' : 'Aggiungi Punto Tecnico' }}</span>
@@ -1053,7 +1053,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
         <!-- Tabella Completa 8 Colonne: ID, Sistema, Ubicazione, Motivo, Categoria/Ruolo, Fonte, Stato, Note Tecnico -->
         <div class="overflow-x-auto max-h-[36rem] overflow-y-auto">
           <table class="w-full text-left divide-y divide-stone-200 text-xs min-w-[1180px]">
-            <thead class="bg-stone-50 text-stone-600 font-bold uppercase text-[10px] sticky top-0 z-10 border-b border-stone-200">
+            <thead class="bg-brand-900 text-white font-bold uppercase text-[10px] sticky top-0 z-10 border-b border-brand-800">
               <tr>
                 <th class="px-3 py-2.5 w-24">ID</th>
                 <th class="px-3 py-2.5 w-40">Sistema</th>
@@ -1494,7 +1494,7 @@ export class SamplingCalculatorSection {
   planCategoryBadgeClass(cat: SamplingPlanCategory): string {
     switch (cat) {
       case 'minimo':
-        return 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-900 text-white whitespace-nowrap';
+        return 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-brand-900 text-white whitespace-nowrap';
       case 'raccomandato':
         return 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-100 text-amber-950 border border-amber-400 whitespace-nowrap';
       case 'aggiuntivo':
@@ -1505,7 +1505,7 @@ export class SamplingCalculatorSection {
   calculationLineRowClass(cat: SamplingPlanCategory): string {
     switch (cat) {
       case 'minimo':
-        return 'border-l-4 border-l-slate-900 bg-white hover:bg-stone-50/70 transition-colors';
+        return 'border-l-4 border-l-brand-900 bg-white hover:bg-slate-50/70 transition-colors';
       case 'raccomandato':
         return 'border-l-4 border-l-amber-500 bg-amber-50/30 hover:bg-amber-50/60 transition-colors';
       case 'aggiuntivo':
@@ -1519,7 +1519,7 @@ export class SamplingCalculatorSection {
     }
     switch (pt.categoriaPiano) {
       case 'minimo':
-        return 'align-top border-l-4 border-l-slate-900 bg-white hover:bg-stone-50/80 transition-colors';
+        return 'align-top border-l-4 border-l-brand-900 bg-white hover:bg-slate-50/80 transition-colors';
       case 'raccomandato':
         return 'align-top border-l-4 border-l-amber-500 bg-amber-50/25 hover:bg-amber-50/55 transition-colors';
       case 'aggiuntivo':
@@ -1616,14 +1616,14 @@ export class SamplingCalculatorSection {
 
   inputClass(): string {
     return this.effectiveConfig().usaParametriAutomatici
-      ? 'w-full px-2.5 py-1.5 bg-stone-100 border border-stone-200 rounded-lg text-xs font-mono tabular-nums text-stone-700 cursor-not-allowed'
-      : 'w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono tabular-nums text-stone-900 focus:border-slate-900 focus:outline-none';
+      ? 'w-full px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono tabular-nums text-slate-700 cursor-not-allowed'
+      : 'w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono tabular-nums text-slate-900 focus:border-brand-600 focus:outline-none';
   }
 
   filterBtnClass(filter: PointCategoryFilter): string {
     return this.categoryFilter() === filter
-      ? 'px-2.5 py-1 rounded-md bg-slate-900 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap'
-      : 'px-2.5 py-1 rounded-md bg-stone-100 text-stone-700 hover:bg-stone-200 font-medium cursor-pointer transition-colors shrink-0 whitespace-nowrap';
+      ? 'px-2.5 py-1 rounded-md bg-brand-800 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap'
+      : 'px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium cursor-pointer transition-colors shrink-0 whitespace-nowrap';
   }
 
   natureFilterBtnClass(filter: PlanNatureFilter): string {
@@ -1632,8 +1632,8 @@ export class SamplingCalculatorSection {
     switch (filter) {
       case 'minimo':
         return active
-          ? `${base} bg-slate-900 text-white font-bold border border-slate-900`
-          : `${base} bg-slate-100 text-slate-800 hover:bg-slate-200 font-semibold border border-slate-300`;
+          ? `${base} bg-brand-900 text-white font-bold border border-brand-900`
+          : `${base} bg-brand-50 text-brand-900 hover:bg-brand-100 font-semibold border border-brand-200`;
       case 'raccomandato':
         return active
           ? `${base} bg-amber-600 text-white font-bold border border-amber-700`
@@ -1648,14 +1648,14 @@ export class SamplingCalculatorSection {
           : `${base} bg-rose-50 text-rose-900 hover:bg-rose-100 font-semibold border border-rose-300`;
       default:
         return active
-          ? `${base} bg-slate-900 text-white font-bold border border-slate-900`
-          : `${base} bg-stone-100 text-stone-700 hover:bg-stone-200 font-medium border border-stone-200`;
+          ? `${base} bg-brand-800 text-white font-bold border border-brand-800`
+          : `${base} bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium border border-slate-200`;
     }
   }
 
   summaryFilterBtnClass(filter: SummaryRegimeFilter): string {
     return this.summaryRegimeFilter() === filter
-      ? 'px-2.5 py-1 rounded-md bg-slate-900 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap'
-      : 'px-2.5 py-1 rounded-md bg-stone-100 text-stone-700 hover:bg-stone-200 font-medium cursor-pointer transition-colors shrink-0 whitespace-nowrap';
+      ? 'px-2.5 py-1 rounded-md bg-brand-800 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap'
+      : 'px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium cursor-pointer transition-colors shrink-0 whitespace-nowrap';
   }
 }

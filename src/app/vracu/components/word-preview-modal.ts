@@ -10,7 +10,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
   template: `
     <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
-      <header class="shrink-0 bg-slate-900 border-b border-slate-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
+      <header class="shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300 shrink-0">
             <mat-icon>description</mat-icon>
@@ -99,15 +99,15 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
       </header>
 
       <!-- Chapter Quick-Navigation Strip (hidden on print) -->
-      <nav class="shrink-0 bg-slate-900/95 border-b border-slate-800 px-4 py-2 flex items-center gap-1.5 overflow-x-auto print:hidden">
-        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1 shrink-0">Capitoli:</span>
+      <nav class="shrink-0 bg-brand-900/95 border-b border-brand-800 px-4 py-2 flex items-center gap-1.5 overflow-x-auto print:hidden">
+        <span class="text-[11px] font-semibold text-sky-200/80 uppercase tracking-wider mr-1 shrink-0">Capitoli:</span>
         @for (nav of chapterLinks; track nav.id) {
           <button
             type="button"
             (click)="scrollToChapter(nav.id)"
             [class]="activeChapter() === nav.id
-              ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-sky-600 text-white shrink-0 cursor-pointer transition'
-              : 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 shrink-0 cursor-pointer transition'"
+              ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-sky-500 text-white shrink-0 cursor-pointer transition'
+              : 'px-2.5 py-1 rounded-md text-xs font-medium text-sky-100/80 hover:text-white hover:bg-brand-800 shrink-0 cursor-pointer transition'"
           >
             {{ nav.label }}
           </button>

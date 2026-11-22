@@ -14,19 +14,19 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
   imports: [MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="fixed inset-0 z-50 flex flex-col bg-stone-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
+    <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
-      <header class="flex-shrink-0 bg-stone-900 border-b border-stone-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
+      <header class="flex-shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-500/40 flex items-center justify-center text-blue-400">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-300">
             <mat-icon>menu_book</mat-icon>
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <span class="text-xs uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+              <span class="text-xs uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">
                 Anteprima Report Finale
               </span>
-              <span class="text-xs text-stone-400 hidden sm:inline">A4 Document Simulation</span>
+              <span class="text-xs text-sky-200/75 hidden sm:inline">A4 Document Simulation</span>
             </div>
             <h2 class="text-base sm:text-lg font-bold text-white tracking-tight truncate max-w-md">
               {{ vracuService.data().general.denominazione || 'Sopralluogo Tecnico VRACU' }}

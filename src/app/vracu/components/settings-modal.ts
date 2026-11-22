@@ -40,9 +40,9 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
     >
       <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] border border-slate-200 flex flex-col overflow-hidden">
         <!-- Modal Header -->
-        <div class="bg-slate-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+        <div class="bg-brand-950 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0 border-b border-brand-800">
           <div class="flex items-center gap-3 min-w-0">
-            <span class="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/35 text-blue-300 flex items-center justify-center shrink-0">
+            <span class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-300 flex items-center justify-center shrink-0">
               <mat-icon class="text-xl! leading-none!">tune</mat-icon>
             </span>
             <div class="min-w-0">
@@ -307,9 +307,9 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                     type="button"
                     (click)="vracuService.setAutoSaveInterval(sec)"
                     class="px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition"
-                    [class.bg-slate-900]="vracuService.autoSaveIntervalSec() === sec"
+                    [class.bg-brand-800]="vracuService.autoSaveIntervalSec() === sec"
                     [class.text-white]="vracuService.autoSaveIntervalSec() === sec"
-                    [class.border-slate-900]="vracuService.autoSaveIntervalSec() === sec"
+                    [class.border-brand-800]="vracuService.autoSaveIntervalSec() === sec"
                     [class.bg-white]="vracuService.autoSaveIntervalSec() !== sec"
                     [class.text-slate-700]="vracuService.autoSaveIntervalSec() !== sec"
                     [class.border-slate-300]="vracuService.autoSaveIntervalSec() !== sec"
@@ -345,7 +345,7 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
               <button
                 type="submit"
                 [disabled]="settingsForm.invalid"
-                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
+                class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
               >
                 <mat-icon class="text-sm! w-4! h-4! leading-none!">save</mat-icon>
                 <span>Salva Soglie</span>

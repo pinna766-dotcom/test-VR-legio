@@ -9,23 +9,23 @@ import { VracuManagementService } from '../management/vracu-management.service';
   imports: [MatIconModule],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
         
         <!-- Header -->
-        <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
+        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between border-b border-brand-800">
           <div class="flex items-center gap-3">
-            <span class="p-2 bg-blue-500/20 text-blue-400 rounded-lg">
+            <span class="p-2 bg-sky-500/20 text-sky-300 rounded-xl">
               <mat-icon class="leading-none!">folder_shared</mat-icon>
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight m-0">Archivio Fascicoli &amp; Sopralluoghi</h2>
-              <p class="text-xs text-slate-300 m-0">Gestione pratiche multi-struttura salvate in locale nel dispositivo</p>
+              <p class="text-xs text-sky-200/80 m-0">Gestione pratiche multi-struttura salvate in locale nel dispositivo</p>
             </div>
           </div>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Chiudi archivio"
           >
             <mat-icon>close</mat-icon>
@@ -33,12 +33,12 @@ import { VracuManagementService } from '../management/vracu-management.service';
         </div>
 
         <!-- Controls Toolbar -->
-        <div class="bg-slate-50 border-b border-stone-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="bg-slate-50 border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               (click)="createNew()"
-              class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              class="px-3 py-1.5 bg-brand-700 hover:bg-brand-600 text-white font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">add_circle</mat-icon>
               <span>Nuovo Sopralluogo</span>
@@ -148,13 +148,13 @@ import { VracuManagementService } from '../management/vracu-management.service';
           } @else {
             @for (survey of vracuService.archivedSurveys(); track survey.id) {
               <div
-                class="border rounded-xl p-4 transition-all hover:border-blue-300 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                class="border rounded-xl p-4 transition-all hover:border-brand-300 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 [class.bg-rose-50/40]="isSelected(survey.id)"
                 [class.border-rose-300]="isSelected(survey.id)"
-                [class.bg-blue-50/40]="!isSelected(survey.id) && isCurrentSurvey(survey.id)"
-                [class.border-blue-400]="!isSelected(survey.id) && isCurrentSurvey(survey.id)"
+                [class.bg-brand-50/50]="!isSelected(survey.id) && isCurrentSurvey(survey.id)"
+                [class.border-brand-400]="!isSelected(survey.id) && isCurrentSurvey(survey.id)"
                 [class.bg-white]="!isSelected(survey.id) && !isCurrentSurvey(survey.id)"
-                [class.border-stone-200]="!isSelected(survey.id) && !isCurrentSurvey(survey.id)"
+                [class.border-slate-200]="!isSelected(survey.id) && !isCurrentSurvey(survey.id)"
               >
                 <div class="flex items-start gap-3 flex-1 min-w-0">
                   <input
@@ -169,7 +169,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap mb-1">
                       @if (isCurrentSurvey(survey.id)) {
-                        <span class="px-2 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded-md tracking-wide uppercase">
+                        <span class="px-2 py-0.5 text-[10px] font-bold bg-brand-700 text-white rounded-md tracking-wide uppercase">
                           In Lavorazione
                         </span>
                       }
@@ -226,7 +226,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                     <button
                       type="button"
                       (click)="vracuService.switchArchivedSurvey(survey.id)"
-                      class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                      class="px-3 py-1.5 bg-brand-700 hover:bg-brand-600 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                     >
                       <mat-icon class="text-sm! w-4! h-4!">folder_open</mat-icon>
                       <span>Apri</span>
@@ -257,12 +257,12 @@ import { VracuManagementService } from '../management/vracu-management.service';
         </div>
 
         <!-- Footer -->
-        <div class="bg-slate-50 border-t border-stone-200 px-6 py-3 flex items-center justify-between text-xs text-stone-500">
+        <div class="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between text-xs text-slate-500">
           <span>Totale: {{ vracuService.archivedSurveys().length }} sopralluoghi salvati in locale</span>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg transition-colors cursor-pointer"
+            class="px-4 py-2 bg-brand-800 hover:bg-brand-700 text-white font-medium rounded-lg transition-colors cursor-pointer"
           >
             Chiudi
           </button>

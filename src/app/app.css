@@ -1,4 +1,4 @@
-/* VRACU Check List Sopralluogo - Variation 1: Professional Assessment Tool */
+/* VRACU Suite Pro — Component Visual System */
 html {
   scroll-behavior: smooth;
 }
@@ -22,63 +22,64 @@ html {
 }
 
 /* ==========================================================================
-   VARIATION 1: PROFESSIONAL ASSESSMENT TOOL DESIGN SYSTEM
+   VRACU SUITE PRO VISUAL SYSTEM
    ========================================================================== */
 
 .font-space-grotesk {
-  font-family: 'Space Grotesk', sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 .label-text {
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
-  letter-spacing: 0.15em;
-  font-weight: 700;
-  color: #6B7280;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  color: #64748b;
   display: block;
   margin-bottom: 0.25rem;
 }
 
 .section-card {
-  background: #FFFFFF;
-  border: 1px solid rgba(16, 21, 32, 0.08);
-  border-radius: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
   padding: 1.5rem;
   margin-bottom: 1.5rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
 }
 
 /* Buttons */
 .btn-pro {
-  background: #2563EB;
-  color: #FFFFFF;
+  background: #075985;
+  color: #ffffff;
   border: none;
-  padding: 0.6rem 1.25rem;
-  border-radius: 0.5rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 0.75rem;
   cursor: pointer;
-  font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.8rem;
   transition: all 0.18s;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.08);
 }
 
 .btn-pro:hover {
-  background: #1D4ED8;
+  background: #0369a1;
 }
 
 .btn-pro-secondary {
-  background: #FFFFFF;
-  color: #101520;
-  border: 1px solid #D1D5DB;
-  padding: 0.55rem 1rem;
-  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.75rem;
   cursor: pointer;
   font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.8rem;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.78rem;
   transition: all 0.18s;
   display: inline-flex;
   align-items: center;
@@ -86,20 +87,21 @@ html {
 }
 
 .btn-pro-secondary:hover {
-  background: #F9FAFB;
-  border-color: #9CA3AF;
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #051e30;
 }
 
 .btn-pro-danger {
-  background: #FEE2E2;
-  color: #991B1B;
-  border: 1px solid #FCA5A5;
-  padding: 0.55rem 1rem;
-  border-radius: 0.5rem;
+  background: #ffe4e6;
+  color: #9f1239;
+  border: 1px solid #fda4af;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.75rem;
   cursor: pointer;
   font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.8rem;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.78rem;
   transition: all 0.18s;
   display: inline-flex;
   align-items: center;
@@ -107,50 +109,36 @@ html {
 }
 
 .btn-pro-danger:hover {
-  background: #FCA5A5;
+  background: #fecdd3;
 }
 
 /* Nav Item in Sidebar */
 .nav-item-pro {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.6rem 0.85rem;
-  border-radius: 0.5rem;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.82rem;
-  color: #4B5563;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.75rem;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.75rem;
   font-weight: 500;
   transition: all 0.15s;
   cursor: pointer;
   text-align: left;
   width: 100%;
-  border-left: 3px solid transparent;
 }
 
-.nav-item-pro:hover {
-  background-color: #F3F4F6;
-  color: #101520;
-}
-
-.nav-item-pro.active {
-  background-color: #EFF6FF;
-  color: #2563EB;
-  font-weight: 600;
-  border-left-color: #2563EB;
-}
-
-/* Variation 1 Scoped Overrides */
+/* Scoped Form Controls */
 .variation1-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.no-pro-chrome),
 .variation1-wrapper textarea,
 .variation1-wrapper select {
-  background-color: #FFFFFF !important;
-  border: 1px solid #D1D5DB !important;
-  border-radius: 0.5rem !important;
-  color: #101520 !important;
-  font-family: 'Inter', sans-serif !important;
-  font-size: 0.875rem !important;
-  padding: 0.55rem 0.75rem !important;
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 0.75rem !important;
+  color: #1e293b !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: 0.85rem !important;
+  padding: 0.5rem 0.75rem !important;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -158,37 +146,37 @@ html {
 .variation1-wrapper textarea:focus,
 .variation1-wrapper select:focus {
   outline: none !important;
-  border-color: #2563EB !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.18) !important;
 }
 
 /* Risk Box ISTISAN */
 #istisan-risk-box {
-  background-color: #FFFFFF !important;
-  border-radius: 0.75rem !important;
+  background-color: #ffffff !important;
+  border-radius: 1rem !important;
   border-width: 1px !important;
   border-style: solid !important;
 }
 #istisan-risk-box.border-emerald-500 {
-  border-color: #10B981 !important;
-  background-color: #F0FDF4 !important;
+  border-color: #10b981 !important;
+  background-color: #ecfdf5 !important;
 }
 #istisan-risk-box.border-amber-500 {
-  border-color: #F59E0B !important;
-  background-color: #FFFBEB !important;
+  border-color: #f59e0b !important;
+  background-color: #fffbeb !important;
 }
 #istisan-risk-box.border-orange-500 {
-  border-color: #F97316 !important;
-  background-color: #FFF7ED !important;
+  border-color: #f97316 !important;
+  background-color: #fff7ed !important;
 }
 #istisan-risk-box.border-red-600,
 #istisan-risk-box.border-red-500 {
-  border-color: #DC2626 !important;
-  background-color: #FEF2F2 !important;
+  border-color: #e11d48 !important;
+  background-color: #fff1f2 !important;
 }
 #istisan-risk-box.border-slate-400 {
-  border-color: #94A3B8 !important;
-  background-color: #F8FAFC !important;
+  border-color: #94a3b8 !important;
+  background-color: #f8fafc !important;
 }
 
 /* Print Optimization */

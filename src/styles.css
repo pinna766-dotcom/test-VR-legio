@@ -1,98 +1,120 @@
-/* VRACU Check List Sopralluogo - Variation 1: Professional Assessment Tool */
+/* VRACU Suite Pro — Visual Design Tokens & Global Styles */
 @import url('https://fonts.googleapis.com/icon?family=Material+Icons');
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-brand-50: #f0f7ff;
+  --color-brand-100: #e0effe;
+  --color-brand-200: #bae0fd;
+  --color-brand-300: #7cc8fb;
+  --color-brand-500: #0284c7;
+  --color-brand-600: #0369a1;
+  --color-brand-700: #075985;
+  --color-brand-800: #0c4a6e;
+  --color-brand-900: #082f49;
+  --color-brand-950: #051e30;
+}
+
 :root {
-  --bg: #F4F4F7;
-  --ink: #101520;
-  --accent: #2563EB;
-  --accent-hover: #1d4ed8;
-  --panel: #FFFFFF;
-  --border-subtle: rgba(16, 21, 32, 0.08);
-  --border-card: #E5E7EB;
-  --border-input: #D1D5DB;
-  --text-muted: #6B7280;
-  --danger-bg: #FEE2E2;
-  --danger-text: #991B1B;
-  --danger-border: #FCA5A5;
+  --bg: #f1f5f9;
+  --ink: #1e293b;
+  --accent: #075985;
+  --accent-hover: #0369a1;
+  --panel: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-card: #e2e8f0;
+  --border-input: #cbd5e1;
+  --text-muted: #64748b;
+  --danger-bg: #ffe4e6;
+  --danger-text: #9f1239;
+  --danger-border: #fda4af;
 }
 
 body {
   background-color: var(--bg);
   color: var(--ink);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   margin: 0;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
 
 ::selection {
-  background: var(--accent);
-  color: #FFFFFF;
+  background: #bae0fd;
+  color: #082f49;
 }
 
 /* Typography */
 .font-space-grotesk {
-  font-family: 'Space Grotesk', sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 .font-mono-tech {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Variation 1 Core Elements */
+/* Core Elements */
 .label-text {
-  font-size: 0.7rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
-  letter-spacing: 0.15em;
-  font-weight: 700;
-  color: #6B7280;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  color: #64748b;
 }
 
 .section-card {
   background: var(--panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
   padding: 1.5rem;
   margin-bottom: 1.5rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+}
+
+.doc-paper {
+  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.15);
 }
 
 .btn-pro {
   background: var(--accent);
-  color: white;
+  color: #ffffff;
   border: none;
-  padding: 0.65rem 1.25rem;
-  border-radius: 0.5rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 0.75rem;
   cursor: pointer;
-  font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.85rem;
-  transition: opacity 0.2s, background-color 0.2s;
+  font-weight: 700;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.8rem;
+  transition: background-color 0.18s, box-shadow 0.18s, opacity 0.18s;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.08);
 }
 
 .btn-pro:hover {
-  opacity: 0.92;
   background-color: var(--accent-hover);
 }
 
-/* Custom Clean Scrollbar */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+/* Custom Slim Scrollbar */
+::-webkit-scrollbar,
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-::-webkit-scrollbar-track {
-  background: #F4F4F7;
+::-webkit-scrollbar-track,
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 4px;
+::-webkit-scrollbar-thumb,
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+::-webkit-scrollbar-thumb:hover,
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 /* Print Styles for Technical Report A4 (D.Lgs. 18/2023 & All. 12 LG 2015) */

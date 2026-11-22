@@ -18,17 +18,17 @@ import {
   template: `
     <div class="space-y-6">
       <!-- 1. Intestazione & Presenza Valvole Termostatiche / Miscelatori -->
-      <div class="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-4">
+      <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex items-start gap-3">
-            <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 rounded-xl bg-brand-900 text-white flex items-center justify-center shrink-0 shadow-sm">
               <mat-icon class="text-lg!">thermostat</mat-icon>
             </div>
             <div>
-              <div class="text-xs font-bold uppercase tracking-wider text-slate-900">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-brand-950">
                 Presenza e Verifica Manutenzione TMV / Miscelatori (Sez. 7 B10 · LG 2015 · UNI EN 1111/1287)
               </div>
-              <p class="text-[11px] text-stone-600 mt-0.5 max-w-3xl">
+              <p class="text-[11px] text-slate-600 mt-0.5 max-w-3xl">
                 I miscelatori termostatici generano acqua tiepida (38–43 °C) nell'intervallo ideale di proliferazione di <em>Legionella</em>: ogni non conformità manutentiva (tratto a valle &gt; 2 m, filtri intasati, trafilamento ritegno o test fail-safe assente) viene tracciata e sincronizzata come evidenza sull'evento Terminali (Nodo 5) in Sezione 6 per la valutazione motivata del tecnico.
               </p>
             </div>
@@ -123,28 +123,28 @@ import {
         </div>
 
         <!-- KPI 2: Matrice ISTISAN 22/32 -->
-        <div class="p-4 rounded-xl border border-slate-900 bg-slate-900 text-white flex flex-col justify-between gap-2">
-          <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-300 font-semibold">
+        <div class="p-4 rounded-xl border border-brand-900 bg-brand-900 text-white flex flex-col justify-between gap-2 shadow-sm">
+          <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-sky-200 font-semibold">
             <span>Matrice ISTISAN 22/32</span>
-            <mat-icon class="text-base! text-amber-400">analytics</mat-icon>
+            <mat-icon class="text-base! text-sky-400">analytics</mat-icon>
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <div>
               <span class="text-xl font-black font-mono tabular-nums">
                 {{ evaluation().noCount }} NO
               </span>
-              <span class="text-xs text-slate-300 ml-1">· {{ evaluation().criticalDevices }} crit.</span>
+              <span class="text-xs text-sky-200/90 ml-1">· {{ evaluation().criticalDevices }} crit.</span>
             </div>
             <div class="text-right">
               <div class="text-xs font-mono tabular-nums font-bold text-emerald-300">
                 R = {{ istisan().punteggioRischio !== null ? istisan().punteggioRischio + '/25' : 'Incompleto' }}
               </div>
-              <div class="text-[10px] text-slate-300">
+              <div class="text-[10px] text-sky-200/90">
                 P={{ istisan().probabilitaEffettiva ?? '—' }} × G={{ istisan().gravitaEffettiva ?? '—' }}
               </div>
             </div>
           </div>
-          <div class="text-[11px] text-slate-300 border-t border-slate-700 pt-2 flex items-center justify-between">
+          <div class="text-[11px] text-sky-200/90 border-t border-brand-800 pt-2 flex items-center justify-between">
             <span>Livello ISTISAN Live:</span>
             <strong class="font-mono tabular-nums text-white">{{ istisan().livelloRischio }}</strong>
           </div>
@@ -168,7 +168,7 @@ import {
             <button
               type="button"
               (click)="applyCorrelationToMatrix()"
-              class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1 transition-colors"
+              class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-brand-700 text-white hover:bg-brand-600 cursor-pointer inline-flex items-center gap-1 transition-colors"
             >
               <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">sync</mat-icon>
               <span>Sincronizza Evidenze Nodo 5</span>
@@ -259,7 +259,7 @@ import {
                 <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                   <div class="space-y-1 flex-1 min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[11px] font-bold shrink-0">
+                      <span class="px-2 py-0.5 rounded bg-brand-900 text-white font-mono text-[11px] font-bold shrink-0">
                         {{ item.code }}
                       </span>
                       <span class="text-xs sm:text-sm font-bold text-slate-900">
@@ -354,7 +354,7 @@ import {
             <button
               type="button"
               (click)="addDevice()"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer flex items-center gap-1.5 transition-colors shrink-0"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-700 hover:bg-brand-600 text-white cursor-pointer flex items-center gap-1.5 transition-colors shrink-0"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">add</mat-icon>
               <span>Aggiungi TMV / Miscelatore</span>
