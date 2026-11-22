@@ -20,6 +20,33 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
   legionellaCriticoUfcL: 100
 };
 
+/**
+ * Criteri normativi Piombo (Pb) secondo D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184),
+ * Allegato I, Parte B, come integrato e modificato dal D.Lgs. 102/2025.
+ * Valore parametrico transitorio: 10 µg/L fino al 12 gennaio 2036.
+ * Valore parametrico definitivo: 5 µg/L a decorrere dal 12 gennaio 2036.
+ */
+export const LEAD_NORMATIVE_CRITERIA = {
+  TRANSITIONAL_UNTIL_2036: {
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    versione: 'Regime transitorio (fino al 12/01/2036)',
+    periodoApplicabilita: 'Valore parametrico transitorio applicabile fino al 12 gennaio 2036; valore definitivo 5 µg/L dal 12 gennaio 2036',
+    valoreParametricoUgL: 10,
+    valoreTargetFuturoUgL: 5,
+    dataFineTransitorioIso: '2036-01-12',
+    etichettaLimite: '≤ 10 µg/L (transitorio fino al 12/01/2036)'
+  },
+  DEFINITIVE_FROM_2036: {
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    versione: 'Regime definitivo (dal 12/01/2036)',
+    periodoApplicabilita: 'Valore parametrico definitivo applicabile a decorrere dal 12 gennaio 2036',
+    valoreParametricoUgL: 5,
+    valoreTargetFuturoUgL: 5,
+    dataFineTransitorioIso: '2036-01-12',
+    etichettaLimite: '≤ 5 µg/L (definitivo dal 12/01/2036)'
+  }
+} as const;
+
 export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
   {
     id: 'CLASSE_A',

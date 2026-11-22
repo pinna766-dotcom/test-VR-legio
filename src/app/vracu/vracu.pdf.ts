@@ -4,13 +4,16 @@ import { VracuChecklistData } from './vracu.types';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
+  calculateLeadAssessment,
   calculatePlantRisk,
   calculateSamplingPointsPlan,
   evaluateAnalyticalResultsForSurvey,
+  evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
+  getDefaultLegionellaLimit,
   isUnverifiedState
 } from './vracu.logic';
 
@@ -829,18 +832,37 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.text(dimLines, margin, currentY);
   currentY += dimLines.length * 3.2 + 1.5;
 
+  const defaultLegLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    undefined,
+    data.structure?.legionellaMetodoLoDUfcL ?? null
+  );
+  const formatOutcomeLabel = (outcome: string): string => {
+    if (outcome === 'conforme') return 'CONFORME';
+    if (outcome === 'superamento') return 'SUPERAMENTO';
+    if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
+    return 'IN ATTESA';
+  };
+
   const legRows = data.legionellaRows
     .filter((r) => r.puntoPrelievo)
-    .map((r) => [
-      r.puntoPrelievo,
-      r.circuito || '—',
-      r.tipologiaPrelievo || '—',
-      r.tempPrelievo ? `${r.tempPrelievo} °C` : '—',
-      r.parametroRicercato || 'L_PNEUMOPHILA_SG1',
-      r.valoreRilevato || 'In analisi',
-      r.limiteRiferimento || '—',
-      r.esitoConformita || 'IN ATTESA'
-    ]);
+    .map((r) => {
+      const rowLimit = r.limiteRiferimento || defaultLegLimit;
+      const derivedEsito = evaluateSampleConformity(r.valoreRilevato || '', rowLimit, false, undefined, {
+        lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+      });
+      return [
+        r.puntoPrelievo,
+        r.circuito || '—',
+        r.tipologiaPrelievo || '—',
+        r.tempPrelievo ? `${r.tempPrelievo} °C` : '—',
+        r.parametroRicercato || 'L_PNEUMOPHILA_SG1',
+        r.valoreRilevato || 'In analisi',
+        rowLimit,
+        formatOutcomeLabel(derivedEsito)
+      ];
+    });
 
   autoTable(doc, {
     startY: currentY,
@@ -871,21 +893,81 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     const evParts = [
       `Validi: ${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}, Positivi: ${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%), Casi: ${ev.presenzaCasi}, Conferma: ${ev.confermaRisultato}.`,
       ev.esitoInterpretazione,
+      ev.valutazioneProvvisoria && ev.datiMancanti.length > 0
+        ? `VALUTAZIONE PROVVISORIA (${ev.statoValutazione}): ${ev.datiMancanti.join(' ')}`
+        : '',
       ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `VALUTAZIONE MANUALE: ${ev.motivoValutazioneManuale}` : '',
       ev.vascaDettaglio
         ? `Verifica: ${ev.vascaDettaglio.verificaMisureControllo.join(' ')} | Ricampionamento: ${ev.vascaDettaglio.necessitaRicampionamento.dettaglio} | Revisione VR: ${ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio} | Sospensione/Personale qualificato: ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}`
         : ev.azioniControllo.length > 0
           ? `Azioni: ${ev.azioniControllo.join(' ')}`
-          : ''
+          : '',
+      (ev.avvisiSogliaInterna?.length ?? 0) > 0
+        ? `AVVISI INTERNI GESTIONALI (Livello C — non modificano classificazione LG 2015): ${(ev.avvisiSogliaInterna || []).map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}.`
+        : ''
     ].filter(Boolean).join(' ');
     const evLines = doc.splitTextToSize(evParts, contentWidth);
     doc.text(evLines, margin, currentY);
     currentY += evLines.length * 3.1 + 2;
   }
 
+  // 8.8.B Campionamento Piombo (Pb) a primo getto (verifica temporale D.Lgs. 18/2023 - D.Lgs. 102/2025)
+  const populatedLeadRows = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
+  if (populatedLeadRows.length > 0) {
+    if (currentY > pageHeight - 45) {
+      doc.addPage();
+      currentY = 16;
+    }
+    const leadAssessment = calculateLeadAssessment(populatedLeadRows, {
+      referenceDate: data.general?.dataSopralluogo
+    });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(120, 53, 15);
+    doc.text(`8.8.B · Piombo (Pb) a primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`, margin, currentY);
+    currentY += 3.5;
+
+    const leadBody = populatedLeadRows.map((r) => {
+      const lim = r.limiteUgL || `${leadAssessment.criterioNormativo.valoreParametricoUgL} µg/L`;
+      const derivedPb = evaluateSampleConformity(r.valoreRilevatoUgL || '', lim, true, undefined, {
+        lod: r.metodoLoDUgL ?? null,
+        loq: r.metodoLoQUgL ?? null,
+        referenceDate: r.dataPrelievo || data.general?.dataSopralluogo
+      });
+      return [
+        r.puntoPrelievo || '—',
+        r.circuito || 'AFS',
+        r.tempoRistagnoOre || 'notturno',
+        r.valoreRilevatoUgL || 'In analisi',
+        lim,
+        formatOutcomeLabel(derivedPb),
+        r.noteAzioni || '—'
+      ];
+    });
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Punto di Prelievo (Pb)', 'Circuito', 'Ristagno', 'Valore (µg/L)', 'Limite', 'Esito', 'Note & Azioni']],
+      body: leadBody,
+      theme: 'grid',
+      styles: { fontSize: 6.2, cellPadding: 1.2 },
+      headStyles: { fillColor: [146, 64, 14], textColor: 255, fontStyle: 'bold', fontSize: 6.6 },
+      margin: { left: margin, right: margin }
+    });
+    currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+    if (leadAssessment.avvertenze.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(120, 53, 15);
+      const pbWarnLines = doc.splitTextToSize(`Avvertenze Piombo: ${leadAssessment.avvertenze.join(' ')}`, contentWidth);
+      doc.text(pbWarnLines, margin, currentY);
+      currentY += pbWarnLines.length * 3.0 + 2;
+    }
+  }
+
   // 8-ter Check-list TMV e Miscelatori
   const tmvEval = evaluateTmvMaintenance(data);
-  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  currentY += 3;
   if (currentY > pageHeight - 55) {
     doc.addPage();
     currentY = 16;

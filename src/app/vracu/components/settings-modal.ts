@@ -192,20 +192,24 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
             }
           </div>
 
-          <!-- Section 2: Legionella Concentration Thresholds -->
+          <!-- Section 2: Legionella Internal Alert Thresholds (Level C) -->
           <div class="space-y-3">
             <div class="flex items-center justify-between border-b border-slate-200 pb-2">
               <div class="flex items-center gap-2">
                 <mat-icon class="text-purple-600 text-lg!">science</mat-icon>
-                <h3 class="font-bold text-sm text-slate-900 m-0">Soglie Concentrazione Legionella (UFC/L)</h3>
+                <h3 class="font-bold text-sm text-slate-900 m-0">Soglie Interne di Allerta Legionella (UFC/L)</h3>
               </div>
-              <span class="text-[11px] text-slate-500 font-medium">Sez. 8.8 · Prevalenza lotto &amp; conformità campioni</span>
+              <span class="text-[11px] text-slate-500 font-medium">Livello C · Avvisi gestionali separati</span>
+            </div>
+
+            <div class="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl text-[11px] text-indigo-950 leading-relaxed">
+              <strong>Separazione normativa (Livelli A / B / C):</strong> queste soglie generano esclusivamente <em>avvisi interni di allerta gestionale</em> per il professionista. La modifica non altera i dati originali di laboratorio, né la classificazione delle Tabelle 6, 7, 8 e 11 LG 2015, i reparti critici (&lt; LoD), la prevalenza del lotto o i limiti normativi del Piombo (D.Lgs. 18/2023).
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div class="p-3.5 rounded-xl border border-purple-200/80 bg-purple-50/35 space-y-1.5">
                 <label for="threshold-legionella-ordinario" class="font-semibold text-slate-900 block">
-                  Soglia ordinaria strutture (UFC/L)
+                  Soglia interna di allerta — strutture ordinarie (UFC/L)
                 </label>
                 <div class="flex items-center gap-2">
                   <input
@@ -218,13 +222,13 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                   <span class="text-[11px] font-bold text-purple-800 shrink-0">UFC/L</span>
                 </div>
                 <p class="text-[11px] text-slate-500">
-                  Predefinito: &lt; {{ defaults.legionellaOrdinarioUfcL }} UFC/L (Tab. 6 / Tab. 11 standard).
+                  Predefinito: {{ defaults.legionellaOrdinarioUfcL }} UFC/L. Genera avviso interno gestionale senza modificare Tab. 6 / Tab. 11 LG 2015.
                 </p>
               </div>
 
               <div class="p-3.5 rounded-xl border border-fuchsia-200/80 bg-fuchsia-50/35 space-y-1.5">
                 <label for="threshold-legionella-critico" class="font-semibold text-slate-900 block">
-                  Soglia reparti critici / spa (UFC/L)
+                  Soglia interna di allerta — reparti critici / spa (UFC/L)
                 </label>
                 <div class="flex items-center gap-2">
                   <input
@@ -237,7 +241,7 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                   <span class="text-[11px] font-bold text-fuchsia-800 shrink-0">UFC/L</span>
                 </div>
                 <p class="text-[11px] text-slate-500">
-                  Predefinito: &lt; {{ defaults.legionellaCriticoUfcL }} UFC/L (Tab. 8, parto in acqua, immunodepressi).
+                  Predefinito: {{ defaults.legionellaCriticoUfcL }} UFC/L. Avviso interno gestionale (non sostituisce il criterio &lt; LoD né Tab. 8).
                 </p>
               </div>
             </div>
@@ -269,7 +273,7 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                 Applica subito e ricalcola i rilievi già presenti nel sopralluogo corrente
               </span>
               <span class="text-[11px] text-slate-600 block">
-                Aggiorna automaticamente gli esiti termici (Sez. 8.1 e 8.6), i limiti di riferimento dei campioni Legionella (Sez. 8.8) e gli hook su Sez. 5 e Sez. 7.
+                Aggiorna gli esiti termici (Sez. 8.1 e 8.6), gli hook su Sez. 5/7 e ricalcola gli avvisi interni di allerta (i criteri tecnici LG 2015 e i limiti normativi restano invariati).
               </span>
             </div>
           </label>

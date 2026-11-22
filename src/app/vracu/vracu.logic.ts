@@ -1,13 +1,7 @@
 import {
   AlertThresholdsPreferences,
-  AnalyticalCasesState,
-  AnalyticalConfirmationState,
-  AnalyticalEvaluationInput,
-  AnalyticalTableEvaluation,
-  AnalyticalTableId,
   ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
-  CriticalLodBandId,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
@@ -18,12 +12,9 @@ import {
   IstisanMatrixRiskLevel,
   IstisanRiskAssessment,
   IstisanRiskLevel,
-  LeadSamplingAssessment,
   LeadSamplingRow,
   LegionellaSamplingRow,
-  LotPrevalenceAssessment,
   MaterialBiocideCompatibilityItem,
-  MultiPlantAnalyticalEvaluation,
   NormativePriorityClass,
   PlantPresenceFourState,
   PriorityClass,
@@ -31,7 +22,6 @@ import {
   PriorityStructureSubtype,
   RecommendedSamplingPoint,
   RiskEvaluation,
-  SampleSystemScope,
   SamplingCalculationLine,
   SamplingCalculatorConfig,
   SamplingGlobalSummary,
@@ -41,11 +31,6 @@ import {
   SamplingRegime,
   SelectedCorrectiveAction,
   StructureIdentification,
-  Table11BandId,
-  Table6BandId,
-  Table7BandId,
-  Table8BandId,
-  Table8SeparatedActions,
   ThreeStageRiskNode,
   TmvAuditData,
   TmvChecklistItemState,
@@ -65,6 +50,64 @@ import {
   PRIORITY_STRUCTURE_SUBTYPES,
   VRACU_SCHEMA
 } from './vracu.constants';
+import {
+  calculateLeadAssessment,
+  classifyBandForReading,
+  evaluateLegionellaInternalAlerts,
+  evaluateSampleConformity,
+  getDefaultLegionellaLimit,
+  getInternalLegionellaAlertLimit,
+  parseAnalyticalReading,
+  parseLegionellaSampleReading,
+  parseStrictNumericLiteral,
+  parseThresholdConstraintFromLimitString,
+  resolveLeadNormativeCriterion
+} from './vracu.analytical';
+import {
+  calculateLotPrevalence,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateCriticalWardAndWaterBirth,
+  evaluateTable11,
+  evaluateTable6,
+  evaluateTable7,
+  evaluateTable8,
+  isHealthcareFacility,
+  normalizeAnalyticalTableId,
+  resolveApplicableAnalyticalTable,
+  resolveApplicableAnalyticalTableWithDiagnostics,
+  resolveCasesPresence,
+  resolveConfirmationState
+} from './vracu.analytical-tables';
+
+export type { ParseAnalyticalReadingOptions } from './vracu.analytical';
+export type { CalculateLotPrevalenceOptions } from './vracu.analytical-tables';
+export type { ParsedLegionellaSampleReading, ParsedAnalyticalReading } from './vracu.types';
+export {
+  calculateLeadAssessment,
+  calculateLotPrevalence,
+  classifyBandForReading,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateCriticalWardAndWaterBirth,
+  evaluateLegionellaInternalAlerts,
+  evaluateSampleConformity,
+  evaluateTable11,
+  evaluateTable6,
+  evaluateTable7,
+  evaluateTable8,
+  getDefaultLegionellaLimit,
+  getInternalLegionellaAlertLimit,
+  isHealthcareFacility,
+  normalizeAnalyticalTableId,
+  parseAnalyticalReading,
+  parseLegionellaSampleReading,
+  parseStrictNumericLiteral,
+  parseThresholdConstraintFromLimitString,
+  resolveApplicableAnalyticalTable,
+  resolveApplicableAnalyticalTableWithDiagnostics,
+  resolveCasesPresence,
+  resolveConfirmationState,
+  resolveLeadNormativeCriterion
+};
 
 function clampThresholdNum(val: unknown, fallback: number, min: number, max: number): number {
   const num = typeof val === 'number' ? val : Number(val);
@@ -576,11 +619,10 @@ export function calculateIstisanRisk(
   const hwLead = normalizeLeadPipeState(data.hotWater?.presenzaTubazioniPiombo);
   const leadPipesPresent = cwLead === 'accertata' || hwLead === 'accertata';
   const leadPipesSuspected = cwLead === 'sospetta' || hwLead === 'sospetta';
-  const leadSamplingExceeded = (data.leadRows || []).some(
-    (r) =>
-      r.esitoConformita === 'superamento' ||
-      evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true) === 'superamento'
-  );
+  const leadAssessment = calculateLeadAssessment(data.leadRows || [], {
+    referenceDate: data.general?.dataSopralluogo
+  });
+  const leadSamplingExceeded = leadAssessment.campioniSuperamento > 0;
 
   let totalFrNoPotabile = 0;
   for (const plant of VRACU_SCHEMA.section5) {
@@ -622,18 +664,30 @@ export function calculateIstisanRisk(
     t,
     data.structure?.legionellaMetodoLoDUfcL
   );
-  const legionellaRows = (data.legionellaRows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
+  const legionellaRows = (data.legionellaRows || []).filter(
+    (r) => (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') || (r.valoreRilevato && r.valoreRilevato.trim() !== '')
+  );
   const legionellaExceededCount = legionellaRows.filter((r) => {
-    const esito =
-      evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || defaultOrdLimit, false, t) ||
-      r.esitoConformita;
+    const esito = evaluateSampleConformity(
+      r.valoreRilevato || '',
+      r.limiteRiferimento || defaultOrdLimit,
+      false,
+      t,
+      { lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null }
+    );
     return esito === 'superamento';
   }).length;
   const multiPlantEval = evaluateAnalyticalResultsForSurvey(data, t);
   const mainAnalytical = multiPlantEval.valutazionePrincipale;
-  const hasAnalyticalPositive = legionellaExceededCount > 0 || mainAnalytical.numeroCampioniPositivi > 0;
+  const hasAnalyticalPositive =
+    legionellaExceededCount > 0 ||
+    mainAnalytical.numeroCampioniPositivi > 0 ||
+    mainAnalytical.numeroCampioniQualitativiPositivi > 0;
   if (hasAnalyticalPositive) {
-    const critPtsCount = Math.max(legionellaExceededCount, mainAnalytical.numeroCampioniPositivi);
+    const critPtsCount = Math.max(
+      legionellaExceededCount,
+      mainAnalytical.numeroCampioniPositivi + mainAnalytical.numeroCampioniQualitativiPositivi
+    );
     criticalPointsBio.push(
       mainAnalytical.severitaEsito === 'CRITICO' || mainAnalytical.severitaEsito === 'AZIONE_RICHIESTA'
         ? `NON CONFORMITÀ ANALITICA LEGIONELLA (${mainAnalytical.tabellaTitolo} — ${mainAnalytical.fasciaLabel}: ${critPtsCount}/${Math.max(1, mainAnalytical.numeroCampioniValidi)} punti positivi, ${mainAnalytical.percentualePositivita.toFixed(1)}%)`
@@ -1089,2097 +1143,9 @@ export function calculateIstisanRisk(
   };
 }
 
-export function normalizeAnalyticalTableId(raw?: string | null): AnalyticalTableId {
-  const clean = (raw || '').trim().toUpperCase();
-  if (clean === 'TABELLA_7') return 'TABELLA_7';
-  if (clean === 'TABELLA_8') return 'TABELLA_8';
-  if (clean === 'TABELLA_11') return 'TABELLA_11';
-  if (clean === 'LIMITE_100_UFCL' || clean === 'LIMITE_100_UFC' || clean === 'CRITICI_PARTO_ACQUA') {
-    return 'CRITICI_PARTO_ACQUA';
-  }
-  return 'TABELLA_6';
-}
-
-export function isHealthcareFacility(data?: Partial<VracuChecklistData> | null): boolean {
-  const s = data?.structure;
-  if (!s) return false;
-  return (
-    s.tipologia === 'nosocomiale' ||
-    s.sottotipoPrioritario === 'sanitaria_con_ricovero' ||
-    s.sottotipoPrioritario === 'sanitaria_senza_ricovero' ||
-    s.localiSanitariInImmobile === 'SI'
-  );
-}
-
-export function resolveCasesPresence(data?: Partial<VracuChecklistData> | null): AnalyticalCasesState {
-  const explicit = data?.structure?.legionellaCasiSegnalati;
-  if (explicit === 'SI' || explicit === 'NO' || explicit === 'NON_VERIFICATO') {
-    return explicit;
-  }
-  // Rilievo ispettivo Sez. 7 F6: "Non risultano casi di legionellosi associati alla struttura?"
-  // Risposta "NO" => risultano casi segnalati ('SI'); Risposta "SI" => nessun caso ('NO')
-  const f6 = data?.sez7Answers?.['F6']?.risposta;
-  if (f6 === 'NO') return 'SI';
-  if (f6 === 'SI') return 'NO';
-  return 'NON_VERIFICATO';
-}
-
-export function resolveConfirmationState(data?: Partial<VracuChecklistData> | null): AnalyticalConfirmationState {
-  const explicit = data?.structure?.legionellaConfermaEsito;
-  if (
-    explicit === 'primo_rilievo' ||
-    explicit === 'confermato' ||
-    explicit === 'non_confermato' ||
-    explicit === 'NON_SPECIFICATO'
-  ) {
-    return explicit;
-  }
-  return 'NON_SPECIFICATO';
-}
-
-export function resolveApplicableAnalyticalTable(
-  data?: Partial<VracuChecklistData> | null,
-  rowScope?: SampleSystemScope
-): AnalyticalTableId {
-  // Il parametro di riferimento dipende dalla TIPOLOGIA REALE DI IMPIANTO/STRUTTURA
-  // (LG 2015 Tab. 6, 7, 8, 11 ed esclusione reparti critici/parto in acqua),
-  // MAI esclusivamente dalla classe di priorità Allegato VIII dell'edificio.
-  if (rowScope === 'TORRE_EVAPORATIVA') return 'TABELLA_7';
-  if (rowScope === 'VASCA_IDROMASSAGGIO') return 'TABELLA_8';
-  if (rowScope === 'REPARTO_CRITICO_PARTO') return 'CRITICI_PARTO_ACQUA';
-  if (rowScope === 'IMPIANTO_IDRICO') {
-    return isHealthcareFacility(data) ? 'TABELLA_11' : 'TABELLA_6';
-  }
-
-  const s = data?.structure;
-  if (s?.tabellaRiferimento) {
-    return normalizeAnalyticalTableId(s.tabellaRiferimento);
-  }
-  if (isHealthcareFacility(data)) {
-    return 'TABELLA_11';
-  }
-  if (data?.coolingTowers?.presente === 'SI' && data.structure?.tipologia === 'industriale') {
-    return 'TABELLA_7';
-  }
-  if (data?.otherPlantsPresence?.vasche === 'presente' && data.structure?.tipologia === 'termale') {
-    return 'TABELLA_8';
-  }
-  return 'TABELLA_6';
-}
-
-export function getDefaultLegionellaLimit(
-  tabellaRiferimento: string,
-  repartiCritici?: string,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS,
-  metodoLoDUfcL?: number | null
-): string {
-  const t = sanitizeAlertThresholds(thresholds);
-  const normTable = normalizeAnalyticalTableId(tabellaRiferimento);
-
-  // Se l'utente ha personalizzato esplicitamente le soglie di allerta interne nelle Impostazioni,
-  // applica le soglie interne personalizzate.
-  if (!areAlertThresholdsDefault(t)) {
-    if (repartiCritici === 'SI' || normTable === 'CRITICI_PARTO_ACQUA' || normTable === 'TABELLA_8') {
-      return formatLegionellaLimitLabel(t.legionellaCriticoUfcL);
-    }
-    return formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
-  }
-
-  if (repartiCritici === 'SI' || normTable === 'CRITICI_PARTO_ACQUA') {
-    if (typeof metodoLoDUfcL === 'number' && Number.isFinite(metodoLoDUfcL) && metodoLoDUfcL > 0) {
-      return `< LoD (${Math.round(metodoLoDUfcL)} UFC/L)`;
-    }
-    return '< LoD (assenza; < 100 UFC/L)';
-  }
-  if (normTable === 'TABELLA_7') {
-    return '≤ 1.000 UFC/L';
-  }
-  if (normTable === 'TABELLA_8') {
-    return '≤ 100 UFC/L';
-  }
-  // Tabella 6 e Tabella 11: fascia base senza interventi di bonifica LG 2015 è "Sino a 100 UFC/L"
-  return '≤ 100 UFC/L';
-}
-
-interface ParsedThresholdConstraint {
-  operator: 'LT' | 'LTE';
-  value: number;
-  hasLod: boolean;
-}
-
-function parseThresholdConstraintFromLimitString(
-  limiteStr: string | undefined,
-  fallback: number,
-  isLead?: boolean
-): ParsedThresholdConstraint {
-  if (!limiteStr) {
-    return { operator: isLead ? 'LTE' : 'LT', value: fallback, hasLod: false };
-  }
-  const lower = limiteStr.toLowerCase();
-  const hasLod = lower.includes('lod');
-  const operator: 'LT' | 'LTE' = lower.includes('<=') || lower.includes('≤') || isLead ? 'LTE' : 'LT';
-
-  if (isLead) {
-    const lMatch = limiteStr.match(/(\d+[.,]?\d*)/);
-    return {
-      operator: 'LTE',
-      value: lMatch ? parseFloat(lMatch[1].replace(',', '.')) : fallback,
-      hasLod
-    };
-  }
-  const normalizedMatch = limiteStr.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-  if (!normalizedMatch) {
-    return { operator, value: fallback, hasLod };
-  }
-  const rawToken = normalizedMatch[1];
-  const cleaned = /^\d{1,3}(?:\.\d{3})+$/.test(rawToken)
-    ? rawToken.replace(/\./g, '')
-    : rawToken.replace(',', '.');
-  const parsed = parseFloat(cleaned);
-  return {
-    operator,
-    value: Number.isFinite(parsed) && parsed > 0 ? parsed : fallback,
-    hasLod
-  };
-}
-
-function parseNumericTokenUfc(rawToken: string): number {
-  const cleaned = /^\d{1,3}(?:\.\d{3})+$/.test(rawToken)
-    ? rawToken.replace(/\./g, '')
-    : rawToken.replace(',', '.');
-  return parseFloat(cleaned);
-}
-
-export function evaluateSampleConformity(
-  valore: string,
-  limiteStr?: string,
-  isLead?: boolean,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
-): 'conforme' | 'superamento' | 'in_attesa' | '' {
-  if (!valore || !valore.trim()) {
-    return '';
-  }
-  const t = sanitizeAlertThresholds(thresholds);
-  const v = valore.toLowerCase().trim();
-  if (
-    v === 'in attesa' ||
-    v === 'in analisi' ||
-    v === 'in corso' ||
-    v === 'ndr' ||
-    v === '—' ||
-    v === '-' ||
-    v.includes('non determinabil') ||
-    v.includes('in attesa')
-  ) {
-    return 'in_attesa';
-  }
-
-  if (
-    v.includes('assente') ||
-    v.includes('non rilevato') ||
-    v.includes('non rilevabile') ||
-    v.includes('negativo') ||
-    /\bn\.?\s*d\.?\b/.test(v) ||
-    v.includes('< lod') ||
-    v.includes('<lod') ||
-    v === '0' ||
-    v === '0,0' ||
-    v === '0.0'
-  ) {
-    return 'conforme';
-  }
-
-  if (
-    v.includes('superamento') ||
-    v.includes('non conforme') ||
-    v.includes('positiv') ||
-    v.includes('presente')
-  ) {
-    return 'superamento';
-  }
-
-  const fallback = isLead
-    ? 10
-    : areAlertThresholdsDefault(t)
-    ? 100
-    : t.legionellaOrdinarioUfcL;
-  const constraint = parseThresholdConstraintFromLimitString(limiteStr, fallback, isLead);
-
-  if (v.startsWith('<')) {
-    const numPart = v.replace(/^<=?|^≤/, '').trim();
-    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-    if (match) {
-      const valNum = parseNumericTokenUfc(match[1]);
-      if (constraint.hasLod && valNum > constraint.value) {
-        return 'in_attesa';
-      }
-      return valNum <= constraint.value ? 'conforme' : 'superamento';
-    }
-    return 'conforme';
-  }
-
-  if (v.startsWith('>')) {
-    const numPart = v.replace(/^>=?|^≥/, '').trim();
-    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-    if (match) {
-      const valNum = parseNumericTokenUfc(match[1]);
-      return valNum >= constraint.value ? 'superamento' : 'in_attesa';
-    }
-    return 'superamento';
-  }
-
-  const numMatch = v.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-  if (!numMatch) {
-    return '';
-  }
-
-  const num = parseNumericTokenUfc(numMatch[1]);
-  if (isLead) {
-    return num > constraint.value ? 'superamento' : 'conforme';
-  }
-
-  if (constraint.hasLod && !/\d/.test(limiteStr || '')) {
-    return num > 0 ? 'superamento' : 'conforme';
-  }
-
-  return constraint.operator === 'LTE'
-    ? num > constraint.value
-      ? 'superamento'
-      : 'conforme'
-    : num >= constraint.value
-    ? 'superamento'
-    : 'conforme';
-}
-
-export interface ParsedLegionellaSampleReading {
-  row: LegionellaSamplingRow;
-  status:
-    | 'EMPTY'
-    | 'IN_ATTESA'
-    | 'VALID_ND'
-    | 'VALID_LT'
-    | 'VALID_EXACT'
-    | 'VALID_GT'
-    | 'VALID_QUALITATIVE_POSITIVE';
-  numericValue: number | null;
-  upperBoundUfcL: number | null;
-  effectiveForBandUfcL: number | null;
-  rawNormalized: string;
-}
-
-export function parseLegionellaSampleReading(row: LegionellaSamplingRow): ParsedLegionellaSampleReading {
-  const raw = (row.valoreRilevato || '').trim();
-  const v = raw.toLowerCase();
-
-  if (!raw) {
-    if (row.esitoConformita === 'superamento') {
-      return {
-        row,
-        status: 'VALID_QUALITATIVE_POSITIVE',
-        numericValue: null,
-        upperBoundUfcL: null,
-        effectiveForBandUfcL: null,
-        rawNormalized: ''
-      };
-    }
-    if (row.esitoConformita === 'conforme') {
-      return {
-        row,
-        status: 'VALID_ND',
-        numericValue: 0,
-        upperBoundUfcL: 0,
-        effectiveForBandUfcL: 0,
-        rawNormalized: 'conforme'
-      };
-    }
-    return {
-      row,
-      status: row.esitoConformita === 'in_attesa' ? 'IN_ATTESA' : 'EMPTY',
-      numericValue: null,
-      upperBoundUfcL: null,
-      effectiveForBandUfcL: null,
-      rawNormalized: ''
-    };
-  }
-
-  if (
-    v === 'in attesa' ||
-    v === 'in analisi' ||
-    v === 'in corso' ||
-    v === 'ndr' ||
-    v === '—' ||
-    v === '-' ||
-    v.includes('non determinabil') ||
-    v.includes('in attesa')
-  ) {
-    return {
-      row,
-      status: 'IN_ATTESA',
-      numericValue: null,
-      upperBoundUfcL: null,
-      effectiveForBandUfcL: null,
-      rawNormalized: v
-    };
-  }
-
-  if (
-    v.includes('assente') ||
-    v.includes('non rilevato') ||
-    v.includes('non rilevabile') ||
-    v.includes('negativo') ||
-    /\bn\.?\s*d\.?\b/.test(v) ||
-    v.includes('< lod') ||
-    v.includes('<lod') ||
-    v === '0' ||
-    v === '0,0' ||
-    v === '0.0'
-  ) {
-    return {
-      row,
-      status: 'VALID_ND',
-      numericValue: 0,
-      upperBoundUfcL: 0,
-      effectiveForBandUfcL: 0,
-      rawNormalized: v
-    };
-  }
-
-  if (
-    v.includes('superamento') ||
-    v.includes('non conforme') ||
-    v.includes('positiv') ||
-    v.includes('presente')
-  ) {
-    return {
-      row,
-      status: 'VALID_QUALITATIVE_POSITIVE',
-      numericValue: null,
-      upperBoundUfcL: null,
-      effectiveForBandUfcL: null,
-      rawNormalized: v
-    };
-  }
-
-  if (v.startsWith('<') || v.startsWith('≤')) {
-    const numPart = v.replace(/^<=?|^≤/, '').trim();
-    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-    if (match) {
-      const val = parseNumericTokenUfc(match[1]);
-      if (Number.isFinite(val)) {
-        if (val <= 0) {
-          return {
-            row,
-            status: 'VALID_ND',
-            numericValue: 0,
-            upperBoundUfcL: 0,
-            effectiveForBandUfcL: 0,
-            rawNormalized: v
-          };
-        }
-        return {
-          row,
-          status: 'VALID_LT',
-          numericValue: null,
-          upperBoundUfcL: val,
-          effectiveForBandUfcL: val,
-          rawNormalized: v
-        };
-      }
-    }
-    return {
-      row,
-      status: 'VALID_ND',
-      numericValue: 0,
-      upperBoundUfcL: 0,
-      effectiveForBandUfcL: 0,
-      rawNormalized: v
-    };
-  }
-
-  if (v.startsWith('>') || v.startsWith('≥')) {
-    const isStrictGt = v.startsWith('>');
-    const numPart = v.replace(/^>=?|^≥/, '').trim();
-    const match = numPart.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-    if (match) {
-      const val = parseNumericTokenUfc(match[1]);
-      if (Number.isFinite(val)) {
-        return {
-          row,
-          status: isStrictGt ? 'VALID_GT' : 'VALID_EXACT',
-          numericValue: val,
-          upperBoundUfcL: null,
-          effectiveForBandUfcL: isStrictGt ? val + 1 : val,
-          rawNormalized: v
-        };
-      }
-    }
-  }
-
-  const numMatch = v.match(/(\d{1,3}(?:\.\d{3})+|\d+[.,]?\d*)/);
-  if (numMatch) {
-    const val = parseNumericTokenUfc(numMatch[1]);
-    if (Number.isFinite(val)) {
-      if (val <= 0) {
-        return {
-          row,
-          status: 'VALID_ND',
-          numericValue: 0,
-          upperBoundUfcL: 0,
-          effectiveForBandUfcL: 0,
-          rawNormalized: v
-        };
-      }
-      return {
-        row,
-        status: 'VALID_EXACT',
-        numericValue: val,
-        upperBoundUfcL: val,
-        effectiveForBandUfcL: val,
-        rawNormalized: v
-      };
-    }
-  }
-
-  return {
-    row,
-    status: row.esitoConformita === 'in_attesa' ? 'IN_ATTESA' : 'EMPTY',
-    numericValue: null,
-    upperBoundUfcL: null,
-    effectiveForBandUfcL: null,
-    rawNormalized: v
-  };
-}
-
-function normalizeCasesArg(val?: AnalyticalCasesState | boolean): AnalyticalCasesState {
-  if (val === true || val === 'SI') return 'SI';
-  if (val === false || val === 'NO') return 'NO';
-  return 'NON_VERIFICATO';
-}
-
-function normalizeConfirmationArg(val?: AnalyticalConfirmationState | boolean): AnalyticalConfirmationState {
-  if (val === true || val === 'confermato') return 'confermato';
-  if (val === false) return 'non_confermato';
-  if (
-    val === 'primo_rilievo' ||
-    val === 'non_confermato' ||
-    val === 'NON_SPECIFICATO'
-  ) {
-    return val;
-  }
-  return 'NON_SPECIFICATO';
-}
-
-function getActiveRows(rows: LegionellaSamplingRow[]): LegionellaSamplingRow[] {
-  return (rows || []).filter(
-    (r) =>
-      (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') ||
-      (r.valoreRilevato && r.valoreRilevato.trim() !== '')
-  );
-}
-
-/**
- * TABELLA 6 — Impianti idrici a rischio legionellosi (siti civili e industriali,
- * escluse strutture sanitarie, termali e impianti aeraulici).
- * Riferimento: Linee guida 7 maggio 2015, Pag. 36.
- */
-export function evaluateTable6(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
-  const tabellaTitolo = 'Tabella 6 — Impianti idrici a rischio legionellosi (siti civili e industriali)';
-  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 6, pag. 36';
-  const activeRows = getActiveRows(input.rows);
-  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
-  const conferma = normalizeConfirmationArg(input.confermaRisultato);
-
-  const parsed = activeRows.map(parseLegionellaSampleReading);
-  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
-  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
-
-  const validCount = valid.length;
-  if (validCount === 0) {
-    return {
-      tabellaApplicata: 'TABELLA_6',
-      tabellaTitolo,
-      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
-      fasciaLabel: 'Nessun risultato analitico valido disponibile',
-      concentrazioneMassimaRilevataUfcL: null,
-      numeroCampioniTotali: activeRows.length,
-      numeroCampioniValidi: 0,
-      numeroCampioniInAttesa: inAttesa.length,
-      numeroCampioniPositivi: 0,
-      percentualePositivita: 0,
-      presenzaCasi,
-      confermaRisultato: conferma,
-      sogliaPrevalenzaRiferimento: 20,
-      sogliaPrevalenzaSuperata: false,
-      richiedeValutazioneManuale: false,
-      esitoInterpretazione:
-        activeRows.length > 0
-          ? `Sono presenti ${activeRows.length} punti di prelievo in attesa di referto analitico valido.`
-          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 6.',
-      severitaEsito: 'IN_ATTESA',
-      azioniControllo: [],
-      raccomandazioniTecniche: [
-        'Mantenere la sorveglianza ordinaria delle temperature e dei flussaggi fino all\'acquisizione dei rapporti di prova.'
-      ],
-      avvertenze: [],
-      riferimentoNormativo: ref
-    };
-  }
-
-  let maxEffUfc: number | null = null;
-  let positivesCount = 0;
-  let hasQualitativeOnly = false;
-  const distribuzioneFasce: Record<Table6BandId, number> = {
-    SINO_100: 0,
-    TRA_101_1000: 0,
-    TRA_1001_10000: 0,
-    OLTRE_10000: 0,
-    NESSUN_CAMPIONE_VALIDO: 0
-  };
-
-  for (const p of valid) {
-    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
-      positivesCount++;
-      hasQualitativeOnly = true;
-      distribuzioneFasce.TRA_101_1000++;
-      continue;
-    }
-    if (p.status === 'VALID_ND') {
-      distribuzioneFasce.SINO_100++;
-      if (maxEffUfc === null) maxEffUfc = 0;
-      continue;
-    }
-    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
-      if (p.upperBoundUfcL <= 100) {
-        distribuzioneFasce.SINO_100++;
-      } else if (p.upperBoundUfcL <= 1000) {
-        distribuzioneFasce.TRA_101_1000++;
-        positivesCount++;
-      } else if (p.upperBoundUfcL <= 10000) {
-        distribuzioneFasce.TRA_1001_10000++;
-        positivesCount++;
-      } else {
-        distribuzioneFasce.OLTRE_10000++;
-        positivesCount++;
-      }
-      continue;
-    }
-    const val = p.effectiveForBandUfcL ?? 0;
-    if (maxEffUfc === null || val > maxEffUfc) {
-      maxEffUfc = val;
-    }
-    if (val <= 100) {
-      distribuzioneFasce.SINO_100++;
-    } else if (val <= 1000) {
-      distribuzioneFasce.TRA_101_1000++;
-      positivesCount++;
-    } else if (val <= 10000) {
-      distribuzioneFasce.TRA_1001_10000++;
-      positivesCount++;
-    } else {
-      distribuzioneFasce.OLTRE_10000++;
-      positivesCount++;
-    }
-  }
-
-  let fascia: Table6BandId = 'SINO_100';
-  let fasciaLabel = 'Fino a 100 UFC/L';
-  if (distribuzioneFasce.OLTRE_10000 > 0) {
-    fascia = 'OLTRE_10000';
-    fasciaLabel = 'Oltre 10.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
-    fascia = 'TRA_1001_10000';
-    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
-    fascia = 'TRA_101_1000';
-    fasciaLabel = 'Da 101 a 1.000 UFC/L';
-  }
-
-  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
-  // Confronto esatto senza arrotondamenti: positivi / validi vs 20/100 (1/5)
-  const exact20 = positivesCount * 5 === validCount;
-  const gt20 = positivesCount * 5 > validCount;
-  const lt20 = positivesCount * 5 < validCount;
-
-  const azioni: string[] = [];
-  const raccomandazioni: string[] = [];
-  const avvertenze: string[] = [];
-  let esitoInterpretazione = '';
-  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
-  let sogliaSuperata = false;
-  let richiedeValutazioneManuale = false;
-  let motivoValutazioneManuale: string | undefined;
-
-  if (inAttesa.length > 0) {
-    avvertenze.push(
-      `${inAttesa.length} campione/i su ${activeRows.length} risultano ancora in attesa di referto e sono esclusi dal denominatore di prevalenza (${validCount} campioni validi).`
-    );
-  }
-  if (hasQualitativeOnly) {
-    richiedeValutazioneManuale = true;
-    motivoValutazioneManuale =
-      'Almeno un campione riporta esito positivo qualitativo senza valore numerico in UFC/L: inserire la concentrazione quantitativa dal rapporto di prova per collocare con certezza la fascia Tabella 6.';
-    avvertenze.push(motivoValutazioneManuale);
-  }
-  if (
-    (distribuzioneFasce.TRA_101_1000 > 0 || distribuzioneFasce.TRA_1001_10000 > 0 || distribuzioneFasce.OLTRE_10000 > 0) &&
-    distribuzioneFasce.SINO_100 < validCount &&
-    fascia === 'TRA_1001_10000' &&
-    distribuzioneFasce.TRA_101_1000 > 0
-  ) {
-    avvertenze.push(
-      `Campioni distribuiti su più fasce (${distribuzioneFasce.TRA_1001_10000} in fascia 1.001–10.000 UFC/L e ${distribuzioneFasce.TRA_101_1000} in fascia 101–1.000 UFC/L): la percentuale complessiva di positività (${perc}%) considera tutti i campioni > 100 UFC/L; il valutatore può verificare separatamente la quota nella sola fascia 1.001–10.000 UFC/L.`
-    );
-  }
-
-  if (conferma === 'non_confermato' && fascia !== 'SINO_100') {
-    avvertenze.push(
-      'Il tecnico ha segnalato "Risultato non confermato al ricampionamento": verificare la continuità delle misure preventive ordinarie e programmare controllo periodico.'
-    );
-  }
-
-  if (fascia === 'SINO_100') {
-    if (presenzaCasi === 'SI') {
-      severita = 'ATTENZIONE';
-      esitoInterpretazione =
-        'Concentrazioni fino a 100 UFC/L ma in presenza di almeno un caso clinico segnalato: attivare approfondimento epidemiologico/ambientale e verifica mirata dei punti associati al caso.';
-      azioni.push(
-        'Eseguire verifica epidemiologica e ricampionamento mirato sui punti d\'uso esposti al caso segnalato.',
-        'Valutare la revisione della valutazione del rischio alla luce della segnalazione clinica.'
-      );
-    } else {
-      severita = 'CONFORME';
-      esitoInterpretazione =
-        'Concentrazioni fino a 100 UFC/L in assenza di casi: non è richiesto alcun intervento specifico di bonifica.';
-      raccomandazioni.push(
-        'Proseguire le normali procedure di controllo, monitoraggio termico (ACS ≥ 50 °C, AFS ≤ 20 °C) e flussaggio ordinario.'
-      );
-    }
-  } else if (fascia === 'TRA_101_1000') {
-    if (presenzaCasi === 'SI') {
-      severita = conferma === 'non_confermato' ? 'ATTENZIONE' : 'AZIONE_RICHIESTA';
-      esitoInterpretazione =
-        'Fascia 101–1.000 UFC/L in presenza di casi segnalati: ripetere il campionamento per conferma; se il risultato è confermato, eseguire revisione della valutazione del rischio e applicare idonee misure di controllo.';
-      if (conferma === 'primo_rilievo' || conferma === 'NON_SPECIFICATO') {
-        azioni.push(
-          'Ripetere immediatamente il campionamento nei punti positivi e nei terminali correlati al caso per conferma analitica.',
-          'Se la positività viene confermata, procedere alla revisione della valutazione del rischio e agli interventi correttivi/disinfezione tramite personale qualificato.'
-        );
-      } else if (conferma === 'confermato') {
-        azioni.push(
-          'Risultato confermato in presenza di casi: procedere alla revisione della valutazione del rischio.',
-          'Applicare idonee misure di controllo e bonifica dell\'impianto idrico tramite personale tecnico qualificato e ripetere i controlli post-intervento.'
-        );
-      } else {
-        azioni.push('Mantenere sorveglianza rafforzata a seguito di mancata conferma al ricampionamento, documentando l\'indagine sul caso.');
-      }
-    } else {
-      severita = 'ATTENZIONE';
-      if (presenzaCasi === 'NON_VERIFICATO') {
-        richiedeValutazioneManuale = true;
-        motivoValutazioneManuale =
-          motivoValutazioneManuale ||
-          'Fascia 101–1.000 UFC/L con stato "Presenza casi" non verificato: verificare in Sezione 7 (F6) o 8.8 se risultano casi clinici associati.';
-        avvertenze.push(motivoValutazioneManuale);
-      }
-      esitoInterpretazione =
-        'Fascia 101–1.000 UFC/L in assenza di casi: verificare se il risultato viene confermato da successive analisi e controllare le misure preventive di routine; in assenza di casi e criticità non è richiesta disinfezione sistematica immediata.';
-      azioni.push(
-        conferma === 'confermato'
-          ? 'Positività confermata tra 101 e 1.000 UFC/L in assenza di casi: verificare condizioni termiche, flussaggi e stato dei terminali ed eseguire un riesame della valutazione del rischio qualora la colonizzazione persista.'
-          : 'Programmare campionamento di conferma nei punti risultati positivi secondo la frequenza di sorveglianza.'
-      );
-      raccomandazioni.push(
-        'Verificare il rispetto delle temperature di esercizio (accumulo ACS ≥ 60 °C, erogazione/ricircolo ≥ 50 °C, AFS ≤ 20 °C), decalcificare i terminali ed eliminare eventuali ristagni.'
-      );
-    }
-  } else if (fascia === 'TRA_1001_10000') {
-    if (presenzaCasi === 'SI') {
-      severita = 'CRITICO';
-      sogliaSuperata = true;
-      esitoInterpretazione =
-        'Fascia 1.001–10.000 UFC/L in presenza di almeno un caso: è necessaria la disinfezione dell\'impianto, la revisione della valutazione del rischio e il controllo analitico di verifica.';
-      azioni.push(
-        'Attivare senza ritardo la disinfezione dell\'impianto idrico tramite personale qualificato.',
-        'Eseguire la revisione della valutazione del rischio (DVR Legionella / PSA) per individuare le cause della contaminazione.',
-        'Ripetere i campionamenti post-intervento per verificare l\'efficacia delle misure adottate.'
-      );
-    } else {
-      if (presenzaCasi === 'NON_VERIFICATO') {
-        richiedeValutazioneManuale = true;
-        motivoValutazioneManuale =
-          motivoValutazioneManuale ||
-          'Fascia 1.001–10.000 UFC/L con stato "Presenza casi" non verificato: Tabella 6 differenzia le azioni in base all\'assenza o presenza di casi.';
-        avvertenze.push(motivoValutazioneManuale);
-      }
-
-      if (exact20) {
-        richiedeValutazioneManuale = true;
-        severita = 'VALUTAZIONE_MANUALE';
-        motivoValutazioneManuale =
-          `Prevalenza esattamente pari al 20% (${positivesCount}/${validCount} campioni positivi) in fascia 1.001–10.000 UFC/L: la Tabella 6 LG 2015 distingue esclusivamente "< 20%" e "> 20%" e non classifica automaticamente la parità esatta al 20%. È richiesta valutazione tecnica del professionista.`;
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L (assenza di casi) con prevalenza esattamente pari al 20% (${positivesCount}/${validCount}): caso di confine che richiede valutazione manuale del professionista.`;
-        azioni.push(
-          'Valutazione manuale richiesta: stabilire se applicare in via cautelativa la disinfezione estesa dell\'impianto (> 20%) o il ricampionamento di conferma sui punti positivi (< 20%) con immediata revisione della valutazione del rischio.',
-          'Controllare le misure termiche, lo stato dei terminali e programmare campionamento di verifica.'
-        );
-      } else if (gt20) {
-        sogliaSuperata = true;
-        severita = 'CRITICO';
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L in assenza di casi con oltre il 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): è necessaria la disinfezione dell'impianto e la revisione della valutazione del rischio.`;
-        azioni.push(
-          'Eseguire la disinfezione dell\'impianto tramite personale tecnico qualificato.',
-          'Effettuare la revisione completa della valutazione del rischio e delle misure di controllo in atto.',
-          'Ripetere il campionamento a controllo dell\'efficacia degli interventi.'
-        );
-      } else if (lt20) {
-        severita = 'AZIONE_RICHIESTA';
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L in assenza di casi con meno del 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento almeno nei punti positivi; se confermato, eseguire revisione della valutazione del rischio e attuare le necessarie misure di controllo.`;
-        if (conferma === 'confermato') {
-          azioni.push(
-            'Risultato confermato su meno del 20% dei campioni: eseguire la revisione della valutazione del rischio per individuare le necessarie misure di controllo.',
-            'Applicare interventi correttivi mirati sui circuiti/terminali interessati (eventuale disinfezione mirata tramite personale qualificato) e ripetere il controllo analitico.'
-          );
-        } else {
-          azioni.push(
-            'Ripetere il campionamento almeno nei punti risultati positivi per confermare o escludere il risultato.',
-            'Qualora il risultato sia confermato, procedere alla revisione della valutazione del rischio e all\'applicazione delle necessarie misure di controllo.'
-          );
-        }
-      }
-    }
-  } else {
-    // OLTRE_10000
-    sogliaSuperata = true;
-    severita = 'CRITICO';
-    esitoInterpretazione =
-      'Concentrazione superiore a 10.000 UFC/L (sia in assenza che in presenza di casi): è necessaria la disinfezione immediata dell\'impianto e la revisione della valutazione del rischio.';
-    azioni.push(
-      'Eseguire immediatamente la disinfezione dell\'impianto e il risanamento/sostituzione dei terminali contaminati tramite personale qualificato.',
-      'Effettuare la revisione urgente della valutazione del rischio e individuare le cause strutturali/gestionali.',
-      'Ripetere il campionamento di controllo dopo la bonifica per verificare il rientro dei valori.'
-    );
-  }
-
-  return {
-    tabellaApplicata: 'TABELLA_6',
-    tabellaTitolo,
-    fasciaConcentrazione: fascia,
-    fasciaLabel,
-    concentrazioneMassimaRilevataUfcL: maxEffUfc,
-    numeroCampioniTotali: activeRows.length,
-    numeroCampioniValidi: validCount,
-    numeroCampioniInAttesa: inAttesa.length,
-    numeroCampioniPositivi: positivesCount,
-    percentualePositivita: perc,
-    presenzaCasi,
-    confermaRisultato: conferma,
-    sogliaPrevalenzaRiferimento: 20,
-    sogliaPrevalenzaSuperata: sogliaSuperata,
-    paritaEsattaSogliaPrevalenza: fascia === 'TRA_1001_10000' && presenzaCasi !== 'SI' ? exact20 : false,
-    richiedeValutazioneManuale,
-    motivoValutazioneManuale,
-    esitoInterpretazione,
-    severitaEsito: severita,
-    azioniControllo: azioni,
-    raccomandazioniTecniche: raccomandazioni,
-    avvertenze,
-    riferimentoNormativo: ref,
-    distribuzioneFasce
-  };
-}
-
-/**
- * TABELLA 7 — Torri evaporative e condensatori evaporativi.
- * Riferimento: Linee guida 7 maggio 2015, Pag. 37.
- * Le indicazioni gestionali e di disinfezione sono espresse esclusivamente come indicazioni
- * per personale qualificato, senza ricette, dosaggi o procedure chimiche operative.
- */
-export function evaluateTable7(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
-  const tabellaTitolo = 'Tabella 7 — Torri evaporative e condensatori evaporativi';
-  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 7, pag. 37';
-  const activeRows = getActiveRows(input.rows);
-  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
-  const conferma = normalizeConfirmationArg(input.confermaRisultato);
-
-  const parsed = activeRows.map(parseLegionellaSampleReading);
-  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
-  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
-
-  const validCount = valid.length;
-  if (validCount === 0) {
-    return {
-      tabellaApplicata: 'TABELLA_7',
-      tabellaTitolo,
-      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
-      fasciaLabel: 'Nessun risultato analitico valido disponibile',
-      concentrazioneMassimaRilevataUfcL: null,
-      numeroCampioniTotali: activeRows.length,
-      numeroCampioniValidi: 0,
-      numeroCampioniInAttesa: inAttesa.length,
-      numeroCampioniPositivi: 0,
-      percentualePositivita: 0,
-      presenzaCasi,
-      confermaRisultato: conferma,
-      sogliaPrevalenzaSuperata: false,
-      richiedeValutazioneManuale: false,
-      esitoInterpretazione:
-        activeRows.length > 0
-          ? `Sono presenti ${activeRows.length} campioni su torri evaporative/condensatori in attesa di esito valido.`
-          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 7.',
-      severitaEsito: 'IN_ATTESA',
-      azioniControllo: [],
-      raccomandazioniTecniche: [
-        'Proseguire i controlli ordinari su trattamento biocida, anti-corrosione/antincrostante e registro manutenzione tramite personale qualificato.'
-      ],
-      avvertenze: [],
-      riferimentoNormativo: ref
-    };
-  }
-
-  let maxEffUfc: number | null = null;
-  let above1000Count = 0;
-  let hasQualitativeOnly = false;
-  const distribuzioneFasce: Record<Table7BandId, number> = {
-    SINO_1000: 0,
-    TRA_1001_10000: 0,
-    TRA_10001_100000: 0,
-    OLTRE_100000: 0,
-    NESSUN_CAMPIONE_VALIDO: 0
-  };
-
-  for (const p of valid) {
-    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
-      above1000Count++;
-      hasQualitativeOnly = true;
-      distribuzioneFasce.TRA_1001_10000++;
-      continue;
-    }
-    if (p.status === 'VALID_ND') {
-      distribuzioneFasce.SINO_1000++;
-      if (maxEffUfc === null) maxEffUfc = 0;
-      continue;
-    }
-    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
-      if (p.upperBoundUfcL <= 1000) {
-        distribuzioneFasce.SINO_1000++;
-      } else if (p.upperBoundUfcL <= 10000) {
-        distribuzioneFasce.TRA_1001_10000++;
-        above1000Count++;
-      } else if (p.upperBoundUfcL <= 100000) {
-        distribuzioneFasce.TRA_10001_100000++;
-        above1000Count++;
-      } else {
-        distribuzioneFasce.OLTRE_100000++;
-        above1000Count++;
-      }
-      continue;
-    }
-    const val = p.effectiveForBandUfcL ?? 0;
-    if (maxEffUfc === null || val > maxEffUfc) {
-      maxEffUfc = val;
-    }
-    if (val <= 1000) {
-      distribuzioneFasce.SINO_1000++;
-    } else if (val <= 10000) {
-      distribuzioneFasce.TRA_1001_10000++;
-      above1000Count++;
-    } else if (val <= 100000) {
-      distribuzioneFasce.TRA_10001_100000++;
-      above1000Count++;
-    } else {
-      distribuzioneFasce.OLTRE_100000++;
-      above1000Count++;
-    }
-  }
-
-  let fascia: Table7BandId = 'SINO_1000';
-  let fasciaLabel = 'Fino a 1.000 UFC/L';
-  if (distribuzioneFasce.OLTRE_100000 > 0) {
-    fascia = 'OLTRE_100000';
-    fasciaLabel = 'Oltre 100.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_10001_100000 > 0) {
-    fascia = 'TRA_10001_100000';
-    fasciaLabel = 'Da oltre 10.000 fino a 100.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
-    fascia = 'TRA_1001_10000';
-    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
-  }
-
-  const perc = Math.round((above1000Count / validCount) * 1000) / 10;
-  const azioni: string[] = [];
-  const raccomandazioni: string[] = [];
-  const avvertenze: string[] = [];
-  let esitoInterpretazione = '';
-  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
-  let sogliaSuperata = false;
-  const richiedeValutazioneManuale = hasQualitativeOnly;
-  const motivoValutazioneManuale: string | undefined = hasQualitativeOnly
-    ? 'Almeno un campione da torre evaporativa riporta esito positivo qualitativo senza valore numerico in UFC/L: inserire il valore quantitativo per applicare la fascia corretta di Tabella 7.'
-    : undefined;
-
-  if (inAttesa.length > 0) {
-    avvertenze.push(`${inAttesa.length} campione/i in attesa di esito.`);
-  }
-  if (motivoValutazioneManuale) {
-    avvertenze.push(motivoValutazioneManuale);
-  }
-  if (presenzaCasi === 'SI') {
-    avvertenze.push(
-      'Segnalata presenza di casi clinici: coordinare con l\'Autorità Sanitaria competente la valutazione epidemiologica dell\'area di ricaduta dell\'aerosol della torre/condensatore.'
-    );
-  }
-
-  if (fascia === 'SINO_1000') {
-    severita = 'CONFORME';
-    esitoInterpretazione =
-      'Concentrazione fino a 1.000 UFC/L: sistema sotto controllo secondo Tabella 7 LG 2015.';
-    raccomandazioni.push(
-      'Proseguire il normale programma di manutenzione ordinaria, controllo dei parametri chimico-fisici e gestione del programma di trattamento affidato a personale qualificato.'
-    );
-  } else if (fascia === 'TRA_1001_10000') {
-    sogliaSuperata = true;
-    severita = 'ATTENZIONE';
-    esitoInterpretazione =
-      'Fascia 1.001–10.000 UFC/L (Tabella 7): effettuare il ricampionamento dell\'acqua e la verifica delle procedure di manutenzione e trattamento dell\'impianto tramite personale qualificato.';
-    azioni.push(
-      'Ripetere il campionamento dell\'acqua della torre/condensatore per verifica di conferma.',
-      'Verificare il programma di gestione, lo stato dei separatori di gocce, la pulizia meccanica e il funzionamento del trattamento tramite personale qualificato.',
-      'Se la carica persiste nella fascia al ricampionamento, eseguire revisione della valutazione del rischio e adeguamento delle misure di controllo mediante personale qualificato.'
-    );
-  } else if (fascia === 'TRA_10001_100000') {
-    sogliaSuperata = true;
-    severita = 'AZIONE_RICHIESTA';
-    esitoInterpretazione =
-      'Fascia > 10.000–100.000 UFC/L (Tabella 7): effettuare ricampionamento immediato di conferma, revisione della valutazione del rischio e interventi correttivi/sanificazione tramite personale qualificato.';
-    azioni.push(
-      'Eseguire ricampionamento immediato di conferma e verifica approfondita dell\'efficacia del sistema di controllo e trattamento.',
-      'Affidare a personale qualificato l\'intervento di disinfezione/sanificazione della torre o del condensatore evaporativo e la verifica delle procedure gestionali.',
-      'Procedere alla revisione della valutazione del rischio dell\'impianto e ripetere il controllo analitico al termine dell\'intervento.'
-    );
-  } else {
-    // OLTRE_100000
-    sogliaSuperata = true;
-    severita = 'CRITICO';
-    esitoInterpretazione =
-      'Concentrazione oltre 100.000 UFC/L (Tabella 7): fermo immediato dell\'impianto, pulizia e disinfezione straordinaria affidate a personale qualificato e revisione della valutazione del rischio; riavvio consentito solo al ripristino con esito < 1.000 UFC/L.';
-    azioni.push(
-      'Disporre l\'arresto immediato dell\'impianto (fermo ventilatori e sospensione della dispersione di aerosol).',
-      'Affidare a personale qualificato la pulizia meccanica e la disinfezione straordinaria della torre/condensatore, senza applicazione di procedure improvvisate.',
-      'Eseguire la revisione completa della valutazione del rischio e del programma di controllo.',
-      'Ripristinare l\'esercizio solo al raggiungimento di risultati analitici < 1.000 UFC/L, eseguendo successivamente controlli a 48 ore, 1 mese, 3 mesi e 6 mesi.'
-    );
-  }
-
-  return {
-    tabellaApplicata: 'TABELLA_7',
-    tabellaTitolo,
-    fasciaConcentrazione: fascia,
-    fasciaLabel,
-    concentrazioneMassimaRilevataUfcL: maxEffUfc,
-    numeroCampioniTotali: activeRows.length,
-    numeroCampioniValidi: validCount,
-    numeroCampioniInAttesa: inAttesa.length,
-    numeroCampioniPositivi: above1000Count,
-    percentualePositivita: perc,
-    presenzaCasi,
-    confermaRisultato: conferma,
-    sogliaPrevalenzaSuperata: sogliaSuperata,
-    richiedeValutazioneManuale,
-    motivoValutazioneManuale,
-    esitoInterpretazione,
-    severitaEsito: severita,
-    azioniControllo: azioni,
-    raccomandazioniTecniche: raccomandazioni,
-    avvertenze,
-    riferimentoNormativo: ref,
-    distribuzioneFasce
-  };
-}
-
-/**
- * TABELLA 8 — Vasche per idromassaggio.
- * Riferimento: Linee guida 7 maggio 2015, Pag. 39.
- * Separa esplicitamente: verifica misure di controllo, ricampionamento,
- * revisione valutazione, sospensione utilizzo e gestione da personale qualificato.
- * Non inserisce dosaggi, concentrazioni operative o sequenze di trattamento chimico.
- */
-export function evaluateTable8(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
-  const tabellaTitolo = 'Tabella 8 — Vasche per idromassaggio';
-  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 8, pag. 39';
-  const activeRows = getActiveRows(input.rows);
-  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
-  const conferma = normalizeConfirmationArg(input.confermaRisultato);
-
-  const parsed = activeRows.map(parseLegionellaSampleReading);
-  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
-  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
-
-  const validCount = valid.length;
-  if (validCount === 0) {
-    const emptyDettaglio: Table8SeparatedActions = {
-      verificaMisureControllo: [
-        'Mantenere il programma ordinario di verifica filtrazione, ricambio idrico e controllo dei parametri da parte di personale qualificato.'
-      ],
-      necessitaRicampionamento: {
-        richiesto: false,
-        dettaglio: 'In attesa dei rapporti di prova analitici per valutare la necessità di ricampionamento.'
-      },
-      necessitaRevisioneValutazione: {
-        richiesto: false,
-        dettaglio: 'Da determinare ad acquisizione dei risultati.'
-      },
-      sospensioneUtilizzoGestioneQualificata: {
-        richiestaSospensioneImmediata: false,
-        dettaglio: 'Verificare l\'idoneità all\'esercizio in base alle verifiche manutentive e igienico-sanitarie in attesa dei referti.'
-      }
-    };
-    return {
-      tabellaApplicata: 'TABELLA_8',
-      tabellaTitolo,
-      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
-      fasciaLabel: 'Nessun risultato analitico valido disponibile',
-      concentrazioneMassimaRilevataUfcL: null,
-      numeroCampioniTotali: activeRows.length,
-      numeroCampioniValidi: 0,
-      numeroCampioniInAttesa: inAttesa.length,
-      numeroCampioniPositivi: 0,
-      percentualePositivita: 0,
-      presenzaCasi,
-      confermaRisultato: conferma,
-      sogliaPrevalenzaSuperata: false,
-      richiedeValutazioneManuale: false,
-      esitoInterpretazione:
-        activeRows.length > 0
-          ? `Sono presenti ${activeRows.length} campioni per vasca idromassaggio in attesa di referto valido.`
-          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 8.',
-      severitaEsito: 'IN_ATTESA',
-      azioniControllo: [],
-      raccomandazioniTecniche: [],
-      avvertenze: [],
-      riferimentoNormativo: ref,
-      vascaDettaglio: emptyDettaglio
-    };
-  }
-
-  let maxEffUfc: number | null = null;
-  let positivesCount = 0;
-  let hasQualitativeOnly = false;
-  const distribuzioneFasce: Record<Table8BandId, number> = {
-    SINO_100: 0,
-    TRA_101_1000: 0,
-    OLTRE_1000: 0,
-    NESSUN_CAMPIONE_VALIDO: 0
-  };
-
-  for (const p of valid) {
-    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
-      positivesCount++;
-      hasQualitativeOnly = true;
-      distribuzioneFasce.TRA_101_1000++;
-      continue;
-    }
-    if (p.status === 'VALID_ND') {
-      distribuzioneFasce.SINO_100++;
-      if (maxEffUfc === null) maxEffUfc = 0;
-      continue;
-    }
-    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
-      if (p.upperBoundUfcL <= 100) {
-        distribuzioneFasce.SINO_100++;
-      } else if (p.upperBoundUfcL <= 1000) {
-        distribuzioneFasce.TRA_101_1000++;
-        positivesCount++;
-      } else {
-        distribuzioneFasce.OLTRE_1000++;
-        positivesCount++;
-      }
-      continue;
-    }
-    const val = p.effectiveForBandUfcL ?? 0;
-    if (maxEffUfc === null || val > maxEffUfc) {
-      maxEffUfc = val;
-    }
-    if (val <= 100) {
-      distribuzioneFasce.SINO_100++;
-    } else if (val <= 1000) {
-      distribuzioneFasce.TRA_101_1000++;
-      positivesCount++;
-    } else {
-      distribuzioneFasce.OLTRE_1000++;
-      positivesCount++;
-    }
-  }
-
-  let fascia: Table8BandId = 'SINO_100';
-  let fasciaLabel = 'Fino a 100 UFC/L';
-  if (distribuzioneFasce.OLTRE_1000 > 0) {
-    fascia = 'OLTRE_1000';
-    fasciaLabel = 'Oltre 1.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
-    fascia = 'TRA_101_1000';
-    fasciaLabel = 'Da 101 a 1.000 UFC/L';
-  }
-
-  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
-  const avvertenze: string[] = [];
-  const richiedeValutazioneManuale = hasQualitativeOnly;
-  const motivoValutazioneManuale: string | undefined = hasQualitativeOnly
-    ? 'Almeno un campione da vasca idromassaggio riporta positività qualitativa senza concentrazione numerica: verificare il referto per confermare l\'eventuale superamento di 1.000 UFC/L.'
-    : undefined;
-
-  if (inAttesa.length > 0) {
-    avvertenze.push(`${inAttesa.length} campione/i in attesa di esito.`);
-  }
-  if (motivoValutazioneManuale) {
-    avvertenze.push(motivoValutazioneManuale);
-  }
-  if (presenzaCasi === 'SI' && fascia !== 'OLTRE_1000') {
-    avvertenze.push(
-      'Segnalata presenza di casi associati alla struttura: valutare in via cautelativa con l\'Autorità Sanitaria e personale qualificato la sospensione temporanea della vasca anche sotto 1.000 UFC/L.'
-    );
-  }
-
-  let vascaDettaglio: Table8SeparatedActions;
-  let severita: AnalyticalTableEvaluation['severitaEsito'];
-  let esitoInterpretazione = '';
-  let sogliaSuperata = false;
-  const azioni: string[] = [];
-  const raccomandazioni: string[] = [];
-
-  if (fascia === 'SINO_100') {
-    severita = 'CONFORME';
-    esitoInterpretazione =
-      'Concentrazione fino a 100 UFC/L (Tabella 8): vasca sotto controllo; proseguire il normale esercizio e le misure di sorveglianza ordinaria.';
-    vascaDettaglio = {
-      verificaMisureControllo: [
-        'Proseguire il programma ordinario di filtrazione, ricambio dell\'acqua e mantenimento delle condizioni di controllo tramite personale qualificato.'
-      ],
-      necessitaRicampionamento: {
-        richiesto: false,
-        dettaglio: 'Nessun ricampionamento straordinario richiesto; mantenere la frequenza periodica di autocontrollo.'
-      },
-      necessitaRevisioneValutazione: {
-        richiesto: false,
-        dettaglio: 'Nessuna revisione straordinaria della valutazione del rischio richiesta in assenza di criticità gestionali o casi clinici.'
-      },
-      sospensioneUtilizzoGestioneQualificata: {
-        richiestaSospensioneImmediata: false,
-        dettaglio: 'Esercizio consentito nelle normali condizioni di sorveglianza e manutenzione da parte di personale qualificato.'
-      }
-    };
-    raccomandazioni.push(...vascaDettaglio.verificaMisureControllo);
-  } else if (fascia === 'TRA_101_1000') {
-    sogliaSuperata = true;
-    severita = 'AZIONE_RICHIESTA';
-    esitoInterpretazione =
-      'Fascia 101–1.000 UFC/L in vasca idromassaggio (Tabella 8): verificare le misure di controllo, eseguire svuotamento/pulizia/sanificazione tramite personale qualificato, effettuare ricampionamento e rivedere la valutazione del rischio se persistente.';
-    vascaDettaglio = {
-      verificaMisureControllo: [
-        'Verificare l\'efficacia delle misure di controllo, lo stato di filtri/tubazioni e la corretta gestione del ricambio idrico e del trattamento tramite personale qualificato.',
-        'Eseguire lo svuotamento della vasca, la pulizia accurata e l\'intervento di sanificazione dei circuiti affidandone modalità e tempi esclusivamente a personale tecnico qualificato.'
-      ],
-      necessitaRicampionamento: {
-        richiesto: true,
-        dettaglio: 'Ricampionamento obbligatorio dell\'acqua della vasca per verificare il rientro entro la soglia ≤ 100 UFC/L dopo il ripristino.'
-      },
-      necessitaRevisioneValutazione: {
-        richiesto: true,
-        dettaglio: 'Revisione della valutazione del rischio necessaria qualora il superamento sia confermato o ricorrente al ricampionamento.'
-      },
-      sospensioneUtilizzoGestioneQualificata: {
-        richiestaSospensioneImmediata: false,
-        condizioniRiapertura: 'Riprendere il normale esercizio a valle dell\'intervento di pulizia/ripristino condotto da personale qualificato e con ricampionamento di verifica.',
-        dettaglio: 'Interdire l\'accesso agli utenti durante le fasi tecniche di svuotamento e ripristino; tutte le attività operative sono riservate a personale qualificato.'
-      }
-    };
-    azioni.push(
-      ...vascaDettaglio.verificaMisureControllo,
-      vascaDettaglio.necessitaRicampionamento.dettaglio,
-      vascaDettaglio.necessitaRevisioneValutazione.dettaglio
-    );
-  } else {
-    // OLTRE_1000
-    sogliaSuperata = true;
-    severita = 'CRITICO';
-    esitoInterpretazione =
-      'Concentrazione oltre 1.000 UFC/L in vasca idromassaggio (Tabella 8): sospensione immediata dell\'utilizzo della vasca, verifica misure di controllo, bonifica straordinaria da parte di personale qualificato, revisione della valutazione del rischio e ricampionamento prima della riapertura.';
-    vascaDettaglio = {
-      verificaMisureControllo: [
-        'Verificare integralmente il sistema di filtrazione, le linee di ricircolo/insufflazione aria, l\'eventuale formazione di biofilm e l\'idoneità del programma di trattamento mediante personale qualificato.',
-        'Eseguire svuotamento completo, pulizia meccanica accurata e disinfezione straordinaria della vasca e dei relativi circuiti esclusivamente a cura di personale tecnico qualificato.'
-      ],
-      necessitaRicampionamento: {
-        richiesto: true,
-        dettaglio: 'Ricampionamento obbligatorio di verifica post-intervento prima della riapertura e successivo monitoraggio ravvicinato di conferma.'
-      },
-      necessitaRevisioneValutazione: {
-        richiesto: true,
-        dettaglio: 'Revisione immediata della valutazione del rischio e aggiornamento delle procedure operative della vasca.'
-      },
-      sospensioneUtilizzoGestioneQualificata: {
-        richiestaSospensioneImmediata: true,
-        condizioniRiapertura:
-          'Riapertura subordinata ad intervento completato da personale qualificato, revisione soddisfacente della valutazione del rischio ed esito analitico < 100 UFC/L.',
-        dettaglio:
-          'SOSPENSIONE IMMEDIATA DELL\'UTILIZZO (chiusura della vasca all\'utenza) e gestione completa da parte di personale qualificato fino a revisione soddisfacente della valutazione del rischio ed esito analitico conforme (< 100 UFC/L).'
-      }
-    };
-    azioni.push(
-      vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio,
-      ...vascaDettaglio.verificaMisureControllo,
-      vascaDettaglio.necessitaRevisioneValutazione.dettaglio,
-      vascaDettaglio.necessitaRicampionamento.dettaglio
-    );
-  }
-
-  return {
-    tabellaApplicata: 'TABELLA_8',
-    tabellaTitolo,
-    fasciaConcentrazione: fascia,
-    fasciaLabel,
-    concentrazioneMassimaRilevataUfcL: maxEffUfc,
-    numeroCampioniTotali: activeRows.length,
-    numeroCampioniValidi: validCount,
-    numeroCampioniInAttesa: inAttesa.length,
-    numeroCampioniPositivi: positivesCount,
-    percentualePositivita: perc,
-    presenzaCasi,
-    confermaRisultato: conferma,
-    sogliaPrevalenzaSuperata: sogliaSuperata,
-    richiedeValutazioneManuale,
-    motivoValutazioneManuale,
-    esitoInterpretazione,
-    severitaEsito: severita,
-    azioniControllo: azioni,
-    raccomandazioniTecniche: raccomandazioni,
-    avvertenze,
-    riferimentoNormativo: ref,
-    vascaDettaglio,
-    distribuzioneFasce
-  };
-}
-
-/**
- * TABELLA 11 — Impianti idrici in strutture nosocomiali / sanitarie.
- * Riferimento: Linee guida 7 maggio 2015, Pag. 47.
- * NOTA NORMATIVA: sono esclusi i reparti ospedalieri con pazienti a rischio molto elevato
- * e le vasche per parto in acqua (valutati con evaluateCriticalWardAndWaterBirth).
- */
-export function evaluateTable11(input: AnalyticalEvaluationInput): AnalyticalTableEvaluation {
-  const tabellaTitolo = 'Tabella 11 — Impianti idrici in strutture nosocomiali / sanitarie';
-  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Tabella 11, pag. 47';
-  const activeRows = getActiveRows(input.rows);
-  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
-  const conferma = normalizeConfirmationArg(input.confermaRisultato);
-
-  const parsed = activeRows.map(parseLegionellaSampleReading);
-  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
-  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
-
-  const validCount = valid.length;
-  if (validCount === 0) {
-    return {
-      tabellaApplicata: 'TABELLA_11',
-      tabellaTitolo,
-      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
-      fasciaLabel: 'Nessun risultato analitico valido disponibile',
-      concentrazioneMassimaRilevataUfcL: null,
-      numeroCampioniTotali: activeRows.length,
-      numeroCampioniValidi: 0,
-      numeroCampioniInAttesa: inAttesa.length,
-      numeroCampioniPositivi: 0,
-      percentualePositivita: 0,
-      presenzaCasi,
-      confermaRisultato: conferma,
-      sogliaPrevalenzaSuperata: false,
-      richiedeValutazioneManuale: false,
-      esitoInterpretazione:
-        activeRows.length > 0
-          ? `Sono presenti ${activeRows.length} punti di prelievo in struttura sanitaria in attesa di esito valido.`
-          : 'Nessun campione registrato per la valutazione ai sensi della Tabella 11.',
-      severitaEsito: 'IN_ATTESA',
-      azioniControllo: [],
-      raccomandazioniTecniche: [
-        'Mantenere il monitoraggio di temperatura/disinfezione e il protocollo di sorveglianza sanitaria in attesa dei referti.'
-      ],
-      avvertenze: [
-        'Esclusione normativa LG 2015 (pag. 46): la Tabella 11 non si applica ai reparti con pazienti a rischio molto elevato né alle vasche per parto in acqua (< LoD).'
-      ],
-      riferimentoNormativo: ref
-    };
-  }
-
-  let maxEffUfc: number | null = null;
-  let positivesCount = 0;
-  let hasQualitativeOnly = false;
-  const distribuzioneFasce: Record<Table11BandId, number> = {
-    SINO_100: 0,
-    TRA_101_1000: 0,
-    TRA_1001_10000: 0,
-    OLTRE_10000: 0,
-    NESSUN_CAMPIONE_VALIDO: 0
-  };
-
-  for (const p of valid) {
-    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
-      positivesCount++;
-      hasQualitativeOnly = true;
-      distribuzioneFasce.TRA_101_1000++;
-      continue;
-    }
-    if (p.status === 'VALID_ND') {
-      distribuzioneFasce.SINO_100++;
-      if (maxEffUfc === null) maxEffUfc = 0;
-      continue;
-    }
-    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
-      if (p.upperBoundUfcL <= 100) {
-        distribuzioneFasce.SINO_100++;
-      } else if (p.upperBoundUfcL <= 1000) {
-        distribuzioneFasce.TRA_101_1000++;
-        positivesCount++;
-      } else if (p.upperBoundUfcL <= 10000) {
-        distribuzioneFasce.TRA_1001_10000++;
-        positivesCount++;
-      } else {
-        distribuzioneFasce.OLTRE_10000++;
-        positivesCount++;
-      }
-      continue;
-    }
-    const val = p.effectiveForBandUfcL ?? 0;
-    if (maxEffUfc === null || val > maxEffUfc) {
-      maxEffUfc = val;
-    }
-    if (val <= 100) {
-      distribuzioneFasce.SINO_100++;
-    } else if (val <= 1000) {
-      distribuzioneFasce.TRA_101_1000++;
-      positivesCount++;
-    } else if (val <= 10000) {
-      distribuzioneFasce.TRA_1001_10000++;
-      positivesCount++;
-    } else {
-      distribuzioneFasce.OLTRE_10000++;
-      positivesCount++;
-    }
-  }
-
-  let fascia: Table11BandId = 'SINO_100';
-  let fasciaLabel = 'Fino a 100 UFC/L';
-  if (distribuzioneFasce.OLTRE_10000 > 0) {
-    fascia = 'OLTRE_10000';
-    fasciaLabel = 'Oltre 10.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_1001_10000 > 0) {
-    fascia = 'TRA_1001_10000';
-    fasciaLabel = 'Da 1.001 a 10.000 UFC/L';
-  } else if (distribuzioneFasce.TRA_101_1000 > 0) {
-    fascia = 'TRA_101_1000';
-    fasciaLabel = 'Da 101 a 1.000 UFC/L';
-  }
-
-  const perc = Math.round((positivesCount / validCount) * 1000) / 10;
-  // Confronti esatti senza arrotondamenti: 30% = 3/10, 20% = 1/5
-  const exact30 = positivesCount * 10 === 3 * validCount;
-  const gt30 = positivesCount * 10 > 3 * validCount;
-  const lt30 = positivesCount * 10 < 3 * validCount;
-  const exact20 = positivesCount * 5 === validCount;
-  const gt20 = positivesCount * 5 > validCount;
-  const lt20 = positivesCount * 5 < validCount;
-
-  const azioni: string[] = [];
-  const raccomandazioni: string[] = [];
-  const avvertenze: string[] = [
-    'Esclusione normativa LG 2015 (pag. 46): i reparti ospedalieri con pazienti a rischio molto elevato e le vasche per parto in acqua sono esclusi dalla Tabella 11 (richiesta assenza < LoD).'
-  ];
-
-  let sogliaRiferimento: number | undefined;
-  let sogliaSuperata = false;
-  let paritaEsatta = false;
-  let richiedeValutazioneManuale = false;
-  let motivoValutazioneManuale: string | undefined;
-  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
-  let esitoInterpretazione = '';
-
-  if (inAttesa.length > 0) {
-    avvertenze.push(`${inAttesa.length} campione/i in attesa di referto esclusi dal denominatore di prevalenza.`);
-  }
-  if (hasQualitativeOnly) {
-    richiedeValutazioneManuale = true;
-    motivoValutazioneManuale =
-      'Almeno un campione riporta positività qualitativa senza valore numerico in UFC/L: inserire il risultato quantitativo per applicare le fasce della Tabella 11.';
-    avvertenze.push(motivoValutazioneManuale);
-  }
-  if (conferma === 'non_confermato' && fascia !== 'SINO_100') {
-    avvertenze.push(
-      'Segnalato esito "Non confermato al ricampionamento": verificare con CIO/Direzione Sanitaria il mantenimento della sorveglianza potenziata.'
-    );
-  }
-
-  if (fascia === 'SINO_100') {
-    if (presenzaCasi === 'SI') {
-      severita = 'ATTENZIONE';
-      esitoInterpretazione =
-        'Concentrazioni fino a 100 UFC/L in struttura sanitaria ma in presenza di almeno un caso nosocomiale segnalato: attivare verifica epidemiologica/ambientale sui terminali e sorveglianza clinica secondo protocollo sanitario.';
-      azioni.push(
-        'Eseguire ricampionamento mirato sui terminali utilizzati dal paziente ed eventuale controllo sui punti a rischio molto elevato (< LoD).',
-        'Valutare con il CIO / Direzione Sanitaria l\'eventuale aggiornamento della valutazione del rischio.'
-      );
-    } else {
-      severita = 'CONFORME';
-      esitoInterpretazione =
-        'Concentrazioni fino a 100 UFC/L in assenza di casi (reparti non molto critici): nessun intervento specifico di bonifica richiesto dalla Tabella 11.';
-      raccomandazioni.push(
-        'Mantenere il programma di sorveglianza ordinaria (controllo temperature, flussaggio e verifica disinfezione in continuo ove presente).'
-      );
-    }
-  } else if (fascia === 'TRA_101_1000') {
-    sogliaRiferimento = 30;
-    if (presenzaCasi === 'SI') {
-      sogliaSuperata = true;
-      severita = 'CRITICO';
-      esitoInterpretazione =
-        'Fascia 101–1.000 UFC/L in struttura sanitaria con presenza di casi: richiesta disinfezione dell\'impianto, revisione della valutazione del rischio e sorveglianza clinica.';
-      azioni.push(
-        'Attivare misure immediate di disinfezione e protezione sui terminali esposti (inclusa valutazione filtri terminali 0,2 µm da parte di CIO/Direzione Sanitaria).',
-        'Procedere alla revisione della valutazione del rischio della struttura sanitaria.',
-        'Attivare/mantenere sorveglianza clinica sui pazienti e ricampionamento post-bonifica.'
-      );
-    } else {
-      if (presenzaCasi === 'NON_VERIFICATO') {
-        richiedeValutazioneManuale = true;
-        motivoValutazioneManuale =
-          motivoValutazioneManuale ||
-          'Fascia 101–1.000 UFC/L (Tabella 11) con stato "Presenza casi" non verificato: accertare l\'assenza o presenza di casi nosocomiali.';
-        avvertenze.push(motivoValutazioneManuale);
-      }
-
-      if (exact30) {
-        paritaEsatta = true;
-        richiedeValutazioneManuale = true;
-        severita = 'VALUTAZIONE_MANUALE';
-        motivoValutazioneManuale =
-          `Prevalenza esattamente pari al 30% (${positivesCount}/${validCount} campioni positivi) in fascia 101–1.000 UFC/L (Tabella 11): le Linee Guida 2015 distinguono "< 30%" e "> 30%" senza assegnare automaticamente il valore esatto 30%. È richiesta decisione congiunta di professionista, CIO e Direzione Sanitaria.`;
-        esitoInterpretazione =
-          `Fascia 101–1.000 UFC/L in assenza di casi con prevalenza esattamente pari al 30% (${positivesCount}/${validCount}): richiesta valutazione manuale tecnico-sanitaria.`;
-        azioni.push(
-          'Ripetere immediatamente il campionamento per conferma analitica.',
-          'Valutazione manuale richiesta (soglia 30%): decidere con il CIO / Direzione Sanitaria l\'attivazione immediata della disinfezione estesa e della revisione del DVR/PSA.'
-        );
-      } else if (gt30) {
-        sogliaSuperata = true;
-        severita = conferma === 'non_confermato' ? 'ATTENZIONE' : 'AZIONE_RICHIESTA';
-        esitoInterpretazione =
-          `Fascia 101–1.000 UFC/L in assenza di casi con oltre il 30% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento; se il risultato è confermato, eseguire disinfezione dell'impianto e revisione della valutazione del rischio.`;
-        if (conferma === 'confermato') {
-          severita = 'CRITICO';
-          azioni.push(
-            'Risultato confermato su oltre il 30% dei campioni: eseguire la disinfezione dell\'impianto tramite personale tecnico qualificato.',
-            'Procedere alla revisione della valutazione del rischio (PSA/DVR sanitario).',
-            'Ripetere il campionamento di controllo al termine delle operazioni di bonifica.'
-          );
-        } else {
-          azioni.push(
-            'Ripetere il campionamento su punti rappresentativi/positivi per verificare la conferma del risultato.',
-            'Se il superamento è confermato, procedere alla disinfezione dell\'impianto e alla revisione della valutazione del rischio.'
-          );
-        }
-      } else if (lt30) {
-        severita = 'ATTENZIONE';
-        esitoInterpretazione =
-          `Fascia 101–1.000 UFC/L in assenza di casi con meno del 30% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento almeno nei punti positivi; se confermato, adottare idonee misure di controllo.`;
-        if (conferma === 'confermato') {
-          azioni.push(
-            'Risultato confermato su meno del 30% dei campioni: adottare idonee misure di controllo (bonifica mirata punti positivi, verifica termica/biocida, flussaggi) e monitorare l\'andamento.'
-          );
-        } else {
-          azioni.push(
-            'Ripetere il campionamento almeno nei punti risultati positivi per conferma del dato analitico.',
-            'Qualora confermato, applicare le misure correttive mirate definite con il CIO/responsabile impianto.'
-          );
-        }
-      }
-    }
-  } else if (fascia === 'TRA_1001_10000') {
-    sogliaRiferimento = 20;
-    if (presenzaCasi === 'SI') {
-      sogliaSuperata = true;
-      severita = 'CRITICO';
-      esitoInterpretazione =
-        'Fascia 1.001–10.000 UFC/L in struttura sanitaria con presenza di casi: disinfezione immediata, revisione della valutazione del rischio, sorveglianza clinica e divieto/restrizione aerosol (docce).';
-      azioni.push(
-        'Eseguire la disinfezione immediata dell\'impianto tramite personale qualificato e ripetere il campionamento di controllo.',
-        'Attivare o intensificare la sorveglianza clinica nei reparti coinvolti.',
-        'Evitare l\'uso di docce o dispositivi generanti aerosol (ovvero installare filtrazione terminale assoluta secondo disposizione sanitaria) fino al rientro dei valori.',
-        'Eseguire la revisione della valutazione del rischio.'
-      );
-    } else {
-      if (presenzaCasi === 'NON_VERIFICATO') {
-        richiedeValutazioneManuale = true;
-        motivoValutazioneManuale =
-          motivoValutazioneManuale ||
-          'Fascia 1.001–10.000 UFC/L (Tabella 11) con stato "Presenza casi" non verificato: verificare in Sezione 7/8.8 l\'eventuale presenza di casi nosocomiali.';
-        avvertenze.push(motivoValutazioneManuale);
-      }
-
-      if (exact20) {
-        paritaEsatta = true;
-        richiedeValutazioneManuale = true;
-        severita = 'VALUTAZIONE_MANUALE';
-        motivoValutazioneManuale =
-          `Prevalenza esattamente pari al 20% (${positivesCount}/${validCount} campioni positivi) in fascia 1.001–10.000 UFC/L (Tabella 11): la linea guida distingue "< 20%" e "> 20%" senza classificare automaticamente la parità esatta. Richiesta decisione tecnica e sanitaria (CIO/Direzione Sanitaria).`;
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L in assenza di casi con prevalenza esattamente pari al 20% (${positivesCount}/${validCount}): valutazione manuale richiesta.`;
-        azioni.push(
-          'Valutazione manuale richiesta sulla soglia del 20% (CIO / Direzione Sanitaria / Professionista).',
-          'In via cautelativa: eseguire ricampionamento immediato di conferma, disporre la disinfezione/revisione VR se la contaminazione risulta sistemica, attivare sorveglianza clinica e valutare restrizioni sulle docce.'
-        );
-      } else if (gt20) {
-        sogliaSuperata = true;
-        severita = 'CRITICO';
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L in assenza di casi con oltre il 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): disinfezione dell'impianto, revisione della valutazione del rischio, sorveglianza clinica e sospensione/cautela su docce e aerosol.`;
-        azioni.push(
-          'Eseguire la disinfezione dell\'impianto idrico tramite personale qualificato e ripetere il campionamento di controllo.',
-          'Effettuare la revisione urgente della valutazione del rischio.',
-          'Attivare la sorveglianza clinica sui pazienti dei reparti esposti.',
-          'Sospendere l\'uso di docce o pratiche che generano aerosol (salvo installazione di idonei filtri terminali approvati dal CIO) fino a verifica del rientro analitico.'
-        );
-      } else if (lt20) {
-        severita = conferma === 'confermato' ? 'CRITICO' : 'AZIONE_RICHIESTA';
-        sogliaSuperata = conferma === 'confermato';
-        esitoInterpretazione =
-          `Fascia 1.001–10.000 UFC/L in assenza di casi con meno del 20% dei campioni positivi (${perc}% — ${positivesCount}/${validCount}): ripetere il campionamento per conferma; se confermato, eseguire disinfezione e revisione della valutazione del rischio.`;
-        if (conferma === 'confermato') {
-          azioni.push(
-            'Risultato confermato su meno del 20% dei campioni: procedere alla disinfezione dell\'impianto/settore interessato tramite personale qualificato.',
-            'Eseguire la revisione della valutazione del rischio e verificare con ricampionamento l\'efficacia dell\'intervento.',
-            'Valutare misure di protezione cautelativa sull\'erogazione ad aerosol (docce) nei locali risultati positivi fino a negativizzazione.'
-          );
-        } else {
-          azioni.push(
-            'Ripetere immediatamente il campionamento per confermare la colonizzazione nella fascia 1.001–10.000 UFC/L.',
-            'Se il dato viene confermato, eseguire disinfezione e revisione della valutazione del rischio.'
-          );
-        }
-      }
-    }
-  } else {
-    // OLTRE_10000
-    sogliaSuperata = true;
-    severita = 'CRITICO';
-    esitoInterpretazione =
-      'Concentrazione oltre 10.000 UFC/L in struttura sanitaria (sia in assenza che in presenza di casi): disinfezione immediata, revisione urgente della valutazione del rischio, sorveglianza clinica e blocco dell\'esposizione ad aerosol (docce/abluzioni).';
-    azioni.push(
-      'Attivare immediatamente la disinfezione dell\'impianto tramite personale qualificato e ripetere i campionamenti post-bonifica.',
-      'Eseguire la revisione urgente della valutazione del rischio e dell\'assetto impiantistico.',
-      'Attivare la sorveglianza clinica attiva nei reparti interessati.',
-      'Vietare l\'utilizzo di docce e terminali generanti aerosol (o installare idonei filtri terminali 0,2 µm su indicazione della Direzione Sanitaria) fino a esito conforme di verifica.'
-    );
-  }
-
-  return {
-    tabellaApplicata: 'TABELLA_11',
-    tabellaTitolo,
-    fasciaConcentrazione: fascia,
-    fasciaLabel,
-    concentrazioneMassimaRilevataUfcL: maxEffUfc,
-    numeroCampioniTotali: activeRows.length,
-    numeroCampioniValidi: validCount,
-    numeroCampioniInAttesa: inAttesa.length,
-    numeroCampioniPositivi: positivesCount,
-    percentualePositivita: perc,
-    presenzaCasi,
-    confermaRisultato: conferma,
-    sogliaPrevalenzaRiferimento: sogliaRiferimento,
-    sogliaPrevalenzaSuperata: sogliaSuperata,
-    paritaEsattaSogliaPrevalenza: paritaEsatta,
-    richiedeValutazioneManuale,
-    motivoValutazioneManuale,
-    esitoInterpretazione,
-    severitaEsito: severita,
-    azioniControllo: azioni,
-    raccomandazioniTecniche: raccomandazioni,
-    avvertenze,
-    riferimentoNormativo: ref,
-    distribuzioneFasce
-  };
-}
-
-/**
- * ESCLUSIONE TABELLA 11 — Reparti ospedalieri con pazienti a rischio molto elevato
- * e vasche per parto in acqua.
- * Riferimento: Linee guida 7 maggio 2015, Pag. 46 e Pag. 48.
- * Criterio: assenza di Legionella inferiore al limite di rilevabilità del metodo analitico normato
- * (< LoD, e comunque sempre < 100 UFC/L), non assimilabile a una generica tolleranza di 100 UFC/L.
- */
-export function evaluateCriticalWardAndWaterBirth(
-  input: AnalyticalEvaluationInput
-): AnalyticalTableEvaluation {
-  const tabellaTitolo = 'Esclusione Tabella 11 — Reparti a rischio molto elevato e vasche parto in acqua';
-  const ref = 'Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015) — Esclusione Tabella 11, pag. 46 e pag. 48';
-  const activeRows = getActiveRows(input.rows);
-  const presenzaCasi = normalizeCasesArg(input.presenzaCasi);
-  const conferma = normalizeConfirmationArg(input.confermaRisultato);
-  const globalLod =
-    typeof input.metodoLoDUfcL === 'number' && Number.isFinite(input.metodoLoDUfcL) && input.metodoLoDUfcL > 0
-      ? Math.round(input.metodoLoDUfcL)
-      : null;
-
-  const parsed = activeRows.map(parseLegionellaSampleReading);
-  const inAttesa = parsed.filter((p) => p.status === 'IN_ATTESA' || p.status === 'EMPTY');
-  const valid = parsed.filter((p) => p.status !== 'IN_ATTESA' && p.status !== 'EMPTY');
-  const validCount = valid.length;
-
-  if (validCount === 0) {
-    return {
-      tabellaApplicata: 'CRITICI_PARTO_ACQUA',
-      tabellaTitolo,
-      fasciaConcentrazione: 'NESSUN_CAMPIONE_VALIDO',
-      fasciaLabel: 'Nessun risultato analitico valido disponibile',
-      concentrazioneMassimaRilevataUfcL: null,
-      numeroCampioniTotali: activeRows.length,
-      numeroCampioniValidi: 0,
-      numeroCampioniInAttesa: inAttesa.length,
-      numeroCampioniPositivi: 0,
-      percentualePositivita: 0,
-      presenzaCasi,
-      confermaRisultato: conferma,
-      sogliaPrevalenzaRiferimento: 0,
-      sogliaPrevalenzaSuperata: false,
-      richiedeValutazioneManuale: false,
-      esitoInterpretazione:
-        activeRows.length > 0
-          ? `Sono presenti ${activeRows.length} campioni di reparto molto critico/parto in acqua in attesa di referto valido (< LoD).`
-          : 'Nessun campione registrato per la verifica di assenza (< LoD) nei reparti a rischio molto elevato / vasche parto in acqua.',
-      severitaEsito: 'IN_ATTESA',
-      azioniControllo: [],
-      raccomandazioniTecniche: [
-        'Verificare con il laboratorio accreditato il limite di rilevabilità (LoD) del metodo ISO 11731 adottato (comunque < 100 UFC/L).'
-      ],
-      avvertenze: [],
-      riferimentoNormativo: ref
-    };
-  }
-
-  let detectedCount = 0;
-  let undeterminedLodCount = 0;
-  let maxEffUfc: number | null = null;
-  let missingExplicitLod = globalLod === null;
-  const distribuzioneFasce: Record<CriticalLodBandId, number> = {
-    NON_RILEVABILE_LT_LOD: 0,
-    RILEVATA_GE_LOD: 0,
-    LOD_NON_DETERMINATO: 0,
-    NESSUN_CAMPIONE_VALIDO: 0
-  };
-
-  for (const p of valid) {
-    const rowLod =
-      typeof p.row.metodoLoDUfcL === 'number' && Number.isFinite(p.row.metodoLoDUfcL) && p.row.metodoLoDUfcL > 0
-        ? Math.round(p.row.metodoLoDUfcL)
-        : globalLod;
-    if (rowLod === null) {
-      missingExplicitLod = true;
-    }
-
-    if (p.status === 'VALID_ND') {
-      distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
-      if (maxEffUfc === null) maxEffUfc = 0;
-      continue;
-    }
-
-    if (p.status === 'VALID_QUALITATIVE_POSITIVE') {
-      detectedCount++;
-      distribuzioneFasce.RILEVATA_GE_LOD++;
-      continue;
-    }
-
-    if (p.status === 'VALID_LT' && p.upperBoundUfcL !== null) {
-      const bound = p.upperBoundUfcL;
-      const effectiveLodCap = rowLod ?? 100;
-      if (bound > 100 || (rowLod !== null && bound > rowLod)) {
-        undeterminedLodCount++;
-        distribuzioneFasce.LOD_NON_DETERMINATO++;
-      } else if (bound <= effectiveLodCap) {
-        distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
-      }
-      continue;
-    }
-
-    const val = p.effectiveForBandUfcL ?? 0;
-    if (maxEffUfc === null || val > maxEffUfc) {
-      maxEffUfc = val;
-    }
-    if (val > 0) {
-      // Qualsiasi carica rilevata (≥ LoD e comunque > 0 UFC/L) in reparto molto critico / parto in acqua è non conforme
-      detectedCount++;
-      distribuzioneFasce.RILEVATA_GE_LOD++;
-    } else {
-      distribuzioneFasce.NON_RILEVABILE_LT_LOD++;
-    }
-  }
-
-  const perc = Math.round((detectedCount / validCount) * 1000) / 10;
-  const avvertenze: string[] = [];
-  if (missingExplicitLod) {
-    avvertenze.push(
-      'LoD analitico del laboratorio non specificato esplicitamente: nei reparti a rischio molto elevato e per le vasche parto in acqua l\'assenza di Legionella va verificata rispetto al LoD del metodo normato (< LoD, e comunque sempre < 100 UFC/L).'
-    );
-  }
-  if (inAttesa.length > 0) {
-    avvertenze.push(`${inAttesa.length} campione/i in attesa di referto.`);
-  }
-
-  let fascia: CriticalLodBandId = 'NON_RILEVABILE_LT_LOD';
-  let fasciaLabel = globalLod
-    ? `Non rilevabile (< LoD = ${globalLod} UFC/L)`
-    : 'Assenza (< LoD del metodo; < 100 UFC/L)';
-  let severita: AnalyticalTableEvaluation['severitaEsito'] = 'CONFORME';
-  let esitoInterpretazione = '';
-  let richiedeValutazioneManuale = false;
-  let motivoValutazioneManuale: string | undefined;
-  const azioni: string[] = [];
-  const raccomandazioni: string[] = [];
-
-  if (detectedCount > 0) {
-    fascia = 'RILEVATA_GE_LOD';
-    fasciaLabel = 'Legionella rilevata (≥ LoD) — Non conforme al criterio di assenza';
-    severita = 'CRITICO';
-    esitoInterpretazione =
-      `Rilevata presenza di Legionella in ${detectedCount}/${validCount} campioni (${perc}%) in reparto a rischio molto elevato / parto in acqua: esclusa applicazione della Tabella 11, richiesta assenza (< LoD) non rispettata.`;
-    azioni.push(
-      'Sospendere immediatamente l\'uso dell\'acqua tal quale per pazienti altamente vulnerabili o per vasche parto in acqua e garantire utilizzo di acqua sterile o dotata di filtrazione terminale assoluta (0,2 µm) su indicazione del CIO/Direzione Sanitaria.',
-      'Eseguire bonifica/disinfezione mirata del circuito tramite personale tecnico qualificato e revisione urgente della valutazione del rischio.',
-      'Ripetere il campionamento di verifica fino a documentata assenza inferiore al LoD del metodo (< LoD).'
-    );
-  } else if (undeterminedLodCount > 0) {
-    fascia = 'LOD_NON_DETERMINATO';
-    fasciaLabel = globalLod
-      ? `Verifica LoD incompleta (valori "< X" superiori a LoD ${globalLod} UFC/L)`
-      : 'Verifica LoD non conclusiva';
-    severita = 'VALUTAZIONE_MANUALE';
-    richiedeValutazioneManuale = true;
-    motivoValutazioneManuale =
-      globalLod !== null
-        ? `${undeterminedLodCount} campione/i riportano limite "< X" superiore al LoD impostato (${globalLod} UFC/L): il referto non dimostra l'assenza sotto il LoD del metodo.`
-        : `${undeterminedLodCount} campione/i riportano un limite superiore a 100 UFC/L: non è dimostrato il criterio < LoD e < 100 UFC/L.`;
-    esitoInterpretazione = motivoValutazioneManuale;
-    azioni.push(
-      'Verificare sul rapporto di prova originale il LoD esatto del laboratorio accreditato o ripetere l\'analisi con sensibilità adeguata (< LoD).'
-    );
-  } else {
-    esitoInterpretazione =
-      'Assenza di Legionella (< LoD del metodo analitico): condizione conforme per reparti a rischio molto elevato e vasche per parto in acqua.';
-    raccomandazioni.push(
-      'Mantenere il monitoraggio frequente dedicato, le barriere terminali previste dal PSA e il controllo rigoroso di temperature e disinfezione.'
-    );
-  }
-
-  return {
-    tabellaApplicata: 'CRITICI_PARTO_ACQUA',
-    tabellaTitolo,
-    fasciaConcentrazione: fascia,
-    fasciaLabel,
-    concentrazioneMassimaRilevataUfcL: maxEffUfc,
-    numeroCampioniTotali: activeRows.length,
-    numeroCampioniValidi: validCount,
-    numeroCampioniInAttesa: inAttesa.length,
-    numeroCampioniPositivi: detectedCount,
-    percentualePositivita: perc,
-    presenzaCasi,
-    confermaRisultato: conferma,
-    sogliaPrevalenzaRiferimento: 0,
-    sogliaPrevalenzaSuperata: detectedCount > 0,
-    richiedeValutazioneManuale,
-    motivoValutazioneManuale,
-    esitoInterpretazione,
-    severitaEsito: severita,
-    azioniControllo: azioni,
-    raccomandazioniTecniche: raccomandazioni,
-    avvertenze,
-    riferimentoNormativo: ref,
-    distribuzioneFasce
-  };
-}
-
-function evaluateByTableId(
-  tableId: AnalyticalTableId,
-  input: AnalyticalEvaluationInput
-): AnalyticalTableEvaluation {
-  switch (tableId) {
-    case 'TABELLA_7':
-      return evaluateTable7(input);
-    case 'TABELLA_8':
-      return evaluateTable8(input);
-    case 'TABELLA_11':
-      return evaluateTable11(input);
-    case 'CRITICI_PARTO_ACQUA':
-      return evaluateCriticalWardAndWaterBirth(input);
-    case 'TABELLA_6':
-    default:
-      return evaluateTable6(input);
-  }
-}
-
-export function evaluateAnalyticalResultsForSurvey(
-  data: VracuChecklistData,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
-): MultiPlantAnalyticalEvaluation {
-  void thresholds;
-  const s = data.structure || ({} as StructureIdentification);
-  const activeRows = getActiveRows(data.legionellaRows || []);
-  const primaryTable = resolveApplicableAnalyticalTable(data);
-  const presenzaCasi = resolveCasesPresence(data);
-  const confermaRisultato = resolveConfirmationState(data);
-  const metodoLoDUfcL = s.legionellaMetodoLoDUfcL ?? null;
-
-  const isSanitaria = isHealthcareFacility(data);
-  const selectedRaw = normalizeAnalyticalTableId(s.tabellaRiferimento || primaryTable);
-
-  // Controllo coerenza tra tipologia d'impianto/struttura reale e tabella selezionata
-  let conflittoTabellaImpianto = false;
-  const conflictNotes: string[] = [];
-
-  if (selectedRaw === 'TABELLA_11' && s.tipologia && !isSanitaria && s.tipologia !== 'altro') {
-    conflittoTabellaImpianto = true;
-    conflictNotes.push(
-      'Incongruenza impianto/tabella: è stata selezionata la Tabella 11 (strutture nosocomiali/sanitarie), ma la struttura non è dichiarata sanitaria né presenta locali sanitari interni.'
-    );
-  }
-  if (selectedRaw === 'TABELLA_6' && isSanitaria && s.repartiCriticiPartoAcqua !== 'SI') {
-    conflittoTabellaImpianto = true;
-    conflictNotes.push(
-      'Incongruenza impianto/tabella: la struttura è sanitaria/nosocomiale (o contiene locali sanitari), quindi per gli impianti idrici si applica la Tabella 11 LG 2015 e non la Tabella 6.'
-    );
-  }
-  if (selectedRaw === 'TABELLA_7' && data.coolingTowers?.presente === 'NO') {
-    conflittoTabellaImpianto = true;
-    conflictNotes.push(
-      'Incongruenza impianto/tabella: selezionata Tabella 7 (torri evaporative), ma in Sezione 3 le torri evaporative risultano assenti.'
-    );
-  }
-  if (
-    selectedRaw === 'TABELLA_8' &&
-    (data.otherPlantsPresence?.vasche === 'assente' || data.otherPlantsPresence?.vasche === 'na')
-  ) {
-    conflittoTabellaImpianto = true;
-    conflictNotes.push(
-      'Incongruenza impianto/tabella: selezionata Tabella 8 (vasche idromassaggio), ma in Sezione 5 le vasche risultano assenti/N.A.'
-    );
-  }
-
-  // Raggruppa campioni per ambito impiantistico specifico quando dichiarato nelle singole righe
-  const rowsWithScope = activeRows.filter((r) => !!r.impiantoAssociato);
-  const scopeGroups = new Map<AnalyticalTableId, LegionellaSamplingRow[]>();
-
-  if (rowsWithScope.length > 0) {
-    for (const r of activeRows) {
-      const rowTable = r.impiantoAssociato
-        ? resolveApplicableAnalyticalTable(data, r.impiantoAssociato)
-        : primaryTable;
-      const existing = scopeGroups.get(rowTable) || [];
-      existing.push(r);
-      scopeGroups.set(rowTable, existing);
-    }
-  } else {
-    scopeGroups.set(primaryTable, activeRows);
-  }
-
-  const primaryRows = scopeGroups.get(primaryTable) || (rowsWithScope.length === 0 ? activeRows : []);
-  const valutazionePrincipale = evaluateByTableId(primaryTable, {
-    rows: primaryRows,
-    presenzaCasi,
-    confermaRisultato,
-    metodoLoDUfcL
-  });
-
-  if (conflictNotes.length > 0) {
-    valutazionePrincipale.avvertenze = [...conflictNotes, ...valutazionePrincipale.avvertenze];
-  }
-
-  const valutazioniSecondarie: AnalyticalTableEvaluation[] = [];
-  for (const [tableId, groupRows] of scopeGroups.entries()) {
-    if (tableId === primaryTable) continue;
-    valutazioniSecondarie.push(
-      evaluateByTableId(tableId, {
-        rows: groupRows,
-        presenzaCasi,
-        confermaRisultato,
-        metodoLoDUfcL
-      })
-    );
-  }
-
-  // Avviso se presenti torri o vasche o reparti critici nello stesso edificio ma non separati in righe con ambito specifico
-  if (primaryTable === 'TABELLA_11' && s.repartiCriticiPartoAcqua === 'SI' && !scopeGroups.has('CRITICI_PARTO_ACQUA')) {
-    valutazionePrincipale.avvertenze.push(
-      'Reparti critici / vasche parto in acqua dichiarati "Sì": attribuire l\'ambito "Reparto critico / Parto in acqua (< LoD)" ai relativi campioni in Sezione 8.8 per valutarli separatamente rispetto alla Tabella 11.'
-    );
-  }
-  if (primaryTable !== 'TABELLA_7' && data.coolingTowers?.presente === 'SI' && !scopeGroups.has('TABELLA_7')) {
-    valutazionePrincipale.avvertenze.push(
-      'Torri evaporative presenti nella struttura: gli eventuali campioni delle torri vanno associati all\'ambito "Torre evaporativa (Tab. 7)" per non confonderli con l\'impianto idrico.'
-    );
-  }
-  if (primaryTable !== 'TABELLA_8' && data.otherPlantsPresence?.vasche === 'presente' && !scopeGroups.has('TABELLA_8')) {
-    valutazionePrincipale.avvertenze.push(
-      'Vasche idromassaggio presenti nella struttura: associare i relativi campioni all\'ambito "Vasca idromassaggio (Tab. 8)".'
-    );
-  }
-
-  const notaSelezioneTabella =
-    'La tabella di riferimento è determinata dalla tipologia reale dell\'impianto e del contesto espositivo (Tab. 6 impianti idrici civili/industriali, Tab. 7 torri/condensatori, Tab. 8 vasche idromassaggio, Tab. 11 strutture sanitarie, esclusione < LoD per reparti molto critici/parto in acqua), mai dalla sola classe di priorità Allegato VIII.';
-
-  return {
-    valutazionePrincipale,
-    valutazioniSecondarie,
-    notaSelezioneTabella,
-    conflittoTabellaImpianto
-  };
-}
-
-export function calculateLeadAssessment(rows: LeadSamplingRow[]): LeadSamplingAssessment {
-  const activeRows = (rows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
-  if (activeRows.length === 0) {
-    return {
-      totaleCampioni: 0,
-      campioniConformi: 0,
-      campioniSuperamento: 0,
-      esitoGlobale: 'NESSUN_CAMPIONE',
-      dettagliCritici: []
-    };
-  }
-
-  let conformi = 0;
-  let superamenti = 0;
-  const dettagli: string[] = [];
-
-  for (const r of activeRows) {
-    const esito = r.esitoConformita || evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true);
-    if (esito === 'superamento') {
-      superamenti++;
-      dettagli.push(`${r.puntoPrelievo}: ${r.valoreRilevatoUgL || 'valore non specificato'} µg/L (limite ${r.limiteUgL || '10 µg/L'})`);
-    } else if (esito === 'conforme') {
-      conformi++;
-    }
-  }
-
-  return {
-    totaleCampioni: activeRows.length,
-    campioniConformi: conformi,
-    campioniSuperamento: superamenti,
-    esitoGlobale: superamenti > 0 ? 'SUPERAMENTO' : conformi > 0 ? 'CONFORME' : 'NESSUN_CAMPIONE',
-    dettagliCritici: dettagli
-  };
-}
-
-export interface CalculateLotPrevalenceOptions {
-  presenzaCasi?: AnalyticalCasesState | boolean;
-  confermaRisultato?: AnalyticalConfirmationState | boolean;
-  repartiCriticiPartoAcqua?: FourState;
-  metodoLoDUfcL?: number | null;
-  isSanitaria?: boolean;
-}
-
-export function calculateLotPrevalence(
-  rows: LegionellaSamplingRow[],
-  tabellaRiferimento: string,
-  _classePriorita?: string,
-  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS,
-  options?: CalculateLotPrevalenceOptions
-): LotPrevalenceAssessment {
-  const t = sanitizeAlertThresholds(thresholds);
-  const normTable = normalizeAnalyticalTableId(tabellaRiferimento);
-  const activeRows = getActiveRows(rows || []);
-
-  // Nota: _classePriorita è mantenuto solo per retrocompatibilità della firma,
-  // ma NON determina mai la tabella né la soglia di prevalenza (LG 2015 dipende dall'impianto/contesto reale).
-  const evalInput: AnalyticalEvaluationInput = {
-    rows: activeRows,
-    presenzaCasi: options?.presenzaCasi ?? 'NON_VERIFICATO',
-    confermaRisultato: options?.confermaRisultato ?? 'NON_SPECIFICATO',
-    metodoLoDUfcL: options?.metodoLoDUfcL ?? null
-  };
-
-  const analytical = evaluateByTableId(normTable, evalInput);
-
-  // Supporto a soglie di allerta interne personalizzate dall'utente nelle Impostazioni
-  const isCustomThresholds = !areAlertThresholdsDefault(t);
-  let customPositivesCount: number | null = null;
-  if (isCustomThresholds && activeRows.length > 0) {
-    const customFallbackLimit =
-      normTable === 'CRITICI_PARTO_ACQUA' || normTable === 'TABELLA_8' || options?.repartiCriticiPartoAcqua === 'SI'
-        ? formatLegionellaLimitLabel(t.legionellaCriticoUfcL)
-        : formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
-    let cPos = 0;
-    for (const r of activeRows) {
-      const esito =
-        evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || customFallbackLimit, false, t) ||
-        r.esitoConformita;
-      if (esito === 'superamento') cPos++;
-    }
-    customPositivesCount = cPos;
-  }
-
-  const totali = analytical.numeroCampioniValidi > 0 ? analytical.numeroCampioniValidi : activeRows.length;
-  const positivi = customPositivesCount !== null ? customPositivesCount : analytical.numeroCampioniPositivi;
-  const perc = totali > 0 ? Math.round((positivi / totali) * 1000) / 10 : 0;
-
-  let soglia = analytical.sogliaPrevalenzaRiferimento ?? 20;
-  if (normTable === 'TABELLA_7') soglia = 0;
-  if (normTable === 'TABELLA_8') soglia = 0;
-  if (normTable === 'CRITICI_PARTO_ACQUA') soglia = 0;
-
-  if (totali === 0) {
-    return {
-      totaleCampioni: 0,
-      positiviConta: 0,
-      percentualePositivi: 0,
-      sogliaAttivazione: soglia,
-      sogliaSuperata: false,
-      tabellaApplicata: normTable,
-      giudizioPrevalenza: analytical.esitoInterpretazione,
-      azioniRichieste: [],
-      richiedeValutazioneManuale: analytical.richiedeValutazioneManuale,
-      analyticalEvaluation: analytical
-    };
-  }
-
-  let giudizio = '';
-  if (analytical.richiedeValutazioneManuale && analytical.paritaEsattaSogliaPrevalenza) {
-    giudizio = `VALUTAZIONE MANUALE: Prevalenza esattamente pari a ${perc}% (${positivi}/${totali}) su soglia ${soglia}% (${analytical.fasciaLabel})`;
-  } else if (analytical.sogliaPrevalenzaSuperata) {
-    giudizio =
-      normTable === 'CRITICI_PARTO_ACQUA'
-        ? `NON CONFORME (< LoD): ${positivi} campione/i rilevati su ${totali} (${perc}%)`
-        : `AZIONE / CRITICITÀ (${analytical.fasciaLabel}): ${positivi}/${totali} positivi (${perc}%)`;
-  } else if (positivi > 0) {
-    giudizio = `MONITORAGGIO (${analytical.fasciaLabel}): ${positivi}/${totali} (${perc}%) — ${analytical.esitoInterpretazione}`;
-  } else {
-    giudizio = `CONFORME (${analytical.fasciaLabel}): 0 positivi su ${totali} campioni`;
-  }
-
-  const azioniRichieste =
-    analytical.azioniControllo.length > 0
-      ? analytical.azioniControllo
-      : analytical.raccomandazioniTecniche;
-
-  return {
-    totaleCampioni: totali,
-    positiviConta: positivi,
-    percentualePositivi: perc,
-    sogliaAttivazione: soglia,
-    sogliaSuperata: analytical.sogliaPrevalenzaSuperata,
-    tabellaApplicata: normTable,
-    giudizioPrevalenza: giudizio,
-    azioniRichieste,
-    richiedeValutazioneManuale: analytical.richiedeValutazioneManuale,
-    analyticalEvaluation: analytical
-  };
-}
+// Motore analitico centralizzato, valutatori Tabelle LG 2015 (6, 7, 8, 11, Reparti critici),
+// Piombo (D.Lgs. 18/2023 & D.Lgs. 102/2025) e prevalenza lotto definiti in
+// ./vracu.analytical.ts e ./vracu.analytical-tables.ts (riesportati in testa al file).
 
 export function calculateDisinfectionKinetics(
   input: Partial<DisinfectionKinetics>
@@ -4428,7 +2394,9 @@ export function validateSurveyState(
   for (const row of data.legionellaRows || []) {
     if (!row.puntoPrelievo?.trim() && !row.valoreRilevato?.trim()) continue;
     const lim = row.limiteRiferimento || defaultOrdLegLimit;
-    const esito = evaluateSampleConformity(row.valoreRilevato || '', lim, false, t) || row.esitoConformita;
+    const esito = evaluateSampleConformity(row.valoreRilevato || '', lim, false, t, {
+      lod: row.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+    });
     if (esito === 'superamento') {
       issues.push({
         severity: 'WARNING',
@@ -4436,8 +2404,18 @@ export function validateSurveyState(
         sectionId: 'sec-8',
         targetId: 'sec-8-legionella',
         code: 'SOGLIA-LEGIONELLA',
-        message: `Superamento soglia Legionella in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
+        message: `Superamento criterio tecnico Legionella in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
         hint: 'Attivare misure correttive e verifica secondo la Tabella LG 2015 applicabile.'
+      });
+    } else if (esito === 'verifica_manuale') {
+      issues.push({
+        severity: 'WARNING',
+        section: 'Sezione 8.8',
+        sectionId: 'sec-8',
+        targetId: 'sec-8-legionella',
+        code: 'ESITO-ANALITICO-VERIFICA-MANUALE',
+        message: `Dato analitico Legionella da verificare manualmente in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): "${row.valoreRilevato}" non determinabile automaticamente rispetto a ${lim}.`,
+        hint: 'Verificare sul rapporto di prova originale (es. sigla ND ambigua, < LoD senza LoD numerico, unità di misura o intervallo a cavallo della soglia).'
       });
     }
   }
@@ -4455,7 +2433,7 @@ export function validateSurveyState(
         targetId: 'field-structure-tabella',
         code: 'CONFLITTO-TABELLA-IMPIANTO',
         message: msg,
-        hint: 'Allineare la Tabella di riferimento in Sez. 2 alla tipologia reale dell\'impianto o associare l\'ambito specifico per ogni riga in Sez. 8.8.'
+        hint: "Allineare la Tabella di riferimento in Sez. 2 alla tipologia reale dell'impianto o associare l'ambito specifico per ogni riga in Sez. 8.8."
       });
     }
   }
@@ -4475,6 +2453,35 @@ export function validateSurveyState(
         hint: 'Esprimere la decisione tecnica professionale e verificare i dati di contesto (casi clinici, conferma o LoD).'
       });
     }
+  }
+
+  // Livello C: Avvisi gestionali separati per soglie interne di allerta personalizzate (NON alterano il Livello B)
+  for (const alert of analyticalSummary.avvisiSogliaInterna || []) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 8.8 (Allerta Interna)',
+      sectionId: 'sec-8',
+      targetId: 'sec-8-legionella',
+      code: 'ALLERTA-SOGLIA-INTERNA-LEGIONELLA',
+      message: alert.messaggio,
+      hint: alert.notaSeparazione
+    });
+  }
+
+  // Diagnostica Piombo (D.Lgs. 18/2023 & D.Lgs. 102/2025)
+  const leadDiag = calculateLeadAssessment(data.leadRows || [], {
+    referenceDate: data.general?.dataSopralluogo
+  });
+  if (leadDiag.richiedeVerificaManuale && leadDiag.motivoVerificaManuale) {
+    issues.push({
+      severity: 'WARNING',
+      section: 'Sezione 8.8 (Piombo)',
+      sectionId: 'sec-8',
+      targetId: 'sec-8-legionella',
+      code: 'PIOMBO-VERIFICA-MANUALE',
+      message: `Valutazione Piombo (${leadDiag.criterioNormativo.versione}): ${leadDiag.motivoVerificaManuale}`,
+      hint: 'Verificare la data di riferimento del prelievo, i rapporti di prova e l\'applicabilità del limite (10 µg/L fino al 12/01/2036; 5 µg/L dal 12/01/2036).'
+    });
   }
 
   // 7. Coerenza e verifica Check-list TMV e Miscelatori (Sez. 8-ter vs Sez. 7 B10)
@@ -5990,6 +3997,7 @@ export function recalculateSurveyForAlertThresholds(
   notifications: string[];
 } {
   const t = sanitizeAlertThresholds(thresholds);
+  // Livello B: il criterio tecnico/normativo Legionella è indipendente dalle soglie interne personalizzate.
   const recommendedLimit = getDefaultLegionellaLimit(
     data.structure?.tabellaRiferimento || 'TABELLA_6',
     data.structure?.repartiCriticiPartoAcqua,
@@ -6002,10 +4010,10 @@ export function recalculateSurveyForAlertThresholds(
       options?.syncLegionellaRowLimits || !row.limiteRiferimento?.trim()
         ? recommendedLimit
         : row.limiteRiferimento;
-    const hasValue = !!(row.valoreRilevato && row.valoreRilevato.trim() !== '');
-    const nextEsito = hasValue
-      ? evaluateSampleConformity(row.valoreRilevato || '', nextLimit, false, t)
-      : row.esitoConformita;
+    // esitoConformita è SEMPRE ricalcolato dal valore analitico originale (mai mantenuto obsoleto se il campo è vuoto)
+    const nextEsito = evaluateSampleConformity(row.valoreRilevato || '', nextLimit, false, t, {
+      lod: row.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+    });
     return {
       ...row,
       limiteRiferimento: nextLimit,
@@ -6013,9 +4021,25 @@ export function recalculateSurveyForAlertThresholds(
     };
   });
 
+  const leadCrit = resolveLeadNormativeCriterion(data.general?.dataSopralluogo);
+  const nextLeadRows = (data.leadRows || []).map((row) => {
+    const rowCrit = row.dataPrelievo ? resolveLeadNormativeCriterion(row.dataPrelievo) : leadCrit;
+    const lim = row.limiteUgL?.trim() || `${rowCrit.valoreParametricoUgL} µg/L`;
+    const nextEsito = evaluateSampleConformity(row.valoreRilevatoUgL || '', lim, true, t, {
+      lod: row.metodoLoDUgL ?? null,
+      loq: row.metodoLoQUgL ?? null,
+      referenceDate: row.dataPrelievo || data.general?.dataSopralluogo
+    });
+    return {
+      ...row,
+      esitoConformita: nextEsito
+    };
+  });
+
   const withUpdatedSamples: VracuChecklistData = {
     ...data,
-    legionellaRows: nextLegionellaRows
+    legionellaRows: nextLegionellaRows,
+    ...(data.leadRows ? { leadRows: nextLeadRows } : {})
   };
 
   const { updatedData, notifications } = applySection8AutoRules(withUpdatedSamples, t);
@@ -6953,12 +4977,20 @@ export function getRecommendedCorrectiveActionIds(
   if (fr['FR.AF.3']?.risposta === 'NO' || fr['FR.AC.4']?.risposta === 'NO' || s7['D6']?.risposta === 'NO') {
     recommended.add('AC-TERM-02');
   }
-  const defaultOrdLimit = formatLegionellaLimitLabel(t.legionellaOrdinarioUfcL);
-  const legionellaRows = (data.legionellaRows || []).filter((r) => r.puntoPrelievo && r.puntoPrelievo.trim() !== '');
+  const defaultOrdLimit = getDefaultLegionellaLimit(
+    s.tabellaRiferimento || 'TABELLA_6',
+    s.repartiCriticiPartoAcqua,
+    t,
+    s.legionellaMetodoLoDUfcL
+  );
+  const legionellaRows = (data.legionellaRows || []).filter(
+    (r) => (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') || (r.valoreRilevato && r.valoreRilevato.trim() !== '')
+  );
   const hasLegionellaPos = legionellaRows.some(
     (r) =>
-      evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || defaultOrdLimit, false, t) === 'superamento' ||
-      r.esitoConformita === 'superamento'
+      evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || defaultOrdLimit, false, t, {
+        lod: r.metodoLoDUfcL ?? s.legionellaMetodoLoDUfcL ?? null
+      }) === 'superamento'
   );
   if (hasLegionellaPos && (s.utenzaFragile === 'SI' || s.repartiCriticiPartoAcqua === 'SI' || s.classePriorita === 'CLASSE_A')) {
     recommended.add('AC-TERM-03');
@@ -6983,11 +5015,10 @@ export function getRecommendedCorrectiveActionIds(
   // Materiali & impianti speciali
   const cwLead = normalizeLeadPipeState(data.coldWater?.presenzaTubazioniPiombo);
   const hwLead = normalizeLeadPipeState(data.hotWater?.presenzaTubazioniPiombo);
-  const leadExceeded = (data.leadRows || []).some(
-    (r) =>
-      r.esitoConformita === 'superamento' ||
-      evaluateSampleConformity(r.valoreRilevatoUgL || '', r.limiteUgL || '10 µg/L', true) === 'superamento'
-  );
+  const leadExceeded =
+    calculateLeadAssessment(data.leadRows || [], {
+      referenceDate: data.general?.dataSopralluogo
+    }).campioniSuperamento > 0;
   if (cwLead === 'accertata' || hwLead === 'accertata' || leadExceeded || s7['D9']?.risposta === 'NO') {
     recommended.add('AC-SPEC-01');
   }
@@ -7132,7 +5163,6 @@ function isLegionellaRowExecuted(row: LegionellaSamplingRow): boolean {
   if (!(row.puntoPrelievo || '').trim()) return false;
   if ((row.valoreRilevato || '').trim() !== '') return true;
   if ((row.tempPrelievo || '').trim() !== '') return true;
-  if (row.esitoConformita === 'conforme' || row.esitoConformita === 'superamento') return true;
   return false;
 }
 
@@ -8969,6 +6999,7 @@ export function syncRecommendedPointsToSection88(
       'Terminale potabile distale - Rubinetto acqua fredda (primo getto/RDT dopo ristagno)'
     ].slice(0, plan.puntiPiomboConsigliati);
 
+    const activeLeadCriterion = resolveLeadNormativeCriterion(data.general?.dataSopralluogo);
     const existingLeadNames = new Set(filledLead.map((r) => normalizeLabel(r.puntoPrelievo)));
     for (let i = 0; i < leadTemplates.length; i++) {
       const label = leadTemplates[i];
@@ -8980,9 +7011,9 @@ export function syncRecommendedPointsToSection88(
         circuito: 'AFS',
         tempoRistagnoOre: 'notturno (> 8h)',
         valoreRilevatoUgL: '',
-        limiteUgL: '10 µg/L',
+        limiteUgL: `${activeLeadCriterion.valoreParametricoUgL} µg/L`,
         esitoConformita: 'in_attesa',
-        noteAzioni: 'Campionamento programmato ai sensi D.Lgs. 18/2023 - D.Lgs. 102/2025'
+        noteAzioni: `Campionamento programmato (${activeLeadCriterion.fonte} — ${activeLeadCriterion.etichettaLimite})`
       };
       const emptyIdx = workingLead.findIndex((r) => !r.puntoPrelievo || r.puntoPrelievo.trim() === '');
       if (emptyIdx >= 0) {

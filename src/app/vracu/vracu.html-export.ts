@@ -1,12 +1,15 @@
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
+  calculateLeadAssessment,
   calculateSamplingPointsPlan,
   evaluateAnalyticalResultsForSurvey,
+  evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
+  getDefaultLegionellaLimit,
   isUnverifiedState
 } from './vracu.logic';
 
@@ -503,21 +506,42 @@ export function generateStandaloneHtml(
           </tr>
         </thead>
         <tbody>
-          ${data.legionellaRows.filter((r) => r.puntoPrelievo).map((r) => `
-            <tr>
-              <td style="font-weight:600;">${r.puntoPrelievo}</td>
-              <td>${r.circuito || '-'}</td>
-              <td>${r.tipologiaPrelievo || '-'}</td>
-              <td style="font-weight:600;color:var(--accent);">${r.parametroRicercato || 'L_PNEUMOPHILA_SG1'}</td>
-              <td style="font-mono;font-weight:700;">${r.valoreRilevato || 'In analisi'}</td>
-              <td>${r.limiteRiferimento || '-'}</td>
-              <td style="text-align:center;">
-                <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${r.esitoConformita === 'conforme' ? '#dcfce7' : (r.esitoConformita === 'superamento' ? '#fee2e2' : '#fef9c3')};color:${r.esitoConformita === 'conforme' ? '#15803d' : (r.esitoConformita === 'superamento' ? '#b91c1c' : '#a16207')};">
-                  ${r.esitoConformita ? r.esitoConformita.toUpperCase() : 'IN ATTESA'}
-                </span>
-              </td>
-            </tr>
-          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>'}
+          ${(() => {
+            const defaultLegLim = getDefaultLegionellaLimit(
+              data.structure?.tabellaRiferimento || 'TABELLA_6',
+              data.structure?.repartiCriticiPartoAcqua,
+              undefined,
+              data.structure?.legionellaMetodoLoDUfcL ?? null
+            );
+            const rows = data.legionellaRows.filter((r) => r.puntoPrelievo);
+            if (rows.length === 0) {
+              return '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>';
+            }
+            return rows.map((r) => {
+              const lim = r.limiteRiferimento || defaultLegLim;
+              const derived = evaluateSampleConformity(r.valoreRilevato || '', lim, false, undefined, {
+                lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+              });
+              const bg = derived === 'conforme' ? '#dcfce7' : derived === 'superamento' ? '#fee2e2' : derived === 'verifica_manuale' ? '#fef3c7' : '#f1f5f9';
+              const fg = derived === 'conforme' ? '#15803d' : derived === 'superamento' ? '#b91c1c' : derived === 'verifica_manuale' ? '#92400e' : '#475569';
+              const lbl = derived === 'conforme' ? 'CONFORME' : derived === 'superamento' ? 'SUPERAMENTO' : derived === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
+              return `
+                <tr>
+                  <td style="font-weight:600;">${r.puntoPrelievo}</td>
+                  <td>${r.circuito || '-'}</td>
+                  <td>${r.tipologiaPrelievo || '-'}</td>
+                  <td style="font-weight:600;color:var(--accent);">${r.parametroRicercato || 'L_PNEUMOPHILA_SG1'}</td>
+                  <td style="font-family:monospace;font-weight:700;">${r.valoreRilevato || 'In analisi'}</td>
+                  <td>${lim}</td>
+                  <td style="text-align:center;">
+                    <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
+                      ${lbl}
+                    </span>
+                  </td>
+                </tr>
+              `;
+            }).join('');
+          })()}
         </tbody>
       </table>
       ${(() => {
@@ -535,6 +559,7 @@ export function generateStandaloneHtml(
               Validi: <strong>${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}</strong> · Positivi: <strong>${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%)</strong> · Casi: <strong>${ev.presenzaCasi}</strong> · Conferma: <strong>${ev.confermaRisultato}</strong>
             </div>
             <div style="margin-bottom:6px;">${ev.esitoInterpretazione}</div>
+            ${ev.valutazioneProvvisoria && ev.datiMancanti.length > 0 ? `<div style="background:#fffbeb;border:1px solid #f59e0b;color:#78350f;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione provvisoria (${ev.statoValutazione}) — dati mancanti o non verificati:</strong> ${ev.datiMancanti.join(' · ')}</div>` : ''}
             ${ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione manuale richiesta:</strong> ${ev.motivoValutazioneManuale}</div>` : ''}
             ${ev.vascaDettaglio ? `
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
@@ -544,16 +569,26 @@ export function generateStandaloneHtml(
                 <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>4. Sospensione e gestione qualificata:</strong> ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}</div>
               </div>
             ` : (ev.azioniControllo.length > 0 ? `<ul style="margin:4px 0 4px 16px;">${ev.azioniControllo.map((a) => `<li>${a}</li>`).join('')}</ul>` : '')}
+            ${(ev.avvisiSogliaInterna?.length ?? 0) > 0 ? `<div style="background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;padding:6px 8px;border-radius:4px;margin-top:6px;"><strong>Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015):</strong> ${(ev.avvisiSogliaInterna || []).map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}</div>` : ''}
             ${ev.avvertenze.length > 0 ? `<div style="color:#92400e;margin-top:4px;"><strong>Avvertenze:</strong> ${ev.avvertenze.join(' · ')}</div>` : ''}
             <div style="color:var(--muted);margin-top:4px;font-size:10px;">${ev.riferimentoNormativo}</div>
           </div>`;
         }).join('');
       })()}
 
-      ${data.leadRows && data.leadRows.filter((r) => r.puntoPrelievo).length > 0 ? `
+      ${(() => {
+        const populatedLead = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
+        if (populatedLead.length === 0) return '';
+        const leadAssessment = calculateLeadAssessment(populatedLead, {
+          referenceDate: data.general?.dataSopralluogo
+        });
+        return `
       <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border);">
-        <div style="font-weight:700;font-size:12px;color:#78350f;margin-bottom:8px;text-transform:uppercase;">
-          8.8.B · Campionamento Piombo (Pb) a Primo Getto (D.Lgs. 18/2023 - D.Lgs. 102/2025)
+        <div style="font-weight:700;font-size:12px;color:#78350f;margin-bottom:4px;text-transform:uppercase;">
+          8.8.B · Campionamento Piombo (Pb) a Primo Getto (${leadAssessment.criterioNormativo.versione})
+        </div>
+        <div style="font-size:11px;color:#78350f;margin-bottom:8px;">
+          Criterio normativo applicabile: <strong>${leadAssessment.criterioNormativo.etichettaLimite}</strong> (${leadAssessment.criterioNormativo.periodoApplicabilita} · ${leadAssessment.criterioNormativo.fonte})
         </div>
         <table>
           <thead>
@@ -563,30 +598,43 @@ export function generateStandaloneHtml(
               <th style="width:110px;">Ristagno</th>
               <th style="width:120px;">Valore (µg/L)</th>
               <th style="width:100px;">Limite</th>
-              <th style="width:100px;text-align:center;">Conformità</th>
+              <th style="width:110px;text-align:center;">Conformità</th>
               <th>Note & Azioni</th>
             </tr>
           </thead>
           <tbody>
-            ${data.leadRows.filter((r) => r.puntoPrelievo).map((r) => `
+            ${populatedLead.map((r) => {
+              const lim = r.limiteUgL || `${leadAssessment.criterioNormativo.valoreParametricoUgL} µg/L`;
+              const derivedPb = evaluateSampleConformity(r.valoreRilevatoUgL || '', lim, true, undefined, {
+                lod: r.metodoLoDUgL ?? null,
+                loq: r.metodoLoQUgL ?? null,
+                referenceDate: r.dataPrelievo || data.general?.dataSopralluogo
+              });
+              const bg = derivedPb === 'conforme' ? '#dcfce7' : derivedPb === 'superamento' ? '#fee2e2' : derivedPb === 'verifica_manuale' ? '#fef3c7' : '#f1f5f9';
+              const fg = derivedPb === 'conforme' ? '#15803d' : derivedPb === 'superamento' ? '#b91c1c' : derivedPb === 'verifica_manuale' ? '#92400e' : '#475569';
+              const lbl = derivedPb === 'conforme' ? 'CONFORME' : derivedPb === 'superamento' ? 'SUPERAMENTO' : derivedPb === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
+              return `
               <tr>
-                <td style="font-weight:600;">${r.puntoPrelievo}</td>
+                <td style="font-weight:600;">${r.puntoPrelievo || '-'}</td>
                 <td>${r.circuito || 'AFS'}</td>
                 <td>${r.tempoRistagnoOre || 'notturno'}</td>
-                <td style="font-weight:700;color:${r.esitoConformita === 'superamento' ? '#b91c1c' : '#15803d'};">${r.valoreRilevatoUgL ? r.valoreRilevatoUgL + ' µg/L' : 'In attesa'}</td>
-                <td>${r.limiteUgL || '10 µg/L'}</td>
+                <td style="font-weight:700;color:${fg};">${r.valoreRilevatoUgL || 'In attesa'}</td>
+                <td>${lim}</td>
                 <td style="text-align:center;">
-                  <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${r.esitoConformita === 'conforme' ? '#dcfce7' : (r.esitoConformita === 'superamento' ? '#fee2e2' : '#fef9c3')};color:${r.esitoConformita === 'conforme' ? '#15803d' : (r.esitoConformita === 'superamento' ? '#b91c1c' : '#a16207')};">
-                    ${r.esitoConformita ? r.esitoConformita.toUpperCase() : 'IN ATTESA'}
+                  <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
+                    ${lbl}
                   </span>
                 </td>
                 <td style="font-size:11px;color:var(--muted);">${r.noteAzioni || '-'}</td>
               </tr>
-            `).join('')}
+              `;
+            }).join('')}
           </tbody>
         </table>
+        ${leadAssessment.avvertenze.length > 0 ? `<div style="font-size:11px;color:#92400e;margin-top:6px;"><strong>Avvertenze Piombo:</strong> ${leadAssessment.avvertenze.join(' · ')}</div>` : ''}
       </div>
-      ` : ''}
+      `;
+      })()}
     </div>
 
     <!-- Documentazione Fotografica -->

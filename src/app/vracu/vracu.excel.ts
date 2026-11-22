@@ -9,12 +9,15 @@ import {
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
+  calculateLeadAssessment,
   calculatePlantRisk,
   evaluateAnalyticalResultsForSurvey,
+  evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
   formatFourStateLabel,
   formatLeadPipeLabel,
+  getDefaultLegionellaLimit,
   isUnverifiedState
 } from './vracu.logic';
 
@@ -974,16 +977,35 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
   addTableHeader(ws, ['Punto di Prelievo (Edificio - Piano - Locale - Terminale)', 'Circuito', 'Parametro Ricercato', 'Tipologia Prelievo', 'Valore Rilevato', 'Limite Rif.', 'Esito Conformità'], PALETTE.tableHeaderBg);
 
   const samples = data.legionellaRows || [];
+  const defaultLegLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    undefined,
+    data.structure?.legionellaMetodoLoDUfcL ?? null
+  );
+  const formatOutcomeLabel = (outcome: string): string => {
+    if (outcome === 'conforme') return 'CONFORME';
+    if (outcome === 'superamento') return 'SUPERAMENTO';
+    if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
+    return 'In attesa rapporto prova';
+  };
+
   for (let i = 0; i < Math.max(samples.length, 6); i++) {
     const samp = samples[i];
+    const rowLimit = samp?.limiteRiferimento || defaultLegLimit;
+    const derivedEsito = samp
+      ? evaluateSampleConformity(samp.valoreRilevato || '', rowLimit, false, undefined, {
+          lod: samp.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+        })
+      : '';
     const row = ws.addRow([
       isTemplate ? (i === 0 ? 'Punto distale ACS (es. Doccia 1°P)' : (i === 1 ? 'Punto d\'ingresso AFS (primo getto Pb)' : '')) : (samp?.puntoPrelievo || ''),
       isTemplate ? '[ ] ACS  [ ] AFS' : (samp?.circuito || '—'),
       isTemplate ? 'Legionella / Piombo' : (samp?.parametroRicercato || 'Legionella spp.'),
       isTemplate ? '[ ] Primo getto  [ ] Dopo scorr.' : (samp?.tipologiaPrelievo || '—'),
       isTemplate ? '' : (samp?.valoreRilevato || '—'),
-      isTemplate ? '≤ 100 UFC/L (o < LoD critici; ≤ 10 ug/L Pb)' : (samp?.limiteRiferimento || '—'),
-      isTemplate ? '[ ] Conforme  [ ] Non conforme' : (samp?.esitoConformita ? samp.esitoConformita.toUpperCase() : 'In attesa rapporto prova')
+      isTemplate ? '≤ 100 UFC/L (o < LoD critici; Pb ≤ 10 µg/L fino al 12/01/2036, poi ≤ 5 µg/L)' : rowLimit,
+      isTemplate ? '[ ] Conforme  [ ] Superamento  [ ] Verifica manuale' : formatOutcomeLabel(derivedEsito)
     ]);
     row.height = 20;
     row.eachCell({ includeEmpty: true }, (c, idx) => {
@@ -994,10 +1016,12 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       });
       if (!isTemplate && idx === 7) {
         const text = c.value?.toString() || '';
-        if (text.includes('CONFORME')) {
+        if (text === 'CONFORME') {
           styleCell(c, { bg: PALETTE.riskGreenBg, fg: PALETTE.riskGreenText, bold: true, align: 'center', border: thinBorder() });
-        } else if (text.includes('NON') || text.includes('SUPERAMENTO') || text.includes('CRITICO')) {
+        } else if (text === 'SUPERAMENTO' || text.includes('NON') || text.includes('CRITICO')) {
           styleCell(c, { bg: PALETTE.riskRedBg, fg: PALETTE.riskRedText, bold: true, align: 'center', border: thinBorder() });
+        } else if (text === 'VERIFICA MANUALE') {
+          styleCell(c, { bg: PALETTE.riskYellowBg, fg: PALETTE.riskYellowText, bold: true, align: 'center', border: thinBorder() });
         }
       }
     });
@@ -1011,16 +1035,81 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
         `${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali} validi`,
         `${ev.numeroCampioniPositivi} pos. (${ev.percentualePositivita.toFixed(1)}%)`,
         `Casi: ${ev.presenzaCasi}`,
-        ev.richiedeValutazioneManuale ? 'VALUTAZIONE MANUALE' : ev.severitaEsito,
-        ev.esitoInterpretazione,
+        ev.valutazioneProvvisoria ? `PROVVISORIA (${ev.severitaEsito})` : ev.richiedeValutazioneManuale ? 'VALUTAZIONE MANUALE' : ev.severitaEsito,
+        ev.valutazioneProvvisoria && ev.datiMancanti.length > 0
+          ? `${ev.esitoInterpretazione} [Dati mancanti/non verificati: ${ev.datiMancanti.join(' ')}]`
+          : ev.esitoInterpretazione,
         ev.vascaDettaglio
           ? `Sospensione: ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}`
           : (ev.azioniControllo.join(' ') || 'Sorveglianza ordinaria')
       ]);
-      sumRow.height = 30;
+      sumRow.height = 34;
       sumRow.eachCell({ includeEmpty: true }, (c) => {
         styleCell(c, { bg: PALETTE.zebraEven, fg: PALETTE.textDark, fontSize: 9, wrapText: true, border: thinBorder() });
       });
+
+      const internalAlerts = ev.avvisiSogliaInterna || [];
+      if (internalAlerts.length > 0) {
+        const alertRow = ws.addRow([
+          'AVVISO INTERNO GESTIONALE (Livello C)',
+          `${internalAlerts.length} avvisi`,
+          'Non modifica classificazione LG 2015',
+          '',
+          internalAlerts.map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; '),
+          '',
+          ''
+        ]);
+        alertRow.height = 24;
+        ws.mergeCells(alertRow.number, 5, alertRow.number, 7);
+        alertRow.eachCell({ includeEmpty: true }, (c) => {
+          styleCell(c, { bg: PALETTE.warnBg, fg: PALETTE.warnText, fontSize: 9, wrapText: true, border: thinBorder() });
+        });
+      }
+    }
+
+    const populatedLead = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
+    if (populatedLead.length > 0) {
+      const leadAssessment = calculateLeadAssessment(populatedLead, {
+        referenceDate: data.general?.dataSopralluogo
+      });
+      ws.addRow([]);
+      addSubSectionTitle(
+        ws,
+        `8.8.B · Piombo (Pb) primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`,
+        7
+      );
+      addTableHeader(ws, ['Punto di Prelievo (Pb)', 'Circuito', 'Tempo Ristagno', 'Valore Rilevato (µg/L)', 'Limite Normativo', 'Esito Conformità', 'Note & Azioni'], PALETTE.tableHeaderBg);
+      for (const pb of populatedLead) {
+        const lim = pb.limiteUgL || `${leadAssessment.criterioNormativo.valoreParametricoUgL} µg/L`;
+        const derivedPb = evaluateSampleConformity(pb.valoreRilevatoUgL || '', lim, true, undefined, {
+          lod: pb.metodoLoDUgL ?? null,
+          loq: pb.metodoLoQUgL ?? null,
+          referenceDate: pb.dataPrelievo || data.general?.dataSopralluogo
+        });
+        const pbRow = ws.addRow([
+          pb.puntoPrelievo || '—',
+          pb.circuito || 'AFS',
+          pb.tempoRistagnoOre || 'notturno',
+          pb.valoreRilevatoUgL || '—',
+          lim,
+          formatOutcomeLabel(derivedPb),
+          pb.noteAzioni || '—'
+        ]);
+        pbRow.height = 20;
+        pbRow.eachCell({ includeEmpty: true }, (c, idx) => {
+          styleCell(c, { align: idx === 1 || idx === 7 ? 'left' : 'center', border: thinBorder(), wrapText: true });
+          if (idx === 6) {
+            const text = c.value?.toString() || '';
+            if (text === 'CONFORME') {
+              styleCell(c, { bg: PALETTE.riskGreenBg, fg: PALETTE.riskGreenText, bold: true, align: 'center', border: thinBorder() });
+            } else if (text === 'SUPERAMENTO') {
+              styleCell(c, { bg: PALETTE.riskRedBg, fg: PALETTE.riskRedText, bold: true, align: 'center', border: thinBorder() });
+            } else if (text === 'VERIFICA MANUALE') {
+              styleCell(c, { bg: PALETTE.riskYellowBg, fg: PALETTE.riskYellowText, bold: true, align: 'center', border: thinBorder() });
+            }
+          }
+        });
+      }
     }
   }
 }

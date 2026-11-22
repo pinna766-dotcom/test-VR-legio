@@ -279,9 +279,12 @@ export class VracuService {
     );
   });
 
-  // Valutazione campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023)
+  // Valutazione campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023 & D.Lgs. 102/2025)
   readonly leadAssessment = computed<LeadSamplingAssessment>(() => {
-    return calculateLeadAssessment(this.data().leadRows || []);
+    const d = this.data();
+    return calculateLeadAssessment(d.leadRows || [], {
+      referenceDate: d.general?.dataSopralluogo
+    });
   });
 
   // Calcolo automatico del numero e della tipologia di punti di campionamento (LG 2015 / ISTISAN 22/32 / D.Lgs. 18/2023)

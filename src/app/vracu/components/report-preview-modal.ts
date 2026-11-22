@@ -451,8 +451,8 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
                       <td class="p-1.5 border-r border-stone-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
                       <td class="p-1.5 border-r border-stone-300 text-[11px] text-stone-600">{{ row.limiteRiferimento || '—' }}</td>
                       <td class="p-1.5 text-center font-bold text-[11px]"
-                          [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : 'text-stone-500'">
-                        {{ row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
+                          [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-stone-500'">
+                        {{ row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
                       </td>
                     </tr>
                   }
@@ -461,16 +461,17 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
             </table>
 
             @let leadList = vracuService.data().leadRows;
+            @let leadEval = vracuService.leadAssessment();
             @if (leadList && leadList.length > 0) {
               <div class="mt-4 pt-3 border-t border-stone-200">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-bold text-[11px] text-amber-950 uppercase flex items-center gap-1.5">
                     <mat-icon class="text-xs! text-amber-700">water_drop</mat-icon>
-                    <span>8.8.B · Campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023 - D.Lgs. 102/2025)</span>
+                    <span>8.8.B · Campionamento Piombo (Pb) a primo getto ({{ leadEval.criterioNormativo.versione }})</span>
                   </div>
                   <span class="text-[10px] font-bold font-mono px-2 py-0.5 rounded border"
-                        [class]="vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : vracuService.leadAssessment().esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-stone-100 text-stone-600 border-stone-200'">
-                    {{ vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO' ? 'SUPERAMENTO PIOMBO' : vracuService.leadAssessment().esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (≤ 10 µg/L)' : 'IN ATTESA' }}
+                        [class]="leadEval.esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : leadEval.esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-stone-100 text-stone-600 border-stone-200'">
+                    {{ leadEval.esitoGlobale === 'SUPERAMENTO' ? 'SUPERAMENTO PIOMBO' : leadEval.esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (' + leadEval.criterioNormativo.etichettaLimite + ')' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                   </span>
                 </div>
                 <table class="w-full border-collapse border border-stone-300 text-[10.5px]">
@@ -479,7 +480,7 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
                       <th class="p-1.5 border-r border-stone-300">Punto di prelievo</th>
                       <th class="p-1.5 text-center border-r border-stone-300 w-16">Circuito</th>
                       <th class="p-1.5 border-r border-stone-300 w-28">Tempo ristagno</th>
-                      <th class="p-1.5 border-r border-stone-300 w-28">Valore (µg/L)</th>
+                      <th class="p-1.5 border-r border-stone-300 w-28">Valore <span class="normal-case">(µg/L)</span></th>
                       <th class="p-1.5 border-r border-stone-300 w-24">Limite di legge</th>
                       <th class="p-1.5 text-center w-24">Conformità</th>
                       <th class="p-1.5">Note / Azioni</th>
@@ -493,10 +494,10 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
                           <td class="p-1.5 text-center border-r border-stone-300 uppercase font-mono">{{ row.circuito }}</td>
                           <td class="p-1.5 border-r border-stone-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
                           <td class="p-1.5 border-r border-stone-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
-                          <td class="p-1.5 border-r border-stone-300 text-stone-600">{{ row.limiteUgL || '10 µg/L' }}</td>
+                          <td class="p-1.5 border-r border-stone-300 text-stone-600">{{ row.limiteUgL || leadEval.criterioNormativo.etichettaLimite }}</td>
                           <td class="p-1.5 text-center font-bold text-[10px]"
-                              [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : 'text-stone-500'">
-                            {{ row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'conforme' ? 'CONFORME' : 'IN ATTESA' }}
+                              [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-stone-500'">
+                            {{ row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                           </td>
                           <td class="p-1.5 text-stone-600 italic">{{ row.noteAzioni || '—' }}</td>
                         </tr>

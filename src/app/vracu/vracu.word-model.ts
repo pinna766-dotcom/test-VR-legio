@@ -5,8 +5,10 @@ import {
   calculatePlantRisk,
   calculateSamplingPointsPlan,
   evaluateAnalyticalResultsForSurvey,
+  evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
+  getDefaultLegionellaLimit,
   formatControlEffectivenessLabel,
   formatFourStateLabel,
   formatImprovementStatusLabel,
@@ -283,7 +285,9 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
   const istisan = calculateIstisanRisk(data);
   const analyticalMulti = evaluateAnalyticalResultsForSurvey(data);
   const priorityInfo = evaluateStructurePriorityClassification(data);
-  const leadAssessment = calculateLeadAssessment(data.leadRows || []);
+  const leadAssessment = calculateLeadAssessment(data.leadRows || [], {
+    referenceDate: data.general?.dataSopralluogo
+  });
   const diagnostics = validateSurveyState(data);
 
   const dateRef = gen.dataSopralluogo || new Date().toISOString().slice(0, 10);
@@ -1026,39 +1030,72 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
 
   for (const [idx, r] of (data.legionellaRows || []).entries()) {
     const sampleId = `LEG-${String(idx + 1).padStart(2, '0')}`;
+    const rowLimit =
+      r.limiteRiferimento ||
+      getDefaultLegionellaLimit(
+        data.structure?.tabellaRiferimento || 'TABELLA_6',
+        data.structure?.repartiCriticiPartoAcqua,
+        undefined,
+        r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+      );
+    const derivedEsito = evaluateSampleConformity(r.valoreRilevato || '', rowLimit, false, undefined, {
+      lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+    });
+    const esitoLabel =
+      derivedEsito === 'superamento'
+        ? 'NON CONFORME — Superamento criterio tecnico'
+        : derivedEsito === 'conforme'
+          ? 'Conforme'
+          : derivedEsito === 'verifica_manuale'
+            ? 'Verifica manuale richiesta'
+            : 'In attesa di referto';
     pianoCampionamento.push({
       idCampione: sampleId,
       puntoSistema: `${r.puntoPrelievo || 'Punto n.d.'} (${r.circuito || 'ACS'})`,
       dataModalita: `${sampleDate} · ${r.tipologiaPrelievo || 'dopo_scorrimento'} (${r.configurazione || 'con_terminale'})${r.tempPrelievo ? `, T=${r.tempPrelievo}°C` : ''}`,
       analisiRichiesta: r.parametroRicercato || 'Legionella spp. (ISO 11731)',
       laboratorio: labName,
-      note: `Limite rif.: ${r.limiteRiferimento || '≤ 100 UFC/L'}${r.impiantoAssociato ? ` · Ambito: ${r.impiantoAssociato}` : ''}`
+      note: `Limite rif.: ${rowLimit}${r.impiantoAssociato ? ` · Ambito: ${r.impiantoAssociato}` : ''}`
     });
     risultati.push({
       idCampione: sampleId,
       parametroMetodo: r.parametroRicercato || 'Legionella spp. (UNI EN ISO 11731)',
-      risultatoUnita: r.valoreRilevato ? `${r.valoreRilevato} (Esito: ${r.esitoConformita || 'in verifica'})` : 'In attesa di referto analitico',
+      risultatoUnita: r.valoreRilevato ? `${r.valoreRilevato} (Esito: ${derivedEsito || 'in attesa'})` : 'In attesa di referto analitico',
       dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
-      rapportoProva: r.esitoConformita === 'superamento' ? 'NON CONFORME — Superamento soglia' : r.esitoConformita === 'conforme' ? 'Conforme' : 'In corso'
+      rapportoProva: esitoLabel
     });
   }
 
   for (const [idx, pb] of (data.leadRows || []).entries()) {
     const sampleId = `PB-${String(idx + 1).padStart(2, '0')}`;
+    const pbLimitStr = pb.limiteUgL || leadAssessment.criterioNormativo.etichettaLimite;
+    const pbDerived = evaluateSampleConformity(pb.valoreRilevatoUgL || '', pbLimitStr, true, undefined, {
+      lod: pb.metodoLoDUgL ?? null,
+      loq: pb.metodoLoQUgL ?? null,
+      referenceDate: pb.dataPrelievo || data.general?.dataSopralluogo
+    });
+    const pbLabel =
+      pbDerived === 'superamento'
+        ? `SUPERAMENTO (${leadAssessment.criterioNormativo.etichettaLimite})`
+        : pbDerived === 'conforme'
+          ? 'Conforme'
+          : pbDerived === 'verifica_manuale'
+            ? 'Verifica manuale richiesta'
+            : 'In attesa di referto';
     pianoCampionamento.push({
       idCampione: sampleId,
       puntoSistema: `${pb.puntoPrelievo || 'Punto erogazione potabile'} (${pb.circuito || 'AFS'})`,
-      dataModalita: `${sampleDate} · Primo getto dopo ristagno (${pb.tempoRistagnoOre || 'notturno'})`,
-      analisiRichiesta: 'Piombo (Pb) D.Lgs. 18/2023',
+      dataModalita: `${pb.dataPrelievo || sampleDate} · Primo getto dopo ristagno (${pb.tempoRistagnoOre || 'notturno'})`,
+      analisiRichiesta: 'Piombo (Pb) D.Lgs. 18/2023 & D.Lgs. 102/2025',
       laboratorio: labName,
-      note: `Limite legge: ${pb.limiteUgL || '10 µg/L'}`
+      note: `Criterio normativo: ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.periodoApplicabilita})`
     });
     risultati.push({
       idCampione: sampleId,
-      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023',
-      risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} µg/L (${pb.esitoConformita || ''})` : 'In attesa di referto',
+      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte B',
+      risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} (${pbDerived || 'in attesa'})` : 'In attesa di referto',
       dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
-      rapportoProva: pb.noteAzioni || (pb.esitoConformita === 'superamento' ? 'SUPERAMENTO > 10 µg/L' : pb.esitoConformita === 'conforme' ? 'Conforme' : 'In attesa di referto')
+      rapportoProva: pb.noteAzioni || pbLabel
     });
   }
 
@@ -1089,6 +1126,9 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       `Campioni validi: ${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}, positivi: ${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%), presenza casi: ${ev.presenzaCasi}, conferma: ${ev.confermaRisultato}.`,
       ev.esitoInterpretazione
     ];
+    if (ev.valutazioneProvvisoria && ev.datiMancanti.length > 0) {
+      parts.push(`VALUTAZIONE PROVVISORIA (${ev.statoValutazione}) — Dati mancanti o non verificati: ${ev.datiMancanti.join(' ')}`);
+    }
     if (ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale) {
       parts.push(`VALUTAZIONE MANUALE RICHIESTA: ${ev.motivoValutazioneManuale}`);
     }
@@ -1101,6 +1141,12 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       );
     } else if (ev.azioniControllo.length > 0) {
       parts.push(`Azioni conseguenti: ${ev.azioniControllo.join(' ')}`);
+    }
+    const internalAlerts = ev.avvisiSogliaInterna || [];
+    if (internalAlerts.length > 0) {
+      parts.push(
+        `Nota gestionale interna (Livello C — non modifica la classificazione LG 2015): ${internalAlerts.map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}.`
+      );
     }
     if (ev.avvertenze.length > 0) {
       parts.push(`Avvertenze: ${ev.avvertenze.join(' ')}`);
@@ -1115,7 +1161,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
         formatEvalNarrative(mainEval),
         ...analyticalMulti.valutazioniSecondarie.map((sec) => `[Impianto separato] ${formatEvalNarrative(sec)}`),
         leadAssessment.totaleCampioni > 0
-          ? `Monitoraggio Piombo (D.Lgs. 18/2023): ${leadAssessment.campioniConformi}/${leadAssessment.totaleCampioni} conformi; esito globale: ${leadAssessment.esitoGlobale}.`
+          ? `Monitoraggio Piombo (${leadAssessment.criterioNormativo.fonte}, ${leadAssessment.criterioNormativo.versione} — ${leadAssessment.criterioNormativo.etichettaLimite}): ${leadAssessment.campioniConformi}/${leadAssessment.campioniValidi} validi conformi (${leadAssessment.totaleCampioni} totali); esito globale: ${leadAssessment.esitoGlobale}.${leadAssessment.avvertenze.length > 0 ? ' Avvertenze: ' + leadAssessment.avvertenze.join(' ') : ''}`
           : '',
         'Nota di supporto tecnico: l\'interpretazione analitica automatica supporta il professionista ma non sostituisce la valutazione clinico-sanitaria e ingegneristica complessiva.'
       ]

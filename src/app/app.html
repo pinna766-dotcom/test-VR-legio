@@ -6642,15 +6642,13 @@
                             [class.text-emerald-800]="row.esitoConformita === 'conforme'"
                             [class.bg-red-100]="row.esitoConformita === 'superamento'"
                             [class.text-red-800]="row.esitoConformita === 'superamento'"
+                            [class.bg-amber-100]="row.esitoConformita === 'verifica_manuale'"
+                            [class.text-amber-900]="row.esitoConformita === 'verifica_manuale'"
                             [class.bg-stone-100]="!row.esitoConformita || row.esitoConformita === 'in_attesa'"
                             [class.text-stone-600]="!row.esitoConformita || row.esitoConformita === 'in_attesa'">
-                        {{ row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : 'IN ATTESA' }}
+                        {{ row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                       </span>
-                      <select [value]="row.esitoConformita || 'in_attesa'" (change)="onLegionellaFieldChange(idx, 'esitoConformita', $any($event.target).value)" class="w-full px-1 py-0.5 bg-white border rounded text-[10px] font-medium text-stone-600">
-                        <option value="in_attesa">In attesa</option>
-                        <option value="conforme">Conforme</option>
-                        <option value="superamento">Superamento</option>
-                      </select>
+                      <span class="text-[9px] text-stone-400 block">Derivato dal valore originale</span>
                     </div>
                   </td>
                   <td class="p-2 text-center">
@@ -6787,6 +6785,32 @@
             </div>
           }
 
+          @if (evMain.valutazioneProvvisoria && evMain.datiMancanti.length > 0) {
+            <div class="p-2.5 bg-amber-50 border border-amber-300 rounded-lg text-[11px] text-amber-950 space-y-1">
+              <span class="font-bold block uppercase tracking-wide text-[10px]">
+                Valutazione provvisoria — Dati mancanti o non verificati ({{ evMain.statoValutazione }})
+              </span>
+              <ul class="list-disc list-inside space-y-0.5">
+                @for (m of evMain.datiMancanti; track $index) {
+                  <li>{{ m }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (evalMulti.avvisiSogliaInterna.length > 0) {
+            <div class="p-2.5 bg-indigo-50/80 border border-indigo-200 rounded-lg text-[11px] text-indigo-950 space-y-1">
+              <span class="font-bold block uppercase tracking-wide text-[10px]">
+                Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015)
+              </span>
+              <ul class="list-disc list-inside space-y-0.5">
+                @for (al of evalMulti.avvisiSogliaInterna; track $index) {
+                  <li>{{ al.messaggio }}</li>
+                }
+              </ul>
+            </div>
+          }
+
           @if (evMain.avvertenze.length > 0) {
             <div class="p-2.5 bg-amber-50/80 rounded-lg border border-amber-200 text-[11px] text-amber-950 space-y-1">
               <span class="font-bold block">Avvertenze ed esclusioni normative:</span>
@@ -6855,6 +6879,7 @@
         </div>
 
         <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
+        @let leadEval = vracuService.leadAssessment();
         <div class="p-4 bg-amber-50/60 border border-amber-300 rounded-xl space-y-4 mt-6">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 pb-3">
             <div class="flex items-center gap-2">
@@ -6863,25 +6888,28 @@
               </div>
               <div>
                 <h4 class="font-bold text-xs uppercase tracking-wider text-amber-950 m-0">
-                  8.8.B · Campionamento Piombo (Pb) a Primo Getto (D.Lgs. 18/2023 & D.Lgs. 102/2025)
+                  8.8.B · Campionamento Piombo (Pb) a Primo Getto ({{ leadEval.criterioNormativo.versione }})
                 </h4>
                 <p class="text-[11px] text-amber-800 m-0">
-                  Prelievo a primo getto dopo ristagno notturno (almeno 4–8 ore). Limite di legge: <strong>10 µg/L</strong> (valore parametrico transitorio fino al 2036, poi 5 µg/L).
+                  Prelievo a primo getto dopo ristagno notturno (almeno 4–8 ore). Criterio normativo vigente: <strong>{{ leadEval.criterioNormativo.etichettaLimite }}</strong> ({{ leadEval.criterioNormativo.periodoApplicabilita }}).
                 </p>
               </div>
             </div>
             <div class="flex items-center gap-2">
               <span class="px-2.5 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase border"
-                    [class.bg-emerald-100]="vracuService.leadAssessment().esitoGlobale === 'CONFORME'"
-                    [class.text-emerald-800]="vracuService.leadAssessment().esitoGlobale === 'CONFORME'"
-                    [class.border-emerald-300]="vracuService.leadAssessment().esitoGlobale === 'CONFORME'"
-                    [class.bg-red-100]="vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO'"
-                    [class.text-red-800]="vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO'"
-                    [class.border-red-300]="vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO'"
-                    [class.bg-stone-100]="vracuService.leadAssessment().esitoGlobale === 'NESSUN_CAMPIONE'"
-                    [class.text-stone-600]="vracuService.leadAssessment().esitoGlobale === 'NESSUN_CAMPIONE'"
-                    [class.border-stone-300]="vracuService.leadAssessment().esitoGlobale === 'NESSUN_CAMPIONE'">
-                {{ vracuService.leadAssessment().esitoGlobale === 'SUPERAMENTO' ? 'CRITICITÀ PIOMBO: SUPERAMENTO' : vracuService.leadAssessment().esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (≤ 10 µg/L)' : 'NESSUN PRELIEVO PIOMBO' }}
+                    [class.bg-emerald-100]="leadEval.esitoGlobale === 'CONFORME'"
+                    [class.text-emerald-800]="leadEval.esitoGlobale === 'CONFORME'"
+                    [class.border-emerald-300]="leadEval.esitoGlobale === 'CONFORME'"
+                    [class.bg-red-100]="leadEval.esitoGlobale === 'SUPERAMENTO'"
+                    [class.text-red-800]="leadEval.esitoGlobale === 'SUPERAMENTO'"
+                    [class.border-red-300]="leadEval.esitoGlobale === 'SUPERAMENTO'"
+                    [class.bg-amber-100]="leadEval.esitoGlobale === 'VERIFICA_MANUALE'"
+                    [class.text-amber-900]="leadEval.esitoGlobale === 'VERIFICA_MANUALE'"
+                    [class.border-amber-300]="leadEval.esitoGlobale === 'VERIFICA_MANUALE'"
+                    [class.bg-stone-100]="leadEval.esitoGlobale === 'NESSUN_CAMPIONE' || leadEval.esitoGlobale === 'IN_ATTESA'"
+                    [class.text-stone-600]="leadEval.esitoGlobale === 'NESSUN_CAMPIONE' || leadEval.esitoGlobale === 'IN_ATTESA'"
+                    [class.border-stone-300]="leadEval.esitoGlobale === 'NESSUN_CAMPIONE' || leadEval.esitoGlobale === 'IN_ATTESA'">
+                {{ leadEval.esitoGlobale === 'SUPERAMENTO' ? 'CRITICITÀ PIOMBO: SUPERAMENTO' : leadEval.esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (' + leadEval.criterioNormativo.etichettaLimite + ')' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'PIOMBO: VERIFICA MANUALE' : leadEval.esitoGlobale === 'IN_ATTESA' ? 'PIOMBO: IN ATTESA' : 'NESSUN PRELIEVO PIOMBO' }}
               </span>
               <button type="button" (click)="addLeadRow()" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-800 text-white hover:bg-amber-900 transition-colors cursor-pointer flex items-center gap-1 shadow-xs">
                 <mat-icon class="text-xs! w-3.5! h-3.5!">add</mat-icon>
@@ -6890,6 +6918,14 @@
             </div>
           </div>
 
+          @if (leadEval.avvertenze.length > 0) {
+            <div class="p-2.5 bg-amber-100/70 border border-amber-300 rounded-lg text-[11px] text-amber-950 space-y-0.5">
+              @for (avv of leadEval.avvertenze; track $index) {
+                <p class="m-0">• {{ avv }}</p>
+              }
+            </div>
+          }
+
           <div class="border border-amber-200 rounded-xl overflow-x-auto text-xs bg-white">
             <table class="w-full text-left divide-y divide-amber-200 min-w-[900px]">
               <thead class="bg-amber-100/70 text-amber-950 font-bold uppercase text-[11px]">
@@ -6897,7 +6933,7 @@
                   <th class="p-2.5">Punto di prelievo (Edificio - Piano - Locale - Rubinetto)</th>
                   <th class="p-2.5 w-24">Circuito</th>
                   <th class="p-2.5 w-36">Tempo Ristagno</th>
-                  <th class="p-2.5 w-32">Valore Rilevato (µg/L)</th>
+                  <th class="p-2.5 w-32">Valore Rilevato <span class="normal-case">(µg/L)</span></th>
                   <th class="p-2.5 w-32">Limite di Legge</th>
                   <th class="p-2.5 w-32 text-center">Conformità</th>
                   <th class="p-2.5">Note & Azioni Correttive</th>
@@ -6926,7 +6962,7 @@
                              [class.text-red-700]="row.esitoConformita === 'superamento'" />
                     </td>
                     <td class="p-2">
-                      <input type="text" [value]="row.limiteUgL || '10 µg/L'" (input)="onLeadFieldChange(idx, 'limiteUgL', $any($event.target).value)" class="w-full px-2 py-1 bg-stone-100 border border-stone-200 rounded text-xs font-mono text-stone-600" />
+                      <input type="text" [value]="row.limiteUgL || (leadEval.criterioNormativo.valoreParametricoUgL + ' µg/L')" (input)="onLeadFieldChange(idx, 'limiteUgL', $any($event.target).value)" class="w-full px-2 py-1 bg-stone-100 border border-stone-200 rounded text-xs font-mono text-stone-600" />
                     </td>
                     <td class="p-2 text-center">
                       <span class="px-2 py-1 rounded text-[11px] font-bold block"
@@ -6934,9 +6970,11 @@
                             [class.text-emerald-800]="row.esitoConformita === 'conforme'"
                             [class.bg-red-100]="row.esitoConformita === 'superamento'"
                             [class.text-red-800]="row.esitoConformita === 'superamento'"
+                            [class.bg-amber-100]="row.esitoConformita === 'verifica_manuale'"
+                            [class.text-amber-900]="row.esitoConformita === 'verifica_manuale'"
                             [class.bg-stone-100]="!row.esitoConformita || row.esitoConformita === 'in_attesa'"
                             [class.text-stone-600]="!row.esitoConformita || row.esitoConformita === 'in_attesa'">
-                        {{ row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : 'IN ATTESA' }}
+                        {{ row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                       </span>
                     </td>
                     <td class="p-2">

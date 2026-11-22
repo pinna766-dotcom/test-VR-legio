@@ -438,6 +438,118 @@ export type SampleSystemScope =
   | 'REPARTO_CRITICO_PARTO'
   | '';
 
+export type SampleConformityOutcome =
+  | 'conforme'
+  | 'superamento'
+  | 'in_attesa'
+  | 'verifica_manuale'
+  | '';
+
+export type AnalyticalMathOperator = '=' | '<' | '<=' | '>' | '>=' | 'range' | null;
+
+export type AnalyticalInterpretationStatus =
+  | 'VALORE_ESATTO'
+  | 'VALORE_ZERO'
+  | 'MINORE_SOGLIA'
+  | 'MINORE_UGUALE_SOGLIA'
+  | 'MAGGIORE_SOGLIA'
+  | 'MAGGIORE_UGUALE_SOGLIA'
+  | 'INTERVALLO'
+  | 'CENSURATO_LOD_NOTO'
+  | 'CENSURATO_LOD_IGNOTO'
+  | 'NON_DETERMINATO'
+  | 'NON_RILEVATO'
+  | 'POSITIVO_QUALITATIVO'
+  | 'NEGATIVO_QUALITATIVO'
+  | 'IN_ATTESA'
+  | 'NON_INTERPRETABILE'
+  | 'DATO_MANCANTE';
+
+export type AnalyticalVerificationState =
+  | 'SI'
+  | 'NO'
+  | 'NON_VERIFICATO'
+  | 'NON_APPLICABILE'
+  | 'DATO_MANCANTE'
+  | 'IN_ATTESA'
+  | 'NON_INTERPRETABILE';
+
+export type AnalyticalLegacyStatus =
+  | 'EMPTY'
+  | 'IN_ATTESA'
+  | 'VALID_ND'
+  | 'VALID_LT'
+  | 'VALID_EXACT'
+  | 'VALID_GT'
+  | 'VALID_QUALITATIVE_POSITIVE'
+  | 'UNDETERMINED'
+  | 'UNINTERPRETABLE';
+
+export interface ParsedAnalyticalReading {
+  /** Valore originale riportato dal laboratorio (mai sovrascritto) */
+  rawValue: string;
+  /** Valore testuale normalizzato per elaborazione */
+  normalizedValue: string;
+  /** Unità di misura riconosciuta, se presente */
+  unit: string | null;
+  /** Operatore matematico riconosciuto */
+  operator: AnalyticalMathOperator;
+  /** Valore numerico puntuale, disponibile solo per valori esatti o zero */
+  numericValue: number | null;
+  /** Limite inferiore dell'intervallo, se determinabile */
+  lowerBound: number | null;
+  /** Limite superiore dell'intervallo, se determinabile */
+  upperBound: number | null;
+  /** True se il limite inferiore è incluso ([), false se escluso (() */
+  lowerBoundInclusive: boolean | null;
+  /** True se il limite superiore è incluso (]), false se escluso ()) */
+  upperBoundInclusive: boolean | null;
+  /** Limite di rilevabilità (LoD), se noto dal testo o dai metadati */
+  lod: number | null;
+  /** Limite di quantificazione (LoQ), se noto dal testo o dai metadati */
+  loq: number | null;
+  /** Stato interpretativo centralizzato */
+  interpretationStatus: AnalyticalInterpretationStatus;
+  /** Polarità qualitativa esplicita (negazione gestita prima delle espressioni positive) */
+  qualitativePolarity: 'NEGATIVO' | 'POSITIVO' | null;
+  /** True se il dato rappresenta un intervallo censurato (<, <=, >, >=, < LoD, range) */
+  isCensoredInterval: boolean;
+  /** True se il risultato è interpretabile come dato valido (esclude vuoti, in attesa, non determinati, non interpretabili) */
+  isValidForCalculation: boolean;
+  /** Eventuale fascia quantitativa attribuibile senza ambiguità */
+  quantifiableBand: AnalyticalBandId | null;
+  /** True se è richiesta verifica manuale del professionista */
+  requiresManualVerification: boolean;
+  /** Motivazione esplicita della mancata classificazione o necessità di verifica manuale */
+  unclassifiedReason: string | null;
+}
+
+export interface ParsedLegionellaSampleReading extends ParsedAnalyticalReading {
+  row: LegionellaSamplingRow;
+  /** Stato di compatibilità storica derivato da interpretationStatus */
+  status: AnalyticalLegacyStatus;
+  /** Alias di compatibilità per upperBound */
+  upperBoundUfcL: number | null;
+  /** Alias di compatibilità per lod */
+  lodUfcL: number | null;
+  /** Alias di compatibilità per loq */
+  loqUfcL: number | null;
+  /** Valore numerico effettivo solo quando univocamente collocabile */
+  effectiveForBandUfcL: number | null;
+  /** Alias di compatibilità per normalizedValue */
+  rawNormalized: string;
+}
+
+export interface InternalThresholdAlert {
+  sampleId?: string;
+  puntoPrelievo: string;
+  parametro: 'LEGIONELLA' | 'PIOMBO' | 'TEMPERATURA';
+  valoreOriginale: string;
+  sogliaInternaLabel: string;
+  messaggio: string;
+  notaSeparazione: string;
+}
+
 export interface LegionellaSamplingRow {
   id: string;
   planPointId?: string;
@@ -447,11 +559,12 @@ export interface LegionellaSamplingRow {
   tempPrelievo: string;
   configurazione: 'con_terminale' | 'senza_terminale' | '';
   parametroRicercato?: 'legionella_pneumophila_sg1' | 'legionella_pneumophila_sg2_14' | 'legionella_spp' | '';
-  valoreRilevato?: string; // UFC/L
-  limiteRiferimento?: string; // e.g. ≤ 100 UFC/L, < LoD
-  esitoConformita?: 'conforme' | 'superamento' | 'in_attesa' | '';
+  valoreRilevato?: string; // UFC/L — dato originale laboratorio
+  limiteRiferimento?: string; // e.g. ≤ 100 UFC/L, < LoD — criterio tecnico/normativo
+  esitoConformita?: SampleConformityOutcome; // risultato derivato, non fonte primaria
   impiantoAssociato?: SampleSystemScope;
   metodoLoDUfcL?: number | null;
+  metodoLoQUfcL?: number | null;
 }
 
 export interface LeadSamplingRow {
@@ -459,18 +572,47 @@ export interface LeadSamplingRow {
   puntoPrelievo: string;
   circuito: 'AFS' | 'ACS' | '';
   tempoRistagnoOre: string; // e.g. "4h", "8h", "notturno (> 8h)"
-  valoreRilevatoUgL: string; // µg/L
-  limiteUgL: string; // predefinito "10 µg/L" (D.Lgs. 18/2023)
-  esitoConformita: 'conforme' | 'superamento' | 'in_attesa' | '';
+  valoreRilevatoUgL: string; // µg/L — dato originale laboratorio
+  limiteUgL: string; // criterio normativo di riferimento
+  esitoConformita: SampleConformityOutcome; // risultato derivato, non fonte primaria
   noteAzioni: string;
+  metodoLoDUgL?: number | null;
+  metodoLoQUgL?: number | null;
+  dataPrelievo?: string;
+}
+
+export interface LeadNormativeCriterion {
+  fonte: string;
+  versione: string;
+  periodoApplicabilita: string;
+  valoreParametricoUgL: number;
+  valoreTargetFuturoUgL: number;
+  dataFineTransitorioIso: string;
+  etichettaLimite: string;
+  dataRiferimentoUtilizzata: string | null;
+  dataRiferimentoVerificata: boolean;
+  regimeTransitorioAttivo: boolean;
+}
+
+export interface LeadAssessmentOptions {
+  referenceDate?: string | null;
+  alertThresholds?: AlertThresholdsPreferences;
 }
 
 export interface LeadSamplingAssessment {
   totaleCampioni: number;
+  campioniValidi: number;
   campioniConformi: number;
   campioniSuperamento: number;
-  esitoGlobale: 'CONFORME' | 'SUPERAMENTO' | 'NESSUN_CAMPIONE';
+  campioniInAttesa: number;
+  campioniNonInterpretabili: number;
+  campioniDaVerificare: number;
+  esitoGlobale: 'CONFORME' | 'SUPERAMENTO' | 'NESSUN_CAMPIONE' | 'IN_ATTESA' | 'VERIFICA_MANUALE';
+  richiedeVerificaManuale: boolean;
+  motivoVerificaManuale?: string;
   dettagliCritici: string[];
+  avvertenze: string[];
+  criterioNormativo: LeadNormativeCriterion;
 }
 
 export interface Sez9ComponentDef {
@@ -605,6 +747,8 @@ export interface AnalyticalTableEvaluation {
   numeroCampioniTotali: number;
   numeroCampioniValidi: number;
   numeroCampioniInAttesa: number;
+  numeroCampioniNonInterpretabili: number;
+  numeroCampioniQualitativiPositivi: number;
   numeroCampioniPositivi: number;
   percentualePositivita: number;
   presenzaCasi: AnalyticalCasesState;
@@ -612,6 +756,10 @@ export interface AnalyticalTableEvaluation {
   sogliaPrevalenzaRiferimento?: number;
   sogliaPrevalenzaSuperata: boolean;
   paritaEsattaSogliaPrevalenza?: boolean;
+  valutazioneProvvisoria: boolean;
+  statoValutazione: 'DEFINITIVA' | 'PROVVISORIA' | 'IN_ATTESA' | 'NON_APPLICABILE' | 'NON_DETERMINABILE';
+  datiMancanti: string[];
+  nonApplicabileMotivo?: string;
   richiedeValutazioneManuale: boolean;
   motivoValutazioneManuale?: string;
   esitoInterpretazione: string;
@@ -628,6 +776,8 @@ export interface AnalyticalTableEvaluation {
   riferimentoNormativo: string;
   vascaDettaglio?: Table8SeparatedActions;
   distribuzioneFasce?: Record<string, number>;
+  campioniDettaglio?: ParsedLegionellaSampleReading[];
+  avvisiSogliaInterna?: InternalThresholdAlert[];
 }
 
 export interface MultiPlantAnalyticalEvaluation {
@@ -635,10 +785,14 @@ export interface MultiPlantAnalyticalEvaluation {
   valutazioniSecondarie: AnalyticalTableEvaluation[];
   notaSelezioneTabella: string;
   conflittoTabellaImpianto: boolean;
+  valutazioneProvvisoria: boolean;
+  datiMancanti: string[];
+  avvisiSogliaInterna: InternalThresholdAlert[];
 }
 
 export interface LotPrevalenceAssessment {
   totaleCampioni: number;
+  numeroCampioniEsclusi?: number;
   positiviConta: number;
   percentualePositivi: number; // %
   sogliaAttivazione: number;
@@ -647,6 +801,9 @@ export interface LotPrevalenceAssessment {
   giudizioPrevalenza: string;
   azioniRichieste: string[];
   richiedeValutazioneManuale?: boolean;
+  valutazioneProvvisoria?: boolean;
+  datiMancanti?: string[];
+  avvisiSogliaInterna?: InternalThresholdAlert[];
   analyticalEvaluation?: AnalyticalTableEvaluation;
 }
 

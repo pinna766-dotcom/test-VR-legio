@@ -42,7 +42,8 @@ import {
   INCOMPLETE_EVALUATION_MESSAGE,
   isNaState,
   isUnverifiedState,
-  normalizeLeadPipeState
+  normalizeLeadPipeState,
+  resolveLeadNormativeCriterion
 } from './vracu/vracu.logic';
 import { GuideModal } from './vracu/components/guide-modal';
 import { DiagnosticModal } from './vracu/components/diagnostic-modal';
@@ -866,7 +867,9 @@ export class App {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
         const limit = rows[index].limiteRiferimento || this.getRecommendedLegionellaLimit();
-        const esito = evaluateSampleConformity(val, limit, false, thresholds);
+        const esito = evaluateSampleConformity(val, limit, false, thresholds, {
+          lod: rows[index].metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
+        });
         rows[index] = {
           ...rows[index],
           valoreRilevato: val,
@@ -904,14 +907,16 @@ export class App {
             updatedRow.valoreRilevato || '',
             updatedRow.limiteRiferimento,
             false,
-            thresholds
+            thresholds,
+            { lod: updatedRow.metodoLoDUfcL ?? s.legionellaMetodoLoDUfcL ?? null }
           );
         } else if (field === 'limiteRiferimento' || field === 'valoreRilevato') {
           updatedRow.esitoConformita = evaluateSampleConformity(
             updatedRow.valoreRilevato || '',
             updatedRow.limiteRiferimento || this.getRecommendedLegionellaLimit(),
             false,
-            thresholds
+            thresholds,
+            { lod: updatedRow.metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null }
           );
         }
         rows[index] = updatedRow;
@@ -925,7 +930,9 @@ export class App {
     this.vracuService.setData((d) => {
       const rows = [...d.legionellaRows];
       if (rows[index]) {
-        const esito = evaluateSampleConformity(rows[index].valoreRilevato || '', newLimit, false, thresholds);
+        const esito = evaluateSampleConformity(rows[index].valoreRilevato || '', newLimit, false, thresholds, {
+          lod: rows[index].metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
+        });
         rows[index] = {
           ...rows[index],
           limiteRiferimento: newLimit,
@@ -943,31 +950,36 @@ export class App {
       const rows = d.legionellaRows.map((r) => ({
         ...r,
         limiteRiferimento: limit,
-        esitoConformita: evaluateSampleConformity(r.valoreRilevato || '', limit, false, thresholds)
+        esitoConformita: evaluateSampleConformity(r.valoreRilevato || '', limit, false, thresholds, {
+          lod: r.metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
+        })
       }));
       return { ...d, legionellaRows: rows };
     });
     this.vracuService.showSaveNotification(`Applicato limite ${limit} a tutti i punti campionati.`);
   }
 
-  // --- Campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023) ---
+  // --- Campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023 & D.Lgs. 102/2025) ---
   addLeadRow(): void {
-    this.vracuService.setData((d) => ({
-      ...d,
-      leadRows: [
-        ...(d.leadRows || []),
-        {
-          id: `lead-${Date.now()}`,
-          puntoPrelievo: '',
-          circuito: 'AFS',
-          tempoRistagnoOre: 'notturno (> 8h)',
-          valoreRilevatoUgL: '',
-          limiteUgL: '10 µg/L',
-          esitoConformita: '',
-          noteAzioni: ''
-        }
-      ]
-    }));
+    this.vracuService.setData((d) => {
+      const crit = resolveLeadNormativeCriterion(d.general?.dataSopralluogo);
+      return {
+        ...d,
+        leadRows: [
+          ...(d.leadRows || []),
+          {
+            id: `lead-${Date.now()}`,
+            puntoPrelievo: '',
+            circuito: 'AFS',
+            tempoRistagnoOre: 'notturno (> 8h)',
+            valoreRilevatoUgL: '',
+            limiteUgL: `${crit.valoreParametricoUgL} µg/L`,
+            esitoConformita: '',
+            noteAzioni: ''
+          }
+        ]
+      };
+    });
   }
 
   removeLeadRow(id: string): void {
@@ -982,8 +994,14 @@ export class App {
     this.vracuService.setData((d) => {
       const rows = [...(d.leadRows || [])];
       if (rows[index]) {
-        const limit = rows[index].limiteUgL || '10 µg/L';
-        const esito = evaluateSampleConformity(val, limit, true);
+        const refDate = rows[index].dataPrelievo || d.general?.dataSopralluogo;
+        const crit = resolveLeadNormativeCriterion(refDate);
+        const limit = rows[index].limiteUgL || `${crit.valoreParametricoUgL} µg/L`;
+        const esito = evaluateSampleConformity(val, limit, true, undefined, {
+          lod: rows[index].metodoLoDUgL ?? null,
+          loq: rows[index].metodoLoQUgL ?? null,
+          referenceDate: refDate
+        });
         rows[index] = {
           ...rows[index],
           valoreRilevatoUgL: val,
@@ -999,11 +1017,19 @@ export class App {
       const rows = [...(d.leadRows || [])];
       if (rows[index]) {
         rows[index] = { ...rows[index], [field]: value };
-        if (field === 'limiteUgL' || field === 'valoreRilevatoUgL') {
+        if (field === 'limiteUgL' || field === 'valoreRilevatoUgL' || field === 'dataPrelievo') {
+          const refDate = rows[index].dataPrelievo || d.general?.dataSopralluogo;
+          const crit = resolveLeadNormativeCriterion(refDate);
           rows[index].esitoConformita = evaluateSampleConformity(
             rows[index].valoreRilevatoUgL || '',
-            rows[index].limiteUgL || '10 µg/L',
-            true
+            rows[index].limiteUgL || `${crit.valoreParametricoUgL} µg/L`,
+            true,
+            undefined,
+            {
+              lod: rows[index].metodoLoDUgL ?? null,
+              loq: rows[index].metodoLoQUgL ?? null,
+              referenceDate: refDate
+            }
           );
         }
       }

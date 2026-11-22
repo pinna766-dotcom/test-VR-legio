@@ -300,7 +300,7 @@ export interface AnalyticalHistoryRow {
   valoreRilevato: string;
   valoreNumerico: number | null;
   limiteRiferimento: string;
-  esitoConformita: 'conforme' | 'superamento' | 'in_attesa' | '';
+  esitoConformita: 'conforme' | 'superamento' | 'in_attesa' | 'verifica_manuale' | '';
   laboratorio: string;
   impiantoAssociato: string;
 }

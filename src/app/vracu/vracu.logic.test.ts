@@ -388,13 +388,15 @@ test('getDefaultLegionellaLimit & calculateLotPrevalence handle critical < LoD a
   assert.equal(prev.sogliaSuperata, true);
 });
 
-test('evaluateSampleConformity parses Lead units, word-boundary n.d., indeterminato, and limits', () => {
+test('evaluateSampleConformity parses Lead units, ambiguous n.d. as manual check, indeterminato, and limits', () => {
   assert.equal(evaluateSampleConformity('12,5 µg/L', '10 µg/L', true), 'superamento');
   assert.equal(evaluateSampleConformity('6,0 µg/L', '5 µg/L', true), 'superamento');
   assert.equal(evaluateSampleConformity('3,2 µg/L', '10 µg/L', true), 'conforme');
-  assert.equal(evaluateSampleConformity('n.d.', '10 µg/L', true), 'conforme');
-  assert.equal(evaluateSampleConformity('indeterminato', '10 µg/L', true), '');
-  assert.equal(evaluateSampleConformity('non determinabile', '< 100 UFC/L', false), 'in_attesa');
+  assert.equal(evaluateSampleConformity('non rilevato', '10 µg/L', true), 'conforme');
+  assert.equal(evaluateSampleConformity('n.d.', '10 µg/L', true), 'verifica_manuale');
+  assert.equal(evaluateSampleConformity('indeterminato', '10 µg/L', true), 'verifica_manuale');
+  assert.equal(evaluateSampleConformity('non determinabile', '< 100 UFC/L', false), 'verifica_manuale');
+  assert.equal(evaluateSampleConformity('in analisi', '< 100 UFC/L', false), 'in_attesa');
   assert.equal(evaluateSampleConformity('presente (colonie)', '< 1000 UFC/L', false), 'superamento');
 });
 
@@ -601,7 +603,7 @@ test('sanitizeAlertThresholds clamps bounds, preserves defaults, and tracks cust
   assert.equal(formatLegionellaLimitLabel(500), '< 500 UFC/L');
 });
 
-test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, conformity, diagnostics, and recalculation', () => {
+test('Custom temperature & Legionella thresholds: thermal alerts apply, while Legionella Level C alerts NEVER alter normative Level B limits/conformity', () => {
   const customThresholds = sanitizeAlertThresholds({
     acsErogazioneMinC: 55,
     acsRicircoloMinC: 54,
@@ -611,17 +613,16 @@ test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, con
     legionellaCriticoUfcL: 50
   });
 
-  // Dynamic default Legionella limits reflect custom thresholds
-  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'NO', customThresholds), '< 500 UFC/L');
-  assert.equal(getDefaultLegionellaLimit('TABELLA_11', 'SI', customThresholds), '< 50 UFC/L');
+  // Level B normative Legionella criteria NEVER change when internal alert thresholds change
+  assert.equal(getDefaultLegionellaLimit('TABELLA_6', 'NO', customThresholds), '≤ 100 UFC/L');
+  assert.equal(getDefaultLegionellaLimit('TABELLA_11', 'SI', customThresholds), '< LoD (assenza; < 100 UFC/L)');
 
-  // Evaluate sample conformity with custom limit and fallback threshold
+  // Evaluate sample conformity uses explicit criterion / normative criterion, never Level C internal alert
   assert.equal(evaluateSampleConformity('650 UFC/L', '< 500 UFC/L', false, customThresholds), 'superamento');
   assert.equal(evaluateSampleConformity('300 UFC/L', '< 500 UFC/L', false, customThresholds), 'conforme');
   assert.equal(evaluateSampleConformity('80 UFC/L', '', false, customThresholds), 'conforme');
 
   // Build survey with ACS=52°C, AFS=19°C, Ricircolo=52°C, Legionella=650 UFC/L
-  // Under LG 2015 defaults (50 / 20 / 1000) these are compliant; under customThresholds they trigger alerts!
   const survey = createDemoChecklistData();
   survey.structure.tabellaRiferimento = 'TABELLA_6';
   survey.structure.repartiCriticiPartoAcqua = 'NO';
@@ -668,6 +669,7 @@ test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, con
     syncLegionellaRowLimits: true
   });
 
+  // Thermal internal thresholds apply to temperature controls
   assert.equal(recalc.temperatureRows[0].acsConforme, false);
   assert.equal(recalc.temperatureRows[0].afsConforme, false);
   assert.equal(recalc.ricircoloRows[0].esito, 'CRITICO_LT_50');
@@ -676,21 +678,26 @@ test('Custom temperature & Legionella thresholds drive Section 8 auto-rules, con
   assert.equal(recalc.frAnswers['FR.AC.6']?.risposta, 'NO');
   assert.equal(recalc.frAnswers['FR.AF.5']?.risposta, 'NO');
   assert.match(recalc.frAnswers['FR.AC.6']?.note || '', /< 55 °C/);
-  assert.equal(recalc.legionellaRows[0].limiteRiferimento, '< 500 UFC/L');
+
+  // Legionella row normative limit syncs to Level B (≤ 100 UFC/L), NOT to Level C internal threshold (< 500 UFC/L)
+  assert.equal(recalc.legionellaRows[0].limiteRiferimento, '≤ 100 UFC/L');
   assert.equal(recalc.legionellaRows[0].esitoConformita, 'superamento');
 
-  // Lot prevalence should reflect the updated superamento
-  const prev = calculateLotPrevalence(recalc.legionellaRows, 'TABELLA_6', 'CLASSE_C', customThresholds);
-  assert.equal(prev.positiviConta, 1);
+  // Lot prevalence Level B is invariant to Level C threshold changes, while separate avvisiSogliaInterna is emitted
+  const prevDefault = calculateLotPrevalence(recalc.legionellaRows, 'TABELLA_6', 'CLASSE_C', DEFAULT_ALERT_THRESHOLDS);
+  const prevCustom = calculateLotPrevalence(recalc.legionellaRows, 'TABELLA_6', 'CLASSE_C', customThresholds);
+  assert.equal(prevCustom.positiviConta, prevDefault.positiviConta);
+  assert.equal(prevCustom.percentualePositivi, prevDefault.percentualePositivi);
+  assert.equal(prevCustom.avvisiSogliaInterna.length, 1);
 
-  // Diagnostics should emit threshold alert warnings
+  // Diagnostics emit thermal threshold warnings AND separate Level C internal Legionella alert
   const diag = validateSurveyState(recalc, customThresholds);
   assert.ok(diag.some((i) => i.code === 'SOGLIA-ACS' && i.severity === 'WARNING'));
   assert.ok(diag.some((i) => i.code === 'SOGLIA-AFS' && i.severity === 'WARNING'));
   assert.ok(diag.some((i) => i.code === 'SOGLIA-RICIRCOLO' && i.severity === 'WARNING'));
-  assert.ok(diag.some((i) => i.code === 'SOGLIA-LEGIONELLA' && i.severity === 'WARNING'));
+  assert.ok(diag.some((i) => i.code === 'ALLERTA-SOGLIA-INTERNA-LEGIONELLA' && i.severity === 'WARNING'));
 
-  // ISTISAN risk & corrective action recommendations react to custom threshold violations
+  // ISTISAN risk & corrective action recommendations react to thermal violations and normative microbiological findings
   const istisan = calculateIstisanRisk(recalc, customThresholds);
   const bioVector = istisan.pericoli.find((p) => p.id === 'microbiologico');
   assert.ok(bioVector && bioVector.score >= 4);
@@ -1495,7 +1502,7 @@ test('LG 2015 Tabella 6 evaluates all 4 bands, cases/confirmation, exact 20% tie
       makeLegRow('1', '1001'),
       makeLegRow('2', '80'),
       makeLegRow('3', '< 100'),
-      makeLegRow('4', 'n.d.'),
+      makeLegRow('4', 'non rilevato'),
       makeLegRow('5', '50')
     ],
     presenzaCasi: 'NO',
@@ -1528,20 +1535,20 @@ test('LG 2015 Tabella 6 evaluates all 4 bands, cases/confirmation, exact 20% tie
 });
 
 test('LG 2015 Tabella 7 cooling towers covers all 4 bands, restart < 1.000, qualified personnel, and ZERO chemical dosages/recipes', () => {
-  const b1 = evaluateTable7({ rows: [makeLegRow('t1', '1.000')] });
+  const b1 = evaluateTable7({ rows: [makeLegRow('t1', '1.000')], presenzaCasi: 'NO' });
   assert.equal(b1.tabellaApplicata, 'TABELLA_7');
   assert.equal(b1.fasciaConcentrazione, 'SINO_1000');
   assert.equal(b1.severitaEsito, 'CONFORME');
 
-  const b2 = evaluateTable7({ rows: [makeLegRow('t2', '1001')] });
+  const b2 = evaluateTable7({ rows: [makeLegRow('t2', '1001')], presenzaCasi: 'NO' });
   assert.equal(b2.fasciaConcentrazione, 'TRA_1001_10000');
   assert.equal(b2.severitaEsito, 'ATTENZIONE');
 
-  const b3 = evaluateTable7({ rows: [makeLegRow('t3', '10001'), makeLegRow('t4', '100.000')] });
+  const b3 = evaluateTable7({ rows: [makeLegRow('t3', '10001'), makeLegRow('t4', '100.000')], presenzaCasi: 'NO' });
   assert.equal(b3.fasciaConcentrazione, 'TRA_10001_100000');
   assert.equal(b3.severitaEsito, 'AZIONE_RICHIESTA');
 
-  const b4 = evaluateTable7({ rows: [makeLegRow('t5', '100.001')] });
+  const b4 = evaluateTable7({ rows: [makeLegRow('t5', '100.001')], presenzaCasi: 'NO' });
   assert.equal(b4.fasciaConcentrazione, 'OLTRE_100000');
   assert.equal(b4.severitaEsito, 'CRITICO');
   const fullText = [b4.esitoInterpretazione, ...b4.azioniControllo, ...b4.raccomandazioniTecniche, ...b4.avvertenze].join(' ');
@@ -1553,7 +1560,7 @@ test('LG 2015 Tabella 7 cooling towers covers all 4 bands, restart < 1.000, qual
 });
 
 test('LG 2015 Tabella 8 hot tubs covers all 3 bands, separates all 4 required criteria, and omits chemical dosages (50 mg/L)', () => {
-  const h1 = evaluateTable8({ rows: [makeLegRow('h1', '100')] });
+  const h1 = evaluateTable8({ rows: [makeLegRow('h1', '100')], presenzaCasi: 'NO' });
   assert.equal(h1.tabellaApplicata, 'TABELLA_8');
   assert.equal(h1.fasciaConcentrazione, 'SINO_100');
   assert.equal(h1.severitaEsito, 'CONFORME');
@@ -1562,14 +1569,14 @@ test('LG 2015 Tabella 8 hot tubs covers all 3 bands, separates all 4 required cr
   assert.equal(h1.vascaDettaglio?.necessitaRevisioneValutazione.richiesto, false);
   assert.equal(h1.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, false);
 
-  const h2 = evaluateTable8({ rows: [makeLegRow('h2', '101'), makeLegRow('h3', '1000')] });
+  const h2 = evaluateTable8({ rows: [makeLegRow('h2', '101'), makeLegRow('h3', '1000')], presenzaCasi: 'NO' });
   assert.equal(h2.fasciaConcentrazione, 'TRA_101_1000');
   assert.equal(h2.severitaEsito, 'AZIONE_RICHIESTA');
   assert.equal(h2.vascaDettaglio?.necessitaRicampionamento.richiesto, true);
   assert.equal(h2.vascaDettaglio?.necessitaRevisioneValutazione.richiesto, true);
   assert.equal(h2.vascaDettaglio?.sospensioneUtilizzoGestioneQualificata.richiestaSospensioneImmediata, false);
 
-  const h3 = evaluateTable8({ rows: [makeLegRow('h4', '1001')] });
+  const h3 = evaluateTable8({ rows: [makeLegRow('h4', '1001')], presenzaCasi: 'NO' });
   assert.equal(h3.fasciaConcentrazione, 'OLTRE_1000');
   assert.equal(h3.severitaEsito, 'CRITICO');
   assert.equal(h3.vascaDettaglio?.necessitaRicampionamento.richiesto, true);
@@ -1650,10 +1657,11 @@ test('LG 2015 Critical Wards & Water-Birth exclusion applies strict < LoD (and <
   assert.equal(coarseBound.richiedeValutazioneManuale, true);
   assert.equal(coarseBound.severitaEsito, 'VALUTAZIONE_MANUALE');
 
-  // "< 10 UFC/L" with LoD = 10 -> compliant
+  // "< 10 UFC/L" with LoD = 10 and verified absence of cases -> compliant
   const validLod = evaluateCriticalWardAndWaterBirth({
     rows: [makeLegRow('c3', '< 10 UFC/L')],
-    metodoLoDUfcL: 10
+    metodoLoDUfcL: 10,
+    presenzaCasi: 'NO'
   });
   assert.equal(validLod.fasciaConcentrazione, 'NON_RILEVABILE_LT_LOD');
   assert.equal(validLod.severitaEsito, 'CONFORME');

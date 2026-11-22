@@ -12,8 +12,11 @@ import {
   calculatePlantRisk,
   calculateSamplingPointsPlan,
   evaluateAnalyticalResultsForSurvey,
+  evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
+  getDefaultLegionellaLimit,
+  resolveLeadNormativeCriterion,
   validateSurveyState
 } from '../vracu.logic';
 import {
@@ -679,9 +682,19 @@ export function extractNonConformitiesRegister(
       }
     }
 
-    // 9. Superamenti analitici Legionella (Sez. 8.8)
+    // 9. Superamenti analitici Legionella (Sez. 8.8) — derivati dal valore originale, mai da esitoConformita obsoleto
+    const defaultLegLim = getDefaultLegionellaLimit(
+      survey.structure?.tabellaRiferimento || 'TABELLA_6',
+      survey.structure?.repartiCriticiPartoAcqua,
+      thresholds,
+      survey.structure?.legionellaMetodoLoDUfcL
+    );
     for (const row of survey.legionellaRows || []) {
-      if (row.esitoConformita === 'superamento') {
+      const lim = row.limiteRiferimento || defaultLegLim;
+      const derivedEsito = evaluateSampleConformity(row.valoreRilevato || '', lim, false, thresholds, {
+        lod: row.metodoLoDUfcL ?? survey.structure?.legionellaMetodoLoDUfcL ?? null
+      });
+      if (derivedEsito === 'superamento') {
         const valNum = parseNumericMeasurement(row.valoreRilevato);
         pushNc({
           code: `LEG-${row.id}`,
@@ -689,25 +702,33 @@ export function extractNonConformitiesRegister(
           sourceLabel: 'Esito Analitico Legionella (Sez. 8.8)',
           sourceSectionId: 'sec-8',
           title: `Superamento Legionella: ${row.puntoPrelievo || 'Punto n.d.'} (${row.circuito || 'n.d.'})`,
-          detail: `Rilevato: ${row.valoreRilevato || 'n.d.'} UFC/L · Limite rif.: ${row.limiteRiferimento || 'n.d.'}`,
+          detail: `Rilevato: ${row.valoreRilevato || 'n.d.'} · Limite rif.: ${lim}`,
           severity: valNum !== null && valNum > 10000 ? 'CRITICA' : 'ALTA',
           normativeOrTechnicalBasis: 'Accordo Stato-Regioni 07/05/2015 (Tab. 6/7/8/11) / D.Lgs. 18/2023'
         });
       }
     }
 
-    // 10. Superamenti analitici Piombo (Sez. 8.8)
+    // 10. Superamenti analitici Piombo (Sez. 8.8) — derivati dal valore originale con verifica temporale
+    const leadCrit = resolveLeadNormativeCriterion(survey.general?.dataSopralluogo);
     for (const row of survey.leadRows || []) {
-      if (row.esitoConformita === 'superamento') {
+      const rowCrit = row.dataPrelievo ? resolveLeadNormativeCriterion(row.dataPrelievo) : leadCrit;
+      const lim = row.limiteUgL || `${rowCrit.valoreParametricoUgL} µg/L`;
+      const derivedPb = evaluateSampleConformity(row.valoreRilevatoUgL || '', lim, true, thresholds, {
+        lod: row.metodoLoDUgL ?? null,
+        loq: row.metodoLoQUgL ?? null,
+        referenceDate: row.dataPrelievo || survey.general?.dataSopralluogo
+      });
+      if (derivedPb === 'superamento') {
         pushNc({
           code: `PB-${row.id}`,
           source: 'ANALITICA_PIOMBO',
           sourceLabel: 'Esito Analitico Piombo Pb (Sez. 8.8)',
           sourceSectionId: 'sec-8',
           title: `Superamento Piombo (Pb): ${row.puntoPrelievo || 'Punto n.d.'}`,
-          detail: `Rilevato: ${row.valoreRilevatoUgL || 'n.d.'} µg/L · Limite: ${row.limiteUgL || '10 µg/L'}`,
+          detail: `Rilevato: ${row.valoreRilevatoUgL || 'n.d.'} · Limite normativo: ${rowCrit.etichettaLimite}`,
           severity: 'CRITICA',
-          normativeOrTechnicalBasis: 'D.Lgs. 18/2023 Allegato I Parte B (Piombo)'
+          normativeOrTechnicalBasis: `${rowCrit.fonte} (${rowCrit.versione})`
         });
       }
     }
@@ -955,7 +976,9 @@ export function buildSurveyIndexItems(
     const priority = evaluateStructurePriorityClassification(survey);
     const tmv = evaluateTmvMaintenance(survey, thresholds);
     const analytical = evaluateAnalyticalResultsForSurvey(survey, thresholds);
-    const lead = calculateLeadAssessment(survey.leadRows || []);
+    const lead = calculateLeadAssessment(survey.leadRows || [], {
+      referenceDate: survey.general?.dataSopralluogo
+    });
     const plan = calculateSamplingPointsPlan(survey, thresholds);
     const diagnostics = validateSurveyState(survey, thresholds);
 
@@ -1124,7 +1147,18 @@ export function buildSamplingReminders(
         lastExecutedSamples = (s.legionellaRows || []).filter(
           (r) => !!r.puntoPrelievo?.trim() && (!!r.valoreRilevato?.trim() || !!r.tempPrelievo?.trim())
         ).length;
-        lastPositivesCount = (s.legionellaRows || []).filter((r) => r.esitoConformita === 'superamento').length;
+        const sDefLim = getDefaultLegionellaLimit(
+          s.structure?.tabellaRiferimento || 'TABELLA_6',
+          s.structure?.repartiCriticiPartoAcqua,
+          undefined,
+          s.structure?.legionellaMetodoLoDUfcL
+        );
+        lastPositivesCount = (s.legionellaRows || []).filter(
+          (r) =>
+            evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || sDefLim, false, undefined, {
+              lod: r.metodoLoDUfcL ?? s.structure?.legionellaMetodoLoDUfcL ?? null
+            }) === 'superamento'
+        ).length;
       }
     }
 
@@ -1320,6 +1354,12 @@ export function buildAnalyticalResultsHistory(
     const sampleDate = survey.legionellaHeader?.dataConsegna?.trim() || survey.general?.dataSopralluogo || '';
     const lab = survey.legionellaHeader?.laboratorio?.trim() || 'Non specificato';
 
+    const surveyDefLegLimit = getDefaultLegionellaLimit(
+      survey.structure?.tabellaRiferimento || 'TABELLA_6',
+      survey.structure?.repartiCriticiPartoAcqua,
+      undefined,
+      survey.structure?.legionellaMetodoLoDUfcL
+    );
     for (const r of survey.legionellaRows || []) {
       if (!r.puntoPrelievo?.trim() && !r.valoreRilevato?.trim()) continue;
       const paramLabel =
@@ -1328,6 +1368,10 @@ export function buildAnalyticalResultsHistory(
           : r.parametroRicercato === 'legionella_pneumophila_sg2_14'
           ? 'L. pneumophila sg 2-14'
           : 'Legionella spp.';
+      const lim = r.limiteRiferimento || surveyDefLegLimit;
+      const derivedEsito = evaluateSampleConformity(r.valoreRilevato || '', lim, false, undefined, {
+        lod: r.metodoLoDUfcL ?? survey.structure?.legionellaMetodoLoDUfcL ?? null
+      });
       rows.push({
         rowKey: `${surveyId}::LEG::${r.id}`,
         surveyId,
@@ -1343,19 +1387,27 @@ export function buildAnalyticalResultsHistory(
         tempPrelievo: r.tempPrelievo || '—',
         valoreRilevato: r.valoreRilevato || 'In attesa',
         valoreNumerico: parseNumericMeasurement(r.valoreRilevato),
-        limiteRiferimento: r.limiteRiferimento || '—',
-        esitoConformita: r.esitoConformita || (r.valoreRilevato ? '' : 'in_attesa'),
+        limiteRiferimento: lim,
+        esitoConformita: derivedEsito || 'in_attesa',
         laboratorio: lab,
         impiantoAssociato: r.impiantoAssociato || survey.structure?.tabellaRiferimento || 'TABELLA_6'
       });
     }
 
+    const surveyLeadCrit = resolveLeadNormativeCriterion(survey.general?.dataSopralluogo);
     for (const r of survey.leadRows || []) {
       if (!r.puntoPrelievo?.trim() && !r.valoreRilevatoUgL?.trim()) continue;
+      const rowCrit = r.dataPrelievo ? resolveLeadNormativeCriterion(r.dataPrelievo) : surveyLeadCrit;
+      const lim = r.limiteUgL || `${rowCrit.valoreParametricoUgL} µg/L`;
+      const derivedPb = evaluateSampleConformity(r.valoreRilevatoUgL || '', lim, true, undefined, {
+        lod: r.metodoLoDUgL ?? null,
+        loq: r.metodoLoQUgL ?? null,
+        referenceDate: r.dataPrelievo || survey.general?.dataSopralluogo
+      });
       rows.push({
         rowKey: `${surveyId}::PB::${r.id}`,
         surveyId,
-        sampleDate,
+        sampleDate: r.dataPrelievo || sampleDate,
         clientId,
         clientName,
         facilityId,
@@ -1367,10 +1419,10 @@ export function buildAnalyticalResultsHistory(
         tempPrelievo: r.tempoRistagnoOre ? `Ristagno: ${r.tempoRistagnoOre}` : '—',
         valoreRilevato: r.valoreRilevatoUgL ? `${r.valoreRilevatoUgL} µg/L` : 'In attesa',
         valoreNumerico: parseNumericMeasurement(r.valoreRilevatoUgL),
-        limiteRiferimento: r.limiteUgL || '10 µg/L',
-        esitoConformita: r.esitoConformita || (r.valoreRilevatoUgL ? '' : 'in_attesa'),
+        limiteRiferimento: lim,
+        esitoConformita: derivedPb || 'in_attesa',
         laboratorio: lab,
-        impiantoAssociato: 'D.Lgs. 18/2023 (Pb primo getto)'
+        impiantoAssociato: `${rowCrit.fonte} (${rowCrit.etichettaLimite})`
       });
     }
   }
