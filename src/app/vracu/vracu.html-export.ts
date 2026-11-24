@@ -12,6 +12,12 @@ import {
   getDefaultLegionellaLimit,
   isUnverifiedState
 } from './vracu.logic';
+import {
+  escapeHtmlText,
+  formatHtmlMultiline,
+  REPORT_DEFAULT_TEXTS,
+  resolveReportText
+} from './vracu.report-text';
 
 export function generateStandaloneHtml(
   data: VracuChecklistData,
@@ -27,6 +33,22 @@ export function generateStandaloneHtml(
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
   const priorityInfo = evaluateStructurePriorityClassification(data);
+  const rText = (key: string, fallback: string) =>
+    resolveReportText(data.reportTextOverrides, 'report', key, fallback);
+
+  const headerOrg = rText('header.org', REPORT_DEFAULT_TEXTS['header.org']);
+  const headerTitle = rText('header.title', REPORT_DEFAULT_TEXTS['header.title']);
+  const headerSubtitle = rText('header.subtitle', REPORT_DEFAULT_TEXTS['header.subtitle']);
+  const headerQuadro = rText('header.quadroNormativo', REPORT_DEFAULT_TEXTS['header.quadroNormativo']);
+  const sez1Nota = rText('sez1.notaGenerale', '').trim();
+  const sez2Motivazione = rText('sez2.motivazione', priorityInfo.motivazioneRegistrata || '').trim();
+  const sez6Nota = rText('sez6.notaMetodologica', REPORT_DEFAULT_TEXTS['sez6.notaMetodologica']);
+  const psaIntro = rText('psa.intro', REPORT_DEFAULT_TEXTS['psa.intro']);
+  const sez88Nota = rText('sez88.notaCampionamento', '').trim();
+  const azioniNotaVuota = rText('azioni.notaVuota', REPORT_DEFAULT_TEXTS['azioni.notaVuota']);
+  const azioniNotaPiano = rText('azioni.notaPiano', '').trim();
+  const annotazioniFinali = rText('sez10.annotazioni', data.annotazioniLibere || '');
+  const footerText = rText('footer.text', REPORT_DEFAULT_TEXTS['footer.text']);
 
   const getRiskBadge = (r: RiskEvaluation) => {
     if (r.level === 'NON_VALUTABILE') {
@@ -57,24 +79,34 @@ export function generateStandaloneHtml(
   <meta charset="utf-8">
   <title>Fascicolo VRACU — ${data.general.denominazione || 'Sopralluogo Tecnico'}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --primary: #0f172a;
-      --accent: #0284c7;
+      --primary: #051e30;
+      --brand-900: #082f49;
+      --brand-800: #0c4a6e;
+      --accent: #075985;
+      --brand-500: #0284c7;
+      --brand-200: #bae0fd;
+      --brand-50: #f0f7ff;
       --emerald: #059669;
       --border: #e2e8f0;
-      --bg: #f8fafc;
+      --bg: #f1f5f9;
       --card: #ffffff;
       --text: #1e293b;
       --muted: #64748b;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
       padding: 24px;
+      -webkit-font-smoothing: antialiased;
     }
     .container { max-width: 1200px; margin: 0 auto; }
     .header-box {
@@ -83,16 +115,17 @@ export function generateStandaloneHtml(
       padding: 24px;
       border-radius: 12px;
       margin-bottom: 24px;
-      box-shadow: 0 4px 12px rgba(15,23,42,0.15);
+      box-shadow: 0 4px 12px rgba(5,30,48,0.18);
     }
     .header-box h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-    .header-box p { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+    .header-box p { color: var(--brand-200); font-size: 13px; margin-top: 4px; }
     .meta-bar {
       margin-top: 16px;
       display: flex;
       flex-wrap: wrap;
       gap: 16px;
-      background: rgba(255,255,255,0.06);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(186,224,253,0.18);
       padding: 12px 16px;
       border-radius: 8px;
       font-size: 13px;
@@ -100,16 +133,17 @@ export function generateStandaloneHtml(
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 20px;
       margin-bottom: 24px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      box-shadow: 0 1px 3px rgba(5,30,48,0.04);
     }
     .card-title {
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--primary);
-      border-bottom: 2px solid #f1f5f9;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--brand-900);
+      border-bottom: 2px solid var(--brand-50);
       padding-bottom: 8px;
       margin-bottom: 16px;
       display: flex;
@@ -118,39 +152,40 @@ export function generateStandaloneHtml(
     }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-    .info-item { background: #f8fafc; border: 1px solid #edf2f7; padding: 10px 14px; border-radius: 6px; }
-    .info-label { font-size: 11px; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+    .info-item { background: #f8fafc; border: 1px solid var(--border); padding: 10px 14px; border-radius: 8px; }
+    .info-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
     .info-val { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-word; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
-    th { background: #f1f5f9; color: var(--primary); font-weight: 700; text-align: left; padding: 10px 12px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+    th { background: var(--brand-900); color: #ffffff; font-weight: 700; text-align: left; padding: 10px 12px; border: 1px solid var(--brand-800); }
     td { padding: 9px 12px; border: 1px solid var(--border); vertical-align: top; }
-    tr:nth-child(even) { background: #fbfcfe; }
+    tr:nth-child(even) { background: #f8fafc; }
     .action-bar {
       position: sticky;
       top: 16px;
       z-index: 100;
-      background: rgba(255,255,255,0.92);
+      background: rgba(255,255,255,0.94);
       backdrop-filter: blur(8px);
       padding: 12px 18px;
-      border-radius: 10px;
+      border-radius: 12px;
       border: 1px solid var(--border);
       margin-bottom: 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      box-shadow: 0 2px 8px rgba(5,30,48,0.06);
     }
     .btn {
       background: var(--accent);
       color: #fff;
       border: none;
       padding: 8px 16px;
-      border-radius: 6px;
+      border-radius: 8px;
+      font-family: inherit;
       font-weight: 600;
       font-size: 13px;
       cursor: pointer;
     }
-    .btn:hover { opacity: 0.9; }
+    .btn:hover { background: var(--brand-800); }
     .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
     .photo-card { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
     .photo-card img { width: 100%; height: 160px; object-fit: cover; display: block; }
@@ -176,14 +211,16 @@ export function generateStandaloneHtml(
 
     <!-- Header Box -->
     <div class="header-box">
-      <h1>CHECK LIST DI SOPRALLUOGO — VRACU</h1>
-      <p>Valutazione del Rischio per le Acque destinate al Consumo Umano e Legionellosi (D.Lgs. 18/2023 · D.Lgs. 19 giugno 2025 n. 102 · Accordo 7 maggio 2015 · ISTISAN 22/32)</p>
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--brand-200);margin-bottom:4px;">${escapeHtmlText(headerOrg)}</div>
+      <h1>${escapeHtmlText(headerTitle)}</h1>
+      <p>${formatHtmlMultiline(headerSubtitle)}</p>
+      <p style="font-size:11px;opacity:0.85;margin-top:6px;">${formatHtmlMultiline(headerQuadro)}</p>
       <div class="meta-bar">
-        <div><strong>Struttura:</strong> ${data.general.denominazione || 'Non specificata'}</div>
-        <div><strong>Comune:</strong> ${data.general.indirizzoCompleto || 'Non specificato'}</div>
-        <div><strong>Committente:</strong> ${data.general.committente || 'Non specificato'}</div>
-        <div><strong>Data Sopralluogo:</strong> ${data.general.dataSopralluogo || 'Non specificata'}</div>
-        <div><strong>Tecnico:</strong> ${data.general.tecnico || 'Non specificato'}</div>
+        <div><strong>Struttura:</strong> ${escapeHtmlText(data.general.denominazione || 'Non specificata')}</div>
+        <div><strong>Comune:</strong> ${escapeHtmlText(data.general.indirizzoCompleto || 'Non specificato')}</div>
+        <div><strong>Committente:</strong> ${escapeHtmlText(data.general.committente || 'Non specificato')}</div>
+        <div><strong>Data Sopralluogo:</strong> ${escapeHtmlText(data.general.dataSopralluogo || 'Non specificata')}</div>
+        <div><strong>Tecnico:</strong> ${escapeHtmlText(data.general.tecnico || 'Non specificato')}</div>
       </div>
     </div>
 
@@ -191,7 +228,7 @@ export function generateStandaloneHtml(
     <div class="card" style="border-left: 4px solid var(--accent);">
       <div class="card-title">
         <span>SOGGETTO RESPONSABILE: GIDI (D.Lgs. 18/2023 e D.Lgs. 102/2025)</span>
-        <span style="font-size:11px;background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:4px;font-weight:700;">Art. 9 D.Lgs. 18/2023</span>
+        <span style="font-size:11px;background:var(--brand-50);color:var(--accent);border:1px solid var(--brand-200);padding:2px 8px;border-radius:4px;font-weight:700;">Art. 9 D.Lgs. 18/2023</span>
       </div>
       <div class="grid-3">
         <div class="info-item"><div class="info-label">Referente GIDI Designato</div><div class="info-val">${data.general.gidi?.denominazioneReferente || 'Non formalizzato'}</div></div>
@@ -201,6 +238,7 @@ export function generateStandaloneHtml(
         <div class="info-item"><div class="info-label">Ruolo Formale</div><div class="info-val">${data.general.gidi?.ruoloNomina || '-'}</div></div>
         <div class="info-item"><div class="info-label">Estremi Atto di Nomina</div><div class="info-val">${data.general.gidi?.attoNomina || '-'}</div></div>
       </div>
+      ${sez1Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Sezione 1</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez1Nota)}</div></div>` : ''}
     </div>
 
     <!-- Sezione 6 - Livelli di Rischio Sintesi -->
@@ -208,8 +246,11 @@ export function generateStandaloneHtml(
       <div class="card-title">
         <span>SEZIONE 6 · Sintesi dei Livelli di Rischio Impiantistici (Allegato 12 LG 7/5/2015)</span>
       </div>
-      <div style="background:#eff6ff;padding:10px 14px;border-radius:6px;font-size:11px;color:#1e40af;margin-bottom:14px;">
+      <div style="background:var(--brand-50);border:1px solid var(--brand-200);padding:10px 14px;border-radius:8px;font-size:11px;color:var(--brand-900);margin-bottom:10px;">
         <strong>Scorporo Normativo:</strong> Il PSA Potabilità (D.Lgs. 18/2023 - 102/2025) si applica esclusivamente ad AFS e ACS. Gli impianti tecnici non potabili (Torri, UTA, Idromassaggi, Irrigazione, Fontane) sono scorporati dalla potabilità e valutati per la legionellosi (LG 2015 Tab. 6, 7, 8, 11).
+      </div>
+      <div style="font-size:11px;color:var(--muted);font-style:italic;margin-bottom:14px;">
+        ${formatHtmlMultiline(sez6Nota)}
       </div>
       <div class="grid-3">
         ${[
@@ -274,6 +315,7 @@ export function generateStandaloneHtml(
         <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${data.structure.remfa?.tipoBiocida || '—'} · Archivio: ${formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}</div></div>
         <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo'])} · ACS: ${formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo'])} (Epoca: ${data.coldWater.epocaCostruzioneEdificio || 'Non verificata'})</div></div>
       </div>
+      ${sez2Motivazione ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Motivazione Classificazione / Note Struttura</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez2Motivazione)}</div></div>` : ''}
     </div>
 
     <!-- Sezione 5 - Fattori di Rischio Completi -->
@@ -290,7 +332,7 @@ export function generateStandaloneHtml(
         </thead>
         <tbody>
           ${VRACU_SCHEMA.section5.map((group) => `
-            <tr style="background:#f1f5f9;font-weight:700;"><td colspan="4" style="color:var(--primary);">${group.title}</td></tr>
+            <tr style="background:#e0effe;font-weight:700;"><td colspan="4" style="color:var(--brand-900);">${group.title}</td></tr>
             ${group.factors.map((item) => {
               const ans = data.frAnswers[item.code] || { risposta: 'NON_VERIFICATO', note: '' };
               const noteDisplay = ans.note || ((ans.risposta === 'NO' || ans.risposta === 'NA') ? 'Motivazione mancante' : (isUnverifiedState(ans.risposta) ? 'In attesa di verifica' : '—'));
@@ -309,6 +351,7 @@ export function generateStandaloneHtml(
     <!-- Valutazione del Rischio per Evento Pericoloso (ISTISAN 22/32 Tabella 6) -->
     <div class="card">
       <div class="card-title">VALUTAZIONE DEL RISCHIO PER EVENTO PERICOLOSO · ISTISAN 22/32 (TABELLA 6)</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">${formatHtmlMultiline(psaIntro)}</div>
       <table>
         <thead>
           <tr>
@@ -324,7 +367,7 @@ export function generateStandaloneHtml(
           ${(() => {
             const realNodes = (data.threeStageRiskNodes || []).filter((n) => !n?.isExample);
             if (realNodes.length === 0) {
-              return `<tr><td colspan="6" style="text-align:center;color:var(--muted);font-style:italic;padding:14px;">Nessun evento pericoloso ancora inserito dal professionista (gli esempi dimostrativi sono esclusi dal report reale).</td></tr>`;
+              return `<tr><td colspan="6" style="text-align:center;color:var(--muted);font-style:italic;padding:14px;">${formatHtmlMultiline(rText('psa.notaVuota', REPORT_DEFAULT_TEXTS['psa.notaVuota']))}</td></tr>`;
             }
             return realNodes
               .map((n) => {
@@ -382,7 +425,7 @@ export function generateStandaloneHtml(
             const st = tmvChecklist[def.id];
             const ans = st?.risposta || 'NON_VERIFICATO';
             return `<tr>
-              <td style="font-family:monospace;font-weight:700;">${def.code}</td>
+              <td style="font-weight:700;font-variant-numeric:tabular-nums;">${def.code}</td>
               <td><strong>${def.title}</strong></td>
               <td style="text-align:center;font-weight:700;color:${ans === 'NO' ? '#b91c1c' : ans === 'SI' ? '#15803d' : '#475569'};">${ans}</td>
               <td style="font-size:11px;color:var(--muted);">${st?.note || '-'}</td>
@@ -473,7 +516,7 @@ export function generateStandaloneHtml(
           <strong>Segnalazione Inefficacia:</strong> ${data.disinfectionKinetics.motivazioneInefficacia}
         </div>
       ` : ''}
-      <div style="font-size:11px;color:var(--muted);font-style:italic;"><strong>Raccomandazione:</strong> ${data.disinfectionKinetics.raccomandazioneAzione}</div>
+      <div style="font-size:11px;color:var(--muted);font-style:italic;"><strong>Raccomandazione:</strong> ${formatHtmlMultiline(rText('sez84.raccomandazione', data.disinfectionKinetics.raccomandazioneAzione || ''))}</div>
     </div>` : ''}
 
     <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
@@ -531,7 +574,7 @@ export function generateStandaloneHtml(
                   <td>${r.circuito || '-'}</td>
                   <td>${r.tipologiaPrelievo || '-'}</td>
                   <td style="font-weight:600;color:var(--accent);">${r.parametroRicercato || 'L_PNEUMOPHILA_SG1'}</td>
-                  <td style="font-family:monospace;font-weight:700;">${r.valoreRilevato || 'In analisi'}</td>
+                  <td style="font-weight:700;font-variant-numeric:tabular-nums;">${r.valoreRilevato || 'In analisi'}</td>
                   <td>${lim}</td>
                   <td style="text-align:center;">
                     <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
@@ -569,7 +612,7 @@ export function generateStandaloneHtml(
                 <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>4. Sospensione e gestione qualificata:</strong> ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}</div>
               </div>
             ` : (ev.azioniControllo.length > 0 ? `<ul style="margin:4px 0 4px 16px;">${ev.azioniControllo.map((a) => `<li>${a}</li>`).join('')}</ul>` : '')}
-            ${(ev.avvisiSogliaInterna?.length ?? 0) > 0 ? `<div style="background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;padding:6px 8px;border-radius:4px;margin-top:6px;"><strong>Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015):</strong> ${(ev.avvisiSogliaInterna || []).map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}</div>` : ''}
+            ${(ev.avvisiSogliaInterna?.length ?? 0) > 0 ? `<div style="background:var(--brand-50);border:1px solid var(--brand-200);color:var(--brand-900);padding:6px 8px;border-radius:6px;margin-top:6px;"><strong>Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015):</strong> ${(ev.avvisiSogliaInterna || []).map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}</div>` : ''}
             ${ev.avvertenze.length > 0 ? `<div style="color:#92400e;margin-top:4px;"><strong>Avvertenze:</strong> ${ev.avvertenze.join(' · ')}</div>` : ''}
             <div style="color:var(--muted);margin-top:4px;font-size:10px;">${ev.riferimentoNormativo}</div>
           </div>`;
@@ -592,14 +635,14 @@ export function generateStandaloneHtml(
         </div>
         <table>
           <thead>
-            <tr style="background:#fef3c7;">
-              <th>Punto di Prelievo (Edificio - Piano - Locale - Rubinetto)</th>
-              <th style="width:70px;">Circuito</th>
-              <th style="width:110px;">Ristagno</th>
-              <th style="width:120px;">Valore (µg/L)</th>
-              <th style="width:100px;">Limite</th>
-              <th style="width:110px;text-align:center;">Conformità</th>
-              <th>Note & Azioni</th>
+            <tr>
+              <th style="background:#92400e;border-color:#78350f;">Punto di Prelievo (Edificio - Piano - Locale - Rubinetto)</th>
+              <th style="width:70px;background:#92400e;border-color:#78350f;">Circuito</th>
+              <th style="width:110px;background:#92400e;border-color:#78350f;">Ristagno</th>
+              <th style="width:120px;background:#92400e;border-color:#78350f;">Valore (µg/L)</th>
+              <th style="width:100px;background:#92400e;border-color:#78350f;">Limite</th>
+              <th style="width:110px;text-align:center;background:#92400e;border-color:#78350f;">Conformità</th>
+              <th style="background:#92400e;border-color:#78350f;">Note & Azioni</th>
             </tr>
           </thead>
           <tbody>
@@ -635,6 +678,7 @@ export function generateStandaloneHtml(
       </div>
       `;
       })()}
+      ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento (Sez. 8.8)</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
     </div>
 
     <!-- Documentazione Fotografica -->
@@ -672,7 +716,7 @@ export function generateStandaloneHtml(
         <tbody>
           ${data.selectedCorrectiveActions.map((act) => `
             <tr>
-              <td style="font-weight:700;font-family:monospace;">${act.id.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td style="font-weight:700;font-variant-numeric:tabular-nums;">${act.id.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
               <td>
                 <div style="font-weight:700;">${act.title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
                 ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${act.description.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : ''}
@@ -683,29 +727,77 @@ export function generateStandaloneHtml(
             </tr>
           `).join('')}
         </tbody>
-      </table>` : `
+      </table>
+      ${azioniNotaPiano ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Piano d'Intervento</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(azioniNotaPiano)}</div></div>` : ''}` : `
       <div style="font-size:12px;color:var(--muted);font-style:italic;padding:8px 0;">
-        Nessuna azione correttiva selezionata nella checklist delle azioni correttive.
+        ${formatHtmlMultiline(azioniNotaVuota)}
       </div>`}
     </div>
+
+    <!-- Sezione 9 - Sintesi per Componente -->
+    ${(() => {
+      const visibleSez9 = VRACU_SCHEMA.section9.filter((comp) => {
+        const st = data.sez9Components?.[comp.id];
+        return st && st.esito && st.esito !== 'non_presente';
+      });
+      if (visibleSez9.length === 0) return '';
+      return `
+    <div class="card">
+      <div class="card-title">SEZIONE 9 · Sintesi per Componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)</div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${visibleSez9
+          .map((comp) => {
+            const st = data.sez9Components[comp.id];
+            const fallbackStato =
+              st.statoDiFatto ||
+              (st.esito === 'rilevato'
+                ? 'Rilievo conforme agli standard prescritti.'
+                : 'Stato di fatto non ancora compilato.');
+            const statoText = rText(`sez9.statoDiFatto.${comp.id}`, fallbackStato);
+            return `
+          <div class="info-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <strong style="font-size:12px;color:var(--primary);text-transform:uppercase;">${escapeHtmlText(comp.title)}</strong>
+              <span style="font-size:10px;font-weight:700;text-transform:uppercase;background:#e2e8f0;color:#1e293b;padding:2px 6px;border-radius:4px;">${escapeHtmlText(st.esito)}</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);font-style:italic;margin-bottom:6px;"><strong>Stato corretto:</strong> ${escapeHtmlText(comp.statoCorretto)}</div>
+            <div style="font-size:12px;color:var(--text);background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px 10px;"><strong>Stato di fatto rilevato:</strong> ${formatHtmlMultiline(statoText)}</div>
+          </div>`;
+          })
+          .join('')}
+      </div>
+    </div>`;
+    })()}
 
     <!-- Sezione 10 - Firme -->
     <div class="card">
       <div class="card-title">SEZIONE 10 · Chiusura, Firme e Presa d'Atto</div>
+      ${
+        annotazioniFinali.trim()
+          ? `<div class="info-item" style="margin-bottom:14px;">
+              <div class="info-label">Annotazioni Conclusive del Valutatore</div>
+              <div class="info-val" style="font-weight:500;margin-top:4px;">${formatHtmlMultiline(annotazioniFinali)}</div>
+            </div>`
+          : ''
+      }
       <div class="grid-2">
         <div class="info-item">
           <div class="info-label">Tecnico Incaricato</div>
-          <div class="info-val">${data.firme.tecnicoNome || data.general.tecnico || '-'}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${data.firme.tecnicoData || '-'}</div>
+          <div class="info-val">${escapeHtmlText(data.firme.tecnicoNome || data.general.tecnico || '-')}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${escapeHtmlText(data.firme.tecnicoData || '-')}</div>
           ${data.firme.tecnicoFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.tecnicoFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Tecnico"></div>` : ''}
         </div>
         <div class="info-item">
           <div class="info-label">Referente in Sito (Presa d'Atto)</div>
-          <div class="info-val">${data.firme.referenteNome || data.general.referente || '-'}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${data.firme.referenteData || '-'}</div>
+          <div class="info-val">${escapeHtmlText(data.firme.referenteNome || data.general.referente || '-')}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${escapeHtmlText(data.firme.referenteData || '-')}</div>
           ${data.firme.referenteFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.referenteFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Referente"></div>` : ''}
         </div>
       </div>
+    </div>
+
+    <div style="text-align:center;font-size:11px;color:var(--muted);padding:12px 0 24px;">
+      ${formatHtmlMultiline(footerText)}
     </div>
   </div>
 </body>

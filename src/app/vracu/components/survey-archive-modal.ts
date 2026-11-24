@@ -18,7 +18,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
               <mat-icon class="leading-none!">folder_shared</mat-icon>
             </span>
             <div>
-              <h2 class="text-base font-bold tracking-tight m-0">Archivio Fascicoli &amp; Sopralluoghi</h2>
+              <h2 class="text-base font-extrabold tracking-tight m-0">Archivio Fascicoli &amp; Sopralluoghi</h2>
               <p class="text-xs text-sky-200/80 m-0">Gestione pratiche multi-struttura salvate in locale nel dispositivo</p>
             </div>
           </div>
@@ -47,9 +47,9 @@ import { VracuManagementService } from '../management/vracu-management.service';
             <button
               type="button"
               (click)="openTemplates()"
-              class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-stone-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+              class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <mat-icon class="text-sm! w-4! h-4! leading-none! text-indigo-600">auto_stories</mat-icon>
+              <mat-icon class="text-sm! w-4! h-4! leading-none! text-brand-700">auto_stories</mat-icon>
               <span>Da Template Rapido</span>
             </button>
           </div>
@@ -59,7 +59,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
               type="button"
               (click)="exportArchive()"
               [disabled]="vracuService.archivedSurveys().length === 0"
-              class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium border border-stone-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               title="Esporta tutti i sopralluoghi e i dati gestionali in un unico file JSON"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none! text-emerald-600">download</mat-icon>
@@ -67,7 +67,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
             </button>
 
             <label
-              class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium border border-stone-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+              class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-medium border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Importa archivio completo o legacy da file JSON"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none! text-amber-600">upload_file</mat-icon>
@@ -91,7 +91,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
         <!-- Multi-select Bar -->
         @if (vracuService.archivedSurveys().length > 0) {
           <div
-            class="px-6 py-2.5 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors"
+            class="px-6 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors"
             [class.bg-rose-50]="selectedCount() > 0"
             [class.bg-white]="selectedCount() === 0"
           >
@@ -114,7 +114,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                 <button
                   type="button"
                   (click)="clearSelection()"
-                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-stone-300 text-slate-700 font-medium transition cursor-pointer"
+                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium transition cursor-pointer"
                 >
                   Deseleziona
                 </button>
@@ -138,10 +138,10 @@ import { VracuManagementService } from '../management/vracu-management.service';
         <!-- Surveys List -->
         <div class="p-6 overflow-y-auto flex-1 space-y-3">
           @if (vracuService.archivedSurveys().length === 0) {
-            <div class="text-center py-12 text-stone-500">
-              <mat-icon class="text-4xl! w-10! h-10! text-stone-300 mb-2">folder_off</mat-icon>
+            <div class="text-center py-12 text-slate-500">
+              <mat-icon class="text-4xl! w-10! h-10! text-slate-300 mb-2">folder_off</mat-icon>
               <p class="font-semibold text-sm text-slate-700 m-0">Nessun fascicolo archiviato</p>
-              <p class="text-xs text-stone-500 max-w-sm mx-auto mt-1">
+              <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1">
                 L'archivio locale è vuoto. Crea un nuovo sopralluogo, usa un template rapido oppure importa un backup JSON.
               </p>
             </div>
@@ -178,30 +178,30 @@ import { VracuManagementService } from '../management/vracu-management.service';
                       </h3>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-stone-600">
+                    <div class="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-600 tabular-nums">
                       <span class="flex items-center gap-1">
-                        <mat-icon class="text-xs! w-3.5! h-3.5! text-stone-400">business</mat-icon>
+                        <mat-icon class="text-xs! w-3.5! h-3.5! text-slate-400">business</mat-icon>
                         {{ survey.committente || 'Committente non specificato' }}
                       </span>
                       <span class="flex items-center gap-1">
-                        <mat-icon class="text-xs! w-3.5! h-3.5! text-stone-400">calendar_today</mat-icon>
+                        <mat-icon class="text-xs! w-3.5! h-3.5! text-slate-400">calendar_today</mat-icon>
                         {{ survey.dataSopralluogo || 'Data n.d.' }}
                       </span>
                       <span class="flex items-center gap-1">
-                        <mat-icon class="text-xs! w-3.5! h-3.5! text-stone-400">badge</mat-icon>
+                        <mat-icon class="text-xs! w-3.5! h-3.5! text-slate-400">badge</mat-icon>
                         {{ survey.tecnico || 'Tecnico n.d.' }}
                       </span>
                     </div>
 
                     <!-- Badges & Diagnostics -->
-                    <div class="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-stone-100">
-                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-stone-100 text-stone-700">
+                    <div class="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-100 tabular-nums">
+                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700">
                         AFS: {{ survey.riskSummary.afLevel }}
                       </span>
-                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-stone-100 text-stone-700">
+                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700">
                         ACS: {{ survey.riskSummary.acLevel }}
                       </span>
-                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-indigo-50 text-indigo-700">
+                      <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-brand-50 text-brand-800 border border-brand-200">
                         {{ survey.riskSummary.istisanLevel }}
                       </span>
                       @if (survey.errorsCount > 0) {
@@ -235,7 +235,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                   <button
                     type="button"
                     (click)="vracuService.duplicateArchivedSurvey(survey.id)"
-                    class="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                    class="p-1.5 text-slate-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                     title="Duplica fascicolo"
                     aria-label="Duplica fascicolo"
                   >
@@ -257,12 +257,12 @@ import { VracuManagementService } from '../management/vracu-management.service';
         </div>
 
         <!-- Footer -->
-        <div class="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between text-xs text-slate-500">
+        <div class="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between text-xs text-slate-500 tabular-nums">
           <span>Totale: {{ vracuService.archivedSurveys().length }} sopralluoghi salvati in locale</span>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="px-4 py-2 bg-brand-800 hover:bg-brand-700 text-white font-medium rounded-lg transition-colors cursor-pointer"
+            class="px-4 py-2 bg-brand-800 hover:bg-brand-700 text-white font-semibold rounded-lg transition-colors cursor-pointer"
           >
             Chiudi
           </button>

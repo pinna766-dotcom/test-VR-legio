@@ -14,7 +14,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
         aria-modal="true"
         aria-labelledby="archive-delete-modal-title"
       >
-        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-fade-in">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
           <!-- Danger Header -->
           <div class="bg-rose-950 text-white px-6 py-4 flex items-center justify-between gap-3 border-b border-rose-900">
             <div class="flex items-center gap-3 min-w-0">
@@ -22,7 +22,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                 <mat-icon class="leading-none!">{{ headerIcon() }}</mat-icon>
               </span>
               <div class="min-w-0">
-                <h2 id="archive-delete-modal-title" class="text-base font-bold tracking-tight m-0">
+                <h2 id="archive-delete-modal-title" class="text-base font-extrabold tracking-tight m-0">
                   {{ headerTitle() }}
                 </h2>
                 <p class="text-xs text-rose-200/90 m-0 mt-0.5">
@@ -55,7 +55,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                         <div class="font-semibold text-slate-900 truncate">{{ item.title }}</div>
                         <div class="text-[11px] text-slate-500 truncate">{{ item.clientName }}</div>
                       </div>
-                      <span class="font-mono text-[11px] text-slate-600 shrink-0">{{ item.date }}</span>
+                      <span class="tabular-nums font-medium text-[11px] text-slate-600 shrink-0">{{ item.date }}</span>
                     </div>
                   }
                   @if (hiddenTargetsCount() > 0) {
@@ -94,11 +94,11 @@ import { VracuManagementService } from '../management/vracu-management.service';
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div class="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-rose-700">Sopralluoghi</div>
-                  <div class="text-base font-bold text-rose-950 font-mono tabular-nums">{{ impact.surveysCount }}</div>
+                  <div class="text-base font-bold text-rose-950 tabular-nums">{{ impact.surveysCount }}</div>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stati / Note NC</div>
-                  <div class="text-base font-bold text-slate-900 font-mono tabular-nums">
+                  <div class="text-base font-bold text-slate-900 tabular-nums">
                     {{ impact.ncOverlaysCount }}
                     @if (impact.ncProgressNotesCount > 0) {
                       <span class="text-[11px] font-sans font-medium text-slate-500">({{ impact.ncProgressNotesCount }} note)</span>
@@ -107,19 +107,19 @@ import { VracuManagementService } from '../management/vracu-management.service';
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Azioni Correttive</div>
-                  <div class="text-base font-bold text-slate-900 font-mono tabular-nums">{{ impact.correctiveActionOverlaysCount }}</div>
+                  <div class="text-base font-bold text-slate-900 tabular-nums">{{ impact.correctiveActionOverlaysCount }}</div>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Revisioni DVR</div>
-                  <div class="text-base font-bold text-slate-900 font-mono tabular-nums">{{ impact.dvrRevisionsCount }}</div>
+                  <div class="text-base font-bold text-slate-900 tabular-nums">{{ impact.dvrRevisionsCount }}</div>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Manutenzioni orfane</div>
-                  <div class="text-base font-bold text-slate-900 font-mono tabular-nums">{{ impact.orphanedMaintenanceCount }}</div>
+                  <div class="text-base font-bold text-slate-900 tabular-nums">{{ impact.orphanedMaintenanceCount }}</div>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                   <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Snapshot ripristino</div>
-                  <div class="text-base font-bold text-slate-900 font-mono tabular-nums">{{ impact.snapshotsCount }}</div>
+                  <div class="text-base font-bold text-slate-900 tabular-nums">{{ impact.snapshotsCount }}</div>
                 </div>
               </div>
               @if (impact.orphanedFacilitiesCount > 0 || impact.orphanedClientsCount > 0) {
@@ -159,14 +159,14 @@ import { VracuManagementService } from '../management/vracu-management.service';
               @if (mgmt.lastDeletionBackupFilename(); as backupFile) {
                 <div class="rounded-lg bg-white border border-emerald-300 px-3 py-2 flex items-center gap-2 text-[11px] text-emerald-900 font-semibold">
                   <mat-icon class="text-sm! w-4! h-4! text-emerald-600 shrink-0 leading-none!">check_circle</mat-icon>
-                  <span class="truncate">Backup scaricato: <span class="font-mono">{{ backupFile }}</span></span>
+                  <span class="truncate">Backup scaricato: <span class="tabular-nums font-bold">{{ backupFile }}</span></span>
                 </div>
               }
             </div>
           </div>
 
           <!-- Footer Actions -->
-          <div class="bg-slate-50 border-t border-stone-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 tabular-nums">
             <span class="text-[11px] text-slate-500">
               @if (impact.remainingSurveysCount === 0) {
                 L'archivio locale verrà completamente svuotato.
@@ -178,7 +178,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
               <button
                 type="button"
                 (click)="mgmt.cancelArchiveDeletion()"
-                class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-300 bg-white hover:bg-stone-100 text-slate-700 transition cursor-pointer"
+                class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition cursor-pointer"
               >
                 Annulla
               </button>

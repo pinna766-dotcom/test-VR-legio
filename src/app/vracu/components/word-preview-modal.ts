@@ -2,10 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, output, signal } 
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
 import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
+import {
+  countReportTextOverrides,
+  hasReportTextOverride
+} from '../vracu.report-text';
+import { EditableReportText } from './editable-report-text';
 
 @Component({
   selector: 'app-word-preview-modal',
-  imports: [MatIconModule],
+  imports: [MatIconModule, EditableReportText],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
@@ -20,11 +25,11 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
               <span class="text-[11px] uppercase tracking-wider font-semibold text-sky-300">
                 Anteprima Relazione Word (.docx)
               </span>
-              <span class="text-[11px] text-slate-400 hidden sm:inline font-mono">
+              <span class="text-[11px] text-sky-200/75 hidden sm:inline tabular-nums">
                 Modello 11 Capitoli · A4
               </span>
             </div>
-            <h2 class="text-sm sm:text-base font-bold text-white tracking-tight truncate max-w-md">
+            <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight truncate max-w-md">
               {{ vracuService.data().general.denominazione || 'Valutazione e gestione del rischio Legionella' }}
             </h2>
           </div>
@@ -33,22 +38,22 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
         <!-- Controls & Export Actions -->
         <div class="flex items-center gap-2 flex-wrap">
           <!-- Zoom Controls -->
-          <div class="hidden md:flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700 text-xs">
+          <div class="hidden md:flex items-center bg-brand-900 rounded-lg p-0.5 border border-brand-700 text-xs">
             <button
               type="button"
               (click)="decreaseZoom()"
               [disabled]="zoomLevel() <= 0.75"
-              class="px-2 py-1 text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer"
+              class="px-2 py-1 text-sky-100 hover:text-white disabled:opacity-40 cursor-pointer"
               title="Riduci zoom"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">remove</mat-icon>
             </button>
-            <span class="px-2 font-mono text-slate-200 font-medium tabular-nums">{{ zoomPercent() }}%</span>
+            <span class="px-2 text-sky-100 font-semibold tabular-nums">{{ zoomPercent() }}%</span>
             <button
               type="button"
               (click)="increaseZoom()"
               [disabled]="zoomLevel() >= 1.25"
-              class="px-2 py-1 text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer"
+              class="px-2 py-1 text-sky-100 hover:text-white disabled:opacity-40 cursor-pointer"
               title="Aumenta zoom"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">add</mat-icon>
@@ -56,18 +61,46 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             <button
               type="button"
               (click)="resetZoom()"
-              class="px-2 py-1 text-slate-400 hover:text-white border-l border-slate-700 cursor-pointer"
+              class="px-2 py-1 text-sky-200/80 hover:text-white border-l border-brand-700 cursor-pointer tabular-nums"
               title="Reimposta 100%"
             >
               100%
             </button>
           </div>
 
+          <!-- Modifica testo toggle -->
+          <button
+            type="button"
+            (click)="toggleEditMode()"
+            [class]="editMode()
+              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold shadow-sm transition cursor-pointer'
+              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition cursor-pointer'"
+            title="Apri tutti i campi di testo in modifica simultanea (oppure clicca direttamente su qualsiasi paragrafo per modificarlo in-place)"
+          >
+            <mat-icon class="text-base! w-4! h-4!">{{ editMode() ? 'check_circle' : 'edit_note' }}</mat-icon>
+            <span>{{ editMode() ? 'Fine modifica' : 'Modifica tutto' }}</span>
+          </button>
+
+          @if (customOverrideCount() > 0) {
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[11px] font-semibold tabular-nums">
+              <span>{{ customOverrideCount() }} {{ customOverrideCount() === 1 ? 'modificato' : 'modificati' }}</span>
+            </span>
+            <button
+              type="button"
+              (click)="resetAllWordTexts()"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-amber-200 hover:text-white text-xs font-medium transition cursor-pointer"
+              title="Ripristina tutti i testi narrativi della relazione ai valori generati dal sopralluogo"
+            >
+              <mat-icon class="text-base! w-4! h-4!">restart_alt</mat-icon>
+              <span class="hidden sm:inline">Ripristina testi</span>
+            </button>
+          }
+
           <!-- Stampa / PDF Browser -->
           <button
             type="button"
             (click)="printDocument()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition cursor-pointer"
             title="Stampa anteprima o salva come PDF dal browser"
           >
             <mat-icon class="text-base! w-4! h-4!">print</mat-icon>
@@ -89,7 +122,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer text-xs font-medium"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sky-200 hover:text-white hover:bg-brand-800 transition cursor-pointer text-xs font-medium"
             title="Chiudi anteprima"
           >
             <mat-icon class="text-lg! w-5! h-5!">close</mat-icon>
@@ -114,6 +147,31 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
         }
       </nav>
 
+      @if (editMode()) {
+        <div class="shrink-0 bg-sky-50 border-b border-sky-200 px-4 sm:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-xs text-brand-900 print:hidden">
+          <div class="flex items-center gap-2 min-w-0">
+            <mat-icon class="text-base! w-4! h-4! text-brand-700 shrink-0">edit_document</mat-icon>
+            <span class="truncate">
+              <strong>Modifica completa attiva:</strong> tutti i blocchi testuali sono aperti in text-area (salvataggio automatico in Word e stampa). Tabelle e calcoli normativi restano protetti.
+            </span>
+          </div>
+          <button
+            type="button"
+            (click)="toggleEditMode()"
+            class="px-2.5 py-1 rounded-md bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition cursor-pointer shrink-0"
+          >
+            Fine modifica
+          </button>
+        </div>
+      } @else {
+        <div class="shrink-0 bg-slate-900/90 border-b border-brand-800/80 px-4 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-[11px] text-sky-200/85 print:hidden">
+          <span class="inline-flex items-center gap-1.5 truncate">
+            <mat-icon class="text-[14px]! w-3.5! h-3.5! text-sky-400 shrink-0">touch_app</mat-icon>
+            <span class="truncate">Editing in-place attivo: clicca su qualsiasi sezione testuale del documento per modificarla rapidamente prima dell'esportazione.</span>
+          </span>
+        </div>
+      }
+
       <!-- Scrollable A4 Document Canvas -->
       <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
         @let m = model();
@@ -122,32 +180,68 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
           [style.transform]="'scale(' + zoomLevel() + ')'"
         >
           <!-- Running Header Simulation -->
-          <div class="flex items-center justify-between text-[11px] text-[#0F4C5C] font-semibold border-b border-slate-200 pb-2">
+          <div class="flex items-center justify-between text-[11px] text-brand-700 font-semibold border-b border-slate-200 pb-2">
             <span>VRACU · DOCUMENTO TECNICO</span>
             <span>RELAZIONE TECNICA LEGIONELLA — {{ vracuService.data().general.denominazione || 'Struttura in esame' }}</span>
           </div>
 
           <!-- COPERTINA -->
           <section id="doc-cover" class="space-y-5">
-            <div>
-              <div class="text-xs font-bold tracking-widest uppercase text-[#0F4C5C] mb-1">
-                VRACU / DOCUMENTO TECNICO
+            <div class="space-y-2">
+              <app-editable-report-text
+                label="Intestazione copertina"
+                [value]="m.cover.eyebrow"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cover.eyebrow')"
+                [multiline]="false"
+                textClass="text-xs font-bold tracking-widest uppercase text-brand-700"
+                inputClass="text-xs font-bold tracking-widest uppercase text-brand-700"
+                (valueChange)="updateWordText('cover.eyebrow', $event)"
+                (resetValue)="resetWordText('cover.eyebrow')"
+              />
+              <div class="border-b-2 border-brand-700 pb-3">
+                <app-editable-report-text
+                  label="Titolo relazione"
+                  [value]="m.cover.title"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('cover.title')"
+                  [multiline]="false"
+                  textClass="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight"
+                  inputClass="text-xl sm:text-2xl font-bold text-slate-950"
+                  (valueChange)="updateWordText('cover.title', $event)"
+                  (resetValue)="resetWordText('cover.title')"
+                />
               </div>
-              <h1 class="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight border-b-2 border-[#0F4C5C] pb-3">
-                Valutazione e gestione del rischio Legionella
-              </h1>
-              <div class="mt-2 text-lg font-medium text-slate-500">Relazione tecnica</div>
-              <p class="mt-1 text-sm italic text-[#0F4C5C]">
-                Documento tecnico redatto dai rilievi di sopralluogo VRACU · struttura standard in 11 capitoli
-              </p>
+              <app-editable-report-text
+                label="Sottotitolo relazione"
+                [value]="m.cover.subtitle"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cover.subtitle')"
+                [multiline]="false"
+                textClass="text-lg font-medium text-slate-500"
+                inputClass="text-base font-medium text-slate-700"
+                (valueChange)="updateWordText('cover.subtitle', $event)"
+                (resetValue)="resetWordText('cover.subtitle')"
+              />
+              <app-editable-report-text
+                label="Descrizione sintetica copertina"
+                [value]="m.cover.tagline"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cover.tagline')"
+                [multiline]="false"
+                textClass="text-sm italic text-brand-700"
+                inputClass="text-xs italic text-brand-800"
+                (valueChange)="updateWordText('cover.tagline', $event)"
+                (resetValue)="resetWordText('cover.tagline')"
+              />
             </div>
 
             <!-- Cover Metadata Table -->
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold w-[36%] border-r border-slate-700">Dato Identificativo</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold w-[36%] border-r border-brand-800">Dato Identificativo</th>
                     <th class="px-3 py-2 font-semibold">Valore Rilevato</th>
                   </tr>
                 </thead>
@@ -163,9 +257,17 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <!-- Callout Natura del documento -->
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Natura del documento:</strong>
-              Relazione tecnica di valutazione e gestione del rischio Legionella. Non costituisce, da sola, il Documento di Valutazione dei Rischi (DVR) del datore di lavoro ai sensi del D.Lgs. 81/2008.
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Natura del documento:</strong>
+              <app-editable-report-text
+                label="Natura del documento"
+                [value]="m.cover.naturaDocumento"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cover.naturaDocumento')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('cover.naturaDocumento', $event)"
+                (resetValue)="resetWordText('cover.naturaDocumento')"
+              />
             </div>
           </section>
 
@@ -173,7 +275,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- INDICE -->
           <section id="doc-indice" class="space-y-4">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">Indice</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">Indice</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
               @for (item of indexEntries; track item.id) {
                 <button
@@ -186,9 +288,17 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </button>
               }
             </div>
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Nota metodologica:</strong>
-              I campi e le tabelle della presente relazione sono popolati dinamicamente dai dati verificati in sede di sopralluogo VRACU. Le checklist di campo supportano la raccolta dati ma non sostituiscono il giudizio tecnico del professionista incaricato.
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Nota metodologica:</strong>
+              <app-editable-report-text
+                label="Nota metodologica"
+                [value]="m.indice.notaMetodologica"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('indice.notaMetodologica')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('indice.notaMetodologica', $event)"
+                (resetValue)="resetWordText('indice.notaMetodologica')"
+              />
             </div>
           </section>
 
@@ -196,64 +306,137 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- CAPITOLO 1 -->
           <section id="doc-cap-1" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">1. Premessa e finalità</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">1. Premessa e finalità</h2>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">1.1 Premessa</h3>
-              <p>La presente relazione documenta l’attività di valutazione e gestione del rischio di esposizione a Legionella associato ai sistemi e alle apparecchiature presenti nella struttura. Il documento organizza le informazioni disponibili, le osservazioni effettuate e le misure di prevenzione e controllo pertinenti, con l’obiettivo di sostenere una gestione consapevole e verificabile.</p>
+              <h3 class="text-sm font-bold text-brand-700">1.1 Premessa</h3>
+              <app-editable-report-text
+                label="1.1 Premessa"
+                [value]="m.cap1.premessa"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.premessa')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap1.premessa', $event)"
+                (resetValue)="resetWordText('cap1.premessa')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">1.2 Scopo della valutazione</h3>
-              <p>La valutazione considera le condizioni che possono favorire la presenza e la moltiplicazione di Legionella e la sua diffusione attraverso aerosol o altre modalità pertinenti ai sistemi esaminati. Le conclusioni sono riferite alle evidenze raccolte alla data indicata e alla metodologia esplicitata nel capitolo 6.</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">1.2 Scopo della valutazione</h3>
+              <app-editable-report-text
+                label="1.2 Scopo della valutazione"
+                [value]="m.cap1.scopo"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.scopo')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap1.scopo', $event)"
+                (resetValue)="resetWordText('cap1.scopo')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">1.3 Campo di applicazione</h3>
-              <p>{{ m.cap1.campoApplicazione }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">1.3 Campo di applicazione</h3>
+              <app-editable-report-text
+                label="1.3 Campo di applicazione"
+                [value]="m.cap1.campoApplicazione"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.campoApplicazione')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap1.campoApplicazione', $event)"
+                (resetValue)="resetWordText('cap1.campoApplicazione')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">1.4 Obiettivi</h3>
-              <p>Gli obiettivi sono descrivere i sistemi rilevanti, individuare pericoli ed eventi pericolosi, valutare le misure di controllo, definire priorità e azioni gestionali e indicare le condizioni che rendono necessario aggiornare la valutazione.</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">1.4 Obiettivi</h3>
+              <app-editable-report-text
+                label="1.4 Obiettivi"
+                [value]="m.cap1.obiettivi"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.obiettivi')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap1.obiettivi', $event)"
+                (resetValue)="resetWordText('cap1.obiettivi')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">1.5 Destinatari e responsabilità</h3>
-              <p>{{ m.cap1.destinatariResponsabilita }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">1.5 Destinatari e responsabilità</h3>
+              <app-editable-report-text
+                label="1.5 Destinatari e responsabilità"
+                [value]="m.cap1.destinatariResponsabilita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.destinatariResponsabilita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap1.destinatariResponsabilita', $event)"
+                (resetValue)="resetWordText('cap1.destinatariResponsabilita')"
+              />
             </div>
 
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Distinzione dal DVR:</strong>
-              Questa relazione riguarda la gestione del rischio Legionella della struttura e dei suoi impianti. Il DVR previsto dal D.Lgs. 81/2008 è un documento distinto, la cui elaborazione compete al datore di lavoro e che deve valutare i rischi per la salute e sicurezza dei lavoratori, compresi quelli biologici quando pertinenti.
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Distinzione dal DVR:</strong>
+              <app-editable-report-text
+                label="Distinzione dal DVR"
+                [value]="m.cap1.distinzioneDvr"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap1.distinzioneDvr')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('cap1.distinzioneDvr', $event)"
+                (resetValue)="resetWordText('cap1.distinzioneDvr')"
+              />
             </div>
           </section>
 
           <!-- CAPITOLO 2 -->
           <section id="doc-cap-2" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">2. Riferimenti normativi e documentali</h2>
-            <p class="text-xs leading-relaxed text-slate-700">
-              I riferimenti seguenti costituiscono la base generale della valutazione. Le disposizioni applicabili sono state verificate rispetto alla specifica struttura e classificazione.
-            </p>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">2. Riferimenti normativi e documentali</h2>
+            <app-editable-report-text
+              label="Introduzione Capitolo 2"
+              [value]="m.cap2.intro"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('cap2.intro')"
+              textClass="text-xs leading-relaxed text-slate-700"
+              (valueChange)="updateWordText('cap2.intro', $event)"
+              (resetValue)="resetWordText('cap2.intro')"
+            />
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">2.1 Riferimenti normativi nazionali</h3>
-              <ul class="list-disc pl-5 space-y-1">
-                <li>Accordo tra Governo, Regioni e Province autonome del 7 maggio 2015, “Linee guida per la prevenzione ed il controllo della legionellosi”.</li>
-                <li>D.Lgs. 9 aprile 2008, n. 81, in particolare gli obblighi generali di valutazione dei rischi e il Titolo X relativo agli agenti biologici.</li>
-                <li>D.Lgs. 23 febbraio 2023, n. 18, concernente la qualità delle acque destinate al consumo umano, come modificato e integrato dal D.Lgs. 19 giugno 2025, n. 102.</li>
-              </ul>
+              <h3 class="text-sm font-bold text-brand-700">2.1 Riferimenti normativi nazionali</h3>
+              <app-editable-report-text
+                label="2.1 Riferimenti normativi nazionali"
+                [value]="m.cap2.riferimentiNazionali"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap2.riferimentiNazionali')"
+                [displayAsBullets]="true"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap2.riferimentiNazionali', $event)"
+                (resetValue)="resetWordText('cap2.riferimentiNazionali')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">2.2 Linee guida e documenti tecnici</h3>
-              <ul class="list-disc pl-5 space-y-1">
-                <li>Istituto Superiore di Sanità, Rapporti ISTISAN 22/32, linee guida per valutazione e gestione del rischio per la sicurezza dell’acqua nei sistemi di distribuzione idrici interni.</li>
-                <li>Disposizioni tecniche regionali e locali applicabili alla tipologia di impianto e attività.</li>
-              </ul>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">2.2 Linee guida e documenti tecnici</h3>
+              <app-editable-report-text
+                label="2.2 Linee guida e documenti tecnici"
+                [value]="m.cap2.lineeGuidaTecniche"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap2.lineeGuidaTecniche')"
+                [displayAsBullets]="true"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap2.lineeGuidaTecniche', $event)"
+                (resetValue)="resetWordText('cap2.lineeGuidaTecniche')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">2.3 Norme tecniche applicabili</h3>
-              <p>{{ m.cap2.normeTecnicheApplicabili }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">2.3 Norme tecniche applicabili</h3>
+              <app-editable-report-text
+                label="2.3 Norme tecniche applicabili"
+                [value]="m.cap2.normeTecnicheApplicabili"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap2.normeTecnicheApplicabili')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap2.normeTecnicheApplicabili', $event)"
+                (resetValue)="resetWordText('cap2.normeTecnicheApplicabili')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">2.4 Documentazione esaminata</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">2.4 Documentazione esaminata</h3>
             </div>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Documento / fonte</th>
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Data o revisione</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Documento / fonte</th>
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Data o revisione</th>
                     <th class="px-3 py-2 font-semibold">Esito / riferimento</th>
                   </tr>
                 </thead>
@@ -269,22 +452,30 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
               </table>
             </div>
 
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Applicabilità:</strong>
-              La valutazione per la sicurezza dell’acqua ai sensi del D.Lgs. 18/2023 (ISTISAN 22/32) e la valutazione della legionellosi hanno ambiti connessi ma non automaticamente coincidenti: i relativi adempimenti sono trattati in modo distinto e complementare.
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Applicabilità:</strong>
+              <app-editable-report-text
+                label="Applicabilità normativa"
+                [value]="m.cap2.applicabilita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap2.applicabilita')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('cap2.applicabilita', $event)"
+                (resetValue)="resetWordText('cap2.applicabilita')"
+              />
             </div>
           </section>
 
           <!-- CAPITOLO 3 -->
           <section id="doc-cap-3" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">3. Identificazione e descrizione della struttura</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">3. Identificazione e descrizione della struttura</h2>
 
-            <h3 class="text-sm font-bold text-[#0F4C5C]">3.1 Dati identificativi</h3>
+            <h3 class="text-sm font-bold text-brand-700">3.1 Dati identificativi</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold w-[36%] border-r border-slate-700">Dato</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold w-[36%] border-r border-brand-800">Dato</th>
                     <th class="px-3 py-2 font-semibold">Informazione</th>
                   </tr>
                 </thead>
@@ -300,25 +491,49 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">3.2–3.3 Attività, destinazione d’uso e caratteristiche dell’edificio</h3>
-              <p>{{ m.cap3.attivitaEdificio }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">3.2–3.3 Attività, destinazione d’uso e caratteristiche dell’edificio</h3>
+              <app-editable-report-text
+                label="3.2–3.3 Attività ed edificio"
+                [value]="m.cap3.attivitaEdificio"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap3.attivitaEdificio')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap3.attivitaEdificio', $event)"
+                (resetValue)="resetWordText('cap3.attivitaEdificio')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">3.4 Utenti e potenziale vulnerabilità</h3>
-              <p>{{ m.cap3.utentiVulnerabilita }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">3.4 Utenti e potenziale vulnerabilità</h3>
+              <app-editable-report-text
+                label="3.4 Utenti e vulnerabilità"
+                [value]="m.cap3.utentiVulnerabilita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap3.utentiVulnerabilita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap3.utentiVulnerabilita', $event)"
+                (resetValue)="resetWordText('cap3.utentiVulnerabilita')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">3.5 Modalità e periodo di utilizzo</h3>
-              <p>{{ m.cap3.modalitaUtilizzo }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">3.5 Modalità e periodo di utilizzo</h3>
+              <app-editable-report-text
+                label="3.5 Modalità e periodo di utilizzo"
+                [value]="m.cap3.modalitaUtilizzo"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap3.modalitaUtilizzo')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap3.modalitaUtilizzo', $event)"
+                (resetValue)="resetWordText('cap3.modalitaUtilizzo')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">3.6 Organizzazione e responsabilità</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">3.6 Organizzazione e responsabilità</h3>
             </div>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Funzione / ruolo</th>
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Responsabile</th>
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Compito / delega</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Funzione / ruolo</th>
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Responsabile</th>
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Compito / delega</th>
                     <th class="px-3 py-2 font-semibold">Recapito o riferimento</th>
                   </tr>
                 </thead>
@@ -338,20 +553,34 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- CAPITOLO 4 -->
           <section id="doc-cap-4" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">4. Descrizione degli impianti idrici e tecnologici</h2>
-            <p class="text-xs leading-relaxed text-slate-700">
-              La descrizione seguente dettaglia origine, trattamento, produzione, accumulo, distribuzione e punti d’uso dell’acqua nonché gli impianti tecnologici pertinenti.
-            </p>
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Regola per sistemi assenti:</strong>
-              {{ m.cap4.regolaSistemiAssentiNote }}
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">4. Descrizione degli impianti idrici e tecnologici</h2>
+            <app-editable-report-text
+              label="Introduzione Capitolo 4"
+              [value]="m.cap4.intro"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('cap4.intro')"
+              textClass="text-xs leading-relaxed text-slate-700"
+              (valueChange)="updateWordText('cap4.intro', $event)"
+              (resetValue)="resetWordText('cap4.intro')"
+            />
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Regola per sistemi assenti:</strong>
+              <app-editable-report-text
+                label="Regola per sistemi assenti"
+                [value]="m.cap4.regolaSistemiAssentiNote"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap4.regolaSistemiAssentiNote')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('cap4.regolaSistemiAssentiNote', $event)"
+                (resetValue)="resetWordText('cap4.regolaSistemiAssentiNote')"
+              />
             </div>
 
             <div class="space-y-3">
               @for (sys of m.cap4.sistemi; track sys.code) {
                 <div class="p-3 rounded border border-slate-200 bg-slate-50/50 space-y-1">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-bold text-[#0F4C5C]">{{ sys.title }}</h3>
+                    <h3 class="text-sm font-bold text-brand-700">{{ sys.title }}</h3>
                     <span [class]="sys.status === 'presente'
                       ? 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800'
                       : sys.status === 'assente'
@@ -360,8 +589,26 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                       {{ sys.status === 'presente' ? 'Presente' : sys.status === 'assente' ? 'Non applicabile' : 'Da verificare' }}
                     </span>
                   </div>
-                  <p class="text-[11px] italic text-slate-500">{{ sys.intro }}</p>
-                  <p class="text-xs leading-relaxed text-slate-700">{{ sys.content }}</p>
+                  <app-editable-report-text
+                    [label]="sys.title + ' — Inquadramento'"
+                    [value]="sys.intro"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('cap4.sysIntro.' + sys.code)"
+                    [multiline]="false"
+                    textClass="text-[11px] italic text-slate-500"
+                    inputClass="text-[11px] italic text-slate-700"
+                    (valueChange)="updateWordText('cap4.sysIntro.' + sys.code, $event)"
+                    (resetValue)="resetWordText('cap4.sysIntro.' + sys.code)"
+                  />
+                  <app-editable-report-text
+                    [label]="sys.title"
+                    [value]="sys.content"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('cap4.sys.' + sys.code)"
+                    textClass="text-xs leading-relaxed text-slate-700"
+                    (valueChange)="updateWordText('cap4.sys.' + sys.code, $event)"
+                    (resetValue)="resetWordText('cap4.sys.' + sys.code)"
+                  />
                 </div>
               }
             </div>
@@ -369,14 +616,14 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- CAPITOLO 5 -->
           <section id="doc-cap-5" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">5. Sopralluogo e acquisizione delle informazioni</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">5. Sopralluogo e acquisizione delle informazioni</h2>
 
-            <h3 class="text-sm font-bold text-[#0F4C5C]">5.1 Data e modalità</h3>
+            <h3 class="text-sm font-bold text-brand-700">5.1 Data e modalità</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold w-[32%] border-r border-slate-700">Aspetto</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold w-[32%] border-r border-brand-800">Aspetto</th>
                     <th class="px-3 py-2 font-semibold">Dato</th>
                   </tr>
                 </thead>
@@ -392,25 +639,41 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.2 Documentazione acquisita</h3>
-              <p>{{ m.cap5.documentazioneAcquisita }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.2 Documentazione acquisita</h3>
+              <app-editable-report-text
+                label="5.2 Documentazione acquisita"
+                [value]="m.cap5.documentazioneAcquisita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.documentazioneAcquisita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap5.documentazioneAcquisita', $event)"
+                (resetValue)="resetWordText('cap5.documentazioneAcquisita')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.3 Verifiche visive e impiantistiche</h3>
-              <p>{{ m.cap5.verificheVisiveImpiantistiche }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.3 Verifiche visive e impiantistiche</h3>
+              <app-editable-report-text
+                label="5.3 Verifiche visive e impiantistiche"
+                [value]="m.cap5.verificheVisiveImpiantistiche"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.verificheVisiveImpiantistiche')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap5.verificheVisiveImpiantistiche', $event)"
+                (resetValue)="resetWordText('cap5.verificheVisiveImpiantistiche')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.4 Rilievi strumentali e misurazioni</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.4 Rilievi strumentali e misurazioni</h3>
             </div>
 
             @if (m.cap5.rilieviStrumentali.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse tabular-nums">
                   <thead>
-                    <tr class="bg-[#0F293A] text-white text-left">
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">ID punto</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Sistema / ubicazione</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Parametro</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Valore e unità</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Data / ora</th>
+                    <tr class="bg-brand-900 text-white text-left">
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">ID punto</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Sistema / ubicazione</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Parametro</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Valore e unità</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Data / ora</th>
                       <th class="px-2.5 py-2 font-semibold">Strumento / note</th>
                     </tr>
                   </thead>
@@ -429,35 +692,59 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessuna misura strumentale registrata in Sezione 8 al momento della generazione.</p>
+              <app-editable-report-text
+                label="5.4 Nota assenza rilievi strumentali"
+                [value]="m.cap5.rilieviStrumentaliVuoto"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.rilieviStrumentaliVuoto')"
+                textClass="text-xs text-slate-600 italic"
+                (valueChange)="updateWordText('cap5.rilieviStrumentaliVuoto', $event)"
+                (resetValue)="resetWordText('cap5.rilieviStrumentaliVuoto')"
+              />
             }
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.5 Condizioni di esercizio</h3>
-              <p>{{ m.cap5.condizioniEsercizio }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.5 Condizioni di esercizio</h3>
+              <app-editable-report-text
+                label="5.5 Condizioni di esercizio"
+                [value]="m.cap5.condizioniEsercizio"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.condizioniEsercizio')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap5.condizioniEsercizio', $event)"
+                (resetValue)="resetWordText('cap5.condizioniEsercizio')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.6 Evidenze fotografiche</h3>
-              <p>{{ m.cap5.evidenzeFotografiche }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.6 Evidenze fotografiche</h3>
+              <app-editable-report-text
+                label="5.6 Evidenze fotografiche"
+                [value]="m.cap5.evidenzeFotografiche"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.evidenzeFotografiche')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap5.evidenzeFotografiche', $event)"
+                (resetValue)="resetWordText('cap5.evidenzeFotografiche')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">5.7 Criticità riscontrate</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">5.7 Criticità riscontrate</h3>
             </div>
 
             @if (m.cap5.criticitaRiscontrate.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse">
                   <thead>
-                    <tr class="bg-[#0F293A] text-white text-left">
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">ID</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Evidenza / criticità</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Fonte</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Possibile rilevanza</th>
+                    <tr class="bg-brand-900 text-white text-left">
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">ID</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Evidenza / criticità</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Fonte</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Possibile rilevanza</th>
                       <th class="px-2.5 py-2 font-semibold">Approfondimento richiesto</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (c of m.cap5.criticitaRiscontrate; track $index; let odd = $odd) {
                       <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                        <td class="px-2.5 py-1.5 font-mono font-semibold text-slate-900 border-r border-slate-200">{{ c.id }}</td>
+                        <td class="px-2.5 py-1.5 tabular-nums font-semibold text-slate-900 border-r border-slate-200">{{ c.id }}</td>
                         <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">{{ c.evidenza }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ c.fonte }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ c.rilevanza }}</td>
@@ -468,35 +755,59 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessuna criticità bloccante o non conformità rilevata nelle sezioni 5, 7 e 8.5.</p>
+              <app-editable-report-text
+                label="5.7 Nota assenza criticità"
+                [value]="m.cap5.criticitaVuoto"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap5.criticitaVuoto')"
+                textClass="text-xs text-slate-600 italic"
+                (valueChange)="updateWordText('cap5.criticitaVuoto', $event)"
+                (resetValue)="resetWordText('cap5.criticitaVuoto')"
+              />
             }
           </section>
 
           <!-- CAPITOLO 6 -->
           <section id="doc-cap-6" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">6. Identificazione dei pericoli e valutazione del rischio</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">6. Identificazione dei pericoli e valutazione del rischio</h2>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">6.1 Inquadramento del pericolo</h3>
-              <p>Legionella può moltiplicarsi in sistemi idrici in condizioni favorevoli (25–42 °C, stasi idrica, presenza di biofilm/sedimenti) e raggiungere le persone soprattutto tramite inalazione di aerosol contaminato.</p>
+              <h3 class="text-sm font-bold text-brand-700">6.1 Inquadramento del pericolo</h3>
+              <app-editable-report-text
+                label="6.1 Inquadramento del pericolo"
+                [value]="m.cap6.inquadramentoPericolo"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.inquadramentoPericolo')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.inquadramentoPericolo', $event)"
+                (resetValue)="resetWordText('cap6.inquadramentoPericolo')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.2 Sistemi e punti potenzialmente a rischio</h3>
-              <p>{{ m.cap6.sistemiPuntiRischio }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.2 Sistemi e punti potenzialmente a rischio</h3>
+              <app-editable-report-text
+                label="6.2 Sistemi e punti potenzialmente a rischio"
+                [value]="m.cap6.sistemiPuntiRischio"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.sistemiPuntiRischio')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.sistemiPuntiRischio', $event)"
+                (resetValue)="resetWordText('cap6.sistemiPuntiRischio')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015)</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015)</h3>
             </div>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse tabular-nums">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700">Impianto</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">SI</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">NO (+1)</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">N.A.</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">Non verif.</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700 text-center">Compl.</th>
-                    <th class="px-2 py-2 font-semibold border-r border-slate-700">Codici NO</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800">Impianto</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800 text-center">SI</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800 text-center">NO (+1)</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800 text-center">N.A.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800 text-center">Non verif.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800 text-center">Compl.</th>
+                    <th class="px-2 py-2 font-semibold border-r border-brand-800">Codici NO</th>
                     <th class="px-2 py-2 font-semibold">Livello / Stato</th>
                   </tr>
                 </thead>
@@ -508,8 +819,8 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                       <td class="px-2 py-1.5 text-center text-red-700 font-semibold border-r border-slate-200">{{ f.no }}</td>
                       <td class="px-2 py-1.5 text-center text-slate-500 border-r border-slate-200">{{ f.na }}</td>
                       <td class="px-2 py-1.5 text-center font-semibold border-r border-slate-200" [class]="f.nonVerificato > 0 ? 'text-amber-800 bg-amber-50/70' : 'text-slate-500'">{{ f.nonVerificato }}</td>
-                      <td class="px-2 py-1.5 text-center font-mono text-slate-700 border-r border-slate-200">{{ f.completamentoPercentuale }}%</td>
-                      <td class="px-2 py-1.5 font-mono text-slate-700 border-r border-slate-200">{{ f.codiciNo }}</td>
+                      <td class="px-2 py-1.5 text-center tabular-nums text-slate-700 border-r border-slate-200">{{ f.completamentoPercentuale }}%</td>
+                      <td class="px-2 py-1.5 tabular-nums text-slate-700 border-r border-slate-200">{{ f.codiciNo }}</td>
                       <td class="px-2 py-1.5">
                         <div class="font-semibold" [class]="f.livelloDefinitivoImpossibile ? 'text-slate-800' : 'text-slate-900'">{{ f.esito }}</div>
                         @if (f.livelloDefinitivoImpossibile) {
@@ -528,11 +839,27 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.4 Misure preventive esistenti</h3>
-              <p>{{ m.cap6.misurePreventiveEsistenti }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.4 Misure preventive esistenti</h3>
+              <app-editable-report-text
+                label="6.4 Misure preventive esistenti"
+                [value]="m.cap6.misurePreventiveEsistenti"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.misurePreventiveEsistenti')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.misurePreventiveEsistenti', $event)"
+                (resetValue)="resetWordText('cap6.misurePreventiveEsistenti')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.5 Metodo e risultato della valutazione</h3>
-              <p>{{ m.cap6.metodoRisultatoIntro }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.5 Metodo e risultato della valutazione</h3>
+              <app-editable-report-text
+                label="6.5 Metodo e risultato della valutazione"
+                [value]="m.cap6.metodoRisultatoIntro"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.metodoRisultatoIntro')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.metodoRisultatoIntro', $event)"
+                (resetValue)="resetWordText('cap6.metodoRisultatoIntro')"
+              />
             </div>
 
             <!-- Summary ISTISAN Box -->
@@ -579,9 +906,9 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
               } @else {
                 @for (row of m.cap6.tabellaValutazione; track row.sistemaId; let idx = $index) {
                   <div class="border border-slate-300 rounded overflow-hidden">
-                    <div class="px-3 py-2 bg-[#0F293A] text-white flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="px-3 py-2 bg-brand-900 text-white flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span class="font-bold">{{ idx + 1 }}. {{ row.sistemaComponente }}</span>
-                      <span class="px-2 py-0.5 rounded bg-white/15 font-mono text-[10px]">{{ row.statoCompletezza }}</span>
+                      <span class="px-2 py-0.5 rounded bg-white/15 tabular-nums text-[10px]">{{ row.statoCompletezza }}</span>
                     </div>
                     <table class="w-full text-[11px] border-collapse">
                       <tbody>
@@ -597,7 +924,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                         </tr>
                         <tr class="border-t border-slate-200 bg-white tabular-nums">
                           <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">P iniziale · G iniziale</th>
-                          <td class="px-2.5 py-1.5 text-slate-900 font-mono border-r border-slate-200">P iniziale: {{ row.pIniziale }} · G iniziale: {{ row.gIniziale }}</td>
+                          <td class="px-2.5 py-1.5 text-slate-900 tabular-nums border-r border-slate-200">P iniziale: {{ row.pIniziale }} · G iniziale: {{ row.gIniziale }}</td>
                           <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">R iniziale</th>
                           <td class="px-2.5 py-1.5 font-bold text-slate-900">{{ row.rIniziale }}</td>
                         </tr>
@@ -609,7 +936,7 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                         </tr>
                         <tr class="border-t border-slate-200 bg-white tabular-nums">
                           <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">P rivalutata · G rivalutata</th>
-                          <td class="px-2.5 py-1.5 text-slate-900 font-mono border-r border-slate-200">P rivalutata: {{ row.pRivalutata }} · G rivalutata: {{ row.gRivalutata }}</td>
+                          <td class="px-2.5 py-1.5 text-slate-900 tabular-nums border-r border-slate-200">P rivalutata: {{ row.pRivalutata }} · G rivalutata: {{ row.gRivalutata }}</td>
                           <th class="px-2.5 py-1.5 text-left font-semibold text-slate-700 bg-slate-50 border-r border-slate-200">R rivalutato</th>
                           <td class="px-2.5 py-1.5 font-bold text-slate-900">{{ row.rRivalutato }}</td>
                         </tr>
@@ -631,48 +958,90 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.6 Criticità e priorità</h3>
-              <p>{{ m.cap6.criticitaPriorita }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.6 Criticità e priorità</h3>
+              <app-editable-report-text
+                label="6.6 Criticità e priorità"
+                [value]="m.cap6.criticitaPriorita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.criticitaPriorita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.criticitaPriorita', $event)"
+                (resetValue)="resetWordText('cap6.criticitaPriorita')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">6.7 Rischio residuo e ruolo professionale</h3>
-              <p>{{ m.cap6.rischioResiduo }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">6.7 Rischio residuo e ruolo professionale</h3>
+              <app-editable-report-text
+                label="6.7 Rischio residuo e ruolo professionale"
+                [value]="m.cap6.rischioResiduo"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.rischioResiduo')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap6.rischioResiduo', $event)"
+                (resetValue)="resetWordText('cap6.rischioResiduo')"
+              />
             </div>
 
-            <div class="p-3.5 bg-sky-50 border border-sky-200 rounded text-xs leading-relaxed text-slate-800">
-              <strong class="text-[#0F4C5C]">Supporto tecnico e responsabilità professionale:</strong>
-              {{ m.cap6.istisanSummary.notaMetodologicaIstisan }} L’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato dal professionista incaricato.
+            <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-700">Supporto tecnico e responsabilità professionale:</strong>
+              <app-editable-report-text
+                label="Nota supporto tecnico e responsabilità professionale"
+                [value]="m.cap6.supportoTecnicoNote"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap6.supportoTecnicoNote')"
+                textClass="text-xs leading-relaxed text-slate-800"
+                (valueChange)="updateWordText('cap6.supportoTecnicoNote', $event)"
+                (resetValue)="resetWordText('cap6.supportoTecnicoNote')"
+              />
             </div>
           </section>
 
           <!-- CAPITOLO 7 -->
           <section id="doc-cap-7" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">7. Indagini analitiche e monitoraggio microbiologico</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">7. Indagini analitiche e monitoraggio microbiologico</h2>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">7.1 Finalità</h3>
-              <p>Le indagini analitiche integrano la valutazione del rischio e verificano l’efficacia delle misure di controllo; il campionamento non sostituisce la conoscenza dell’impianto né il piano di autocontrollo.</p>
+              <h3 class="text-sm font-bold text-brand-700">7.1 Finalità</h3>
+              <app-editable-report-text
+                label="7.1 Finalità"
+                [value]="m.cap7.finalita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.finalita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap7.finalita', $event)"
+                (resetValue)="resetWordText('cap7.finalita')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">7.2–7.4 Piano, punti e modalità di campionamento</h3>
-              <p class="p-2.5 bg-slate-50 border border-slate-200 rounded text-slate-800">{{ m.cap7.dimensionamentoCampionamento }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">7.2–7.4 Piano, punti e modalità di campionamento</h3>
+              <div class="p-2.5 bg-slate-50 border border-slate-200 rounded text-slate-800">
+                <app-editable-report-text
+                  label="7.2–7.4 Dimensionamento campionamento"
+                  [value]="m.cap7.dimensionamentoCampionamento"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('cap7.dimensionamentoCampionamento')"
+                  textClass="text-xs leading-relaxed text-slate-800"
+                  (valueChange)="updateWordText('cap7.dimensionamentoCampionamento', $event)"
+                  (resetValue)="resetWordText('cap7.dimensionamentoCampionamento')"
+                />
+              </div>
             </div>
 
             @if (m.cap7.pianoCampionamento.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse">
                   <thead>
-                    <tr class="bg-[#0F293A] text-white text-left">
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">ID campione</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Punto / sistema</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Data e modalità</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Analisi richiesta</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Laboratorio</th>
+                    <tr class="bg-brand-900 text-white text-left">
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">ID campione</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Punto / sistema</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Data e modalità</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Analisi richiesta</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Laboratorio</th>
                       <th class="px-2.5 py-2 font-semibold">Note</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (p of m.cap7.pianoCampionamento; track p.idCampione; let odd = $odd) {
                       <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                        <td class="px-2.5 py-1.5 font-mono font-semibold text-slate-900 border-r border-slate-200">{{ p.idCampione }}</td>
+                        <td class="px-2.5 py-1.5 tabular-nums font-semibold text-slate-900 border-r border-slate-200">{{ p.idCampione }}</td>
                         <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">{{ p.puntoSistema }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ p.dataModalita }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ p.analisiRichiesta }}</td>
@@ -684,32 +1053,48 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessun punto di campionamento analitico inserito nel presente verbale.</p>
+              <app-editable-report-text
+                label="7.2–7.4 Nota assenza punti campionamento"
+                [value]="m.cap7.pianoCampionamentoVuoto"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.pianoCampionamentoVuoto')"
+                textClass="text-xs text-slate-600 italic"
+                (valueChange)="updateWordText('cap7.pianoCampionamentoVuoto', $event)"
+                (resetValue)="resetWordText('cap7.pianoCampionamentoVuoto')"
+              />
             }
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">7.5 Metodo analitico</h3>
-              <p>{{ m.cap7.metodoAnalitico }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">7.5 Metodo analitico</h3>
+              <app-editable-report-text
+                label="7.5 Metodo analitico"
+                [value]="m.cap7.metodoAnalitico"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.metodoAnalitico')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap7.metodoAnalitico', $event)"
+                (resetValue)="resetWordText('cap7.metodoAnalitico')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">7.6 Risultati</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">7.6 Risultati</h3>
             </div>
 
             @if (m.cap7.risultati.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse tabular-nums">
                   <thead>
-                    <tr class="bg-[#0F293A] text-white text-left">
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">ID campione</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Parametro / metodo</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Risultato e unità</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Data rapporto</th>
+                    <tr class="bg-brand-900 text-white text-left">
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">ID campione</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Parametro / metodo</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Risultato e unità</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Data rapporto</th>
                       <th class="px-2.5 py-2 font-semibold">Rapporto / Esito</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (r of m.cap7.risultati; track r.idCampione; let odd = $odd) {
                       <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                        <td class="px-2.5 py-1.5 font-mono font-semibold text-slate-900 border-r border-slate-200">{{ r.idCampione }}</td>
+                        <td class="px-2.5 py-1.5 tabular-nums font-semibold text-slate-900 border-r border-slate-200">{{ r.idCampione }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ r.parametroMetodo }}</td>
                         <td class="px-2.5 py-1.5 font-medium text-slate-900 border-r border-slate-200">{{ r.risultatoUnita }}</td>
                         <td class="px-2.5 py-1.5 text-slate-600 border-r border-slate-200">{{ r.dataRapporto }}</td>
@@ -720,35 +1105,93 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessun rapporto di prova inserito nella tabella analitica.</p>
+              <app-editable-report-text
+                label="7.6 Nota assenza rapporti di prova"
+                [value]="m.cap7.risultatiVuoto"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.risultatiVuoto')"
+                textClass="text-xs text-slate-600 italic"
+                (valueChange)="updateWordText('cap7.risultatiVuoto', $event)"
+                (resetValue)="resetWordText('cap7.risultatiVuoto')"
+              />
             }
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">7.7–7.8 Interpretazione ed esito del monitoraggio</h3>
-              <p>{{ m.cap7.interpretazioneEsito }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">7.7–7.8 Interpretazione ed esito del monitoraggio</h3>
+              <app-editable-report-text
+                label="7.7–7.8 Interpretazione ed esito"
+                [value]="m.cap7.interpretazioneEsito"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.interpretazioneEsito')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap7.interpretazioneEsito', $event)"
+                (resetValue)="resetWordText('cap7.interpretazioneEsito')"
+              />
             </div>
 
             @if (m.cap7.assenzaDatiAnalitici) {
-              <div class="p-3.5 bg-amber-50 border border-amber-200 rounded text-xs leading-relaxed text-slate-800">
+              <div class="p-3.5 bg-amber-50 border border-amber-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
                 <strong class="text-amber-900">Assenza di dati analitici:</strong>
-                Non sono disponibili risultati analitici riferibili al periodo della presente valutazione. L’assenza di referti non costituisce prova di assenza di Legionella.
+                <app-editable-report-text
+                  label="Nota assenza dati analitici"
+                  [value]="m.cap7.assenzaDatiAnaliticiNote"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('cap7.assenzaDatiAnaliticiNote')"
+                  textClass="text-xs leading-relaxed text-slate-800"
+                  (valueChange)="updateWordText('cap7.assenzaDatiAnaliticiNote', $event)"
+                  (resetValue)="resetWordText('cap7.assenzaDatiAnaliticiNote')"
+                />
               </div>
             }
           </section>
 
           <!-- CAPITOLO 8 -->
           <section id="doc-cap-8" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">8. Misure di prevenzione e controllo</h2>
-            <p class="text-xs leading-relaxed text-slate-700">
-              Le misure sono definite in rapporto ai sistemi presenti, allo Stato di Fatto rilevato in Sezione 9 e alla valutazione motivata.
-            </p>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">8. Misure di prevenzione e controllo</h2>
+            <app-editable-report-text
+              label="Introduzione Capitolo 8"
+              [value]="m.cap8.intro"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('cap8.intro')"
+              textClass="text-xs leading-relaxed text-slate-700"
+              (valueChange)="updateWordText('cap8.intro', $event)"
+              (resetValue)="resetWordText('cap8.intro')"
+            />
             <div class="space-y-3">
               @for (mis of m.cap8.misure; track mis.code) {
-                <div class="p-3 rounded border border-slate-200 bg-slate-50/40 space-y-1">
-                  <h3 class="text-sm font-bold text-[#0F4C5C]">{{ mis.title }}</h3>
-                  <p class="text-[11px] italic text-slate-500">{{ mis.intro }}</p>
-                  <p class="text-xs leading-relaxed text-slate-700">{{ mis.description }}</p>
-                  <p class="text-[11px] font-medium text-slate-600 pt-0.5">{{ mis.applicabileText }}</p>
+                <div class="p-3 rounded border border-slate-200 bg-slate-50/40 space-y-1.5">
+                  <h3 class="text-sm font-bold text-brand-700">{{ mis.title }}</h3>
+                  <app-editable-report-text
+                    [label]="mis.title + ' — Inquadramento'"
+                    [value]="mis.intro"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('cap8.misIntro.' + mis.code)"
+                    [multiline]="false"
+                    textClass="text-[11px] italic text-slate-500"
+                    inputClass="text-[11px] italic text-slate-700"
+                    (valueChange)="updateWordText('cap8.misIntro.' + mis.code, $event)"
+                    (resetValue)="resetWordText('cap8.misIntro.' + mis.code)"
+                  />
+                  <app-editable-report-text
+                    [label]="mis.title + ' — Descrizione'"
+                    [value]="mis.description"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('cap8.mis.' + mis.code)"
+                    textClass="text-xs leading-relaxed text-slate-700"
+                    (valueChange)="updateWordText('cap8.mis.' + mis.code, $event)"
+                    (resetValue)="resetWordText('cap8.mis.' + mis.code)"
+                  />
+                  <app-editable-report-text
+                    [label]="mis.title + ' — Responsabilità / Frequenza'"
+                    [value]="mis.applicabileText"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('cap8.misApp.' + mis.code)"
+                    [multiline]="false"
+                    textClass="text-[11px] font-medium text-slate-600 pt-0.5"
+                    inputClass="text-[11px] font-medium text-slate-700"
+                    (valueChange)="updateWordText('cap8.misApp.' + mis.code, $event)"
+                    (resetValue)="resetWordText('cap8.misApp.' + mis.code)"
+                  />
                 </div>
               }
             </div>
@@ -756,26 +1199,26 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- CAPITOLO 9 -->
           <section id="doc-cap-9" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">9. Piano di gestione e programma degli interventi</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">9. Piano di gestione e programma degli interventi</h2>
 
-            <h3 class="text-sm font-bold text-[#0F4C5C]">9.1 Misure correttive e preventive</h3>
+            <h3 class="text-sm font-bold text-brand-700">9.1 Misure correttive e preventive</h3>
             @if (m.cap9.misureCorrettive.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse">
                   <thead>
-                    <tr class="bg-[#0F293A] text-white text-left">
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">ID</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Azione / motivazione</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Priorità</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Responsabile</th>
-                      <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Scadenza</th>
+                    <tr class="bg-brand-900 text-white text-left">
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">ID</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Azione / motivazione</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Priorità</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Responsabile</th>
+                      <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Scadenza</th>
                       <th class="px-2.5 py-2 font-semibold">Evidenza di chiusura</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (c of m.cap9.misureCorrettive; track c.id; let odd = $odd) {
                       <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                        <td class="px-2.5 py-1.5 font-mono font-semibold text-slate-900 border-r border-slate-200">{{ c.id }}</td>
+                        <td class="px-2.5 py-1.5 tabular-nums font-semibold text-slate-900 border-r border-slate-200">{{ c.id }}</td>
                         <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">{{ c.azioneMotivazione }}</td>
                         <td class="px-2.5 py-1.5 font-medium text-slate-700 border-r border-slate-200">{{ c.priorita }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ c.responsabile }}</td>
@@ -787,18 +1230,26 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
                 </table>
               </div>
             } @else {
-              <p class="text-xs text-slate-600 italic">Nessuna azione correttiva selezionata nella checklist delle azioni correttive; mantenere programma ordinario.</p>
+              <app-editable-report-text
+                label="9.1 Nota misure correttive"
+                [value]="m.cap9.nessunaAzioneCorrettivaNote"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap9.nessunaAzioneCorrettivaNote')"
+                textClass="text-xs text-slate-600 italic"
+                (valueChange)="updateWordText('cap9.nessunaAzioneCorrettivaNote', $event)"
+                (resetValue)="resetWordText('cap9.nessunaAzioneCorrettivaNote')"
+              />
             }
 
-            <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">9.2–9.4 Manutenzione, monitoraggio, frequenze</h3>
+            <h3 class="text-sm font-bold text-brand-700 pt-1">9.2–9.4 Manutenzione, monitoraggio, frequenze</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Attività / parametro</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Punto / sistema</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Frequenza e criterio</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700">Responsabile</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Attività / parametro</th>
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Punto / sistema</th>
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Frequenza e criterio</th>
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800">Responsabile</th>
                     <th class="px-2.5 py-2 font-semibold">Registrazione</th>
                   </tr>
                 </thead>
@@ -817,44 +1268,100 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">9.5–9.6 Anomalie, non conformità e risultati analitici</h3>
-              <p>{{ m.cap9.gestioneAnomalie }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">9.5–9.6 Anomalie, non conformità e risultati analitici</h3>
+              <app-editable-report-text
+                label="9.5–9.6 Gestione anomalie"
+                [value]="m.cap9.gestioneAnomalie"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap9.gestioneAnomalie')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap9.gestioneAnomalie', $event)"
+                (resetValue)="resetWordText('cap9.gestioneAnomalie')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">9.7 Responsabilità</h3>
-              <p>{{ m.cap9.responsabilita }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">9.7 Responsabilità</h3>
+              <app-editable-report-text
+                label="9.7 Responsabilità"
+                [value]="m.cap9.responsabilita"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap9.responsabilita')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap9.responsabilita', $event)"
+                (resetValue)="resetWordText('cap9.responsabilita')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">9.8 Registrazioni e conservazione</h3>
-              <p>{{ m.cap9.registrazioniConservazione }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">9.8 Registrazioni e conservazione</h3>
+              <app-editable-report-text
+                label="9.8 Registrazioni e conservazione"
+                [value]="m.cap9.registrazioniConservazione"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap9.registrazioniConservazione')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap9.registrazioniConservazione', $event)"
+                (resetValue)="resetWordText('cap9.registrazioniConservazione')"
+              />
             </div>
           </section>
 
           <!-- CAPITOLO 10 -->
           <section id="doc-cap-10" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">10. Conclusioni</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">10. Conclusioni</h2>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">10.1 Sintesi delle evidenze</h3>
-              <p>{{ m.cap10.sintesiEvidenze }}</p>
+              <h3 class="text-sm font-bold text-brand-700">10.1 Sintesi delle evidenze</h3>
+              <app-editable-report-text
+                label="10.1 Sintesi delle evidenze"
+                [value]="m.cap10.sintesiEvidenze"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap10.sintesiEvidenze')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap10.sintesiEvidenze', $event)"
+                (resetValue)="resetWordText('cap10.sintesiEvidenze')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">10.2 Esito della valutazione</h3>
-              <p>{{ m.cap10.esitoValutazione }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">10.2 Esito della valutazione</h3>
+              <app-editable-report-text
+                label="10.2 Esito della valutazione"
+                [value]="m.cap10.esitoValutazione"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap10.esitoValutazione')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap10.esitoValutazione', $event)"
+                (resetValue)="resetWordText('cap10.esitoValutazione')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">10.3–10.4 Criticità e interventi prioritari</h3>
-              <p>{{ m.cap10.criticitaInterventiPrioritari }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">10.3–10.4 Criticità e interventi prioritari</h3>
+              <app-editable-report-text
+                label="10.3–10.4 Criticità e interventi prioritari"
+                [value]="m.cap10.criticitaInterventiPrioritari"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap10.criticitaInterventiPrioritari')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap10.criticitaInterventiPrioritari', $event)"
+                (resetValue)="resetWordText('cap10.criticitaInterventiPrioritari')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">10.5 Aggiornamento della valutazione</h3>
-              <p>{{ m.cap10.aggiornamentoValutazione }}</p>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">10.5 Aggiornamento della valutazione</h3>
+              <app-editable-report-text
+                label="10.5 Aggiornamento della valutazione"
+                [value]="m.cap10.aggiornamentoValutazione"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap10.aggiornamentoValutazione')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap10.aggiornamentoValutazione', $event)"
+                (resetValue)="resetWordText('cap10.aggiornamentoValutazione')"
+              />
 
-              <h3 class="text-sm font-bold text-[#0F4C5C] pt-1">Approvazione e sottoscrizioni</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">Approvazione e sottoscrizioni</h3>
             </div>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Ruolo</th>
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Nominativo</th>
-                    <th class="px-3 py-2 font-semibold border-r border-slate-700">Data</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Ruolo</th>
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Nominativo</th>
+                    <th class="px-3 py-2 font-semibold border-r border-brand-800">Data</th>
                     <th class="px-3 py-2 font-semibold">Firma</th>
                   </tr>
                 </thead>
@@ -900,25 +1407,32 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 
           <!-- CAPITOLO 11 -->
           <section id="doc-cap-11" class="space-y-3">
-            <h2 class="text-lg font-bold text-[#0F4C5C] border-b border-[#0F4C5C] pb-1.5">11. Allegati</h2>
-            <p class="text-xs leading-relaxed text-slate-700">
-              Elenco degli allegati disponibili e richiamati nella presente relazione tecnica:
-            </p>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">11. Allegati</h2>
+            <app-editable-report-text
+              label="Introduzione Capitolo 11"
+              [value]="m.cap11.intro"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('cap11.intro')"
+              [multiline]="false"
+              textClass="text-xs leading-relaxed text-slate-700"
+              (valueChange)="updateWordText('cap11.intro', $event)"
+              (resetValue)="resetWordText('cap11.intro')"
+            />
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse">
                 <thead>
-                  <tr class="bg-[#0F293A] text-white text-left">
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 w-[12%]">Lettera / ID</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 w-[34%]">Allegato</th>
-                    <th class="px-2.5 py-2 font-semibold border-r border-slate-700 w-[28%]">Riferimento / data</th>
+                  <tr class="bg-brand-900 text-white text-left">
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800 w-[12%]">Lettera / ID</th>
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800 w-[34%]">Allegato</th>
+                    <th class="px-2.5 py-2 font-semibold border-r border-brand-800 w-[28%]">Riferimento / data</th>
                     <th class="px-2.5 py-2 font-semibold">Stato</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (a of m.cap11.allegati; track a.lettera; let odd = $odd) {
                     <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
-                      <td class="px-2.5 py-1.5 font-mono font-bold text-slate-900 border-r border-slate-200">{{ a.lettera }}</td>
+                      <td class="px-2.5 py-1.5 tabular-nums font-bold text-slate-900 border-r border-slate-200">{{ a.lettera }}</td>
                       <td class="px-2.5 py-1.5 font-medium text-slate-800 border-r border-slate-200">{{ a.allegato }}</td>
                       <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ a.riferimentoData }}</td>
                       <td class="px-2.5 py-1.5 text-slate-700">{{ a.stato }}</td>
@@ -929,18 +1443,33 @@ import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
             </div>
 
             <div class="space-y-1.5 text-xs text-slate-700 pt-1">
-              <h3 class="text-sm font-bold text-[#0F4C5C]">Riferimenti consultati</h3>
-              <ul class="list-disc pl-5 space-y-1">
-                <li>Ministero della Salute, Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015).</li>
-                <li>Istituto Superiore di Sanità, Rapporti ISTISAN 22/32.</li>
-                <li>D.Lgs. 23 febbraio 2023, n. 18, D.Lgs. 19 giugno 2025, n. 102 e D.Lgs. 9 aprile 2008, n. 81.</li>
-              </ul>
+              <h3 class="text-sm font-bold text-brand-700">Riferimenti consultati</h3>
+              <app-editable-report-text
+                label="Riferimenti consultati"
+                [value]="m.cap11.riferimentiConsultati"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap11.riferimentiConsultati')"
+                [displayAsBullets]="true"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap11.riferimentiConsultati', $event)"
+                (resetValue)="resetWordText('cap11.riferimentiConsultati')"
+              />
             </div>
           </section>
 
           <!-- Document Footer Simulation -->
           <footer class="pt-4 border-t border-slate-200 text-center text-[11px] text-slate-500">
-            Relazione tecnica Legionella • {{ m.codiceRevisione }} · Struttura standard in 11 capitoli autopopolata da sopralluogo VRACU
+            <app-editable-report-text
+              label="Piè di pagina della relazione"
+              [value]="m.footerText"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('footer.text')"
+              [multiline]="false"
+              textClass="text-center text-[11px] text-slate-500"
+              inputClass="text-xs text-slate-700"
+              (valueChange)="updateWordText('footer.text', $event)"
+              (resetValue)="resetWordText('footer.text')"
+            />
           </footer>
         </article>
       </div>
@@ -966,6 +1495,11 @@ export class WordPreviewModal {
   readonly zoomLevel = signal<number>(1.0);
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
   readonly activeChapter = signal<string>('doc-cover');
+  readonly editMode = signal<boolean>(false);
+
+  readonly customOverrideCount = computed<number>(() =>
+    countReportTextOverrides(this.vracuService.data().reportTextOverrides, 'word')
+  );
 
   readonly chapterLinks = [
     { id: 'doc-cover', label: 'Copertina' },
@@ -996,6 +1530,26 @@ export class WordPreviewModal {
     { id: 'doc-cap-10', title: '10. Conclusioni' },
     { id: 'doc-cap-11', title: '11. Allegati' }
   ];
+
+  toggleEditMode(): void {
+    this.editMode.update((v) => !v);
+  }
+
+  isOverridden(key: string): boolean {
+    return hasReportTextOverride(this.vracuService.data().reportTextOverrides, 'word', key);
+  }
+
+  updateWordText(key: string, value: string): void {
+    this.vracuService.setReportTextOverride('word', key, value);
+  }
+
+  resetWordText(key: string): void {
+    this.vracuService.resetReportTextOverride('word', key);
+  }
+
+  resetAllWordTexts(): void {
+    this.vracuService.resetAllReportTextOverrides('word');
+  }
 
   scrollToChapter(elementId: string): void {
     this.activeChapter.set(elementId);

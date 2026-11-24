@@ -18,6 +18,7 @@ import {
   PriorityClass,
   PriorityClassificationSummary,
   PriorityStructureSubtype,
+  ReportTextScope,
   RiskEvaluation,
   SamplingCalculatorConfig,
   SamplingPointsPlan,
@@ -88,6 +89,11 @@ import { generateVracuPdf } from './vracu.pdf';
 import { generateVracuWordDoc } from './vracu.docx';
 import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
 import { generateStandaloneHtml } from './vracu.html-export';
+import {
+  resetScopeReportTextOverrides,
+  resetSingleReportTextOverride,
+  setReportTextOverrideValue
+} from './vracu.report-text';
 
 const LOCAL_STORAGE_KEY = 'vracu_checklist_current_v1';
 const SNAPSHOTS_STORAGE_KEY = 'vracu_history_snapshots_v1';
@@ -1896,9 +1902,9 @@ export class VracuService {
     }
   }
 
-  exportPdf(): void {
+  async exportPdf(): Promise<void> {
     try {
-      const doc = generateVracuPdf(this.data());
+      const doc = await generateVracuPdf(this.data());
       const filename = `VRACU_Sopralluogo_${this.data().general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${this.data().general.dataSopralluogo || '2026'}.pdf`;
       doc.save(filename);
       this.showSaveNotification(`Documento PDF ufficiale generato: ${filename}`);
@@ -2892,6 +2898,34 @@ export class VracuService {
     this.showSaveNotification(
       "Evidenze TMV Sez. 8-ter sincronizzate sull'evento Terminali (Nodo 5): verificare e rivalutare manualmente P e G in Sez. 6."
     );
+  }
+
+  setReportTextOverride(
+    scope: ReportTextScope,
+    key: string,
+    value: string,
+    defaultText?: string
+  ): void {
+    this.data.update((d) => ({
+      ...d,
+      reportTextOverrides: setReportTextOverrideValue(d.reportTextOverrides, scope, key, value, defaultText)
+    }));
+  }
+
+  resetReportTextOverride(scope: ReportTextScope, key: string): void {
+    this.data.update((d) => ({
+      ...d,
+      reportTextOverrides: resetSingleReportTextOverride(d.reportTextOverrides, scope, key)
+    }));
+  }
+
+  resetAllReportTextOverrides(scope: ReportTextScope): void {
+    this.data.update((d) => ({
+      ...d,
+      reportTextOverrides: resetScopeReportTextOverrides(d.reportTextOverrides, scope)
+    }));
+    const label = scope === 'word' ? 'Relazione Word' : 'Report A4 / PDF';
+    this.showSaveNotification(`Testi personalizzati (${label}) ripristinati ai valori automatici del sopralluogo.`);
   }
 
   showSaveNotification(msg: string, type: 'success' | 'error' | 'warning' = 'success'): void {

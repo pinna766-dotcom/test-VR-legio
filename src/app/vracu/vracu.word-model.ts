@@ -21,6 +21,7 @@ import {
   validateSurveyState
 } from './vracu.logic';
 import { IstisanRiskLevel, PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
+import { resolveReportText, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 
 export interface WordMetadataRow {
   label: string;
@@ -137,14 +138,33 @@ export interface WordAnnexRow {
 
 export interface WordReportModel {
   codiceRevisione: string;
+  footerText: string;
+  cover: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    tagline: string;
+    naturaDocumento: string;
+  };
+  indice: {
+    notaMetodologica: string;
+  };
   metadataRows: WordMetadataRow[];
   cap1: {
+    premessa: string;
+    scopo: string;
     campoApplicazione: string;
+    obiettivi: string;
     destinatariResponsabilita: string;
+    distinzioneDvr: string;
   };
   cap2: {
+    intro: string;
+    riferimentiNazionali: string;
+    lineeGuidaTecniche: string;
     normeTecnicheApplicabili: string;
     documentazioneEsaminata: WordDocExaminedRow[];
+    applicabilita: string;
   };
   cap3: {
     datiIdentificativi: WordMetadataRow[];
@@ -154,6 +174,7 @@ export interface WordReportModel {
     organizzazioneResponsabilita: WordRoleRow[];
   };
   cap4: {
+    intro: string;
     regolaSistemiAssentiNote: string;
     sistemi: WordSystemParagraph[];
   };
@@ -162,11 +183,14 @@ export interface WordReportModel {
     documentazioneAcquisita: string;
     verificheVisiveImpiantistiche: string;
     rilieviStrumentali: WordInstrumentalRow[];
+    rilieviStrumentaliVuoto: string;
     condizioniEsercizio: string;
     evidenzeFotografiche: string;
     criticitaRiscontrate: WordCriticalityRow[];
+    criticitaVuoto: string;
   };
   cap6: {
+    inquadramentoPericolo: string;
     sistemiPuntiRischio: string;
     fattoriRischioAllegato12: {
       impianto: string;
@@ -198,20 +222,27 @@ export interface WordReportModel {
     tabellaValutazione: WordRiskMatrixRow[];
     criticitaPriorita: string;
     rischioResiduo: string;
+    supportoTecnicoNote: string;
   };
   cap7: {
+    finalita: string;
     dimensionamentoCampionamento: string;
     pianoCampionamento: WordSamplingPlanRow[];
+    pianoCampionamentoVuoto: string;
     metodoAnalitico: string;
     risultati: WordSamplingResultRow[];
+    risultatiVuoto: string;
     interpretazioneEsito: string;
     assenzaDatiAnalitici: boolean;
+    assenzaDatiAnaliticiNote: string;
   };
   cap8: {
+    intro: string;
     misure: WordPreventionMeasure[];
   };
   cap9: {
     misureCorrettive: WordCorrectiveActionRow[];
+    nessunaAzioneCorrettivaNote: string;
     manutenzioneFrequenze: WordMaintenanceRow[];
     gestioneAnomalie: string;
     responsabilita: string;
@@ -232,7 +263,9 @@ export interface WordReportModel {
     };
   };
   cap11: {
+    intro: string;
     allegati: WordAnnexRow[];
+    riferimentiConsultati: string;
   };
 }
 
@@ -1333,11 +1366,36 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     { lettera: 'L', allegato: 'Registri interventi e azioni correttive', riferimentoData: formatFourStateLabel(struct.registroIgiene, na['registroIgiene']), stato: struct.registroIgiene === 'SI' ? 'Disponibile' : struct.registroIgiene === 'NO' ? 'Assente — da attivare' : struct.registroIgiene === 'NA' ? 'Non applicabile (N.A.)' : 'Non verificato' }
   ];
 
-  return {
+  const baseModel: WordReportModel = {
     codiceRevisione,
+    footerText: `Relazione tecnica Legionella • ${codiceRevisione} · Struttura standard in 11 capitoli autopopolata da sopralluogo VRACU`,
+    cover: {
+      eyebrow: WORD_DEFAULT_TEXTS['cover.eyebrow'],
+      title: WORD_DEFAULT_TEXTS['cover.title'],
+      subtitle: WORD_DEFAULT_TEXTS['cover.subtitle'],
+      tagline: WORD_DEFAULT_TEXTS['cover.tagline'],
+      naturaDocumento: WORD_DEFAULT_TEXTS['cover.naturaDocumento']
+    },
+    indice: {
+      notaMetodologica: WORD_DEFAULT_TEXTS['indice.notaMetodologica']
+    },
     metadataRows,
-    cap1: { campoApplicazione, destinatariResponsabilita },
-    cap2: { normeTecnicheApplicabili, documentazioneEsaminata },
+    cap1: {
+      premessa: WORD_DEFAULT_TEXTS['cap1.premessa'],
+      scopo: WORD_DEFAULT_TEXTS['cap1.scopo'],
+      campoApplicazione,
+      obiettivi: WORD_DEFAULT_TEXTS['cap1.obiettivi'],
+      destinatariResponsabilita,
+      distinzioneDvr: WORD_DEFAULT_TEXTS['cap1.distinzioneDvr']
+    },
+    cap2: {
+      intro: WORD_DEFAULT_TEXTS['cap2.intro'],
+      riferimentiNazionali: WORD_DEFAULT_TEXTS['cap2.riferimentiNazionali'],
+      lineeGuidaTecniche: WORD_DEFAULT_TEXTS['cap2.lineeGuidaTecniche'],
+      normeTecnicheApplicabili,
+      documentazioneEsaminata,
+      applicabilita: WORD_DEFAULT_TEXTS['cap2.applicabilita']
+    },
     cap3: {
       datiIdentificativi,
       attivitaEdificio,
@@ -1346,6 +1404,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       organizzazioneResponsabilita
     },
     cap4: {
+      intro: WORD_DEFAULT_TEXTS['cap4.intro'],
       regolaSistemiAssentiNote:
         'Per ciascun sottoparagrafo: se il sistema è presente, è descritto con evidenze e identificativi; se non è presente, è mantenuta la sezione con dicitura "Non applicabile"; se non verificato, è indicato "Dato non disponibile / da verificare".',
       sistemi: sistemiCap4
@@ -1355,11 +1414,14 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       documentazioneAcquisita,
       verificheVisiveImpiantistiche,
       rilieviStrumentali,
+      rilieviStrumentaliVuoto: WORD_DEFAULT_TEXTS['cap5.rilieviStrumentaliVuoto'],
       condizioniEsercizio,
       evidenzeFotografiche,
-      criticitaRiscontrate
+      criticitaRiscontrate,
+      criticitaVuoto: WORD_DEFAULT_TEXTS['cap5.criticitaVuoto']
     },
     cap6: {
+      inquadramentoPericolo: WORD_DEFAULT_TEXTS['cap6.inquadramentoPericolo'],
       sistemiPuntiRischio: `Sistemi esaminati nel perimetro: ${activeSystemsList.join(', ')}.`,
       fattoriRischioAllegato12,
       misurePreventiveEsistenti: `Piano di gestione implementato: ${formatFourStateLabel(struct.pianoGestione, na['pianoGestione'])}. Registro igiene: ${formatFourStateLabel(struct.registroIgiene, na['registroIgiene'])}. Disinfezione in continuo: ${formatFourStateLabel(struct.sistemaDisinfezione, na['sistemaDisinfezione'])}.`,
@@ -1381,21 +1443,28 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       criticitaPriorita,
       rischioResiduo: istisan.isIncompleta
         ? `${INCOMPLETE_EVALUATION_MESSAGE}. ${istisan.motiviIncompletezza.join(' ')} Un sopralluogo o evento incompleto non viene classificato automaticamente come rischio basso; completare evidenze e attribuzioni P/G prima della validazione tecnica definitiva.`
-        : `Esito rappresentativo degli eventi rivalutati: ${istisan.livelloLabel}. ${istisan.worstEventSummary} I valori previsionali post-miglioramento non ancora attuati e verificati non costituiscono rischio residuo raggiunto. Il presente quadro supporta la valutazione del professionista e non certifica autonomamente la sicurezza dell’impianto.`
+        : `Esito rappresentativo degli eventi rivalutati: ${istisan.livelloLabel}. ${istisan.worstEventSummary} I valori previsionali post-miglioramento non ancora attuati e verificati non costituiscono rischio residuo raggiunto. Il presente quadro supporta la valutazione del professionista e non certifica autonomamente la sicurezza dell’impianto.`,
+      supportoTecnicoNote: `${istisan.notaMetodologicaIstisan} L’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato e validato dal professionista incaricato sulla base dell’intero quadro delle evidenze raccolte in sito.`
     },
     cap7: {
+      finalita: WORD_DEFAULT_TEXTS['cap7.finalita'],
       dimensionamentoCampionamento,
       pianoCampionamento,
+      pianoCampionamentoVuoto: WORD_DEFAULT_TEXTS['cap7.pianoCampionamentoVuoto'],
       metodoAnalitico: `Laboratorio incaricato: ${labName}. Campionamento microbiologico per Legionella spp. secondo UNI EN ISO 11731 (modalità prelievo indicata per singolo punto) e determinazione chimica Piombo (Pb) secondo D.Lgs. 18/2023 a primo getto.`,
       risultati,
+      risultatiVuoto: WORD_DEFAULT_TEXTS['cap7.risultatiVuoto'],
       interpretazioneEsito,
-      assenzaDatiAnalitici
+      assenzaDatiAnalitici,
+      assenzaDatiAnaliticiNote: WORD_DEFAULT_TEXTS['cap7.assenzaDatiAnaliticiNote']
     },
     cap8: {
+      intro: WORD_DEFAULT_TEXTS['cap8.intro'],
       misure: cap8Misure
     },
     cap9: {
       misureCorrettive,
+      nessunaAzioneCorrettivaNote: WORD_DEFAULT_TEXTS['cap9.nessunaAzioneCorrettivaNote'],
       manutenzioneFrequenze,
       gestioneAnomalie:
         'In caso di anomalia termica (ACS < 50 °C o AFS > 20 °C), guasto pompe di ricircolo o esito analitico non conforme, il Referente documenta l’evento nel Registro d’igiene, informa il GIDI e il Committente, attiva misure immediate (flussaggio, blocco/filtrazione terminali ad alto rischio, shock termico o chimico) e pianifica il campionamento di verifica di rientro.',
@@ -1420,7 +1489,124 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       }
     },
     cap11: {
-      allegati
+      intro: WORD_DEFAULT_TEXTS['cap11.intro'],
+      allegati,
+      riferimentiConsultati: WORD_DEFAULT_TEXTS['cap11.riferimentiConsultati']
+    }
+  };
+
+  return applyWordReportTextOverrides(baseModel, data.reportTextOverrides);
+}
+
+export function applyWordReportTextOverrides(
+  base: WordReportModel,
+  overrides: VracuChecklistData['reportTextOverrides']
+): WordReportModel {
+  if (!overrides?.word || Object.keys(overrides.word).length === 0) {
+    return base;
+  }
+  const r = (key: string, fallback: string) => resolveReportText(overrides, 'word', key, fallback);
+
+  return {
+    ...base,
+    footerText: r('footer.text', base.footerText),
+    cover: {
+      eyebrow: r('cover.eyebrow', base.cover.eyebrow),
+      title: r('cover.title', base.cover.title),
+      subtitle: r('cover.subtitle', base.cover.subtitle),
+      tagline: r('cover.tagline', base.cover.tagline),
+      naturaDocumento: r('cover.naturaDocumento', base.cover.naturaDocumento)
+    },
+    indice: {
+      notaMetodologica: r('indice.notaMetodologica', base.indice.notaMetodologica)
+    },
+    cap1: {
+      premessa: r('cap1.premessa', base.cap1.premessa),
+      scopo: r('cap1.scopo', base.cap1.scopo),
+      campoApplicazione: r('cap1.campoApplicazione', base.cap1.campoApplicazione),
+      obiettivi: r('cap1.obiettivi', base.cap1.obiettivi),
+      destinatariResponsabilita: r('cap1.destinatariResponsabilita', base.cap1.destinatariResponsabilita),
+      distinzioneDvr: r('cap1.distinzioneDvr', base.cap1.distinzioneDvr)
+    },
+    cap2: {
+      ...base.cap2,
+      intro: r('cap2.intro', base.cap2.intro),
+      riferimentiNazionali: r('cap2.riferimentiNazionali', base.cap2.riferimentiNazionali),
+      lineeGuidaTecniche: r('cap2.lineeGuidaTecniche', base.cap2.lineeGuidaTecniche),
+      normeTecnicheApplicabili: r('cap2.normeTecnicheApplicabili', base.cap2.normeTecnicheApplicabili),
+      applicabilita: r('cap2.applicabilita', base.cap2.applicabilita)
+    },
+    cap3: {
+      ...base.cap3,
+      attivitaEdificio: r('cap3.attivitaEdificio', base.cap3.attivitaEdificio),
+      utentiVulnerabilita: r('cap3.utentiVulnerabilita', base.cap3.utentiVulnerabilita),
+      modalitaUtilizzo: r('cap3.modalitaUtilizzo', base.cap3.modalitaUtilizzo)
+    },
+    cap4: {
+      intro: r('cap4.intro', base.cap4.intro),
+      regolaSistemiAssentiNote: r('cap4.regolaSistemiAssentiNote', base.cap4.regolaSistemiAssentiNote),
+      sistemi: base.cap4.sistemi.map((sys) => ({
+        ...sys,
+        intro: r(`cap4.sysIntro.${sys.code}`, sys.intro),
+        content: r(`cap4.sys.${sys.code}`, sys.content)
+      }))
+    },
+    cap5: {
+      ...base.cap5,
+      documentazioneAcquisita: r('cap5.documentazioneAcquisita', base.cap5.documentazioneAcquisita),
+      verificheVisiveImpiantistiche: r('cap5.verificheVisiveImpiantistiche', base.cap5.verificheVisiveImpiantistiche),
+      rilieviStrumentaliVuoto: r('cap5.rilieviStrumentaliVuoto', base.cap5.rilieviStrumentaliVuoto),
+      condizioniEsercizio: r('cap5.condizioniEsercizio', base.cap5.condizioniEsercizio),
+      evidenzeFotografiche: r('cap5.evidenzeFotografiche', base.cap5.evidenzeFotografiche),
+      criticitaVuoto: r('cap5.criticitaVuoto', base.cap5.criticitaVuoto)
+    },
+    cap6: {
+      ...base.cap6,
+      inquadramentoPericolo: r('cap6.inquadramentoPericolo', base.cap6.inquadramentoPericolo),
+      sistemiPuntiRischio: r('cap6.sistemiPuntiRischio', base.cap6.sistemiPuntiRischio),
+      misurePreventiveEsistenti: r('cap6.misurePreventiveEsistenti', base.cap6.misurePreventiveEsistenti),
+      metodoRisultatoIntro: r('cap6.metodoRisultatoIntro', base.cap6.metodoRisultatoIntro),
+      criticitaPriorita: r('cap6.criticitaPriorita', base.cap6.criticitaPriorita),
+      rischioResiduo: r('cap6.rischioResiduo', base.cap6.rischioResiduo),
+      supportoTecnicoNote: r('cap6.supportoTecnicoNote', base.cap6.supportoTecnicoNote)
+    },
+    cap7: {
+      ...base.cap7,
+      finalita: r('cap7.finalita', base.cap7.finalita),
+      dimensionamentoCampionamento: r('cap7.dimensionamentoCampionamento', base.cap7.dimensionamentoCampionamento),
+      pianoCampionamentoVuoto: r('cap7.pianoCampionamentoVuoto', base.cap7.pianoCampionamentoVuoto),
+      metodoAnalitico: r('cap7.metodoAnalitico', base.cap7.metodoAnalitico),
+      risultatiVuoto: r('cap7.risultatiVuoto', base.cap7.risultatiVuoto),
+      interpretazioneEsito: r('cap7.interpretazioneEsito', base.cap7.interpretazioneEsito),
+      assenzaDatiAnaliticiNote: r('cap7.assenzaDatiAnaliticiNote', base.cap7.assenzaDatiAnaliticiNote)
+    },
+    cap8: {
+      intro: r('cap8.intro', base.cap8.intro),
+      misure: base.cap8.misure.map((mis) => ({
+        ...mis,
+        intro: r(`cap8.misIntro.${mis.code}`, mis.intro),
+        description: r(`cap8.mis.${mis.code}`, mis.description),
+        applicabileText: r(`cap8.misApp.${mis.code}`, mis.applicabileText)
+      }))
+    },
+    cap9: {
+      ...base.cap9,
+      nessunaAzioneCorrettivaNote: r('cap9.nessunaAzioneCorrettivaNote', base.cap9.nessunaAzioneCorrettivaNote),
+      gestioneAnomalie: r('cap9.gestioneAnomalie', base.cap9.gestioneAnomalie),
+      responsabilita: r('cap9.responsabilita', base.cap9.responsabilita),
+      registrazioniConservazione: r('cap9.registrazioniConservazione', base.cap9.registrazioniConservazione)
+    },
+    cap10: {
+      ...base.cap10,
+      sintesiEvidenze: r('cap10.sintesiEvidenze', base.cap10.sintesiEvidenze),
+      esitoValutazione: r('cap10.esitoValutazione', base.cap10.esitoValutazione),
+      criticitaInterventiPrioritari: r('cap10.criticitaInterventiPrioritari', base.cap10.criticitaInterventiPrioritari),
+      aggiornamentoValutazione: r('cap10.aggiornamentoValutazione', base.cap10.aggiornamentoValutazione)
+    },
+    cap11: {
+      ...base.cap11,
+      intro: r('cap11.intro', base.cap11.intro),
+      riferimentiConsultati: r('cap11.riferimentiConsultati', base.cap11.riferimentiConsultati)
     }
   };
 }

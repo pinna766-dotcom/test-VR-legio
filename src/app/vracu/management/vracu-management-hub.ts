@@ -598,7 +598,7 @@ export class VracuManagementHub {
       case 'completata':
         return 'bg-slate-100 text-slate-700 border-slate-300';
       default:
-        return 'bg-stone-100 text-stone-700 border-stone-300';
+        return 'bg-slate-100 text-slate-700 border-slate-300';
     }
   }
 
@@ -625,7 +625,7 @@ export class VracuManagementHub {
       case 'programmato':
         return 'bg-emerald-100 text-emerald-900 border-emerald-300';
       default:
-        return 'bg-stone-100 text-stone-700 border-stone-300';
+        return 'bg-slate-100 text-slate-700 border-slate-300';
     }
   }
 

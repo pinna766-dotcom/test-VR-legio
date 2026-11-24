@@ -8,27 +8,34 @@ import {
   getIstisanLevelShortCode
 } from '../vracu.logic';
 import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
+import {
+  countReportTextOverrides,
+  hasReportTextOverride,
+  REPORT_DEFAULT_TEXTS,
+  resolveReportText
+} from '../vracu.report-text';
+import { EditableReportText } from './editable-report-text';
 
 @Component({
   selector: 'app-report-preview-modal',
-  imports: [MatIconModule],
+  imports: [MatIconModule, EditableReportText],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
-      <header class="flex-shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-300">
+      <header class="shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-300 shrink-0">
             <mat-icon>menu_book</mat-icon>
           </div>
-          <div>
+          <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="text-xs uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">
+              <span class="text-[11px] uppercase tracking-wider font-semibold text-sky-300">
                 Anteprima Report Finale
               </span>
-              <span class="text-xs text-sky-200/75 hidden sm:inline">A4 Document Simulation</span>
+              <span class="text-[11px] text-sky-200/75 hidden sm:inline">A4 · PDF · HTML</span>
             </div>
-            <h2 class="text-base sm:text-lg font-bold text-white tracking-tight truncate max-w-md">
+            <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight truncate max-w-md">
               {{ vracuService.data().general.denominazione || 'Sopralluogo Tecnico VRACU' }}
             </h2>
           </div>
@@ -37,44 +44,72 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
         <!-- Controls & Export Actions -->
         <div class="flex items-center gap-2 flex-wrap">
           <!-- Zoom Controls -->
-          <div class="hidden md:flex items-center bg-stone-800/80 rounded-lg p-0.5 border border-stone-700 text-xs">
+          <div class="hidden md:flex items-center bg-brand-900 rounded-lg p-0.5 border border-brand-700 text-xs">
             <button
               type="button"
               (click)="decreaseZoom()"
               [disabled]="zoomLevel() <= 0.75"
-              class="px-2 py-1 text-stone-300 hover:text-white disabled:opacity-40"
+              class="px-2 py-1 text-sky-100 hover:text-white disabled:opacity-40 cursor-pointer"
               title="Riduci zoom"
             >
-              <mat-icon class="text-sm leading-none">remove</mat-icon>
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">remove</mat-icon>
             </button>
-            <span class="px-2 font-mono text-stone-300 font-medium">{{ Math.round(zoomLevel() * 100) }}%</span>
+            <span class="px-2 text-sky-100 font-semibold tabular-nums">{{ Math.round(zoomLevel() * 100) }}%</span>
             <button
               type="button"
               (click)="increaseZoom()"
               [disabled]="zoomLevel() >= 1.3"
-              class="px-2 py-1 text-stone-300 hover:text-white disabled:opacity-40"
+              class="px-2 py-1 text-sky-100 hover:text-white disabled:opacity-40 cursor-pointer"
               title="Aumenta zoom"
             >
-              <mat-icon class="text-sm leading-none">add</mat-icon>
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">add</mat-icon>
             </button>
             <button
               type="button"
               (click)="resetZoom()"
-              class="px-2 py-1 text-stone-400 hover:text-white border-l border-stone-700"
+              class="px-2 py-1 text-sky-200/80 hover:text-white border-l border-brand-700 cursor-pointer tabular-nums"
               title="Reimposta 100%"
             >
               100%
             </button>
           </div>
 
+          <!-- Modifica testo toggle -->
+          <button
+            type="button"
+            (click)="toggleEditMode()"
+            [class]="editMode()
+              ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer'
+              : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition-all cursor-pointer'"
+            title="Apri tutti i campi di testo in modifica simultanea (oppure clicca direttamente su qualsiasi testo per modificarlo in-place)"
+          >
+            <mat-icon class="text-base! w-4! h-4!">{{ editMode() ? 'check_circle' : 'edit_note' }}</mat-icon>
+            <span>{{ editMode() ? 'Fine modifica' : 'Modifica tutto' }}</span>
+          </button>
+
+          @if (customOverrideCount() > 0) {
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[11px] font-semibold tabular-nums">
+              <span>{{ customOverrideCount() }} {{ customOverrideCount() === 1 ? 'modificato' : 'modificati' }}</span>
+            </span>
+            <button
+              type="button"
+              (click)="resetAllReportTexts()"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-amber-200 hover:text-white text-xs font-medium transition-all cursor-pointer"
+              title="Ripristina tutti i testi personalizzati del report ai valori predefiniti"
+            >
+              <mat-icon class="text-base! w-4! h-4!">restart_alt</mat-icon>
+              <span class="hidden sm:inline">Ripristina testi</span>
+            </button>
+          }
+
           <!-- Stampa Diretta (window.print) -->
           <button
             type="button"
             (click)="printDocument()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
             title="Stampa su carta o salva come PDF dal browser"
           >
-            <mat-icon class="text-base sm:text-lg">print</mat-icon>
+            <mat-icon class="text-base! w-4! h-4!">print</mat-icon>
             <span>Stampa / PDF</span>
           </button>
 
@@ -82,10 +117,10 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           <button
             type="button"
             (click)="vracuService.exportPdf()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs sm:text-sm font-medium transition-all"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition-all cursor-pointer"
             title="Genera file PDF impaginato"
           >
-            <mat-icon class="text-base sm:text-lg text-red-400">picture_as_pdf</mat-icon>
+            <mat-icon class="text-base! w-4! h-4! text-rose-400">picture_as_pdf</mat-icon>
             <span class="hidden sm:inline">Scarica PDF</span>
           </button>
 
@@ -93,10 +128,10 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           <button
             type="button"
             (click)="vracuService.exportStandaloneHtml()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs sm:text-sm font-medium transition-all"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition-all cursor-pointer"
             title="Esporta file HTML autonomo consultabile offline su qualsiasi PC"
           >
-            <mat-icon class="text-base sm:text-lg text-emerald-400">html</mat-icon>
+            <mat-icon class="text-base! w-4! h-4! text-emerald-400">html</mat-icon>
             <span class="hidden md:inline">Report HTML</span>
           </button>
 
@@ -104,119 +139,190 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors ml-1"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sky-200 hover:text-white hover:bg-brand-800 transition-colors cursor-pointer text-xs font-medium"
             title="Chiudi anteprima"
           >
-            <mat-icon>close</mat-icon>
+            <mat-icon class="text-lg! w-5! h-5!">close</mat-icon>
+            <span class="hidden sm:inline">Chiudi</span>
           </button>
         </div>
       </header>
 
+      @if (editMode()) {
+        <div class="shrink-0 bg-sky-50 border-b border-sky-200 px-4 sm:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-xs text-brand-900 print:hidden">
+          <div class="flex items-center gap-2 min-w-0">
+            <mat-icon class="text-base! w-4! h-4! text-brand-700 shrink-0">edit_document</mat-icon>
+            <span class="truncate">
+              <strong>Modifica completa attiva:</strong> tutti i campi testuali sono aperti in text-area (salvataggio automatico in PDF, HTML e Stampa).
+            </span>
+          </div>
+          <button
+            type="button"
+            (click)="toggleEditMode()"
+            class="px-2.5 py-1 rounded-md bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition cursor-pointer shrink-0"
+          >
+            Fine modifica
+          </button>
+        </div>
+      } @else {
+        <div class="shrink-0 bg-slate-900/90 border-b border-brand-800/80 px-4 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-[11px] text-sky-200/85 print:hidden">
+          <span class="inline-flex items-center gap-1.5 truncate">
+            <mat-icon class="text-[14px]! w-3.5! h-3.5! text-sky-400 shrink-0">touch_app</mat-icon>
+            <span class="truncate">Editing in-place attivo: clicca su qualsiasi sezione testuale del report per modificarla rapidamente prima della finalizzazione.</span>
+          </span>
+        </div>
+      }
+
       <!-- Main Scrollable Body containing A4 Sheet -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-stone-900/50 print:p-0 print:overflow-visible print:bg-white">
+      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
         <article
-          class="bg-white text-stone-900 w-full max-w-[210mm] shadow-2xl p-8 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top"
+          class="bg-white text-slate-900 w-full max-w-[210mm] h-fit rounded-sm shadow-2xl p-8 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top tabular-nums"
           [style.transform]="'scale(' + zoomLevel() + ')'"
         >
           <!-- Document Header -->
-          <header class="border-b-2 border-stone-900 pb-5 mb-6">
+          <header class="border-b-2 border-brand-900 pb-5 mb-6">
             <div class="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div class="text-[11px] font-mono tracking-widest text-blue-900 font-bold uppercase mb-1">
-                  CONSORZIO IMPRESA S.R.L. · PESCHIERA BORROMEO (MI)
-                </div>
-                <h1 class="text-2xl sm:text-3xl font-black text-stone-950 tracking-tight leading-none mb-2">
-                  CHECK LIST DI SOPRALLUOGO — VRACU
-                </h1>
-                <p class="text-xs sm:text-sm font-medium text-stone-700 leading-snug">
-                  Raccolta dati per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi
-                </p>
+              <div class="flex-1 min-w-[240px] space-y-1.5">
+                <app-editable-report-text
+                  label="Intestazione organizzazione"
+                  [value]="getReportText('header.org', defaultTexts['header.org'])"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('header.org')"
+                  [multiline]="false"
+                  textClass="text-[11px] tracking-widest text-brand-700 font-bold uppercase"
+                  inputClass="text-xs tracking-wider text-brand-700 font-bold uppercase"
+                  (valueChange)="updateReportText('header.org', $event, defaultTexts['header.org'])"
+                  (resetValue)="resetReportText('header.org')"
+                />
+                <app-editable-report-text
+                  label="Titolo report"
+                  [value]="getReportText('header.title', defaultTexts['header.title'])"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('header.title')"
+                  [multiline]="false"
+                  textClass="text-2xl sm:text-3xl font-extrabold text-brand-950 tracking-tight leading-none"
+                  inputClass="text-lg sm:text-xl font-extrabold text-brand-950"
+                  (valueChange)="updateReportText('header.title', $event, defaultTexts['header.title'])"
+                  (resetValue)="resetReportText('header.title')"
+                />
+                <app-editable-report-text
+                  label="Sottotitolo report"
+                  [value]="getReportText('header.subtitle', defaultTexts['header.subtitle'])"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('header.subtitle')"
+                  textClass="text-xs sm:text-sm font-medium text-slate-700 leading-snug"
+                  inputClass="text-xs sm:text-sm font-medium text-slate-700"
+                  (valueChange)="updateReportText('header.subtitle', $event, defaultTexts['header.subtitle'])"
+                  (resetValue)="resetReportText('header.subtitle')"
+                />
               </div>
-              <div class="text-right text-xs space-y-1 font-mono text-stone-600 border-l border-stone-300 pl-4">
+              <div class="text-right text-xs space-y-1 tabular-nums text-slate-600 border-l border-slate-300 pl-4">
                 <div><strong>Data:</strong> {{ vracuService.data().general.dataSopralluogo || '—' }}</div>
                 <div><strong>Inizio/Fine:</strong> {{ vracuService.data().general.oraInizio || '—' }} / {{ vracuService.data().general.oraFine || '—' }}</div>
-                <div class="text-[10px] text-stone-500">ID: {{ vracuService.data().surveyId }}</div>
+                <div class="text-[10px] text-slate-500">ID: {{ vracuService.data().surveyId }}</div>
               </div>
             </div>
 
             <!-- Regulatory references banner -->
-            <div class="mt-4 p-2.5 bg-stone-100 rounded border border-stone-300 text-[11px] leading-relaxed text-stone-800">
-              <strong>Quadro normativo applicato:</strong>
-              D.Lgs. 23 febbraio 2023 n. 18 & <strong>D.Lgs. 19 giugno 2025 n. 102</strong> (sicurezza e potabilità dell'acqua destinata al consumo umano, obblighi GIDI, All. VIII) ·
-              Rapporti ISTISAN 22/32 (Linee guida per la valutazione e gestione del rischio) ·
-              Accordo Stato-Regioni 7 maggio 2015 e Allegato 12 (fattori di rischio Legionella).
+            <div class="mt-4 p-2.5 bg-brand-50 rounded border border-brand-200 text-[11px] leading-relaxed text-slate-800 space-y-1">
+              <strong class="text-brand-900">Quadro normativo applicato:</strong>
+              <app-editable-report-text
+                label="Quadro normativo applicato"
+                [value]="getReportText('header.quadroNormativo', defaultTexts['header.quadroNormativo'])"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('header.quadroNormativo')"
+                textClass="text-[11px] leading-relaxed text-slate-800"
+                inputClass="text-[11px] text-slate-800"
+                (valueChange)="updateReportText('header.quadroNormativo', $event, defaultTexts['header.quadroNormativo'])"
+                (resetValue)="resetReportText('header.quadroNormativo')"
+              />
             </div>
           </header>
 
           <!-- SEZIONE 1: Dati Generali, Committente, Sopralluogo & GIDI -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3 flex items-center gap-1.5">
+          <section class="mb-6 pb-5 border-b border-slate-200">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3 flex items-center gap-1.5">
               <span>SEZIONE 1 · Dati generali, committente, sopralluogo e identificazione GIDI</span>
             </h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
               <div>
-                <span class="text-stone-500 font-medium">Struttura:</span>
-                <span class="font-bold text-stone-900 ml-1.5">{{ vracuService.data().general.denominazione || '—' }}</span>
+                <span class="text-slate-500 font-medium">Struttura:</span>
+                <span class="font-bold text-slate-900 ml-1.5">{{ vracuService.data().general.denominazione || '—' }}</span>
               </div>
               <div>
-                <span class="text-stone-500 font-medium">Indirizzo:</span>
-                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.indirizzoCompleto || '—' }}</span>
+                <span class="text-slate-500 font-medium">Indirizzo:</span>
+                <span class="font-semibold text-slate-900 ml-1.5">{{ vracuService.data().general.indirizzoCompleto || '—' }}</span>
               </div>
               <div>
-                <span class="text-stone-500 font-medium">Committente:</span>
-                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.committente || '—' }}</span>
+                <span class="text-slate-500 font-medium">Committente:</span>
+                <span class="font-semibold text-slate-900 ml-1.5">{{ vracuService.data().general.committente || '—' }}</span>
               </div>
               <div>
-                <span class="text-stone-500 font-medium">Referente in sito:</span>
-                <span class="font-semibold text-stone-900 ml-1.5">{{ vracuService.data().general.referente || '—' }}</span>
+                <span class="text-slate-500 font-medium">Referente in sito:</span>
+                <span class="font-semibold text-slate-900 ml-1.5">{{ vracuService.data().general.referente || '—' }}</span>
               </div>
               <div>
-                <span class="text-stone-500 font-medium">Tecnico incaricato:</span>
-                <span class="font-bold text-stone-900 ml-1.5">{{ vracuService.data().general.tecnico || '—' }}</span>
+                <span class="text-slate-500 font-medium">Tecnico incaricato:</span>
+                <span class="font-bold text-slate-900 ml-1.5">{{ vracuService.data().general.tecnico || '—' }}</span>
               </div>
               <div>
-                <span class="text-stone-500 font-medium">Circuito valutato:</span>
-                <span class="font-semibold text-stone-900 ml-1.5 uppercase">{{ vracuService.data().general.circuitoValutazione }} ({{ vracuService.data().general.circuitoSpecificare || '—' }})</span>
+                <span class="text-slate-500 font-medium">Circuito valutato:</span>
+                <span class="font-semibold text-slate-900 ml-1.5 uppercase">{{ vracuService.data().general.circuitoValutazione }} ({{ vracuService.data().general.circuitoSpecificare || '—' }})</span>
               </div>
             </div>
 
             <!-- GIDI Highlight Box -->
-            <div class="mt-3 p-3 bg-blue-50/70 border border-blue-200 rounded text-xs">
-              <div class="font-bold text-blue-950 flex items-center gap-1.5 mb-1">
-                <mat-icon class="text-sm">badge</mat-icon>
+            <div class="mt-3 p-3 bg-brand-50 border border-brand-200 rounded text-xs">
+              <div class="font-bold text-brand-950 flex items-center gap-1.5 mb-1">
+                <mat-icon class="text-sm text-brand-700">badge</mat-icon>
                 <span>Gestore della Distribuzione Idrica Interna (GIDI - D.Lgs. 18/2023 - 102/2025):</span>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-800">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-800">
                 <div><strong>Nominativo:</strong> {{ vracuService.data().general.gidi.denominazioneReferente || 'Non designato' }}</div>
                 <div><strong>Recapiti:</strong> {{ vracuService.data().general.gidi.recapito || '—' }}</div>
                 <div><strong>Ruolo / Nomina:</strong> {{ vracuService.data().general.gidi.ruoloNomina || '—' }} ({{ vracuService.data().general.gidi.attoNomina || '—' }})</div>
               </div>
             </div>
+
+            <div class="mt-2.5" [class.print:hidden]="!getReportText('sez1.notaGenerale', '').trim()">
+              <app-editable-report-text
+                label="Nota integrativa Sezione 1"
+                [value]="getReportText('sez1.notaGenerale', '')"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('sez1.notaGenerale')"
+                [hideEmptyInPrint]="true"
+                placeholder="Clicca per aggiungere una nota introduttiva o precisazioni sul sopralluogo (opzionale)..."
+                textClass="text-[11px] text-slate-700 bg-slate-50 p-2 rounded border border-slate-200"
+                inputClass="text-[11px] text-slate-800"
+                (valueChange)="updateReportText('sez1.notaGenerale', $event, '')"
+                (resetValue)="resetReportText('sez1.notaGenerale')"
+              />
+            </div>
           </section>
 
           <!-- SEZIONE 2: Identificazione Struttura & Classificazione -->
           @let pInfo = vracuService.priorityClassification();
-          <section class="mb-6 pb-5 border-b border-stone-200">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+          <section class="mb-6 pb-5 border-b border-slate-200">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
               SEZIONE 2 · Identificazione della struttura (rif. § 4.4 VRACU · All. VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
             </h2>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-3">
-              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
-                <div class="text-[10px] text-stone-500 font-medium uppercase">Tipologia</div>
-                <div class="font-bold text-stone-900">{{ pInfo.tipologiaStrutturaLabel }}</div>
+              <div class="p-2 bg-slate-50 border border-slate-200 rounded">
+                <div class="text-[10px] text-slate-500 font-medium uppercase">Tipologia</div>
+                <div class="font-bold text-slate-900">{{ pInfo.tipologiaStrutturaLabel }}</div>
               </div>
-              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
-                <div class="text-[10px] text-stone-500 font-medium uppercase">Classe Normativa (All. VIII)</div>
-                <div class="font-bold text-blue-900">{{ pInfo.classeLabel }}</div>
-                <div class="text-[10px] text-stone-500">{{ pInfo.confermataDaTecnico ? 'Confermata dal tecnico' : 'Da confermare' }}</div>
+              <div class="p-2 bg-slate-50 border border-slate-200 rounded">
+                <div class="text-[10px] text-slate-500 font-medium uppercase">Classe Normativa (All. VIII)</div>
+                <div class="font-bold text-brand-900">{{ pInfo.classeLabel }}</div>
+                <div class="text-[10px] text-slate-500">{{ pInfo.confermataDaTecnico ? 'Confermata dal tecnico' : 'Da confermare' }}</div>
               </div>
-              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
-                <div class="text-[10px] text-stone-500 font-medium uppercase">Tabella di Riferimento</div>
-                <div class="font-bold text-stone-900">{{ vracuService.data().structure.tabellaRiferimento || 'Non definita' }}</div>
+              <div class="p-2 bg-slate-50 border border-slate-200 rounded">
+                <div class="text-[10px] text-slate-500 font-medium uppercase">Tabella di Riferimento</div>
+                <div class="font-bold text-slate-900">{{ vracuService.data().structure.tabellaRiferimento || 'Non definita' }}</div>
               </div>
-              <div class="p-2 bg-stone-50 border border-stone-200 rounded">
-                <div class="text-[10px] text-stone-500 font-medium uppercase">Esercizio</div>
-                <div class="font-bold text-stone-900 capitalize">{{ vracuService.data().structure.periodoEsercizio === 'annuale' ? 'Annuale' : vracuService.data().structure.periodoEsercizio === 'stagionale' ? 'Stagionale' : formatState(vracuService.data().structure.periodoEsercizio, 'periodoEsercizio') }}</div>
+              <div class="p-2 bg-slate-50 border border-slate-200 rounded">
+                <div class="text-[10px] text-slate-500 font-medium uppercase">Esercizio</div>
+                <div class="font-bold text-slate-900 capitalize">{{ vracuService.data().structure.periodoEsercizio === 'annuale' ? 'Annuale' : vracuService.data().structure.periodoEsercizio === 'stagionale' ? 'Stagionale' : formatState(vracuService.data().structure.periodoEsercizio, 'periodoEsercizio') }}</div>
               </div>
             </div>
 
@@ -229,12 +335,24 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
               @if (pInfo.condizioniParticolari.length > 0) {
                 <div class="text-amber-900"><strong>Condizioni particolari:</strong> {{ pInfo.condizioniParticolari.join(' ') }}</div>
               }
-              @if (pInfo.motivazioneRegistrata) {
-                <div><strong>Motivazione classificazione:</strong> {{ pInfo.motivazioneRegistrata }}</div>
-              }
+              <div class="pt-0.5" [class.print:hidden]="!getReportText('sez2.motivazione', pInfo.motivazioneRegistrata || '').trim()">
+                <strong class="block mb-0.5">Motivazione classificazione / note struttura:</strong>
+                <app-editable-report-text
+                  label="Motivazione classificazione Sezione 2"
+                  [value]="getReportText('sez2.motivazione', pInfo.motivazioneRegistrata || '')"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('sez2.motivazione')"
+                  [hideEmptyInPrint]="true"
+                  placeholder="Clicca per inserire o integrare la motivazione tecnica della classificazione..."
+                  textClass="text-[11px] text-slate-800"
+                  inputClass="text-[11px] text-slate-800"
+                  (valueChange)="updateReportText('sez2.motivazione', $event, pInfo.motivazioneRegistrata || '')"
+                  (resetValue)="resetReportText('sez2.motivazione')"
+                />
+              </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-700 bg-stone-50 p-2.5 rounded border border-stone-200">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-700 bg-slate-50 p-2.5 rounded border border-slate-200">
               <div><strong>Locali prioritari:</strong> {{ formatState(vracuService.data().structure.localiPrioritari, 'localiPrioritari') }} ({{ vracuService.data().structure.localiPrioritariQuali || '—' }})</div>
               <div><strong>Utenza fragile:</strong> {{ formatState(vracuService.data().structure.utenzaFragile, 'utenzaFragile') }} ({{ vracuService.data().structure.utenzaFragileQuale || '—' }})</div>
               <div><strong>ReMaF & DM 174/2004:</strong> {{ formatState(vracuService.data().structure.remfa?.conformitaDm174, 'conformitaDm174') }} (Archivio 5 anni: {{ formatState(vracuService.data().structure.remfa?.archiviazione5Anni, 'archiviazione5Anni') }})</div>
@@ -242,37 +360,46 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           </section>
 
           <!-- SEZIONE 6 & 5: Esito Rischio Allegato 12 LG 7 Maggio 2015 -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-2">
+          <section class="mb-6 pb-5 border-b border-slate-200">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-2">
               SEZIONE 6 · Sintesi Esiti Fattori di Rischio (Allegato 12 LG 7 Maggio 2015)
             </h2>
-            <p class="text-[11px] text-stone-600 mb-3 italic">
-              Il livello si attribuisce separatamente per ciascun impianto; non si effettua la media né la somma tra impianti differenti.
-            </p>
+            <div class="mb-3">
+              <app-editable-report-text
+                label="Nota metodologica Sezione 6"
+                [value]="getReportText('sez6.notaMetodologica', defaultTexts['sez6.notaMetodologica'])"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('sez6.notaMetodologica')"
+                textClass="text-[11px] text-slate-600 italic"
+                inputClass="text-[11px] text-slate-700"
+                (valueChange)="updateReportText('sez6.notaMetodologica', $event, defaultTexts['sez6.notaMetodologica'])"
+                (resetValue)="resetReportText('sez6.notaMetodologica')"
+              />
+            </div>
 
-            <table class="w-full text-[11px] border border-stone-300 border-collapse mb-4">
+            <table class="w-full text-[11px] border border-slate-300 border-collapse mb-4">
               <thead>
-                <tr class="bg-stone-100 border-b border-stone-300 text-stone-700 text-left">
-                  <th class="p-2 border-r border-stone-300">Impianto Idrico</th>
-                  <th class="p-2 text-center border-r border-stone-300">SI</th>
-                  <th class="p-2 text-center border-r border-stone-300">NO (+1)</th>
-                  <th class="p-2 text-center border-r border-stone-300">N.A.</th>
-                  <th class="p-2 text-center border-r border-stone-300">Non verif.</th>
-                  <th class="p-2 text-center border-r border-stone-300">Compl.</th>
-                  <th class="p-2 border-r border-stone-300">Codici NO</th>
+                <tr class="bg-brand-900 border-b border-brand-800 text-white text-left">
+                  <th class="p-2 border-r border-slate-300">Impianto Idrico</th>
+                  <th class="p-2 text-center border-r border-slate-300">SI</th>
+                  <th class="p-2 text-center border-r border-slate-300">NO (+1)</th>
+                  <th class="p-2 text-center border-r border-slate-300">N.A.</th>
+                  <th class="p-2 text-center border-r border-slate-300">Non verif.</th>
+                  <th class="p-2 text-center border-r border-slate-300">Compl.</th>
+                  <th class="p-2 border-r border-slate-300">Codici NO</th>
                   <th class="p-2 text-center">Livello / Stato</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-stone-200 text-stone-900">
+              <tbody class="divide-y divide-slate-200 text-slate-900">
                 @for (row of allegato12SummaryRows(); track row.title) {
                   <tr>
-                    <td class="p-2 font-bold border-r border-stone-300">{{ row.title }}</td>
-                    <td class="p-2 text-center border-r border-stone-300">{{ row.eval.siCount }}</td>
-                    <td class="p-2 text-center font-bold border-r border-stone-300 text-red-600">{{ row.eval.noCount }}</td>
-                    <td class="p-2 text-center border-r border-stone-300">{{ row.eval.naCount }}</td>
-                    <td class="p-2 text-center font-semibold border-r border-stone-300" [class]="row.eval.nonVerificatoCount > 0 ? 'text-amber-800 bg-amber-50/70' : 'text-stone-500'">{{ row.eval.nonVerificatoCount }}</td>
-                    <td class="p-2 text-center font-mono border-r border-stone-300">{{ row.eval.completionPercentage }}%</td>
-                    <td class="p-2 border-r border-stone-300 font-mono text-[10px]">{{ row.eval.noCodes.join(', ') || (row.eval.nonVerificatoCount > 0 ? 'Verifica incompleta' : 'Nessuno') }}</td>
+                    <td class="p-2 font-bold border-r border-slate-300">{{ row.title }}</td>
+                    <td class="p-2 text-center border-r border-slate-300">{{ row.eval.siCount }}</td>
+                    <td class="p-2 text-center font-bold border-r border-slate-300 text-red-600">{{ row.eval.noCount }}</td>
+                    <td class="p-2 text-center border-r border-slate-300">{{ row.eval.naCount }}</td>
+                    <td class="p-2 text-center font-semibold border-r border-slate-300" [class]="row.eval.nonVerificatoCount > 0 ? 'text-amber-800 bg-amber-50/70' : 'text-slate-500'">{{ row.eval.nonVerificatoCount }}</td>
+                    <td class="p-2 text-center tabular-nums border-r border-slate-300">{{ row.eval.completionPercentage }}%</td>
+                    <td class="p-2 border-r border-slate-300 tabular-nums text-[10px]">{{ row.eval.noCodes.join(', ') || (row.eval.nonVerificatoCount > 0 ? 'Verifica incompleta' : 'Nessuno') }}</td>
                     <td class="p-2 text-center text-[11px]" [class]="row.eval.badgeClass">
                       <div class="font-bold">{{ row.eval.levelLabel }}</div>
                       @if (row.eval.definitiveLevelImpossible) {
@@ -291,76 +418,94 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           </section>
 
           <!-- MATRICE DEL RISCHIO A 3 STADI (PSA / ISTISAN 22/32) -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
+          <section class="mb-6 pb-5 border-b border-slate-200">
             <div class="flex items-center justify-between mb-2">
-              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900">
+              <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
                 VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELLE ACQUE (PSA)
               </h2>
-              <span class="text-[11px] font-semibold text-stone-600">Rapporti ISTISAN 22/32 · D.Lgs. 18/2023 - 102/2025</span>
+              <span class="text-[11px] font-semibold text-slate-600">Rapporti ISTISAN 22/32 · D.Lgs. 18/2023 - 102/2025</span>
             </div>
-            <p class="text-[11px] text-stone-600 mb-3">
-              Valutazione per evento pericoloso: Fase 1 Rischio Iniziale (R₀ = P₀ × G₀), Fase 2 Verifica Misure Esistenti con evidenze, Fase 3A Rivalutazione Manuale (R_riv = P_riv × G_riv, senza abbattimenti automatici) e Fase 3B Rischio Atteso Previsionale post-intervento (R_att).
-            </p>
+            <div class="mb-3">
+              <app-editable-report-text
+                label="Nota introduttiva PSA / ISTISAN 22/32"
+                [value]="getReportText('psa.intro', defaultTexts['psa.intro'])"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('psa.intro')"
+                textClass="text-[11px] text-slate-600"
+                inputClass="text-[11px] text-slate-700"
+                (valueChange)="updateReportText('psa.intro', $event, defaultTexts['psa.intro'])"
+                (resetValue)="resetReportText('psa.intro')"
+              />
+            </div>
 
             @if (realThreeStageNodes().length === 0) {
-              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs text-stone-600 italic">
-                Nessun evento pericoloso ancora censito nella valutazione a tre stadi. Gli esempi dimostrativi non vengono inclusi nel report reale.
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600 italic">
+                <app-editable-report-text
+                  label="Nota assenza eventi PSA"
+                  [value]="getReportText('psa.notaVuota', defaultTexts['psa.notaVuota'])"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('psa.notaVuota')"
+                  textClass="text-xs text-slate-600 italic"
+                  inputClass="text-xs text-slate-700"
+                  (valueChange)="updateReportText('psa.notaVuota', $event, defaultTexts['psa.notaVuota'])"
+                  (resetValue)="resetReportText('psa.notaVuota')"
+                />
               </div>
             } @else {
-              <table class="w-full text-[11px] border border-stone-300 border-collapse mb-3">
+              <table class="w-full text-[11px] border border-slate-300 border-collapse mb-3">
                 <thead>
-                  <tr class="bg-stone-100 border-b border-stone-300 text-stone-800 text-left">
-                    <th class="p-2 border-r border-stone-300">Evento / Sistema</th>
-                    <th class="p-2 text-center border-r border-stone-300">R₀ (Iniziale)</th>
-                    <th class="p-2 border-r border-stone-300">Misure &amp; Validazione (Fase 2)</th>
-                    <th class="p-2 text-center border-r border-stone-300">R_riv (Rivalutato)</th>
-                    <th class="p-2 border-r border-stone-300">Azione di Miglioramento</th>
+                  <tr class="bg-brand-900 border-b border-brand-800 text-white text-left">
+                    <th class="p-2 border-r border-slate-300">Evento / Sistema</th>
+                    <th class="p-2 text-center border-r border-slate-300">R₀ (Iniziale)</th>
+                    <th class="p-2 border-r border-slate-300">Misure &amp; Validazione (Fase 2)</th>
+                    <th class="p-2 text-center border-r border-slate-300">R_riv (Rivalutato)</th>
+                    <th class="p-2 border-r border-slate-300">Azione di Miglioramento</th>
                     <th class="p-2 text-center">R_att (Previsionale)</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-stone-200 text-stone-900">
+                <tbody class="divide-y divide-slate-200 text-slate-900">
                   @for (nodo of realThreeStageNodes(); track nodo.nodoId) {
                     <tr>
-                      <td class="p-2 border-r border-stone-300">
-                        <div class="font-bold text-stone-900">{{ nodo.nomeNodo || 'Evento pericoloso' }}</div>
-                        <div class="text-[10px] text-stone-600">{{ nodo.eventoPericoloso || nodo.descrizionePericolo || 'Da definire' }}</div>
+                      <td class="p-2 border-r border-slate-300">
+                        <div class="font-bold text-slate-900">{{ nodo.nomeNodo || 'Evento pericoloso' }}</div>
+                        <div class="text-[10px] text-slate-600">{{ nodo.eventoPericoloso || nodo.descrizionePericolo || 'Da definire' }}</div>
                       </td>
-                      <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                      <td class="p-2 text-center border-r border-slate-300 tabular-nums font-bold">
                         <span [class]="getIstisanTextClass(nodo.livelloIniziale)">
                           {{ nodo.rischioIniziale !== null ? nodo.rischioIniziale + '/25 (' + getIstisanLevelShort(nodo.livelloIniziale) + ')' : 'Incompleto' }}
                         </span>
                         @if (nodo.probabilitaIniziale && nodo.gravitaIniziale) {
-                          <div class="text-[10px] font-normal text-stone-500">
+                          <div class="text-[10px] font-normal text-slate-500">
                             {{ nodo.probabilitaIniziale }} × {{ nodo.gravitaIniziale }}
                           </div>
                         }
                       </td>
-                      <td class="p-2 border-r border-stone-300 text-[10px] text-stone-700">
-                        <div class="font-semibold text-stone-900">{{ getControlEffLabel(nodo.giudizioEfficaciaMisura) }}</div>
+                      <td class="p-2 border-r border-slate-300 text-[10px] text-slate-700">
+                        <div class="font-semibold text-slate-900">{{ getControlEffLabel(nodo.giudizioEfficaciaMisura) }}</div>
                         <div>{{ nodo.misuraControllo || 'Nessuna misura dichiarata' }}</div>
                         @if (formatNodeEvidences(nodo)) {
-                          <div class="text-stone-500 mt-0.5">Evidenze: {{ formatNodeEvidences(nodo) }}</div>
+                          <div class="text-slate-500 mt-0.5">Evidenze: {{ formatNodeEvidences(nodo) }}</div>
                         }
                       </td>
-                      <td class="p-2 text-center border-r border-stone-300 font-mono font-bold">
+                      <td class="p-2 text-center border-r border-slate-300 tabular-nums font-bold">
                         <span [class]="getIstisanTextClass(nodo.livelloResiduo)">
                           {{ nodo.rischioResiduo !== null ? nodo.rischioResiduo + '/25 (' + getIstisanLevelShort(nodo.livelloResiduo) + ')' : 'Incompleto' }}
                         </span>
                         @if (nodo.probabilitaRivalutata && nodo.gravitaRivalutata) {
-                          <div class="text-[10px] font-normal text-stone-500">
+                          <div class="text-[10px] font-normal text-slate-500">
                             {{ nodo.probabilitaRivalutata }} × {{ nodo.gravitaRivalutata }}
                           </div>
                         }
                       </td>
-                      <td class="p-2 border-r border-stone-300 text-[10px] text-stone-700">
+                      <td class="p-2 border-r border-slate-300 text-[10px] text-slate-700">
                         {{ nodo.azioneMiglioramento || 'Da pianificare' }}
                       </td>
-                      <td class="p-2 text-center font-mono font-bold">
+                      <td class="p-2 text-center tabular-nums font-bold">
                         <span [class]="getIstisanTextClass(nodo.livelloPostIntervento)">
                           {{ nodo.rischioPostIntervento !== null ? nodo.rischioPostIntervento + '/25 (' + getIstisanLevelShort(nodo.livelloPostIntervento) + ')' : 'Da pianificare' }}
                         </span>
                         @if (nodo.probabilitaPostIntervento && nodo.gravitaPostIntervento) {
-                          <div class="text-[10px] font-normal text-stone-500">
+                          <div class="text-[10px] font-normal text-slate-500">
                             {{ nodo.probabilitaPostIntervento }} × {{ nodo.gravitaPostIntervento }}
                           </div>
                         }
@@ -377,12 +522,12 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
 
           <!-- SEZIONE 8.4: CINETICA DI DISINFEZIONE (se inclusa) -->
           @if (vracuService.data().disinfectionKinetics?.includiNelReport) {
-            <section class="mb-6 pb-5 border-b border-stone-200">
-              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-2">
+            <section class="mb-6 pb-5 border-b border-slate-200">
+              <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-2">
                 RILIEVO CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI (Sez. 8.4)
               </h2>
-              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2 font-mono text-[11px]">
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2 tabular-nums text-[11px]">
                   <div><strong>Agente:</strong> {{ vracuService.data().disinfectionKinetics?.agenteDisinfettante }}</div>
                   <div><strong>Concentrazione c:</strong> {{ vracuService.data().disinfectionKinetics?.concentrazioneResiduo }} mg/L</div>
                   <div><strong>Tempo contatto t:</strong> {{ vracuService.data().disinfectionKinetics?.tempoContattoMinuti }} min</div>
@@ -398,17 +543,27 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
                     {{ vracuService.data().disinfectionKinetics?.motivazioneInefficacia }}
                   </div>
                 }
-                <div class="text-[11px] text-stone-700 italic">
-                  <strong>Raccomandazione tecnica:</strong> {{ vracuService.data().disinfectionKinetics?.raccomandazioneAzione }}
+                <div class="text-[11px] text-slate-700 italic space-y-1">
+                  <strong>Raccomandazione tecnica:</strong>
+                  <app-editable-report-text
+                    label="Raccomandazione tecnica cinetica disinfezione"
+                    [value]="getReportText('sez84.raccomandazione', vracuService.data().disinfectionKinetics?.raccomandazioneAzione || '')"
+                    [editMode]="editMode()"
+                    [isCustomized]="isOverridden('sez84.raccomandazione')"
+                    textClass="text-[11px] text-slate-700 italic"
+                    inputClass="text-[11px] text-slate-800"
+                    (valueChange)="updateReportText('sez84.raccomandazione', $event, vracuService.data().disinfectionKinetics?.raccomandazioneAzione || '')"
+                    (resetValue)="resetReportText('sez84.raccomandazione')"
+                  />
                 </div>
               </div>
             </section>
           }
 
           <!-- SEZIONE 8.8: PREVALENZA DEL LOTTO & CAMPIONAMENTO -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
+          <section class="mb-6 pb-5 border-b border-slate-200">
             <div class="flex items-center justify-between mb-2">
-              <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900">
+              <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
                 SEZIONE 8.8 · PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
               </h2>
               <span class="text-[11px] font-bold" [class]="vracuService.lotPrevalence().sogliaSuperata ? 'text-red-600' : 'text-emerald-700'">
@@ -417,7 +572,7 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
             </div>
 
             <!-- Prevalenza Summary Badge -->
-            <div class="p-2.5 bg-stone-100 rounded border border-stone-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="p-2.5 bg-slate-100 rounded border border-slate-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <strong>Lotto analitico:</strong> {{ vracuService.lotPrevalence().totaleCampioni }} punti campionati |
                 <strong>Positivi:</strong> {{ vracuService.lotPrevalence().positiviConta }} |
@@ -425,33 +580,33 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
               </div>
               <div>
                 <strong>Soglia di allarme applicata:</strong>
-                <span class="font-bold font-mono">≥ {{ vracuService.lotPrevalence().sogliaAttivazione }}%</span> ({{ vracuService.data().structure.tabellaRiferimento }})
+                <span class="font-bold tabular-nums">≥ {{ vracuService.lotPrevalence().sogliaAttivazione }}%</span> ({{ vracuService.data().structure.tabellaRiferimento }})
               </div>
             </div>
 
             <!-- Sampling table -->
-            <table class="w-full text-xs border border-stone-300 border-collapse mb-3">
+            <table class="w-full text-xs border border-slate-300 border-collapse mb-3">
               <thead>
-                <tr class="bg-stone-50 border-b border-stone-300 text-stone-700 text-left">
-                  <th class="p-1.5 border-r border-stone-300">Punto di prelievo</th>
-                  <th class="p-1.5 text-center border-r border-stone-300">Circuito</th>
-                  <th class="p-1.5 border-r border-stone-300">Parametro</th>
-                  <th class="p-1.5 border-r border-stone-300">Valore</th>
-                  <th class="p-1.5 border-r border-stone-300">Limite</th>
+                <tr class="bg-brand-900 border-b border-brand-800 text-white text-left">
+                  <th class="p-1.5 border-r border-slate-300">Punto di prelievo</th>
+                  <th class="p-1.5 text-center border-r border-slate-300">Circuito</th>
+                  <th class="p-1.5 border-r border-slate-300">Parametro</th>
+                  <th class="p-1.5 border-r border-slate-300">Valore</th>
+                  <th class="p-1.5 border-r border-slate-300">Limite</th>
                   <th class="p-1.5 text-center">Esito</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-stone-200 text-stone-900">
+              <tbody class="divide-y divide-slate-200 text-slate-900">
                 @for (row of vracuService.data().legionellaRows; track row.id) {
                   @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
                     <tr>
-                      <td class="p-1.5 border-r border-stone-300 font-medium">{{ row.puntoPrelievo }}</td>
-                      <td class="p-1.5 text-center border-r border-stone-300 uppercase">{{ row.circuito }}</td>
-                      <td class="p-1.5 border-r border-stone-300 font-mono text-[11px]">{{ row.parametroRicercato }}</td>
-                      <td class="p-1.5 border-r border-stone-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
-                      <td class="p-1.5 border-r border-stone-300 text-[11px] text-stone-600">{{ row.limiteRiferimento || '—' }}</td>
+                      <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo }}</td>
+                      <td class="p-1.5 text-center border-r border-slate-300 uppercase">{{ row.circuito }}</td>
+                      <td class="p-1.5 border-r border-slate-300 tabular-nums text-[11px]">{{ row.parametroRicercato }}</td>
+                      <td class="p-1.5 border-r border-slate-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
+                      <td class="p-1.5 border-r border-slate-300 text-[11px] text-slate-600">{{ row.limiteRiferimento || '—' }}</td>
                       <td class="p-1.5 text-center font-bold text-[11px]"
-                          [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-stone-500'">
+                          [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-slate-500'">
                         {{ row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
                       </td>
                     </tr>
@@ -463,43 +618,43 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
             @let leadList = vracuService.data().leadRows;
             @let leadEval = vracuService.leadAssessment();
             @if (leadList && leadList.length > 0) {
-              <div class="mt-4 pt-3 border-t border-stone-200">
+              <div class="mt-4 pt-3 border-t border-slate-200">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-bold text-[11px] text-amber-950 uppercase flex items-center gap-1.5">
                     <mat-icon class="text-xs! text-amber-700">water_drop</mat-icon>
                     <span>8.8.B · Campionamento Piombo (Pb) a primo getto ({{ leadEval.criterioNormativo.versione }})</span>
                   </div>
-                  <span class="text-[10px] font-bold font-mono px-2 py-0.5 rounded border"
-                        [class]="leadEval.esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : leadEval.esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-stone-100 text-stone-600 border-stone-200'">
+                  <span class="text-[10px] font-bold tabular-nums px-2 py-0.5 rounded border"
+                        [class]="leadEval.esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : leadEval.esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-600 border-slate-200'">
                     {{ leadEval.esitoGlobale === 'SUPERAMENTO' ? 'SUPERAMENTO PIOMBO' : leadEval.esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (' + leadEval.criterioNormativo.etichettaLimite + ')' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                   </span>
                 </div>
-                <table class="w-full border-collapse border border-stone-300 text-[10.5px]">
+                <table class="w-full border-collapse border border-slate-300 text-[10.5px]">
                   <thead>
-                    <tr class="bg-amber-50/70 border-b border-stone-300 text-stone-700 text-left">
-                      <th class="p-1.5 border-r border-stone-300">Punto di prelievo</th>
-                      <th class="p-1.5 text-center border-r border-stone-300 w-16">Circuito</th>
-                      <th class="p-1.5 border-r border-stone-300 w-28">Tempo ristagno</th>
-                      <th class="p-1.5 border-r border-stone-300 w-28">Valore <span class="normal-case">(µg/L)</span></th>
-                      <th class="p-1.5 border-r border-stone-300 w-24">Limite di legge</th>
+                    <tr class="bg-amber-50/70 border-b border-slate-300 text-slate-700 text-left">
+                      <th class="p-1.5 border-r border-slate-300">Punto di prelievo</th>
+                      <th class="p-1.5 text-center border-r border-slate-300 w-16">Circuito</th>
+                      <th class="p-1.5 border-r border-slate-300 w-28">Tempo ristagno</th>
+                      <th class="p-1.5 border-r border-slate-300 w-28">Valore <span class="normal-case">(µg/L)</span></th>
+                      <th class="p-1.5 border-r border-slate-300 w-24">Limite di legge</th>
                       <th class="p-1.5 text-center w-24">Conformità</th>
                       <th class="p-1.5">Note / Azioni</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-stone-200 text-stone-900">
+                  <tbody class="divide-y divide-slate-200 text-slate-900">
                     @for (row of vracuService.data().leadRows; track row.id) {
                       @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
                         <tr>
-                          <td class="p-1.5 border-r border-stone-300 font-medium">{{ row.puntoPrelievo }}</td>
-                          <td class="p-1.5 text-center border-r border-stone-300 uppercase font-mono">{{ row.circuito }}</td>
-                          <td class="p-1.5 border-r border-stone-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
-                          <td class="p-1.5 border-r border-stone-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
-                          <td class="p-1.5 border-r border-stone-300 text-stone-600">{{ row.limiteUgL || leadEval.criterioNormativo.etichettaLimite }}</td>
+                          <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo }}</td>
+                          <td class="p-1.5 text-center border-r border-slate-300 uppercase tabular-nums">{{ row.circuito }}</td>
+                          <td class="p-1.5 border-r border-slate-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
+                          <td class="p-1.5 border-r border-slate-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
+                          <td class="p-1.5 border-r border-slate-300 text-slate-600">{{ row.limiteUgL || leadEval.criterioNormativo.etichettaLimite }}</td>
                           <td class="p-1.5 text-center font-bold text-[10px]"
-                              [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-stone-500'">
+                              [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-slate-500'">
                             {{ row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                           </td>
-                          <td class="p-1.5 text-stone-600 italic">{{ row.noteAzioni || '—' }}</td>
+                          <td class="p-1.5 text-slate-600 italic">{{ row.noteAzioni || '—' }}</td>
                         </tr>
                       }
                     }
@@ -507,29 +662,54 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
                 </table>
               </div>
             }
+
+            <div class="mt-2.5" [class.print:hidden]="!getReportText('sez88.notaCampionamento', '').trim()">
+              <app-editable-report-text
+                label="Nota integrativa campionamento (Sez. 8.8)"
+                [value]="getReportText('sez88.notaCampionamento', '')"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('sez88.notaCampionamento')"
+                [hideEmptyInPrint]="true"
+                placeholder="Clicca per aggiungere note editoriali sul campionamento prima della finalizzazione (opzionale)..."
+                textClass="text-[11px] text-slate-700 bg-slate-50 p-2 rounded border border-slate-200"
+                inputClass="text-[11px] text-slate-800"
+                (valueChange)="updateReportText('sez88.notaCampionamento', $event, '')"
+                (resetValue)="resetReportText('sez88.notaCampionamento')"
+              />
+            </div>
           </section>
 
           <!-- SEZIONE 9: Sintesi per componente (Stato Corretto vs Stato di Fatto) -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+          <section class="mb-6 pb-5 border-b border-slate-200">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
               SEZIONE 9 · Sintesi per componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)
             </h2>
             <div class="space-y-3">
               @for (comp of schema.section9; track comp.id) {
                 @let st = vracuService.data().sez9Components[comp.id];
                 @if (st && st.esito && st.esito !== 'non_presente') {
-                  <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
+                  <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
                     <div class="flex items-center justify-between mb-1">
-                      <strong class="text-stone-950 font-bold uppercase">{{ comp.title }}</strong>
-                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-stone-200 text-stone-800">
+                      <strong class="text-slate-950 font-bold uppercase">{{ comp.title }}</strong>
+                      <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-bold uppercase bg-slate-200 text-slate-800">
                         {{ st.esito }}
                       </span>
                     </div>
-                    <div class="text-[11px] text-stone-600 mb-1.5 italic">
+                    <div class="text-[11px] text-slate-600 mb-1.5 italic">
                       <strong>Stato corretto:</strong> {{ comp.statoCorretto }}
                     </div>
-                    <div class="text-xs text-stone-900 bg-white p-2 rounded border border-stone-200 font-medium">
-                      <strong>Stato di fatto rilevato:</strong> {{ st.statoDiFatto || (st.esito === 'rilevato' ? 'Rilievo conforme agli standard prescritti.' : 'Stato di fatto non ancora compilato.') }}
+                    <div class="text-xs text-slate-900 bg-white p-2 rounded border border-slate-200 font-medium space-y-1">
+                      <strong>Stato di fatto rilevato:</strong>
+                      <app-editable-report-text
+                        [label]="'Stato di fatto — ' + comp.title"
+                        [value]="getSez9StatoDiFatto(comp.id)"
+                        [editMode]="editMode()"
+                        [isCustomized]="isOverridden('sez9.statoDiFatto.' + comp.id)"
+                        textClass="text-xs text-slate-900 font-medium"
+                        inputClass="text-xs text-slate-900"
+                        (valueChange)="updateReportText('sez9.statoDiFatto.' + comp.id, $event, getSez9DefaultStatoDiFatto(comp.id))"
+                        (resetValue)="resetReportText('sez9.statoDiFatto.' + comp.id)"
+                      />
                     </div>
                   </div>
                 }
@@ -538,82 +718,114 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           </section>
 
           <!-- AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO -->
-          <section class="mb-6 pb-5 border-b border-stone-200">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+          <section class="mb-6 pb-5 border-b border-slate-200">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
               PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ (vracuService.data().selectedCorrectiveActions || []).length }})
             </h2>
             @let selectedActions = vracuService.data().selectedCorrectiveActions || [];
             @if (selectedActions.length > 0) {
-              <div class="border border-stone-300 rounded overflow-hidden">
+              <div class="border border-slate-300 rounded overflow-hidden">
                 <table class="w-full text-[11px] border-collapse">
-                  <thead class="bg-stone-100 text-stone-700 font-bold uppercase text-[10px]">
+                  <thead class="bg-brand-900 text-white font-bold uppercase text-[10px]">
                     <tr>
-                      <th class="p-2 border-b border-r border-stone-300 text-left w-24">Codice</th>
-                      <th class="p-2 border-b border-r border-stone-300 text-left">Azione Correttiva / Dettaglio</th>
-                      <th class="p-2 border-b border-r border-stone-300 text-left w-28">Priorità</th>
-                      <th class="p-2 border-b border-r border-stone-300 text-left w-36">Responsabile</th>
-                      <th class="p-2 border-b border-stone-300 text-left w-28">Scadenza</th>
+                      <th class="p-2 border-b border-r border-brand-800 text-left w-24">Codice</th>
+                      <th class="p-2 border-b border-r border-brand-800 text-left">Azione Correttiva / Dettaglio</th>
+                      <th class="p-2 border-b border-r border-brand-800 text-left w-28">Priorità</th>
+                      <th class="p-2 border-b border-r border-brand-800 text-left w-36">Responsabile</th>
+                      <th class="p-2 border-b border-brand-800 text-left w-28">Scadenza</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (act of selectedActions; track act.id) {
-                      <tr class="border-t border-stone-200 odd:bg-white even:bg-stone-50/70">
-                        <td class="p-2 border-r border-stone-200 font-mono font-bold text-slate-900 align-top">{{ act.id }}</td>
-                        <td class="p-2 border-r border-stone-200 align-top">
+                      <tr class="border-t border-slate-200 odd:bg-white even:bg-slate-50/70">
+                        <td class="p-2 border-r border-slate-200 tabular-nums font-bold text-slate-900 align-top">{{ act.id }}</td>
+                        <td class="p-2 border-r border-slate-200 align-top">
                           <div class="font-bold text-slate-900">{{ act.title }}</div>
                           @if (act.description && act.description !== act.title) {
-                            <div class="text-[10px] text-stone-600 mt-0.5">{{ act.description }}</div>
+                            <div class="text-[10px] text-slate-600 mt-0.5">{{ act.description }}</div>
                           }
                         </td>
-                        <td class="p-2 border-r border-stone-200 align-top font-semibold text-stone-800">{{ act.priorita }}</td>
-                        <td class="p-2 border-r border-stone-200 align-top text-stone-700">{{ act.responsabile }}</td>
-                        <td class="p-2 align-top text-stone-700">{{ act.scadenza }}</td>
+                        <td class="p-2 border-r border-slate-200 align-top font-semibold text-slate-800">{{ act.priorita }}</td>
+                        <td class="p-2 border-r border-slate-200 align-top text-slate-700">{{ act.responsabile }}</td>
+                        <td class="p-2 align-top text-slate-700">{{ act.scadenza }}</td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
+              <div class="mt-2.5" [class.print:hidden]="!getReportText('azioni.notaPiano', '').trim()">
+                <app-editable-report-text
+                  label="Nota integrativa piano d'intervento"
+                  [value]="getReportText('azioni.notaPiano', '')"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('azioni.notaPiano')"
+                  [hideEmptyInPrint]="true"
+                  placeholder="Clicca per aggiungere precisazioni sul piano d'intervento (opzionale)..."
+                  textClass="text-[11px] text-slate-700 bg-slate-50 p-2 rounded border border-slate-200"
+                  inputClass="text-[11px] text-slate-800"
+                  (valueChange)="updateReportText('azioni.notaPiano', $event, '')"
+                  (resetValue)="resetReportText('azioni.notaPiano')"
+                />
+              </div>
             } @else {
-              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs text-stone-600 italic">
-                Nessuna azione correttiva selezionata nella sezione dedicata; il report riporta esclusivamente le azioni effettivamente spuntate dal tecnico.
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600 italic">
+                <app-editable-report-text
+                  label="Nota piano d'intervento (nessuna azione selezionata)"
+                  [value]="getReportText('azioni.notaVuota', defaultTexts['azioni.notaVuota'])"
+                  [editMode]="editMode()"
+                  [isCustomized]="isOverridden('azioni.notaVuota')"
+                  textClass="text-xs text-slate-600 italic"
+                  inputClass="text-xs text-slate-700"
+                  (valueChange)="updateReportText('azioni.notaVuota', $event, defaultTexts['azioni.notaVuota'])"
+                  (resetValue)="resetReportText('azioni.notaVuota')"
+                />
               </div>
             }
           </section>
 
           <!-- SEZIONE 10: Firme e Chiusura Sopralluogo -->
           <section class="mb-4">
-            <h2 class="text-xs font-bold font-mono uppercase tracking-wider text-blue-900 mb-3">
+            <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
               SEZIONE 10 · Chiusura, sottoscrizione e validazione formale del sopralluogo
             </h2>
 
-            @if (vracuService.data().annotazioniLibere) {
-              <div class="mb-4 p-3 bg-stone-50 border border-stone-200 rounded text-xs">
-                <strong>Annotazioni conclusive del valutatore:</strong>
-                <p class="mt-1 text-stone-800 whitespace-pre-line">{{ vracuService.data().annotazioniLibere }}</p>
-              </div>
-            }
+            <div class="mb-4 p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1" [class.print:hidden]="!hasAnnotazioniToShow()">
+              <strong>Annotazioni conclusive del valutatore:</strong>
+              <app-editable-report-text
+                label="Annotazioni conclusive del valutatore"
+                [value]="getReportText('sez10.annotazioni', vracuService.data().annotazioniLibere || '')"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('sez10.annotazioni')"
+                [hideEmptyInPrint]="true"
+                placeholder="Clicca per inserire annotazioni conclusive del valutatore da riportare nel report..."
+                textClass="mt-1 text-slate-800"
+                inputClass="text-xs text-slate-800"
+                (valueChange)="updateReportText('sez10.annotazioni', $event, vracuService.data().annotazioniLibere || '')"
+                (resetValue)="resetReportText('sez10.annotazioni')"
+              />
+            </div>
 
             <!-- Firme digitali -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4 pt-4 border-t border-stone-300">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4 pt-4 border-t border-slate-300">
               <!-- Firma Tecnico -->
-              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
-                <div class="text-[10px] uppercase font-bold text-stone-500 mb-1">Il Tecnico Incaricato (Valutatore)</div>
-                <div class="font-bold text-stone-900">{{ vracuService.data().firme.tecnicoNome || vracuService.data().general.tecnico || '—' }}</div>
-                <div class="text-[11px] text-stone-600">Data: {{ vracuService.data().firme.tecnicoData || vracuService.data().general.dataSopralluogo || '—' }}</div>
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
+                <div class="text-[10px] uppercase font-bold text-slate-500 mb-1">Il Tecnico Incaricato (Valutatore)</div>
+                <div class="font-bold text-slate-900">{{ vracuService.data().firme.tecnicoNome || vracuService.data().general.tecnico || '—' }}</div>
+                <div class="text-[11px] text-slate-600">Data: {{ vracuService.data().firme.tecnicoData || vracuService.data().general.dataSopralluogo || '—' }}</div>
                 @if (vracuService.data().firme.tecnicoFirmaDataUrl) {
-                  <div class="mt-2 h-14 border border-stone-300 rounded bg-white flex items-center justify-center p-1">
+                  <div class="mt-2 h-14 border border-slate-300 rounded bg-white flex items-center justify-center p-1">
                     <img [src]="vracuService.data().firme.tecnicoFirmaDataUrl" alt="Firma Tecnico" class="max-h-full max-w-full" referrerpolicy="no-referrer" />
                   </div>
                 }
               </div>
 
               <!-- Firma Referente -->
-              <div class="p-3 bg-stone-50 border border-stone-200 rounded text-xs">
-                <div class="text-[10px] uppercase font-bold text-stone-500 mb-1">Il Referente in Sito / GIDI (Presa d'atto)</div>
-                <div class="font-bold text-stone-900">{{ vracuService.data().firme.referenteNome || vracuService.data().general.referente || '—' }}</div>
-                <div class="text-[11px] text-stone-600">Data: {{ vracuService.data().firme.referenteData || vracuService.data().general.dataSopralluogo || '—' }}</div>
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
+                <div class="text-[10px] uppercase font-bold text-slate-500 mb-1">Il Referente in Sito / GIDI (Presa d'atto)</div>
+                <div class="font-bold text-slate-900">{{ vracuService.data().firme.referenteNome || vracuService.data().general.referente || '—' }}</div>
+                <div class="text-[11px] text-slate-600">Data: {{ vracuService.data().firme.referenteData || vracuService.data().general.dataSopralluogo || '—' }}</div>
                 @if (vracuService.data().firme.referenteFirmaDataUrl) {
-                  <div class="mt-2 h-14 border border-stone-300 rounded bg-white flex items-center justify-center p-1">
+                  <div class="mt-2 h-14 border border-slate-300 rounded bg-white flex items-center justify-center p-1">
                     <img [src]="vracuService.data().firme.referenteFirmaDataUrl" alt="Firma Referente" class="max-h-full max-w-full" referrerpolicy="no-referrer" />
                   </div>
                 }
@@ -622,8 +834,18 @@ import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
           </section>
 
           <!-- Document Footer -->
-          <footer class="mt-8 pt-4 border-t border-stone-300 text-center text-[10px] text-stone-500 font-mono">
-            Documento generato con Sistema VRACU · Consorzio Impresa S.r.l. — Peschiera Borromeo (MI) · Copia conforme ai fini della redazione del Documento di Valutazione del Rischio
+          <footer class="mt-8 pt-4 border-t border-slate-300 text-center text-[10px] text-slate-500 tabular-nums">
+            <app-editable-report-text
+              label="Piè di pagina del report"
+              [value]="getReportText('footer.text', defaultTexts['footer.text'])"
+              [editMode]="editMode()"
+              [isCustomized]="isOverridden('footer.text')"
+              [multiline]="false"
+              textClass="text-center text-[10px] text-slate-500"
+              inputClass="text-[11px] text-slate-700"
+              (valueChange)="updateReportText('footer.text', $event, defaultTexts['footer.text'])"
+              (resetValue)="resetReportText('footer.text')"
+            />
           </footer>
         </article>
       </div>
@@ -646,9 +868,56 @@ export class ReportPreviewModal {
   readonly closeModal = output<void>();
 
   readonly schema = VRACU_SCHEMA;
+  readonly defaultTexts = REPORT_DEFAULT_TEXTS;
   readonly Math = Math;
 
   readonly zoomLevel = signal<number>(1.0);
+  readonly editMode = signal<boolean>(false);
+
+  readonly customOverrideCount = computed<number>(() =>
+    countReportTextOverrides(this.vracuService.data().reportTextOverrides, 'report')
+  );
+
+  toggleEditMode(): void {
+    this.editMode.update((v) => !v);
+  }
+
+  getReportText(key: string, fallback = ''): string {
+    return resolveReportText(this.vracuService.data().reportTextOverrides, 'report', key, fallback);
+  }
+
+  isOverridden(key: string): boolean {
+    return hasReportTextOverride(this.vracuService.data().reportTextOverrides, 'report', key);
+  }
+
+  updateReportText(key: string, value: string, defaultText?: string): void {
+    this.vracuService.setReportTextOverride('report', key, value, defaultText);
+  }
+
+  resetReportText(key: string): void {
+    this.vracuService.resetReportTextOverride('report', key);
+  }
+
+  resetAllReportTexts(): void {
+    this.vracuService.resetAllReportTextOverrides('report');
+  }
+
+  getSez9DefaultStatoDiFatto(compId: string): string {
+    const st = this.vracuService.data().sez9Components?.[compId];
+    if (st?.statoDiFatto) return st.statoDiFatto;
+    return st?.esito === 'rilevato'
+      ? 'Rilievo conforme agli standard prescritti.'
+      : 'Stato di fatto non ancora compilato.';
+  }
+
+  getSez9StatoDiFatto(compId: string): string {
+    return this.getReportText('sez9.statoDiFatto.' + compId, this.getSez9DefaultStatoDiFatto(compId));
+  }
+
+  hasAnnotazioniToShow(): boolean {
+    const text = this.getReportText('sez10.annotazioni', this.vracuService.data().annotazioniLibere || '');
+    return text.trim().length > 0;
+  }
 
   increaseZoom(): void {
     if (this.zoomLevel() < 1.3) {

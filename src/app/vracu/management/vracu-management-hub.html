@@ -1,4 +1,4 @@
-<section class="space-y-4 pb-8" aria-label="Centro Gestionale VRACU">
+<section class="space-y-4 pb-8 tabular-nums" aria-label="Centro Gestionale VRACU">
   <!-- TOP MANAGEMENT BAR -->
   <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -200,10 +200,10 @@
           <div class="text-[11px] text-slate-500 mt-0.5">Scadute / entro 30 gg</div>
         </div>
 
-        <div class="bg-white border border-slate-200 border-t-4 border-t-sky-600 rounded-2xl p-4 shadow-sm">
+        <div class="bg-white border border-slate-200 border-t-4 border-t-brand-700 rounded-2xl p-4 shadow-sm">
           <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
             <span>Analitica Storica</span>
-            <mat-icon class="text-base! text-sky-600">biotech</mat-icon>
+            <mat-icon class="text-base! text-brand-700">biotech</mat-icon>
           </div>
           <div class="text-2xl font-extrabold text-brand-950 mt-1 tabular-nums">{{ m.analyticalSamplesTotal }}</div>
           <div class="text-[11px] text-rose-700 font-medium mt-0.5">{{ m.analyticalPositivesTotal }} superamenti</div>
@@ -283,7 +283,7 @@
                     <div class="text-[10px] text-slate-400 italic">{{ dl.basisReference }}</div>
                   </div>
                   <div class="shrink-0 text-right">
-                    <div class="font-mono text-xs font-bold text-slate-800">{{ dl.dueDateIso || 'Da definire' }}</div>
+                    <div class="tabular-nums text-xs font-bold text-slate-800">{{ dl.dueDateIso || 'Da definire' }}</div>
                   </div>
                 </div>
               }
@@ -300,7 +300,7 @@
                     @for (item of grp.items; track item.id) {
                       <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
                         <div class="min-w-0">
-                          <span class="font-mono text-[11px] text-slate-500 mr-2">{{ item.dueDateIso || '—' }}</span>
+                          <span class="tabular-nums text-[11px] text-slate-500 mr-2">{{ item.dueDateIso || '—' }}</span>
                           <span class="font-semibold text-slate-900">{{ item.title }}</span>
                           <span class="text-slate-500 ml-1">({{ item.facilityName }})</span>
                         </div>
@@ -320,7 +320,7 @@
         <div class="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
           <div>
             <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
-              <mat-icon class="text-base! text-teal-600">notifications_active</mat-icon>
+              <mat-icon class="text-base! text-brand-700">notifications_active</mat-icon>
               <span>Promemoria Campionamenti per Struttura</span>
             </h3>
             <p class="text-xs text-slate-500 m-0 mt-0.5">
@@ -348,11 +348,11 @@
                   <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-700 pt-1">
                     <div>
                       <span class="text-slate-400">Ultimo rilievo:</span>
-                      <span class="font-mono font-semibold ml-1">{{ sr.lastSamplingDateIso || 'n.d.' }}</span>
+                      <span class="tabular-nums font-semibold ml-1">{{ sr.lastSamplingDateIso || 'n.d.' }}</span>
                     </div>
                     <div>
                       <span class="text-slate-400">Prossimo entro:</span>
-                      <span class="font-mono font-bold ml-1">{{ sr.nextDueDateIso || 'Da pianificare' }}</span>
+                      <span class="tabular-nums font-bold ml-1">{{ sr.nextDueDateIso || 'Da pianificare' }}</span>
                     </div>
                     <div>
                       <span class="text-slate-400">Punti piano:</span>
@@ -469,7 +469,7 @@
                         [attr.aria-label]="'Seleziona sopralluogo ' + s.facilityName + ' del ' + (s.dataSopralluogo || 'n.d.')"
                       />
                     </td>
-                    <td class="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap">
+                    <td class="px-3 py-2.5 tabular-nums text-[11px] whitespace-nowrap">
                       {{ s.dataSopralluogo || 'n.d.' }}
                       @if (s.isCurrentActive) {
                         <span class="block text-[10px] font-sans font-bold text-emerald-700">Attivo</span>
@@ -648,7 +648,7 @@
             <div class="bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2">
-                  <mat-icon class="text-base! text-sky-400">business</mat-icon>
+                  <mat-icon class="text-base! text-brand-300">business</mat-icon>
                   <h3 class="text-sm sm:text-base font-bold m-0">{{ cli.ragioneSociale }}</h3>
                   <span class="px-2 py-0.5 rounded bg-white/10 text-[10px] font-semibold">
                     {{ cli.facilityIds.length }} strutture · {{ cli.surveyIds.length }} sopralluoghi
@@ -843,7 +843,7 @@
                       @for (surv of getSurveysForFacility(fac.facilityId); track surv.surveyId) {
                         <div class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div class="flex flex-wrap items-center gap-3">
-                            <span class="font-mono font-bold text-slate-900">{{ surv.dataSopralluogo || 'Data n.d.' }}</span>
+                            <span class="tabular-nums font-bold text-slate-900">{{ surv.dataSopralluogo || 'Data n.d.' }}</span>
                             <span class="text-slate-600">Tecnico: {{ surv.tecnico }}</span>
                             <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold">
                               ISTISAN: {{ surv.istisanLabel }}
@@ -981,7 +981,7 @@
                     <td class="px-3 py-2">{{ cmp.olderSurvey.afNoCount }} NO ({{ cmp.olderSurvey.afLevelLabel }})</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.afNoCount }} NO ({{ cmp.newerSurvey.afLevelLabel }})</td>
                     <td class="px-3 py-2">
-                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAfNo)">
+                      <span class="px-2 py-0.5 rounded border tabular-nums font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAfNo)">
                         {{ formatSignedDelta(cmp.deltaFrAfNo) }}
                       </span>
                     </td>
@@ -991,7 +991,7 @@
                     <td class="px-3 py-2">{{ cmp.olderSurvey.acNoCount }} NO ({{ cmp.olderSurvey.acLevelLabel }})</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.acNoCount }} NO ({{ cmp.newerSurvey.acLevelLabel }})</td>
                     <td class="px-3 py-2">
-                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAcNo)">
+                      <span class="px-2 py-0.5 rounded border tabular-nums font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaFrAcNo)">
                         {{ formatSignedDelta(cmp.deltaFrAcNo) }}
                       </span>
                     </td>
@@ -1000,14 +1000,14 @@
                     <td class="px-3 py-2 font-semibold text-slate-800">Valutazione ISTISAN 22/32</td>
                     <td class="px-3 py-2">{{ cmp.olderSurvey.istisanLabel }} ({{ cmp.olderSurvey.istisanScore ?? 'n.d.' }})</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.istisanLabel }} ({{ cmp.newerSurvey.istisanScore ?? 'n.d.' }})</td>
-                    <td class="px-3 py-2 font-mono font-bold">{{ formatSignedDelta(cmp.deltaIstisanScore) }}</td>
+                    <td class="px-3 py-2 tabular-nums font-bold">{{ formatSignedDelta(cmp.deltaIstisanScore) }}</td>
                   </tr>
                   <tr>
                     <td class="px-3 py-2 font-semibold text-slate-800">Temperature fuori soglia (Sez. 8.1)</td>
                     <td class="px-3 py-2">{{ cmp.olderSurvey.tempOutOfRangeCount }}/{{ cmp.olderSurvey.tempTotalCount }}</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.tempOutOfRangeCount }}/{{ cmp.newerSurvey.tempTotalCount }}</td>
                     <td class="px-3 py-2">
-                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaTempOutOfRange)">
+                      <span class="px-2 py-0.5 rounded border tabular-nums font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaTempOutOfRange)">
                         {{ formatSignedDelta(cmp.deltaTempOutOfRange) }}
                       </span>
                     </td>
@@ -1017,7 +1017,7 @@
                     <td class="px-3 py-2">{{ cmp.olderSurvey.legionellaPositivesCount }} ({{ cmp.olderSurvey.legionellaMaxUfcL ?? 'n.d.' }})</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.legionellaPositivesCount }} ({{ cmp.newerSurvey.legionellaMaxUfcL ?? 'n.d.' }})</td>
                     <td class="px-3 py-2">
-                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaLegionellaPositives)">
+                      <span class="px-2 py-0.5 rounded border tabular-nums font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaLegionellaPositives)">
                         {{ formatSignedDelta(cmp.deltaLegionellaPositives) }} pos.
                       </span>
                     </td>
@@ -1026,14 +1026,14 @@
                     <td class="px-3 py-2 font-semibold text-slate-800">Rami morti / Dispositivi TMV critici</td>
                     <td class="px-3 py-2">{{ cmp.olderSurvey.deadLegsCount }} rami · {{ cmp.olderSurvey.tmvCriticalDevices }} TMV</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.deadLegsCount }} rami · {{ cmp.newerSurvey.tmvCriticalDevices }} TMV</td>
-                    <td class="px-3 py-2 font-mono">{{ formatSignedDelta(cmp.deltaDeadLegs) }} / {{ formatSignedDelta(cmp.deltaTmvCriticalDevices) }}</td>
+                    <td class="px-3 py-2 tabular-nums">{{ formatSignedDelta(cmp.deltaDeadLegs) }} / {{ formatSignedDelta(cmp.deltaTmvCriticalDevices) }}</td>
                   </tr>
                   <tr>
                     <td class="px-3 py-2 font-semibold text-slate-800">Non conformità totali rilevate</td>
                     <td class="px-3 py-2">{{ cmp.olderSurvey.ncCount }}</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.ncCount }}</td>
                     <td class="px-3 py-2">
-                      <span class="px-2 py-0.5 rounded border font-mono font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaNcCount)">
+                      <span class="px-2 py-0.5 rounded border tabular-nums font-bold text-[11px]" [class]="getDeltaBadgeClass(cmp.deltaNcCount)">
                         {{ formatSignedDelta(cmp.deltaNcCount) }}
                       </span>
                     </td>
@@ -1045,15 +1045,15 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
                 <div class="font-bold text-emerald-900 mb-1">Fattori FR risolti ({{ cmp.resolvedFrCodes.length }})</div>
-                <div class="text-emerald-800 font-mono text-[11px]">{{ cmp.resolvedFrCodes.length > 0 ? cmp.resolvedFrCodes.join(', ') : 'Nessuno' }}</div>
+                <div class="text-emerald-800 tabular-nums text-[11px]">{{ cmp.resolvedFrCodes.length > 0 ? cmp.resolvedFrCodes.join(', ') : 'Nessuno' }}</div>
               </div>
               <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
                 <div class="font-bold text-rose-900 mb-1">Nuovi fattori FR NO ({{ cmp.newFrCodes.length }})</div>
-                <div class="text-rose-800 font-mono text-[11px]">{{ cmp.newFrCodes.length > 0 ? cmp.newFrCodes.join(', ') : 'Nessuno' }}</div>
+                <div class="text-rose-800 tabular-nums text-[11px]">{{ cmp.newFrCodes.length > 0 ? cmp.newFrCodes.join(', ') : 'Nessuno' }}</div>
               </div>
               <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
                 <div class="font-bold text-amber-900 mb-1">Fattori FR persistenti ({{ cmp.persistentFrCodes.length }})</div>
-                <div class="text-amber-800 font-mono text-[11px]">{{ cmp.persistentFrCodes.length > 0 ? cmp.persistentFrCodes.join(', ') : 'Nessuno' }}</div>
+                <div class="text-amber-800 tabular-nums text-[11px]">{{ cmp.persistentFrCodes.length > 0 ? cmp.persistentFrCodes.join(', ') : 'Nessuno' }}</div>
               </div>
             </div>
           </div>
@@ -1069,7 +1069,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-1.5">
-              <mat-icon class="text-base! text-teal-600">biotech</mat-icon>
+              <mat-icon class="text-base! text-brand-700">biotech</mat-icon>
               <span>Storico dei Risultati Analitici ({{ filteredAnalyticalRows().length }} campioni)</span>
             </h3>
             <p class="text-xs text-slate-500 m-0 mt-0.5">
@@ -1123,7 +1123,7 @@
               <tbody class="divide-y divide-slate-100">
                 @for (row of filteredAnalyticalRows(); track row.rowKey) {
                   <tr class="hover:bg-slate-50">
-                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap">{{ row.sampleDate || 'n.d.' }}</td>
+                    <td class="px-3 py-2 tabular-nums text-[11px] whitespace-nowrap">{{ row.sampleDate || 'n.d.' }}</td>
                     <td class="px-3 py-2">
                       <div class="font-semibold text-slate-900">{{ row.facilityName }}</div>
                       <div class="text-[10px] text-slate-500">{{ row.clientName }}</div>
@@ -1133,8 +1133,8 @@
                       <div>{{ row.puntoPrelievo }}</div>
                       <div class="text-[10px] text-slate-500">{{ row.circuito }} · {{ row.tempPrelievo }}</div>
                     </td>
-                    <td class="px-3 py-2 font-mono font-bold">{{ row.valoreRilevato }}</td>
-                    <td class="px-3 py-2 font-mono text-[11px] text-slate-600">{{ row.limiteRiferimento }}</td>
+                    <td class="px-3 py-2 tabular-nums font-bold">{{ row.valoreRilevato }}</td>
+                    <td class="px-3 py-2 tabular-nums text-[11px] text-slate-600">{{ row.limiteRiferimento }}</td>
                     <td class="px-3 py-2">
                       <span class="px-2 py-0.5 rounded border text-[10px] font-bold uppercase"
                             [class.bg-rose-100]="row.esitoConformita === 'superamento'"
@@ -1221,7 +1221,7 @@
                         </span>
                       }
                       <span class="text-[10px] text-slate-500">
-                        Scadenza: <strong class="font-mono">{{ ca.dueDateIso || ca.scadenzaOriginale }}</strong>
+                        Scadenza: <strong class="tabular-nums">{{ ca.dueDateIso || ca.scadenzaOriginale }}</strong>
                       </span>
                     </div>
                     <div class="text-xs font-bold text-slate-900">{{ ca.title }}</div>
@@ -1240,8 +1240,8 @@
                         [class.text-slate-950]="ca.status === 'in_corso'"
                         [class.bg-emerald-600]="ca.status === 'verificata_chiusa'"
                         [class.text-white]="ca.status === 'verificata_chiusa'"
-                        [class.bg-stone-300]="ca.status === 'annullata'"
-                        [class.text-stone-700]="ca.status === 'annullata'">
+                        [class.bg-slate-200]="ca.status === 'annullata'"
+                        [class.text-slate-700]="ca.status === 'annullata'">
                     {{ ca.status.replace('_', ' ') }}
                   </span>
                 </div>
@@ -1387,7 +1387,7 @@
             <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-start justify-between gap-2 text-xs">
               <div class="space-y-0.5 min-w-0">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-mono font-bold text-slate-800">{{ m.dataIntervento || 'n.d.' }}</span>
+                  <span class="tabular-nums font-bold text-slate-800">{{ m.dataIntervento || 'n.d.' }}</span>
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold"
                         [class.bg-emerald-100]="m.esito === 'eseguita'"
                         [class.text-emerald-900]="m.esito === 'eseguita'"
@@ -1406,7 +1406,7 @@
                 <div class="text-[11px] text-slate-500">
                   Esecutore: {{ m.esecutore }}
                   @if (m.prossimaScadenza) {
-                    · Prossima scadenza: <strong class="font-mono">{{ m.prossimaScadenza }}</strong>
+                    · Prossima scadenza: <strong class="tabular-nums">{{ m.prossimaScadenza }}</strong>
                   }
                   @if (m.riferimentoVerbale) {
                     · Rif.: {{ m.riferimentoVerbale }}
@@ -1468,7 +1468,7 @@
             </div>
             <div>
               <label for="dvr-code" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Codice Revisione</label>
-              <input id="dvr-code" type="text" formControlName="revisionCode" placeholder="Rev. 00" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono" />
+              <input id="dvr-code" type="text" formControlName="revisionCode" placeholder="Rev. 00" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg tabular-nums" />
             </div>
             <div>
               <label for="dvr-stato" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Stato Revisione</label>
@@ -1527,7 +1527,7 @@
               <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-1.5 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
-                    <span class="font-mono font-bold text-slate-900 px-2 py-0.5 rounded bg-slate-100 border border-slate-300">
+                    <span class="tabular-nums font-bold text-slate-900 px-2 py-0.5 rounded bg-slate-100 border border-slate-300">
                       {{ rev.revisionCode }}
                     </span>
                     <span class="font-bold text-slate-900">{{ rev.facilityName }}</span>
@@ -1539,16 +1539,16 @@
                         [class.text-amber-900]="rev.stato === 'in_verifica'"
                         [class.bg-slate-200]="rev.stato === 'bozza'"
                         [class.text-slate-800]="rev.stato === 'bozza'"
-                        [class.bg-stone-200]="rev.stato === 'superato'"
-                        [class.text-stone-600]="rev.stato === 'superato'">
+                        [class.bg-slate-200]="rev.stato === 'superato'"
+                        [class.text-slate-600]="rev.stato === 'superato'">
                     {{ rev.stato.replace('_', ' ') }}
                   </span>
                 </div>
                 <div class="text-slate-700">{{ rev.motivoRevisione }}</div>
                 <div class="text-[11px] text-slate-500">
-                  Emesso il <strong class="font-mono">{{ rev.dataEmissione }}</strong> · Redattore: {{ rev.redattore }} · GIDI: {{ rev.approvatoreGidi || '—' }}
+                  Emesso il <strong class="tabular-nums">{{ rev.dataEmissione }}</strong> · Redattore: {{ rev.redattore }} · GIDI: {{ rev.approvatoreGidi || '—' }}
                   @if (rev.dataProssimoRiesame) {
-                    · Prossimo riesame: <strong class="font-mono">{{ rev.dataProssimoRiesame }}</strong>
+                    · Prossimo riesame: <strong class="tabular-nums">{{ rev.dataProssimoRiesame }}</strong>
                   }
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
@@ -1559,7 +1559,7 @@
                       </button>
                     }
                     @if (rev.stato !== 'superato') {
-                      <button type="button" (click)="mgmt.updateDvrRevisionStatus(rev.id, 'superato')" class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold cursor-pointer">
+                      <button type="button" (click)="mgmt.updateDvrRevisionStatus(rev.id, 'superato')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
                         Marca Superato
                       </button>
                     }
@@ -1593,7 +1593,7 @@
             <mat-icon class="text-emerald-400">table_view</mat-icon>
             <span>Esportazione Completa dello Storico Gestionale in Excel (.xlsx)</span>
           </h3>
-          <p class="text-xs text-sky-100/90 mt-1 mb-0">
+          <p class="text-xs text-brand-100/90 mt-1 mb-0">
             Genera un workbook multi-foglio (10 schede): Dashboard KPI, Clienti &amp; Strutture, Storico Sopralluoghi, Non Conformità, Azioni Correttive, Scadenze &amp; Campionamenti, Storico Analitico, Manutenzioni, Revisioni DVR e Cronologia Modifiche.
           </p>
         </div>
@@ -1656,7 +1656,7 @@
               <tbody class="divide-y divide-slate-100">
                 @for (entry of filteredAuditLog(); track entry.id) {
                   <tr class="hover:bg-slate-50">
-                    <td class="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-slate-600">{{ formatTimestamp(entry.timestamp) }}</td>
+                    <td class="px-3 py-2 tabular-nums text-[11px] whitespace-nowrap text-slate-600">{{ formatTimestamp(entry.timestamp) }}</td>
                     <td class="px-3 py-2">
                       <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
                         {{ entry.category }}

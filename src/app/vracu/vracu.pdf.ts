@@ -17,12 +17,17 @@ import {
   isUnverifiedState
 } from './vracu.logic';
 
-export function generateVracuPdf(data: VracuChecklistData): jsPDF {
+import { registerInterPdfFont } from './vracu.pdf-fonts';
+import { REPORT_DEFAULT_TEXTS, resolveReportText } from './vracu.report-text';
+
+export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4'
   });
+
+  const pdfFont = await registerInterPdfFont(doc);
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -30,7 +35,13 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   const contentWidth = pageWidth - margin * 2;
   const na = data.naMotivi || {};
 
-  const headerBgColor: [number, number, number] = [30, 41, 59]; // Slate 800
+  const brand950: [number, number, number] = [5, 30, 48];
+  const headerBgColor: [number, number, number] = [8, 47, 73];
+  const subHeaderBgColor: [number, number, number] = [12, 74, 110];
+  const accentHeaderBgColor: [number, number, number] = [7, 89, 133];
+  const groupRowBgColor: [number, number, number] = [224, 239, 254];
+  const calloutBgColor: [number, number, number] = [240, 247, 255];
+  const calloutBorderColor: [number, number, number] = [186, 224, 253];
 
   const riskAf = calculatePlantRisk('FR_AF', data.frAnswers, true);
   const riskAc = calculatePlantRisk('FR_AC', data.frAnswers, true);
@@ -48,31 +59,71 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   const riskAltri = calculatePlantRisk('FR_ALTRI', data.frAnswers, otherPresence);
 
   // --- COVER / HEADER BANNER ---
-  doc.setFillColor(15, 23, 42);
-  doc.rect(margin, 12, contentWidth, 24, 'F');
+  const reportTitle = resolveReportText(
+    data.reportTextOverrides,
+    'report',
+    'header.title',
+    REPORT_DEFAULT_TEXTS['header.title']
+  );
+  const reportSubtitle = resolveReportText(
+    data.reportTextOverrides,
+    'report',
+    'header.subtitle',
+    REPORT_DEFAULT_TEXTS['header.subtitle']
+  );
+  const reportQuadro = resolveReportText(
+    data.reportTextOverrides,
+    'report',
+    'header.quadroNormativo',
+    'Protocollo Operativo — D.Lgs. 18/2023 · D.Lgs. 19 giugno 2025 n. 102 · All. 12 LG 7 maggio 2015 · Rapporti ISTISAN 22/32'
+  );
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
+  doc.setFontSize(14);
+  const titleLines = doc.splitTextToSize(reportTitle, contentWidth - 8);
+  doc.setFont(pdfFont, 'normal');
+  doc.setFontSize(8.5);
+  const subtitleLines = doc.splitTextToSize(reportSubtitle, contentWidth - 8);
+  doc.setFontSize(7.5);
+  const quadroLines = doc.splitTextToSize(reportQuadro, contentWidth - 8);
+
+  const bannerHeight = Math.max(
+    24,
+    8 + titleLines.length * 5.6 + subtitleLines.length * 4 + quadroLines.length * 3.5 + 3
+  );
+
+  doc.setFillColor(...brand950);
+  doc.rect(margin, 12, contentWidth, bannerHeight, 'F');
+
+  let bannerY = 19;
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(14);
   doc.setTextColor(255, 255, 255);
-  doc.text('CHECK LIST DI SOPRALLUOGO — VRACU', margin + 4, 21);
+  doc.text(titleLines, margin + 4, bannerY);
+  bannerY += titleLines.length * 5.6 + 1;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(8.5);
-  doc.setTextColor(203, 213, 225);
-  doc.text('Raccolta dati per la Valutazione del Rischio per le Acque destinate al Consumo Umano e del rischio legionellosi', margin + 4, 27);
-  doc.text('Protocollo Operativo — D.Lgs. 18/2023 · D.Lgs. 19 giugno 2025 n. 102 · All. 12 LG 7 maggio 2015 · Rapporti ISTISAN 22/32', margin + 4, 32);
+  doc.setTextColor(...calloutBorderColor);
+  doc.text(subtitleLines, margin + 4, bannerY);
+  bannerY += subtitleLines.length * 4 + 0.5;
 
-  let currentY = 40;
+  doc.setFontSize(7.5);
+  doc.text(quadroLines, margin + 4, bannerY);
+
+  let currentY = 12 + bannerHeight + 4;
 
   // --- SYNOPTIC RISK BADGE STRIP ---
-  doc.setFillColor(241, 245, 249);
-  doc.roundedRect(margin, currentY, contentWidth, 14, 2, 2, 'F');
-  doc.setFont('helvetica', 'bold');
+  doc.setFillColor(...calloutBgColor);
+  doc.setDrawColor(...calloutBorderColor);
+  doc.roundedRect(margin, currentY, contentWidth, 14, 2, 2, 'FD');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...headerBgColor);
   doc.text('ESITO VALUTAZIONE RISCHIO (Allegato 12 LG 2015):', margin + 3, currentY + 5);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
+  doc.setTextColor(30, 41, 59);
   const riskBadges = [
     `AFS: ${riskAf.levelLabel} (NO: ${riskAf.noCount})`,
     `ACS: ${riskAc.levelLabel} (NO: ${riskAc.noCount})`,
@@ -109,11 +160,11 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         { content: data.general.referente || '—' }
       ],
       [
-        { content: 'GIDI (Gestore Rete Idrica Interna):', styles: { fontStyle: 'bold', fillColor: [240, 249, 255] } },
+        { content: 'GIDI (Gestore Rete Idrica Interna):', styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } },
         {
           colSpan: 3,
           content: `${data.general.gidi?.denominazioneReferente || 'Non formalizzato'} — Tel: ${data.general.gidi?.recapito || '—'} — PEC: ${data.general.gidi?.emailPec || '—'} — CF/P.IVA: ${data.general.gidi?.cfPiva || '—'} (Atto: ${data.general.gidi?.attoNomina || '—'})`,
-          styles: { fontStyle: 'bold', fillColor: [240, 249, 255] }
+          styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: brand950 }
         }
       ],
       [
@@ -156,12 +207,22 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       ]
     ],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 1.5, textColor: [30, 41, 59] },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    styles: { font: pdfFont, fontSize: 7, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
     margin: { left: margin, right: margin }
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+
+  const sez1Nota = resolveReportText(data.reportTextOverrides, 'report', 'sez1.notaGenerale', '').trim();
+  if (sez1Nota) {
+    doc.setFont(pdfFont, 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(51, 65, 85);
+    const sez1Lines = doc.splitTextToSize(`Nota integrativa Sez. 1: ${sez1Nota}`, contentWidth);
+    doc.text(sez1Lines, margin, currentY);
+    currentY += sez1Lines.length * 3.3 + 2;
+  }
 
   // --- SEZIONE 2: IDENTIFICAZIONE DELLA STRUTTURA ---
   const tipologiaLabelMap: Record<string, string> = {
@@ -191,7 +252,18 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       ],
       [
         { content: 'Riferimento / Motivazione:', styles: { fontStyle: 'bold' } },
-        { content: `${priorityInfo.riferimentoNormativo}${priorityInfo.motivazioneRegistrata ? ' — Motivazione: ' + priorityInfo.motivazioneRegistrata : ''}${priorityInfo.condizioniParticolari.length > 0 ? ' — Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : ''}`, colSpan: 3 }
+        {
+          content: (() => {
+            const resolvedMot = resolveReportText(
+              data.reportTextOverrides,
+              'report',
+              'sez2.motivazione',
+              priorityInfo.motivazioneRegistrata || ''
+            ).trim();
+            return `${priorityInfo.riferimentoNormativo}${resolvedMot ? ' — Motivazione: ' + resolvedMot : ''}${priorityInfo.condizioniParticolari.length > 0 ? ' — Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : ''}`;
+          })(),
+          colSpan: 3
+        }
       ],
       [
         { content: 'Locali sanitari in immobile non sanitario:', styles: { fontStyle: 'bold' } },
@@ -256,8 +328,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       ]
     ],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 1.5 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    styles: { font: pdfFont, fontSize: 7, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
     margin: { left: margin, right: margin }
   });
 
@@ -302,7 +374,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [[{ content: 'SEZIONE 3 · DATI IDENTIFICATIVI DEGLI IMPIANTI (rif. § 4.5 – 4.7 e cap. 5 VRACU)', colSpan: 4 }]],
     body: [
       [
-        { content: 'Impianto Acqua Fredda Sanitaria (AFS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+        { content: 'Impianto Acqua Fredda Sanitaria (AFS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } }
       ],
       [
         { content: 'Fonte approvvigionamento:', styles: { fontStyle: 'bold', cellWidth: 40 } },
@@ -317,7 +389,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         { content: formatFourStateLabel(data.coldWater.puliziaAnnuale, na['cw_puliziaAnnuale']) }
       ],
       [
-        { content: 'Impianto Acqua Calda Sanitaria (ACS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+        { content: 'Impianto Acqua Calda Sanitaria (ACS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } }
       ],
       [
         { content: 'Modalità produzione ACS:', styles: { fontStyle: 'bold' } },
@@ -340,7 +412,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         }
       ],
       [
-        { content: 'Torri evaporative / UTA / Altri:', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
+        { content: 'Torri evaporative / UTA / Altri:', colSpan: 4, styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } }
       ],
       [
         { content: 'Torri di raffreddamento:', styles: { fontStyle: 'bold' } },
@@ -362,8 +434,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       ]
     ],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 1.5 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    styles: { font: pdfFont, fontSize: 7, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
     margin: { left: margin, right: margin }
   });
 
@@ -371,12 +443,12 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.addPage();
   currentY = 16;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 5 · LISTA DI CONTROLLO DEI FATTORI DI RISCHIO (Allegato 12 LG 7 maggio 2015)', margin, currentY);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   doc.text('Tassativo: «SI» = conforme (0 pt) · «NO» = criticità (+1 pt al conteggio) · «N.A.» = non applicabile.', margin, currentY + 4);
@@ -393,7 +465,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       {
         content: `${plant.title} (${plant.factors.length} voci)`,
         colSpan: 4,
-        styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+        styles: { fillColor: groupRowBgColor, fontStyle: 'bold', textColor: headerBgColor }
       }
     ]);
 
@@ -432,8 +504,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Codice', 'Descrizione Fattore di Rischio (Allegato 12)', 'Risposta', 'Note / Motivazione tecnica']],
     body: frTableRows,
     theme: 'grid',
-    styles: { fontSize: 6.8, cellPadding: 1.4 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    styles: { font: pdfFont, fontSize: 6.8, cellPadding: 1.4, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
     margin: { left: margin, right: margin }
   });
 
@@ -446,9 +518,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   }
 
   // --- SEZIONE 6: RIEPILOGO ESITI E ATTRIBUZIONE DEL LIVELLO DI RISCHIO ---
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 6 · RIEPILOGO ESITI E ATTRIBUZIONE LIVELLO DI RISCHIO (rif. § 4.9 VRACU)', margin, currentY);
 
   currentY += 4;
@@ -498,17 +570,25 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       buildPdfRiskRow('Altri impianti idrici (FR.ALTRI — 5 voci)', riskAltri)
     ],
     theme: 'grid',
-    styles: { fontSize: 6.6, cellPadding: 1.5 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    styles: { font: pdfFont, fontSize: 6.6, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
 
-  doc.setFont('helvetica', 'italic');
+  const sez6Nota = resolveReportText(
+    data.reportTextOverrides,
+    'report',
+    'sez6.notaMetodologica',
+    'Nota tassativa Allegato 12 LG 2015: Il livello si attribuisce separatamente per impianto (distinto dalla matrice ISTISAN 22/32). In presenza di voci non verificate non è attribuibile un livello definitivo.'
+  );
+  doc.setFont(pdfFont, 'italic');
   doc.setFontSize(6.8);
   doc.setTextColor(100, 116, 139);
-  doc.text('Nota tassativa Allegato 12 LG 2015: Il livello si attribuisce separatamente per impianto (distinto dalla matrice ISTISAN 22/32). In presenza di voci non verificate non è attribuibile un livello definitivo.', margin, currentY);
+  const sez6NotaLines = doc.splitTextToSize(sez6Nota, contentWidth);
+  doc.text(sez6NotaLines, margin, currentY);
+  currentY += Math.max(0, (sez6NotaLines.length - 1) * 3.2);
 
   // --- VALUTAZIONE DEL RISCHIO RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 ---
   const istisan = calculateIstisanRisk(data);
@@ -519,9 +599,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     currentY = 16;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(9.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('VALUTAZIONE DEL RISCHIO DI SISTEMA IDRICO — RAPPORTI ISTISAN 22/32 (D.Lgs. 18/2023)', margin, currentY);
 
   currentY += 3;
@@ -564,8 +644,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       ]
     ],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 1.6 },
-    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    styles: { font: pdfFont, fontSize: 7, cellPadding: 1.6, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
     margin: { left: margin, right: margin }
   });
 
@@ -591,8 +671,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Dominio di Pericolo (ISTISAN 22/32)', 'Esito', 'Rilievi e Punti Critici Accertati']],
     body: hazardRows as RowInput[],
     theme: 'grid',
-    styles: { fontSize: 6.8, cellPadding: 1.4 },
-    headStyles: { fillColor: [71, 85, 105], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    styles: { font: pdfFont, fontSize: 6.8, cellPadding: 1.4, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: accentHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
 
@@ -600,12 +680,12 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.addPage();
   currentY = 16;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 7 · RILIEVI DI SOPRALLUOGO PER COMPONENTE (Alimentano il § 8.1 VRACU)', margin, currentY);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   doc.text('Nota: I rilievi non concorrono al conteggio dei fattori di rischio FR dell\'Allegato 12, ma definiscono lo stato di fatto.', margin, currentY + 4);
@@ -621,7 +701,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         {
           content: `${items[0].sectionTitle} (${items.length} voci)`,
           colSpan: 5,
-          styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+          styles: { fillColor: groupRowBgColor, fontStyle: 'bold', textColor: headerBgColor }
         }
       ]);
 
@@ -662,8 +742,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Cod.', 'Domanda di Rilievo (SI = conforme)', 'Metodo', 'Esito', 'Rilievo / Stato di fatto riscontrato']],
     body: sez7Rows,
     theme: 'grid',
-    styles: { fontSize: 6.5, cellPadding: 1.3 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.2 },
+    styles: { font: pdfFont, fontSize: 6.5, cellPadding: 1.3, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.2 },
     margin: { left: margin, right: margin }
   });
 
@@ -671,17 +751,17 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.addPage();
   currentY = 16;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 8 · MISURE DI CAMPO (Alimentano il § 8.1 e il cap. 6 del VRACU)', margin, currentY);
 
   currentY += 6;
 
   // 8.1 Temperature
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59);
+  doc.setTextColor(...headerBgColor);
   doc.text('8.1 · Temperature ai punti di controllo (Target: ACS ≥ 50 °C, AFS ≤ 20 °C, Accumulo ≥ 60 °C)', margin, currentY);
 
   currentY += 2;
@@ -703,8 +783,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Punto di controllo (edificio - piano - locale - terminale)', 'T ACS', 'T AFS', 'Tempo scorr.', 'Ora', 'Verifica ACS', 'Verifica AFS']],
     body: tempRows.length > 0 ? tempRows : [['Nessun rilievo di temperatura compilato', '—', '—', '—', '—', '—', '—']],
     theme: 'grid',
-    styles: { fontSize: 6.5, cellPadding: 1.2 },
-    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    styles: { font: pdfFont, fontSize: 6.5, cellPadding: 1.2, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
 
@@ -716,9 +796,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     currentY = 16;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59);
+  doc.setTextColor(...headerBgColor);
   doc.text('8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna', margin, currentY);
 
   currentY += 2;
@@ -731,8 +811,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         [{ content: 'RETE DI RICIRCOLO ACS NON PRESENTE NELL\'IMMOBILE (nessuna colonna di ritorno da monitorare)', styles: { fontStyle: 'italic', textColor: [100, 116, 139] } }]
       ],
       theme: 'grid',
-      styles: { fontSize: 7, cellPadding: 2 },
-      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      styles: { font: pdfFont, fontSize: 7, cellPadding: 2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
       margin: { left: margin, right: margin }
     });
     currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
@@ -752,14 +832,14 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       head: [['Colonna / Montante', 'T Mandata', 'T Ritorno', 'Δ Mandata-Ritorno', 'Esito rilievo ritorno']],
       body: ricRows.length > 0 ? ricRows : [['Nessuna colonna di ricircolo compilata', '—', '—', '—', '—']],
       theme: 'grid',
-      styles: { fontSize: 6.5, cellPadding: 1.2 },
-      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      styles: { font: pdfFont, fontSize: 6.5, cellPadding: 1.2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
       margin: { left: margin, right: margin }
     });
 
     currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(pdfFont, 'normal');
     doc.setFontSize(6.8);
     doc.text(`Portata ricircolo complessiva: ${data.ricircoloFooter.portataComplessiva || '—'} l/min · Pompa ricircolo: ${data.ricircoloFooter.pompaRicircolo || '—'} · Valvole bilanciamento: ${data.ricircoloFooter.valvoleBilanciamento || '—'}`, margin, currentY);
 
@@ -772,9 +852,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     currentY = 16;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59);
+  doc.setTextColor(...headerBgColor);
   doc.text('8.7 · Altre misure di campo e parametri chimico-fisici', margin, currentY);
 
   currentY += 2;
@@ -787,8 +867,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         [{ content: 'ALTRE MISURE DI CAMPO NON PRESENTI / NON APPLICABILI IN QUESTO SOPRALLUOGO', styles: { fontStyle: 'italic', textColor: [100, 116, 139] } }]
       ],
       theme: 'grid',
-      styles: { fontSize: 7, cellPadding: 2 },
-      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      styles: { font: pdfFont, fontSize: 7, cellPadding: 2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
       margin: { left: margin, right: margin }
     });
   } else {
@@ -799,8 +879,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       head: [['Grandezza / Parametro', 'Valore rilevato', 'Punto di misura e note']],
       body: altreMisureRows,
       theme: 'grid',
-      styles: { fontSize: 6.5, cellPadding: 1.2 },
-      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+      styles: { font: pdfFont, fontSize: 6.5, cellPadding: 1.2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
       margin: { left: margin, right: margin }
     });
   }
@@ -813,14 +893,14 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     currentY = 16;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59);
+  doc.setTextColor(...headerBgColor);
   doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)', margin, currentY);
 
   const samplingPlan = calculateSamplingPointsPlan(data);
   currentY += 4;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
   const dimText = samplingPlan.configurazioneIncompleta
@@ -869,8 +949,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Punto di Prelievo (Edificio - Piano - Locale - Terminale)', 'Circuito', 'Tipo Prelievo', 'T (°C)', 'Parametro Ricercato', 'Valore', 'Limite', 'Esito']],
     body: legRows.length > 0 ? legRows : [['Nessun punto di prelievo registrato', '—', '—', '—', '—', '—', '—', '—']],
     theme: 'grid',
-    styles: { fontSize: 6.2, cellPadding: 1.2 },
-    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+    styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
     margin: { left: margin, right: margin }
   });
 
@@ -882,12 +962,12 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       doc.addPage();
       currentY = 16;
     }
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(7.2);
-    doc.setTextColor(30, 41, 59);
+    doc.setTextColor(...headerBgColor);
     doc.text(`${ev.tabellaTitolo} — ${ev.fasciaLabel} [${ev.severitaEsito}]`, margin, currentY);
     currentY += 3.5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(pdfFont, 'normal');
     doc.setFontSize(6.6);
     doc.setTextColor(71, 85, 105);
     const evParts = [
@@ -921,7 +1001,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     const leadAssessment = calculateLeadAssessment(populatedLeadRows, {
       referenceDate: data.general?.dataSopralluogo
     });
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(120, 53, 15);
     doc.text(`8.8.B · Piombo (Pb) a primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`, margin, currentY);
@@ -950,19 +1030,33 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       head: [['Punto di Prelievo (Pb)', 'Circuito', 'Ristagno', 'Valore (µg/L)', 'Limite', 'Esito', 'Note & Azioni']],
       body: leadBody,
       theme: 'grid',
-      styles: { fontSize: 6.2, cellPadding: 1.2 },
-      headStyles: { fillColor: [146, 64, 14], textColor: 255, fontStyle: 'bold', fontSize: 6.6 },
+      styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: [146, 64, 14], textColor: 255, fontStyle: 'bold', fontSize: 6.6 },
       margin: { left: margin, right: margin }
     });
     currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
     if (leadAssessment.avvertenze.length > 0) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(pdfFont, 'normal');
       doc.setFontSize(6.5);
       doc.setTextColor(120, 53, 15);
       const pbWarnLines = doc.splitTextToSize(`Avvertenze Piombo: ${leadAssessment.avvertenze.join(' ')}`, contentWidth);
       doc.text(pbWarnLines, margin, currentY);
       currentY += pbWarnLines.length * 3.0 + 2;
     }
+  }
+
+  const sez88Nota = resolveReportText(data.reportTextOverrides, 'report', 'sez88.notaCampionamento', '').trim();
+  if (sez88Nota) {
+    if (currentY > pageHeight - 30) {
+      doc.addPage();
+      currentY = 16;
+    }
+    doc.setFont(pdfFont, 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(51, 65, 85);
+    const sez88Lines = doc.splitTextToSize(`Nota integrativa campionamento (Sez. 8.8): ${sez88Nota}`, contentWidth);
+    doc.text(sez88Lines, margin, currentY);
+    currentY += sez88Lines.length * 3.2 + 2;
   }
 
   // 8-ter Check-list TMV e Miscelatori
@@ -973,12 +1067,12 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     currentY = 16;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59);
+  doc.setTextColor(...headerBgColor);
   doc.text('8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori', margin, currentY);
   currentY += 4;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
   const tmvSumLines = doc.splitTextToSize(`${tmvEval.rischioTmvLabel} — ${tmvEval.correlationSummary}`, contentWidth);
@@ -1000,8 +1094,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       head: [['Cod.', 'Verifica TMV / Miscelatori', 'Esito', 'Note']],
       body: tmvRows,
       theme: 'grid',
-      styles: { fontSize: 6.2, cellPadding: 1.2 },
-      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+      styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: subHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
       margin: { left: margin, right: margin }
     });
   }
@@ -1010,9 +1104,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   doc.addPage();
   currentY = 16;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 9 · SINTESI PER COMPONENTE: STATO CORRETTO E STATO DI FATTO (§ 8.1 VRACU)', margin, currentY);
 
   currentY += 6;
@@ -1027,7 +1121,7 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       {
         content: `${comp.title} (Incide su: ${comp.fattoriFrCorrelati}) — Esito: ${esitoLabel}`,
         colSpan: 2,
-        styles: { fillColor: [226, 232, 240], fontStyle: 'bold', textColor: [15, 23, 42] }
+        styles: { fillColor: groupRowBgColor, fontStyle: 'bold', textColor: headerBgColor }
       }
     ]);
 
@@ -1036,9 +1130,15 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
       { content: comp.statoCorretto, styles: { cellWidth: 132 } }
     ]);
 
+    const resolvedStatoDiFatto = resolveReportText(
+      data.reportTextOverrides,
+      'report',
+      `sez9.statoDiFatto.${comp.id}`,
+      compState?.statoDiFatto || 'Stato di fatto non ancora compilato.'
+    );
     sez9Rows.push([
       { content: 'Stato di Fatto (Riscontrato in sito):', styles: { fontStyle: 'bold', cellWidth: 50, fillColor: [254, 242, 242] } },
-      { content: compState?.statoDiFatto || 'Stato di fatto non ancora compilato.', styles: { cellWidth: 132, fontStyle: compState?.statoDiFatto ? 'normal' : 'italic' } }
+      { content: resolvedStatoDiFatto, styles: { cellWidth: 132, fontStyle: compState?.statoDiFatto || data.reportTextOverrides?.report?.[`sez9.statoDiFatto.${comp.id}`] ? 'normal' : 'italic' } }
     ]);
   }
 
@@ -1047,8 +1147,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Componente / Sezione VRACU', 'Descrizione']],
     body: sez9Rows,
     theme: 'grid',
-    styles: { fontSize: 6.2, cellPadding: 1.4 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.4, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
 
@@ -1057,9 +1157,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   currentY = 16;
 
   const selectedActions = data.selectedCorrectiveActions || [];
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text(`PIANO D'INTERVENTO · AZIONI CORRETTIVE SELEZIONATE (${selectedActions.length})`, margin, currentY);
   currentY += 3;
 
@@ -1075,10 +1175,21 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
             act.responsabile || '—',
             act.scadenza || '—'
           ])
-        : [['—', 'Nessuna azione correttiva selezionata nella checklist delle azioni correttive.', '—', '—', '—']],
+        : [[
+            '—',
+            resolveReportText(
+              data.reportTextOverrides,
+              'report',
+              'azioni.notaVuota',
+              REPORT_DEFAULT_TEXTS['azioni.notaVuota']
+            ),
+            '—',
+            '—',
+            '—'
+          ]],
     theme: 'grid',
-    styles: { fontSize: 6.5, cellPadding: 1.5 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
+    styles: { font: pdfFont, fontSize: 6.5, cellPadding: 1.5, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     columnStyles: {
       0: { cellWidth: 22, fontStyle: 'bold' },
       2: { cellWidth: 24 },
@@ -1088,32 +1199,48 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     margin: { left: margin, right: margin }
   });
 
-  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  const azioniNota = resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaPiano', '').trim();
+  if (azioniNota && selectedActions.length > 0) {
+    doc.setFont(pdfFont, 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(51, 65, 85);
+    const azLines = doc.splitTextToSize(`Nota integrativa piano d'intervento: ${azioniNota}`, contentWidth);
+    doc.text(azLines, margin, currentY);
+    currentY += azLines.length * 3.2 + 2;
+  }
+  currentY += 2;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 10 · ANNOTAZIONI LIBERE, IMPEGNI «N.A.» E FIRME', margin, currentY);
 
   currentY += 4;
 
   // Annotazioni
+  const resolvedAnnotazioni = resolveReportText(
+    data.reportTextOverrides,
+    'report',
+    'sez10.annotazioni',
+    data.annotazioniLibere || 'Nessuna annotazione libera aggiuntiva.'
+  );
   autoTable(doc, {
     startY: currentY,
     head: [['Annotazioni libere di sopralluogo']],
-    body: [[data.annotazioniLibere || 'Nessuna annotazione libera aggiuntiva.']],
+    body: [[resolvedAnnotazioni || 'Nessuna annotazione libera aggiuntiva.']],
     theme: 'grid',
-    styles: { fontSize: 7, cellPadding: 2 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+    styles: { font: pdfFont, fontSize: 7, cellPadding: 2, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
     margin: { left: margin, right: margin }
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
 
   // Firme con Canvas Image se presente
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('Sottoscrizione del sopralluogo tecnico in sito:', margin, currentY);
 
   currentY += 3;
@@ -1122,15 +1249,16 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   const boxHeight = 35;
 
   // Box Tecnico
-  doc.setDrawColor(203, 213, 225);
-  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(...calloutBorderColor);
+  doc.setFillColor(...calloutBgColor);
   doc.roundedRect(margin, currentY, boxWidth, boxHeight, 2, 2, 'FD');
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...headerBgColor);
   doc.text('IL TECNICO INCARICATO', margin + 3, currentY + 5);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7);
+  doc.setTextColor(30, 41, 59);
   doc.text(`Nome: ${data.firme.tecnicoNome || data.general.tecnico || '—'}`, margin + 3, currentY + 10);
   doc.text(`Data: ${data.firme.tecnicoData || data.general.dataSopralluogo || '—'}`, margin + 3, currentY + 14);
 
@@ -1147,13 +1275,16 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
 
   // Box Referente
   const refX = margin + boxWidth + 6;
+  doc.setDrawColor(...calloutBorderColor);
+  doc.setFillColor(...calloutBgColor);
   doc.roundedRect(refX, currentY, boxWidth, boxHeight, 2, 2, 'FD');
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...headerBgColor);
   doc.text('IL REFERENTE IN SITO (Presa d\'atto)', refX + 3, currentY + 5);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7);
+  doc.setTextColor(30, 41, 59);
   doc.text(`Nome: ${data.firme.referenteNome || data.general.referente || '—'}`, refX + 3, currentY + 10);
   doc.text(`Data: ${data.firme.referenteData || data.general.dataSopralluogo || '—'}`, refX + 3, currentY + 14);
 
@@ -1171,9 +1302,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   currentY += boxHeight + 6;
 
   // --- SEZIONE 11: MATRICE DI CONGRUENZA ---
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(9.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(...brand950);
   doc.text('SEZIONE 11 · MATRICE DI CONGRUENZA (Verifica prima di lasciare il sito)', margin, currentY);
 
   currentY += 2;
@@ -1208,8 +1339,8 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
     head: [['Componente § 8.1', 'Voce Rilievo', 'Misura', 'Fattori FR', 'Piano Autocontrollo', 'Stato']],
     body: matrixRows,
     theme: 'grid',
-    styles: { fontSize: 6.2, cellPadding: 1.2 },
-    headStyles: { fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+    styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
+    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
     margin: { left: margin, right: margin }
   });
 
@@ -1217,9 +1348,9 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
   if (data.photos && data.photos.length > 0) {
     doc.addPage();
     let photoY = 16;
-    doc.setFillColor(30, 41, 59);
+    doc.setFillColor(...headerBgColor);
     doc.rect(margin, photoY, contentWidth, 8, 'F');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(9);
     doc.setTextColor(255, 255, 255);
     doc.text(`ALLEGATO FOTOGRAFICO DI SOPRALLUOGO (${data.photos.length} RILIEVI)`, margin + 3, photoY + 5.5);
@@ -1245,17 +1376,17 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
         doc.rect(posX, photoY, imgWidth, imgHeight);
 
         // Caption Box
-        doc.setFillColor(248, 250, 252);
+        doc.setFillColor(...calloutBgColor);
         doc.rect(posX, photoY + imgHeight, imgWidth, 10, 'F');
         doc.setDrawColor(203, 213, 225);
         doc.rect(posX, photoY + imgHeight, imgWidth, 10);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(pdfFont, 'bold');
         doc.setFontSize(6.8);
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(...brand950);
         doc.text(`Foto ${idx + 1}: ${photo.componentLabel || 'Rilievo'} (${photo.sectionRef})`, posX + 2, photoY + imgHeight + 4);
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(pdfFont, 'normal');
         doc.setFontSize(6);
         doc.setTextColor(71, 85, 105);
         const captionText = photo.caption ? photo.caption.substring(0, 55) : 'Nessuna didascalia';
@@ -1280,22 +1411,29 @@ export function generateVracuPdf(data: VracuChecklistData): jsPDF {
 
     // Header on pages > 1
     if (i > 1) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(pdfFont, 'normal');
       doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(...accentHeaderBgColor);
       doc.text(`VRACU — Check List di Sopralluogo · ${data.general.denominazione || 'Sopralluogo Tecnico'} (${data.general.dataSopralluogo || ''})`, margin, 9);
-      doc.setDrawColor(226, 232, 240);
+      doc.setDrawColor(...calloutBorderColor);
       doc.line(margin, 10.5, pageWidth - margin, 10.5);
     }
 
     // Footer on all pages
-    doc.setFont('helvetica', 'normal');
+    const resolvedFooter = resolveReportText(
+      data.reportTextOverrides,
+      'report',
+      'footer.text',
+      'Valutazione del Rischio Acque e Legionellosi — D.Lgs. 18/2023 · Rapporti ISTISAN 22/32 · Accordo 7 maggio 2015 All. 12'
+    ).replace(/\r?\n/g, ' · ');
+    doc.setFont(pdfFont, 'normal');
     doc.setFontSize(6.8);
-    doc.setTextColor(148, 163, 184);
+    doc.setTextColor(100, 116, 139);
     doc.setDrawColor(226, 232, 240);
     doc.line(margin, pageHeight - 10, pageWidth - margin, pageHeight - 10);
 
-    doc.text('Valutazione del Rischio Acque e Legionellosi — D.Lgs. 18/2023 · Rapporti ISTISAN 22/32 · Accordo 7 maggio 2015 All. 12', margin, pageHeight - 6);
+    const footerTrunc = doc.splitTextToSize(resolvedFooter, contentWidth - 26)[0] || resolvedFooter;
+    doc.text(footerTrunc, margin, pageHeight - 6);
     doc.text(`Pagina ${i} di ${totalPages}`, pageWidth - margin - 20, pageHeight - 6);
   }
 

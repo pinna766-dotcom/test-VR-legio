@@ -991,7 +991,18 @@ export interface VracuChecklistData {
   // Check-list verifica manutenzione valvole termostatiche (TMV) e miscelatori (Sez. 8-ter)
   tmvAudit?: TmvAuditData;
 
+  // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
+  reportTextOverrides?: ReportTextOverrides;
+
   lastSavedTimestamp?: string;
+}
+
+export type ReportTextScope = 'word' | 'report';
+
+export interface ReportTextOverrides {
+  word?: Record<string, string>;
+  report?: Record<string, string>;
+  updatedAt?: string;
 }
 
 export type TmvDeviceType =

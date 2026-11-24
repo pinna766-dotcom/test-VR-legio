@@ -19,12 +19,16 @@ import {
 } from 'docx';
 import { VracuChecklistData } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
+import { splitReportBulletLines } from './vracu.report-text';
 
-const COLOR_TEAL = '0F4C5C';
-const COLOR_DARK_HEADER = '0F293A';
+const DOC_FONT = 'Inter';
+const COLOR_BRAND_950 = '051E30';
+const COLOR_BRAND_900 = '082F49';
+const COLOR_BRAND_700 = '075985';
 const COLOR_TEXT = '1E293B';
 const COLOR_MUTED = '64748B';
-const COLOR_CALLOUT_BG = 'F0F9FF';
+const COLOR_CALLOUT_BG = 'F0F7FF';
+const COLOR_CALLOUT_BORDER = 'BAE0FD';
 const COLOR_ALT_ROW = 'F8FAFC';
 const COLOR_BORDER = 'CBD5E1';
 
@@ -64,15 +68,15 @@ function pHeading1(text: string): Paragraph {
     heading: HeadingLevel.HEADING_1,
     spacing: { before: 320, after: 140 },
     border: {
-      bottom: { style: BorderStyle.SINGLE, size: 8, color: COLOR_TEAL, space: 4 }
+      bottom: { style: BorderStyle.SINGLE, size: 8, color: COLOR_BRAND_700, space: 4 }
     },
     children: [
       new TextRun({
         text,
         bold: true,
         size: 30,
-        color: COLOR_TEAL,
-        font: 'Calibri'
+        color: COLOR_BRAND_900,
+        font: DOC_FONT
       })
     ]
   });
@@ -87,8 +91,8 @@ function pHeading2(text: string): Paragraph {
         text,
         bold: true,
         size: 24,
-        color: COLOR_TEAL,
-        font: 'Calibri'
+        color: COLOR_BRAND_700,
+        font: DOC_FONT
       })
     ]
   });
@@ -103,19 +107,23 @@ function pBody(text: string, options: { italic?: boolean; boldPrefix?: string; s
         bold: true,
         size: 21,
         color: COLOR_TEXT,
-        font: 'Calibri'
+        font: DOC_FONT
       })
     );
   }
-  children.push(
-    new TextRun({
-      text,
-      italics: !!options.italic,
-      size: 21,
-      color: options.italic ? COLOR_MUTED : COLOR_TEXT,
-      font: 'Calibri'
-    })
-  );
+  const lines = (text || '').split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    children.push(
+      new TextRun({
+        text: line,
+        break: idx > 0 ? 1 : undefined,
+        italics: !!options.italic,
+        size: 21,
+        color: options.italic ? COLOR_MUTED : COLOR_TEXT,
+        font: DOC_FONT
+      })
+    );
+  });
   return new Paragraph({
     spacing: { after: options.spaceAfter ?? 100, line: 276 },
     children
@@ -131,20 +139,34 @@ function pBullet(text: string): Paragraph {
         text,
         size: 21,
         color: COLOR_TEXT,
-        font: 'Calibri'
+        font: DOC_FONT
       })
     ]
   });
 }
 
 function createCalloutBox(title: string, bodyText: string): Table {
+  const lines = (bodyText || '').split(/\r?\n/);
+  const runs: TextRun[] = [
+    new TextRun({ text: `${title} `, bold: true, size: 20, color: COLOR_BRAND_900, font: DOC_FONT }),
+    ...lines.map(
+      (line, idx) =>
+        new TextRun({
+          text: line,
+          break: idx > 0 ? 1 : undefined,
+          size: 20,
+          color: COLOR_TEXT,
+          font: DOC_FONT
+        })
+    )
+  ];
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: {
-      top: { style: BorderStyle.SINGLE, size: 6, color: COLOR_TEAL },
-      bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR_TEAL },
-      left: { style: BorderStyle.SINGLE, size: 18, color: COLOR_TEAL },
-      right: { style: BorderStyle.SINGLE, size: 6, color: COLOR_TEAL }
+      top: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
+      bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
+      left: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
+      right: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER }
     },
     rows: [
       new TableRow({
@@ -155,10 +177,7 @@ function createCalloutBox(title: string, bodyText: string): Table {
             children: [
               new Paragraph({
                 spacing: { after: 40 },
-                children: [
-                  new TextRun({ text: `${title} `, bold: true, size: 20, color: COLOR_TEAL, font: 'Calibri' }),
-                  new TextRun({ text: bodyText, size: 20, color: COLOR_TEXT, font: 'Calibri' })
-                ]
+                children: runs
               })
             ]
           })
@@ -173,7 +192,7 @@ function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: n
     tableHeader: true,
     children: headers.map((h, idx) =>
       new TableCell({
-        shading: { fill: COLOR_DARK_HEADER, type: ShadingType.CLEAR, color: 'auto' },
+        shading: { fill: COLOR_BRAND_900, type: ShadingType.CLEAR, color: 'auto' },
         margins: CELL_MARGINS,
         width: colWidthsPct && colWidthsPct[idx] ? { size: colWidthsPct[idx], type: WidthType.PERCENTAGE } : undefined,
         children: [
@@ -184,7 +203,7 @@ function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: n
                 bold: true,
                 size: 19,
                 color: 'FFFFFF',
-                font: 'Calibri'
+                font: DOC_FONT
               })
             ]
           })
@@ -208,7 +227,7 @@ function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: n
                   bold: cIdx === 0 && headers.length === 2,
                   size: 19,
                   color: COLOR_TEXT,
-                  font: 'Calibri'
+                  font: DOC_FONT
                 })
               ]
             })
@@ -237,15 +256,15 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
       children: [
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: 'Tecnico incaricato', bold: true, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: 'Tecnico incaricato', bold: true, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoNominativo, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoNominativo, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoData, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoData, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
@@ -260,7 +279,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                     })
                   ]
                 })
-              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: 'Calibri' })] })
+              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: DOC_FONT })] })
           ]
         })
       ]
@@ -269,15 +288,15 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
       children: [
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: 'Responsabile della struttura / gestore', bold: true, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: 'Responsabile della struttura / gestore', bold: true, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileNominativo, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileNominativo, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileData, size: 20, font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileData, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
         }),
         new TableCell({
           margins: CELL_MARGINS,
@@ -292,7 +311,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                     })
                   ]
                 })
-              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: 'Calibri' })] })
+              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: DOC_FONT })] })
           ]
         })
       ]
@@ -308,9 +327,9 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
         children: ['Ruolo', 'Nominativo', 'Data', 'Firma'].map(
           (h) =>
             new TableCell({
-              shading: { fill: COLOR_DARK_HEADER, type: ShadingType.CLEAR, color: 'auto' },
+              shading: { fill: COLOR_BRAND_900, type: ShadingType.CLEAR, color: 'auto' },
               margins: CELL_MARGINS,
-              children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 19, color: 'FFFFFF', font: 'Calibri' })] })]
+              children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 19, color: 'FFFFFF', font: DOC_FONT })] })]
             })
         )
       }),
@@ -319,6 +338,17 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
   });
 
   const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: DOC_FONT,
+            size: 21,
+            color: COLOR_TEXT
+          }
+        }
+      }
+    },
     sections: [
       {
         properties: {
@@ -336,8 +366,8 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                     text: `VRACU  |  RELAZIONE TECNICA LEGIONELLA — ${denominazione}`,
                     bold: true,
                     size: 17,
-                    color: COLOR_TEAL,
-                    font: 'Calibri'
+                    color: COLOR_BRAND_700,
+                    font: DOC_FONT
                   })
                 ]
               })
@@ -351,14 +381,14 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 alignment: AlignmentType.CENTER,
                 children: [
                   new TextRun({
-                    text: `Relazione tecnica Legionella • ${m.codiceRevisione}  |  Pagina `,
+                    text: `${m.footerText}  |  Pagina `,
                     size: 17,
                     color: COLOR_MUTED,
-                    font: 'Calibri'
+                    font: DOC_FONT
                   }),
-                  new TextRun({ children: [PageNumber.CURRENT], size: 17, color: COLOR_MUTED, font: 'Calibri' }),
-                  new TextRun({ text: ' di ', size: 17, color: COLOR_MUTED, font: 'Calibri' }),
-                  new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 17, color: COLOR_MUTED, font: 'Calibri' })
+                  new TextRun({ children: [PageNumber.CURRENT], size: 17, color: COLOR_MUTED, font: DOC_FONT }),
+                  new TextRun({ text: ' di ', size: 17, color: COLOR_MUTED, font: DOC_FONT }),
+                  new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 17, color: COLOR_MUTED, font: DOC_FONT })
                 ]
               })
             ]
@@ -370,26 +400,26 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             spacing: { before: 200, after: 80 },
             children: [
               new TextRun({
-                text: 'VRACU / DOCUMENTO TECNICO',
+                text: m.cover.eyebrow,
                 bold: true,
                 size: 20,
-                color: COLOR_TEAL,
-                font: 'Calibri'
+                color: COLOR_BRAND_700,
+                font: DOC_FONT
               })
             ]
           }),
           new Paragraph({
             spacing: { after: 140 },
             border: {
-              bottom: { style: BorderStyle.SINGLE, size: 12, color: COLOR_TEAL, space: 6 }
+              bottom: { style: BorderStyle.SINGLE, size: 12, color: COLOR_BRAND_700, space: 6 }
             },
             children: [
               new TextRun({
-                text: 'Valutazione e gestione del rischio Legionella',
+                text: m.cover.title,
                 bold: true,
                 size: 46,
-                color: '0F172A',
-                font: 'Calibri'
+                color: COLOR_BRAND_950,
+                font: DOC_FONT
               })
             ]
           }),
@@ -397,10 +427,10 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             spacing: { before: 120, after: 40 },
             children: [
               new TextRun({
-                text: 'Relazione tecnica',
+                text: m.cover.subtitle,
                 size: 28,
                 color: COLOR_MUTED,
-                font: 'Calibri'
+                font: DOC_FONT
               })
             ]
           }),
@@ -408,11 +438,11 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             spacing: { after: 280 },
             children: [
               new TextRun({
-                text: 'Documento tecnico redatto dai rilievi di sopralluogo VRACU · struttura standard in 11 capitoli',
+                text: m.cover.tagline,
                 italics: true,
                 size: 21,
-                color: COLOR_TEAL,
-                font: 'Calibri'
+                color: COLOR_BRAND_700,
+                font: DOC_FONT
               })
             ]
           }),
@@ -424,10 +454,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
           ),
 
           new Paragraph({ text: '', spacing: { after: 220 } }),
-          createCalloutBox(
-            'Natura del documento:',
-            'Relazione tecnica di valutazione e gestione del rischio Legionella. Non costituisce, da sola, il Documento di Valutazione dei Rischi (DVR) del datore di lavoro ai sensi del D.Lgs. 81/2008.'
-          ),
+          createCalloutBox('Natura del documento:', m.cover.naturaDocumento),
 
           new Paragraph({ children: [new PageBreak()] }),
 
@@ -444,48 +471,31 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
           pBody('9. Piano di gestione e programma degli interventi', { spaceAfter: 60 }),
           pBody('10. Conclusioni', { spaceAfter: 60 }),
           pBody('11. Allegati', { spaceAfter: 180 }),
-          createCalloutBox(
-            'Nota metodologica:',
-            'I campi e le tabelle della presente relazione sono popolati dinamicamente dai dati verificati in sede di sopralluogo VRACU. Le checklist di campo supportano la raccolta dati ma non sostituiscono il giudizio tecnico del professionista incaricato.'
-          ),
+          createCalloutBox('Nota metodologica:', m.indice.notaMetodologica),
 
           new Paragraph({ children: [new PageBreak()] }),
 
           // CAPITOLO 1
           pHeading1('1. Premessa e finalità'),
           pHeading2('1.1 Premessa'),
-          pBody(
-            'La presente relazione documenta l’attività di valutazione e gestione del rischio di esposizione a Legionella associato ai sistemi e alle apparecchiature presenti nella struttura. Il documento organizza le informazioni disponibili, le osservazioni effettuate e le misure di prevenzione e controllo pertinenti, con l’obiettivo di sostenere una gestione consapevole e verificabile.'
-          ),
+          pBody(m.cap1.premessa),
           pHeading2('1.2 Scopo della valutazione'),
-          pBody(
-            'La valutazione considera le condizioni che possono favorire la presenza e la moltiplicazione di Legionella e la sua diffusione attraverso aerosol o altre modalità pertinenti ai sistemi esaminati. Le conclusioni sono riferite alle evidenze raccolte alla data indicata e alla metodologia esplicitata nel capitolo 6.'
-          ),
+          pBody(m.cap1.scopo),
           pHeading2('1.3 Campo di applicazione'),
           pBody(m.cap1.campoApplicazione),
           pHeading2('1.4 Obiettivi'),
-          pBody(
-            'Gli obiettivi sono descrivere i sistemi rilevanti, individuare pericoli ed eventi pericolosi, valutare le misure di controllo, definire priorità e azioni gestionali e indicare le condizioni che rendono necessario aggiornare la valutazione.'
-          ),
+          pBody(m.cap1.obiettivi),
           pHeading2('1.5 Destinatari e responsabilità'),
           pBody(m.cap1.destinatariResponsabilita, { spaceAfter: 160 }),
-          createCalloutBox(
-            'Distinzione dal DVR:',
-            'Questa relazione riguarda la gestione del rischio Legionella della struttura e dei suoi impianti. Il DVR previsto dal D.Lgs. 81/2008 è un documento distinto, la cui elaborazione compete al datore di lavoro e che deve valutare i rischi per la salute e sicurezza dei lavoratori, compresi quelli biologici quando pertinenti.'
-          ),
+          createCalloutBox('Distinzione dal DVR:', m.cap1.distinzioneDvr),
 
           // CAPITOLO 2
           pHeading1('2. Riferimenti normativi e documentali'),
-          pBody(
-            'I riferimenti seguenti costituiscono la base generale della valutazione. Le disposizioni applicabili sono state verificate rispetto alla specifica struttura e classificazione.'
-          ),
+          pBody(m.cap2.intro),
           pHeading2('2.1 Riferimenti normativi nazionali'),
-          pBullet('Accordo tra Governo, Regioni e Province autonome del 7 maggio 2015, “Linee guida per la prevenzione ed il controllo della legionellosi”.'),
-          pBullet('D.Lgs. 9 aprile 2008, n. 81, in particolare gli obblighi generali di valutazione dei rischi e il Titolo X relativo agli agenti biologici.'),
-          pBullet('D.Lgs. 23 febbraio 2023, n. 18, concernente la qualità delle acque destinate al consumo umano, come modificato e integrato dal D.Lgs. 19 giugno 2025, n. 102.'),
+          ...splitReportBulletLines(m.cap2.riferimentiNazionali).map((line) => pBullet(line)),
           pHeading2('2.2 Linee guida e documenti tecnici'),
-          pBullet('Istituto Superiore di Sanità, Rapporti ISTISAN 22/32, linee guida per valutazione e gestione del rischio per la sicurezza dell’acqua nei sistemi di distribuzione idrici interni.'),
-          pBullet('Disposizioni tecniche regionali e locali applicabili alla tipologia di impianto e attività.'),
+          ...splitReportBulletLines(m.cap2.lineeGuidaTecniche).map((line) => pBullet(line)),
           pHeading2('2.3 Norme tecniche applicabili'),
           pBody(m.cap2.normeTecnicheApplicabili),
           pHeading2('2.4 Documentazione esaminata'),
@@ -495,10 +505,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             [40, 25, 35]
           ),
           new Paragraph({ text: '', spacing: { after: 140 } }),
-          createCalloutBox(
-            'Applicabilità:',
-            'La valutazione per la sicurezza dell’acqua ai sensi del D.Lgs. 18/2023 (ISTISAN 22/32) e la valutazione della legionellosi hanno ambiti connessi ma non automaticamente coincidenti: i relativi adempimenti sono trattati in modo distinto e complementare.'
-          ),
+          createCalloutBox('Applicabilità:', m.cap2.applicabilita),
 
           // CAPITOLO 3
           pHeading1('3. Identificazione e descrizione della struttura'),
@@ -523,9 +530,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
 
           // CAPITOLO 4
           pHeading1('4. Descrizione degli impianti idrici e tecnologici'),
-          pBody(
-            'La descrizione seguente dettaglia origine, trattamento, produzione, accumulo, distribuzione e punti d’uso dell’acqua nonché gli impianti tecnologici pertinenti.'
-          ),
+          pBody(m.cap4.intro),
           createCalloutBox('Regola per sistemi assenti:', m.cap4.regolaSistemiAssentiNote),
           ...m.cap4.sistemi.flatMap((sys) => [
             pHeading2(sys.title),
@@ -551,7 +556,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 ['ID punto', 'Sistema / ubicazione', 'Parametro', 'Valore e unità', 'Data / ora', 'Strumento / note'],
                 m.cap5.rilieviStrumentali.map((r) => [r.idPunto, r.sistemaUbicazione, r.parametro, r.valoreUnita, r.dataOra, r.strumentoNote])
               )
-            : pBody('Nessuna misura strumentale registrata in Sezione 8 al momento della generazione.'),
+            : pBody(m.cap5.rilieviStrumentaliVuoto),
           pHeading2('5.5 Condizioni di esercizio'),
           pBody(m.cap5.condizioniEsercizio),
           pHeading2('5.6 Evidenze fotografiche'),
@@ -563,14 +568,12 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 m.cap5.criticitaRiscontrate.map((c) => [c.id, c.evidenza, c.fonte, c.rilevanza, c.approfondimento]),
                 [12, 34, 18, 18, 18]
               )
-            : pBody('Nessuna criticità bloccante o non conformità rilevata nelle sezioni 5, 7 e 8.5.'),
+            : pBody(m.cap5.criticitaVuoto),
 
           // CAPITOLO 6
           pHeading1('6. Identificazione dei pericoli e valutazione del rischio'),
           pHeading2('6.1 Inquadramento del pericolo'),
-          pBody(
-            'Legionella può moltiplicarsi in sistemi idrici in condizioni favorevoli (25–42 °C, stasi idrica, presenza di biofilm/sedimenti) e raggiungere le persone soprattutto tramite inalazione di aerosol contaminato.'
-          ),
+          pBody(m.cap6.inquadramentoPericolo),
           pHeading2('6.2 Sistemi e punti potenzialmente a rischio'),
           pBody(m.cap6.sistemiPuntiRischio),
           pHeading2('6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015 — sistema separato da ISTISAN 22/32)'),
@@ -653,17 +656,12 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
           pBody(m.cap6.criticitaPriorita),
           pHeading2('6.7 Rischio residuo e ruolo professionale'),
           pBody(m.cap6.rischioResiduo, { spaceAfter: 120 }),
-          createCalloutBox(
-            'Supporto tecnico e responsabilità professionale:',
-            `${m.cap6.istisanSummary.notaMetodologicaIstisan} L’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato e validato dal professionista incaricato sulla base dell’intero quadro delle evidenze raccolte in sito.`
-          ),
+          createCalloutBox('Supporto tecnico e responsabilità professionale:', m.cap6.supportoTecnicoNote),
 
           // CAPITOLO 7
           pHeading1('7. Indagini analitiche e monitoraggio microbiologico'),
           pHeading2('7.1 Finalità'),
-          pBody(
-            'Le indagini analitiche integrano la valutazione del rischio e verificano l’efficacia delle misure di controllo; il campionamento non sostituisce la conoscenza dell’impianto né il piano di autocontrollo.'
-          ),
+          pBody(m.cap7.finalita),
           pHeading2('7.2–7.4 Piano, punti e modalità di campionamento'),
           pBody(m.cap7.dimensionamentoCampionamento),
           m.cap7.pianoCampionamento.length > 0
@@ -671,7 +669,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 ['ID campione', 'Punto / sistema', 'Data e modalità', 'Analisi richiesta', 'Laboratorio', 'Note'],
                 m.cap7.pianoCampionamento.map((p) => [p.idCampione, p.puntoSistema, p.dataModalita, p.analisiRichiesta, p.laboratorio, p.note])
               )
-            : pBody('Nessun punto di campionamento analitico inserito nel presente verbale.'),
+            : pBody(m.cap7.pianoCampionamentoVuoto),
           pHeading2('7.5 Metodo analitico'),
           pBody(m.cap7.metodoAnalitico),
           pHeading2('7.6 Risultati'),
@@ -680,23 +678,16 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 ['ID campione', 'Parametro / metodo', 'Risultato e unità', 'Data rapporto', 'Rapporto / Esito'],
                 m.cap7.risultati.map((r) => [r.idCampione, r.parametroMetodo, r.risultatoUnita, r.dataRapporto, r.rapportoProva])
               )
-            : pBody('Nessun rapporto di prova inserito nella tabella analitica.'),
+            : pBody(m.cap7.risultatiVuoto),
           pHeading2('7.7–7.8 Interpretazione ed esito del monitoraggio'),
           pBody(m.cap7.interpretazioneEsito),
           ...(m.cap7.assenzaDatiAnalitici
-            ? [
-                createCalloutBox(
-                  'Assenza di dati analitici:',
-                  'Non sono disponibili risultati analitici riferibili al periodo della presente valutazione. L’assenza di referti non costituisce prova di assenza di Legionella.'
-                )
-              ]
+            ? [createCalloutBox('Assenza di dati analitici:', m.cap7.assenzaDatiAnaliticiNote)]
             : []),
 
           // CAPITOLO 8
           pHeading1('8. Misure di prevenzione e controllo'),
-          pBody(
-            'Le misure sono definite in rapporto ai sistemi presenti, allo Stato di Fatto rilevato in Sezione 9 e alla valutazione motivata.'
-          ),
+          pBody(m.cap8.intro),
           ...m.cap8.misure.flatMap((mis) => [
             pHeading2(mis.title),
             pBody(mis.intro, { italic: true, spaceAfter: 40 }),
@@ -712,7 +703,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
                 ['ID', 'Azione / motivazione', 'Priorità', 'Responsabile', 'Scadenza', 'Evidenza di chiusura'],
                 m.cap9.misureCorrettive.map((c) => [c.id, c.azioneMotivazione, c.priorita, c.responsabile, c.scadenza, c.evidenzaChiusura])
               )
-            : pBody('Nessuna azione correttiva selezionata nella checklist delle azioni correttive; mantenere programma ordinario.'),
+            : pBody(m.cap9.nessunaAzioneCorrettivaNote),
           pHeading2('9.2–9.4 Manutenzione, monitoraggio, frequenze'),
           createStyledTable(
             ['Attività / parametro', 'Punto / sistema', 'Frequenza e criterio', 'Responsabile', 'Registrazione'],
@@ -740,16 +731,14 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
 
           // CAPITOLO 11
           pHeading1('11. Allegati'),
-          pBody('Elenco degli allegati disponibili e richiamati nella presente relazione tecnica:'),
+          pBody(m.cap11.intro),
           createStyledTable(
             ['Lettera / ID', 'Allegato', 'Riferimento / data', 'Stato'],
             m.cap11.allegati.map((a) => [a.lettera, a.allegato, a.riferimentoData, a.stato]),
             [14, 34, 28, 24]
           ),
           pHeading2('Riferimenti consultati'),
-          pBullet('Ministero della Salute, Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015).'),
-          pBullet('Istituto Superiore di Sanità, Rapporti ISTISAN 22/32.'),
-          pBullet('D.Lgs. 23 febbraio 2023, n. 18, D.Lgs. 19 giugno 2025, n. 102 e D.Lgs. 9 aprile 2008, n. 81.')
+          ...splitReportBulletLines(m.cap11.riferimentiConsultati).map((line) => pBullet(line))
         ]
       }
     ]
