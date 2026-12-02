@@ -114,6 +114,37 @@ export class VracuManagementService {
     () => this.activeSurveyNonConformities().filter((nc) => nc.status !== 'chiusa').length
   );
 
+  constructor() {
+    if (typeof window !== 'undefined' && this.vracuService.offlineRepo.isSupported) {
+      void this.hydrateStoreFromIndexedDb();
+    }
+  }
+
+  private async hydrateStoreFromIndexedDb(): Promise<void> {
+    try {
+      await this.vracuService.offlineRepo.init();
+      const stored = await this.vracuService.offlineRepo.loadManagementStore();
+      if (stored) {
+        this.store.set(sanitizeManagementStore(stored));
+      } else {
+        const local = this.store();
+        if (
+          Object.keys(local.clientOverrides).length > 0 ||
+          Object.keys(local.facilityOverrides).length > 0 ||
+          Object.keys(local.nonConformityOverlays).length > 0 ||
+          Object.keys(local.correctiveActionOverlays).length > 0 ||
+          local.maintenanceEntries.length > 0 ||
+          local.dvrRevisions.length > 0 ||
+          local.auditLog.length > 0
+        ) {
+          await this.vracuService.offlineRepo.saveManagementStore(local);
+        }
+      }
+    } catch (err) {
+      console.warn('IndexedDB management store hydration error:', err);
+    }
+  }
+
   private loadStore(): ManagementOverlayStore {
     if (typeof window === 'undefined' || !window.localStorage) {
       return createEmptyManagementStore();
@@ -129,11 +160,18 @@ export class VracuManagementService {
 
   private persistStore(next: ManagementOverlayStore): void {
     this.store.set(next);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(MANAGEMENT_STORE_KEY, JSON.stringify(next));
-      } catch (err) {
-        console.warn('Errore salvataggio store gestionale VRACU:', err);
+    if (typeof window !== 'undefined') {
+      if (this.vracuService.offlineRepo.isSupported) {
+        void this.vracuService.offlineRepo.saveManagementStore(next).catch((err) => {
+          console.warn('Errore salvataggio IndexedDB store gestionale VRACU:', err);
+        });
+      }
+      if (window.localStorage) {
+        try {
+          window.localStorage.setItem(MANAGEMENT_STORE_KEY, JSON.stringify(next));
+        } catch (err) {
+          console.warn('Errore salvataggio store gestionale VRACU:', err);
+        }
       }
     }
   }

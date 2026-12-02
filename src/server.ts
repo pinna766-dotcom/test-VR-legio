@@ -13,7 +13,7 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '50mb' }));
 
 // In-memory + file-backed survey store for multi-device sync
 interface SurveyIndexEntry {
@@ -88,11 +88,15 @@ app.post('/api/surveys', (req, res) => {
       res.status(400).json({ success: false, error: 'Dati del sopralluogo non validi' });
       return;
     }
-    const id = body.id || `survey_${(body.general.denominazione || 'unnamed').replace(/[^a-zA-Z0-9]/g, '_')}_${body.general.dataSopralluogo || Date.now()}`;
+    const id =
+      (typeof body['surveyId'] === 'string' && body['surveyId'].trim()) ||
+      body.id ||
+      `survey_${(body.general.denominazione || 'unnamed').replace(/[^a-zA-Z0-9]/g, '_')}_${body.general.dataSopralluogo || Date.now()}`;
     const timestamp = new Date().toISOString();
     const toSave: StoredSurvey = {
       ...body,
       id,
+      surveyId: id,
       lastSavedTimestamp: timestamp
     };
     surveysStore.set(id, toSave);

@@ -131,6 +131,24 @@ import { EditableReportText } from './editable-report-text';
         </div>
       </header>
 
+      @if (vracuService.hasDeliveryBlockers()) {
+        <div class="shrink-0 bg-rose-900 border-b border-rose-700 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
+          <div class="flex items-center gap-2 min-w-0">
+            <mat-icon class="text-base! w-4! h-4! text-rose-300 shrink-0">gpp_bad</mat-icon>
+            <span class="font-semibold truncate">
+              Consegna bloccata: {{ vracuService.deliveryBlockers().length }} {{ vracuService.deliveryBlockers().length === 1 ? 'controllo incrociato bloccante' : 'controlli incrociati bloccanti' }} da risolvere prima del download Word (.docx).
+            </span>
+          </div>
+          <button
+            type="button"
+            (click)="vracuService.openDeliveryBlockModal('Word (.docx)')"
+            class="px-3 py-1 rounded-lg bg-white text-rose-900 hover:bg-rose-50 font-extrabold text-[11px] transition cursor-pointer shrink-0"
+          >
+            Vedi blocchi e risolvi
+          </button>
+        </div>
+      }
+
       <!-- Chapter Quick-Navigation Strip (hidden on print) -->
       <nav class="shrink-0 bg-brand-900/95 border-b border-brand-800 px-4 py-2 flex items-center gap-1.5 overflow-x-auto print:hidden">
         <span class="text-[11px] font-semibold text-sky-200/80 uppercase tracking-wider mr-1 shrink-0">Capitoli:</span>

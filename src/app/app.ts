@@ -18,6 +18,7 @@ import {
   CorrectiveActionCatalogItem,
   CorrectiveActionCategory,
   CorrectiveActionPriority,
+  CrossConsistencyCheckResult,
   DiagnosticIssue,
   FourState,
   IstisanRiskLevel,
@@ -25,6 +26,7 @@ import {
   PlantPresenceFourState,
   RecirculationRow,
   SampleSystemScope,
+  Section11RowCongruenceResult,
   SelectedCorrectiveAction,
   UncompiledCategory,
   UncompiledFieldItem,
@@ -33,6 +35,7 @@ import {
 import {
   classifyIstisanMatrixCell,
   evaluateSampleConformity,
+  evaluateSection11MatrixRow,
   formatControlEffectivenessLabel,
   formatFourStateLabel,
   formatLegionellaLimitLabel,
@@ -65,6 +68,7 @@ import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
 import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
+import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
 
 @Component({
   selector: 'app-root',
@@ -90,7 +94,8 @@ import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-con
     TmvChecklistSection,
     VracuManagementHub,
     NonConformitiesRegister,
-    ArchiveDeleteConfirmModal
+    ArchiveDeleteConfirmModal,
+    DeliveryBlockModal
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
@@ -501,6 +506,9 @@ export class App {
         [key]: value
       }
     }));
+    if (key === 'tecnicoFirmaDataUrl' || key === 'referenteFirmaDataUrl') {
+      this.vracuService.flushAutoSave();
+    }
   }
 
   updateDescrizioneLibera(text: string): void {
@@ -1089,52 +1097,59 @@ export class App {
     }));
   }
 
-  // Congruence status check for Section 11 row
-  getRowCongruenceStatus(row: typeof VRACU_SCHEMA.section11[0]): { status: 'OK' | 'DISCORDANZA' | 'NON_COMPILATO'; message: string } {
-    const d = this.vracuService.data();
+  // Cross-consistency filter state for Section 11
+  readonly crossConsistencyFilter = signal<'ALL' | 'BLOCCO' | 'INCOERENZA' | 'CONFORME'>('ALL');
 
-    // Check FR factors for this component
-    const anyFrNo = row.frCodes.some((code) => d.frAnswers[code]?.risposta === 'NO');
+  readonly filteredCrossConsistencyChecks = computed<CrossConsistencyCheckResult[]>(() => {
+    const all = this.vracuService.crossConsistencyReport().checks;
+    const filter = this.crossConsistencyFilter();
+    if (filter === 'ALL') return all;
+    return all.filter((c) => c.status === filter);
+  });
 
-    // Check Section 7 answers
-    const anySez7No = row.sez7Codes.some((cod) => d.sez7Answers[cod]?.risposta === 'NO');
+  setCrossConsistencyFilter(filter: 'ALL' | 'BLOCCO' | 'INCOERENZA' | 'CONFORME'): void {
+    this.crossConsistencyFilter.set(filter);
+  }
 
-    // Check Section 9 counterpart
-    const matchingSez9 = VRACU_SCHEMA.section9.find((c) =>
-      row.frCodes.some((fc) => c.frCodes.includes(fc))
+  navigateToCrossCheck(check: CrossConsistencyCheckResult): void {
+    this.vracuService.dismissDeliveryBlockModal();
+    this.vracuService.isWordPreviewModalOpen.set(false);
+    this.vracuService.isReportPreviewModalOpen.set(false);
+    this.setAppViewMode('survey');
+    this.navigateToIssue({
+      severity: check.blocking ? 'ERROR' : 'WARNING',
+      section: check.sectionsInvolved,
+      sectionId: check.sectionId,
+      targetId: check.targetId,
+      code: check.code,
+      message: check.message
+    });
+  }
+
+  openSection11FromBlockModal(): void {
+    this.vracuService.dismissDeliveryBlockModal();
+    this.vracuService.isWordPreviewModalOpen.set(false);
+    this.vracuService.isReportPreviewModalOpen.set(false);
+    this.setAppViewMode('survey');
+    this.activeStep.set(this.getStepForSection('sec-11'));
+    this.vracuService.setSectionCollapsed('sec-11', false);
+    this.vracuService.activeSection.set('sec-11');
+    setTimeout(() => {
+      const el = document.getElementById('sec-11');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 100);
+  }
+
+  // Congruence status check for Section 11 row (structural + automatic cross-consistency checks)
+  getRowCongruenceStatus(row: typeof VRACU_SCHEMA.section11[0]): Section11RowCongruenceResult {
+    return evaluateSection11MatrixRow(
+      this.vracuService.data(),
+      row,
+      this.vracuService.alertThresholds(),
+      this.vracuService.crossConsistencyReport()
     );
-    const sez9State = matchingSez9 ? d.sez9Components[matchingSez9.id] : null;
-
-    if (anyFrNo && (!sez9State?.statoDiFatto || sez9State.statoDiFatto.trim().length < 5)) {
-      return {
-        status: 'DISCORDANZA',
-        message: 'Fattore FR critico a «NO» senza dettagliata descrizione nello Stato di Fatto in Sez. 9.'
-      };
-    }
-
-    if (anyFrNo && !anySez7No && row.sez7Codes.length > 0) {
-      // Possible inconsistency between FR and Inspection
-      return {
-        status: 'DISCORDANZA',
-        message: 'FR segnato a «NO» ma voci di rilievo correlate marcate come conformi in Sez. 7.'
-      };
-    }
-
-    // Check if answered (excluding NON_VERIFICATO / blank states)
-    const anySez7Answered = row.sez7Codes.some((cod) => !isUnverifiedState(d.sez7Answers[cod]?.risposta));
-    const anyFrAnswered = row.frCodes.some((code) => !isUnverifiedState(d.frAnswers[code]?.risposta));
-
-    if (!anySez7Answered && !anyFrAnswered) {
-      return {
-        status: 'NON_COMPILATO',
-        message: 'Dati di rilievo e fattori FR non ancora verificati.'
-      };
-    }
-
-    return {
-      status: 'OK',
-      message: 'Coerenza tra rilievi di campo, misure e fattori di rischio.'
-    };
   }
 
   printReport(): void {
@@ -1437,6 +1452,12 @@ export class App {
     }
     if (sectionId === 'sec-azioni') {
       return (d.selectedCorrectiveActions?.length ?? 0) > 0 ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-11') {
+      const report = this.vracuService.crossConsistencyReport();
+      if (report.blockingCount > 0) return 'error';
+      if (report.warningCount > 0) return 'in_progress';
+      return 'complete';
     }
     if (sectionId === 'sec-diag') {
       return this.vracuService.errorCount() === 0 ? 'complete' : 'error';

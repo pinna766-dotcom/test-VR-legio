@@ -2,6 +2,8 @@ import {
   AlertThresholdsPreferences,
   ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
+  CrossConsistencyCheckResult,
+  CrossConsistencyReport,
   DiagnosticIssue,
   DisinfectionKinetics,
   FourState,
@@ -29,7 +31,9 @@ import {
   SamplingPointStatus,
   SamplingQuickSummaryItem,
   SamplingRegime,
+  Section11RowCongruenceResult,
   SelectedCorrectiveAction,
+  Sez11MatrixRowDef,
   StructureIdentification,
   ThreeStageRiskNode,
   TmvAuditData,
@@ -2039,6 +2043,799 @@ export function syncPlantPresence(
   return updated;
 }
 
+function parseMeasuredTemperature(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(',', '.').replace(/°\s*c$/i, '').trim();
+  if (!cleaned) return null;
+  const match = cleaned.match(/^-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const val = Number.parseFloat(match[0]);
+  return Number.isFinite(val) ? val : null;
+}
+
+/**
+ * Motore automatico di coerenza incrociata pre-consegna (Sezione 11 — Matrice di Congruenza & Diagnostica).
+ * Verifica in modo deterministico e trasparente le contraddizioni tra:
+ * - Classificazione Allegato VIII (Classe A–D) e designazione referente GIDI (blocco consegna in Classe A)
+ * - Misure strumentali di temperatura (Sez. 8.1, 8.6, 8.7) e risposte FR / Sez. 7 (FR.AC.3, FR.AC.6, FR.AC.7, FR.AF.5, B5, B6, B8)
+ * - Rami morti / linee a limitato utilizzo censiti in Sez. 8.5 e risposte FR (FR.AC.3, FR.AF.2, FR.AC.4, FR.AF.3)
+ * - Presenza impianti dichiarata in Sez. 3 e coerenza con Sez. 5 FR (Torri / UTA)
+ * - Contesto sanitario / reparti critici vs Tabella LG 2015 applicata e coerenza campionamenti / piano d'intervento
+ *
+ * Non altera in alcun modo le formule dell'Allegato 12 LG 2015, la matrice ISTISAN 22/32 o le Tabelle 6/7/8/11.
+ */
+export function evaluateCrossConsistencyChecks(
+  data: VracuChecklistData,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
+): CrossConsistencyReport {
+  const t = sanitizeAlertThresholds(thresholds);
+  const checks: CrossConsistencyCheckResult[] = [];
+
+  const normClass = normalizePriorityClass(data.structure?.classePriorita);
+  const gidiName = (data.general?.gidi?.denominazioneReferente || '').trim();
+  const isClassAD =
+    normClass === 'CLASSE_A' ||
+    normClass === 'CLASSE_B' ||
+    normClass === 'CLASSE_C' ||
+    normClass === 'CLASSE_D';
+
+  // 1. Governance / GIDI vs Classe Prioritaria (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
+  if (normClass === 'CLASSE_A') {
+    if (!gidiName) {
+      checks.push({
+        id: 'cross-classe-a-gidi',
+        code: 'GIDI-PRIORITARIO',
+        title: 'Struttura in Classe A senza referente GIDI (Blocco consegna)',
+        category: 'Governance / GIDI',
+        status: 'BLOCCO',
+        blocking: true,
+        message:
+          'BLOCCO CONSEGNA — Struttura in Classe A (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025): manca l’identificazione del referente GIDI in Sezione 1. Compilare il nominativo del GIDI prima della consegna del documento.',
+        hint: 'Apri la Sezione 1 e inserisci nominativo, ruolo e recapito del Gestore della Distribuzione Idrica Interna (GIDI).',
+        sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
+        matrixComponents: ['Gestione e documentazione'],
+        sectionId: 'sec-1',
+        targetId: 'sec-1-gidi'
+      });
+    } else {
+      checks.push({
+        id: 'cross-classe-a-gidi',
+        code: 'GIDI-PRIORITARIO',
+        title: 'Referente GIDI identificato per struttura in Classe A',
+        category: 'Governance / GIDI',
+        status: 'CONFORME',
+        blocking: false,
+        message: `Struttura in Classe A coerente: referente GIDI registrato (${gidiName}).`,
+        sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
+        matrixComponents: ['Gestione e documentazione'],
+        sectionId: 'sec-1',
+        targetId: 'sec-1-gidi'
+      });
+    }
+  } else if (isClassAD) {
+    if (!gidiName) {
+      checks.push({
+        id: 'cross-classe-ad-gidi',
+        code: 'GIDI-PRIORITARIO',
+        title: `Struttura in ${normClass.replace('CLASSE_', 'Classe ')} senza referente GIDI`,
+        category: 'Governance / GIDI',
+        status: 'INCOERENZA',
+        blocking: false,
+        message: `Struttura in ${normClass.replace('CLASSE_', 'Classe ')} (Allegato VIII): l'identificazione del GIDI è prevista per tutte le classi A, B, C e D, ma il nominativo GIDI in Sezione 1 non risulta compilato.`,
+        hint: 'Compilare l’identificazione e il ruolo formale del Gestore della Distribuzione Idrica Interna (GIDI) in Sezione 1.',
+        sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
+        matrixComponents: ['Gestione e documentazione'],
+        sectionId: 'sec-1',
+        targetId: 'sec-1-gidi'
+      });
+    } else {
+      checks.push({
+        id: 'cross-classe-ad-gidi',
+        code: 'GIDI-PRIORITARIO',
+        title: `Referente GIDI identificato per ${normClass.replace('CLASSE_', 'Classe ')}`,
+        category: 'Governance / GIDI',
+        status: 'CONFORME',
+        blocking: false,
+        message: `Referente GIDI registrato (${gidiName}) per struttura in ${normClass.replace('CLASSE_', 'Classe ')}.`,
+        sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
+        matrixComponents: ['Gestione e documentazione'],
+        sectionId: 'sec-1',
+        targetId: 'sec-1-gidi'
+      });
+    }
+  } else {
+    checks.push({
+      id: 'cross-classe-a-gidi',
+      code: 'GIDI-PRIORITARIO',
+      title: 'Coerenza Classe Prioritaria Allegato VIII ↔ Referente GIDI',
+      category: 'Governance / GIDI',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'Nessuna classe prioritaria A–D selezionata in Sezione 2.',
+      sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-2',
+      targetId: 'field-structure-priorita'
+    });
+  }
+
+  // Raccolta misure strumentali reali di temperatura (Sez. 8.1 erogazione ACS/AFS, Sez. 8.6 ritorno ricircolo, Sez. 8.7 fondo accumulo)
+  const acsLow81: string[] = [];
+  const afsHigh81: string[] = [];
+  let hasAnyAcs81 = false;
+  let hasAnyAfs81 = false;
+
+  for (const row of data.temperatureRows || []) {
+    const label = (row.puntoControllo || '').trim() || 'Punto Sez. 8.1';
+    const valAcs = parseMeasuredTemperature(row.tempAcs);
+    if (valAcs !== null) {
+      hasAnyAcs81 = true;
+      if (valAcs < 50) {
+        acsLow81.push(`${label}: ${valAcs.toFixed(1).replace(/\.0$/, '')} °C`);
+      }
+    }
+    const valAfs = parseMeasuredTemperature(row.tempAfs);
+    if (valAfs !== null) {
+      hasAnyAfs81 = true;
+      if (valAfs > 20) {
+        afsHigh81.push(`${label}: ${valAfs.toFixed(1).replace(/\.0$/, '')} °C`);
+      }
+    }
+  }
+
+  const acsLow86: string[] = [];
+  let hasAnyAcs86 = false;
+  if (!data.ricircoloNonPresente) {
+    for (const row of data.ricircoloRows || []) {
+      const label = (row.colonnaMontante || '').trim() || 'Colonna Sez. 8.6';
+      const valRit = parseMeasuredTemperature(row.tempRitorno);
+      if (valRit !== null) {
+        hasAnyAcs86 = true;
+        if (valRit < 50) {
+          acsLow86.push(`${label} (ritorno): ${valRit.toFixed(1).replace(/\.0$/, '')} °C`);
+        }
+      }
+    }
+  }
+
+  const allAcsLowPoints = [...acsLow81, ...acsLow86];
+  const hasAnyAcsTemp = hasAnyAcs81 || hasAnyAcs86;
+  const frAc3 = data.frAnswers?.['FR.AC.3']?.risposta;
+  const frAc6 = data.frAnswers?.['FR.AC.6']?.risposta;
+  const frAc7 = data.frAnswers?.['FR.AC.7']?.risposta;
+  const frAf5 = data.frAnswers?.['FR.AF.5']?.risposta;
+
+  // 2. Temperatura ACS < 50 °C vs FR.AC.3 = "SI" (segnalazione incoerenza termica / assenza rami morti ACS)
+  if (allAcsLowPoints.length > 0 && frAc3 === 'SI') {
+    checks.push({
+      id: 'cross-acs-frac3',
+      code: 'COERENZA-ACS-FRAC3',
+      title: 'Temperatura ACS < 50 °C con FR.AC.3 = «SÌ» (incoerenza)',
+      category: 'Temperature / FR',
+      status: 'INCOERENZA',
+      blocking: false,
+      message: `Incoerenza rilevata: risultano temperature ACS < 50 °C (${allAcsLowPoints.join('; ')}) mentre FR.AC.3 ("Assenza di rami morti ACS", criterio ISTISAN 22/32 per prevenire zone < 50 °C) è impostato su «SÌ». Verificare la presenza di tratti stagnanti/rami morti e l'allineamento con FR.AC.6.`,
+      hint: 'Controllare i tratti con T ACS < 50 °C, verificare se FR.AC.3 debba essere rivalutato in Sezione 5 e accertarsi che FR.AC.6 rifletta il rilievo termico.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)',
+      matrixComponents: ['Temperature', 'Rami morti e linee a limitato utilizzo', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.3'
+    });
+  } else if (hasAnyAcsTemp && !isUnverifiedState(frAc3)) {
+    checks.push({
+      id: 'cross-acs-frac3',
+      code: 'COERENZA-ACS-FRAC3',
+      title: 'Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.3',
+      category: 'Temperature / FR',
+      status: 'CONFORME',
+      blocking: false,
+      message:
+        allAcsLowPoints.length === 0
+          ? 'Tutte le temperature ACS misurate risultano ≥ 50 °C, coerenti con FR.AC.3.'
+          : `Temperature ACS < 50 °C coerenti con la segnalazione FR.AC.3 = «${frAc3}».`,
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)',
+      matrixComponents: ['Temperature', 'Rami morti e linee a limitato utilizzo'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.3'
+    });
+  } else {
+    checks.push({
+      id: 'cross-acs-frac3',
+      code: 'COERENZA-ACS-FRAC3',
+      title: 'Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.3',
+      category: 'Temperature / FR',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'In attesa di misure di temperatura ACS (Sez. 8.1/8.6) e risposta FR.AC.3 in Sez. 5.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)',
+      matrixComponents: ['Temperature', 'Rami morti e linee a limitato utilizzo'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-temperature'
+    });
+  }
+
+  // 3. Temperatura ACS < 50 °C vs FR.AC.6 = "SI" (contraddizione diretta su erogazione ACS > 50 °C -> BLOCCO)
+  if (allAcsLowPoints.length > 0 && frAc6 === 'SI') {
+    checks.push({
+      id: 'cross-acs-frac6',
+      code: 'COERENZA-ACS-FRAC6',
+      title: 'Temperatura ACS < 50 °C in contraddizione con FR.AC.6 = «SÌ»',
+      category: 'Temperature / FR',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — Contraddizione diretta: in Sez. 8.1/8.6 sono rilevate temperature ACS < 50 °C (${allAcsLowPoints.join('; ')}), ma FR.AC.6 ("tutte le temperature d'erogazione ACS > 50 °C") è dichiarato «SÌ».`,
+      hint: 'Aggiornare FR.AC.6 a «NO» in Sezione 5 con relativa nota tecnica oppure verificare la correttezza delle temperature inserite in Sezione 8.1 / 8.6.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.6'
+    });
+  } else if (hasAnyAcsTemp && !isUnverifiedState(frAc6)) {
+    checks.push({
+      id: 'cross-acs-frac6',
+      code: 'COERENZA-ACS-FRAC6',
+      title: 'Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.6',
+      category: 'Temperature / FR',
+      status: 'CONFORME',
+      blocking: false,
+      message:
+        allAcsLowPoints.length === 0
+          ? 'Tutte le temperature ACS rilevate sono ≥ 50 °C, coerenti con FR.AC.6.'
+          : `Temperature ACS < 50 °C correttamente riflesse in FR.AC.6 = «${frAc6}».`,
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.6'
+    });
+  } else {
+    checks.push({
+      id: 'cross-acs-frac6',
+      code: 'COERENZA-ACS-FRAC6',
+      title: 'Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.6',
+      category: 'Temperature / FR',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'In attesa di misure ACS in Sez. 8.1/8.6 e risposta FR.AC.6 in Sez. 5.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.6'
+    });
+  }
+
+  // 4. Temperatura ACS < 50 °C vs Sez. 7 B6 / B8 = "SI"
+  const b6Ans = data.sez7Answers?.['B6']?.risposta;
+  const b8Ans = data.sez7Answers?.['B8']?.risposta;
+  const b6Mismatch = acsLow81.length > 0 && b6Ans === 'SI';
+  const b8Mismatch = acsLow86.length > 0 && b8Ans === 'SI';
+  if (b6Mismatch || b8Mismatch) {
+    const parts: string[] = [];
+    if (b6Mismatch) parts.push(`Sez. 8.1 (${acsLow81.join(', ')}) vs B6 = «SÌ»`);
+    if (b8Mismatch) parts.push(`Sez. 8.6 (${acsLow86.join(', ')}) vs B8 = «SÌ»`);
+    checks.push({
+      id: 'cross-acs-sez7',
+      code: 'COERENZA-ACS-SEZ7',
+      title: 'Temperature ACS < 50 °C in contraddizione con Sez. 7 (B6 / B8 = «SÌ»)',
+      category: 'Temperature / FR',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — Discordanza tra misure strumentali ACS < 50 °C e check-list ispettiva Sez. 7: ${parts.join(' · ')}.`,
+      hint: 'Impostare B6 e/o B8 a «NO» in Sezione 7 indicando i punti fuori soglia nel campo Rilievo / Stato di fatto.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-7',
+      targetId: b6Mismatch ? 'sez7-B6' : 'sez7-B8'
+    });
+  } else if (hasAnyAcsTemp && (!isUnverifiedState(b6Ans) || !isUnverifiedState(b8Ans))) {
+    checks.push({
+      id: 'cross-acs-sez7',
+      code: 'COERENZA-ACS-SEZ7',
+      title: 'Coerenza misure ACS (8.1/8.6) ↔ Rilievi Sez. 7 (B6 / B8)',
+      category: 'Temperature / FR',
+      status: 'CONFORME',
+      blocking: false,
+      message: 'Rilievi ispettivi B6/B8 coerenti con le temperature ACS registrate in Sez. 8.1 e 8.6.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-7',
+      targetId: 'sez7-B6'
+    });
+  } else {
+    checks.push({
+      id: 'cross-acs-sez7',
+      code: 'COERENZA-ACS-SEZ7',
+      title: 'Coerenza misure ACS (8.1/8.6) ↔ Rilievi Sez. 7 (B6 / B8)',
+      category: 'Temperature / FR',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'In attesa di misure ACS in Sez. 8.1/8.6 e compilazione di B6/B8 in Sez. 7.',
+      sectionsInvolved: 'Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)',
+      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionId: 'sec-7',
+      targetId: 'sez7-B6'
+    });
+  }
+
+  // 5. Temperatura AFS > 20 °C vs FR.AF.5 = "SI"
+  if (afsHigh81.length > 0 && frAf5 === 'SI') {
+    checks.push({
+      id: 'cross-afs-fraf5',
+      code: 'COERENZA-AFS-FRAF5',
+      title: 'Temperatura AFS > 20 °C in contraddizione con FR.AF.5 = «SÌ»',
+      category: 'Temperature / FR',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — In Sez. 8.1 risultano temperature AFS > 20 °C (${afsHigh81.join('; ')}), ma FR.AF.5 ("tutte le temperature d'erogazione AFS < 20 °C") è impostato su «SÌ».`,
+      hint: 'Impostare FR.AF.5 a «NO» in Sezione 5 motivando i punti AFS oltre 20 °C, oppure correggere la misura in Sez. 8.1.',
+      sectionsInvolved: 'Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)',
+      matrixComponents: ['Temperature'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AF.5'
+    });
+  } else if (hasAnyAfs81 && !isUnverifiedState(frAf5)) {
+    checks.push({
+      id: 'cross-afs-fraf5',
+      code: 'COERENZA-AFS-FRAF5',
+      title: 'Coerenza temperatura AFS (> 20 °C) ↔ FR.AF.5',
+      category: 'Temperature / FR',
+      status: 'CONFORME',
+      blocking: false,
+      message:
+        afsHigh81.length === 0
+          ? 'Tutte le temperature AFS rilevate risultano ≤ 20 °C, coerenti con FR.AF.5.'
+          : `Temperature AFS > 20 °C correttamente riflesse in FR.AF.5 = «${frAf5}».`,
+      sectionsInvolved: 'Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)',
+      matrixComponents: ['Temperature'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AF.5'
+    });
+  } else {
+    checks.push({
+      id: 'cross-afs-fraf5',
+      code: 'COERENZA-AFS-FRAF5',
+      title: 'Coerenza temperatura AFS (> 20 °C) ↔ FR.AF.5',
+      category: 'Temperature / FR',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'In attesa di misure AFS in Sez. 8.1 e risposta FR.AF.5 in Sez. 5.',
+      sectionsInvolved: 'Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)',
+      matrixComponents: ['Temperature'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AF.5'
+    });
+  }
+
+  // 6. Temperatura fondo accumulo ACS < 60 °C (Sez. 8.7) vs FR.AC.7 = "SI" / B5 = "SI"
+  const accumuloRow = !data.altreMisureNonPresente
+    ? (data.altreMisureRows || []).find((r) => {
+        const g = (r.grandezza || '').toLowerCase();
+        return g.includes('fondo dell') && g.includes('accumulo');
+      })
+    : undefined;
+  const accumuloVal = parseMeasuredTemperature(accumuloRow?.valoreRilevato);
+  const b5Ans = data.sez7Answers?.['B5']?.risposta;
+
+  if (accumuloVal !== null && accumuloVal < 60 && (frAc7 === 'SI' || b5Ans === 'SI')) {
+    const conflicts: string[] = [];
+    if (frAc7 === 'SI') conflicts.push('FR.AC.7 = «SÌ»');
+    if (b5Ans === 'SI') conflicts.push('Sez. 7 B5 = «SÌ»');
+    checks.push({
+      id: 'cross-accumulo-frac7',
+      code: 'COERENZA-ACCUMULO-FRAC7',
+      title: 'Temperatura fondo accumulo ACS < 60 °C vs FR.AC.7 / B5 = «SÌ»',
+      category: 'Temperature / FR',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — In Sez. 8.7 la temperatura al fondo dell’accumulo ACS è ${accumuloVal.toFixed(1).replace(/\.0$/, '')} °C (< 60 °C), in contraddizione con ${conflicts.join(' e ')}.`,
+      hint: 'Allineare FR.AC.7 (Sez. 5) e B5 (Sez. 7) a «NO» con motivazione tecnica o verificare il dato in Sezione 8.7.',
+      sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
+      matrixComponents: ['Accumuli ACS', 'Temperature'],
+      sectionId: frAc7 === 'SI' ? 'sec-5' : 'sec-7',
+      targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5'
+    });
+  } else if (accumuloVal !== null && (!isUnverifiedState(frAc7) || !isUnverifiedState(b5Ans))) {
+    checks.push({
+      id: 'cross-accumulo-frac7',
+      code: 'COERENZA-ACCUMULO-FRAC7',
+      title: 'Coerenza fondo accumulo ACS (≥ 60 °C) ↔ FR.AC.7 / B5',
+      category: 'Temperature / FR',
+      status: 'CONFORME',
+      blocking: false,
+      message: `Temperatura fondo accumulo (${accumuloVal.toFixed(1).replace(/\.0$/, '')} °C) coerente con FR.AC.7 e B5.`,
+      sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
+      matrixComponents: ['Accumuli ACS', 'Temperature'],
+      sectionId: 'sec-5',
+      targetId: 'fr-FR.AC.7'
+    });
+  } else {
+    checks.push({
+      id: 'cross-accumulo-frac7',
+      code: 'COERENZA-ACCUMULO-FRAC7',
+      title: 'Coerenza fondo accumulo ACS (≥ 60 °C) ↔ FR.AC.7 / B5',
+      category: 'Temperature / FR',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'Nessuna temperatura di fondo accumulo registrata in Sezione 8.7.',
+      sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
+      matrixComponents: ['Accumuli ACS', 'Temperature'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-altre'
+    });
+  }
+
+  // 7. Rami morti / linee a limitato utilizzo censiti in Sez. 8.5 vs FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3 = "SI"
+  const populatedDeadRows = (data.ramiMortiRows || []).filter((r) => Boolean(r.condizione));
+  const deadLegConflicts: { code: string; detail: string; targetId: string }[] = [];
+  const hasAcsDead = populatedDeadRows.some((r) => r.condizione === 'ramo_morto' && r.linea === 'ACS');
+  const hasAfsDead = populatedDeadRows.some((r) => r.condizione === 'ramo_morto' && r.linea === 'AFS');
+  const hasAcsLimited = populatedDeadRows.some(
+    (r) => (r.condizione === 'limitato_utilizzo' || r.condizione === 'linea_stagionale') && r.linea === 'ACS'
+  );
+  const hasAfsLimited = populatedDeadRows.some(
+    (r) => (r.condizione === 'limitato_utilizzo' || r.condizione === 'linea_stagionale') && r.linea === 'AFS'
+  );
+
+  if (hasAcsDead && frAc3 === 'SI') {
+    deadLegConflicts.push({ code: 'FR.AC.3', detail: 'ramo morto ACS censito in Sez. 8.5 con FR.AC.3 = «SÌ»', targetId: 'fr-FR.AC.3' });
+  }
+  if (hasAfsDead && data.frAnswers?.['FR.AF.2']?.risposta === 'SI') {
+    deadLegConflicts.push({ code: 'FR.AF.2', detail: 'ramo morto AFS censito in Sez. 8.5 con FR.AF.2 = «SÌ»', targetId: 'fr-FR.AF.2' });
+  }
+  if (hasAcsLimited && data.frAnswers?.['FR.AC.4']?.risposta === 'SI') {
+    deadLegConflicts.push({ code: 'FR.AC.4', detail: 'linea ACS a limitato utilizzo in Sez. 8.5 con FR.AC.4 = «SÌ»', targetId: 'fr-FR.AC.4' });
+  }
+  if (hasAfsLimited && data.frAnswers?.['FR.AF.3']?.risposta === 'SI') {
+    deadLegConflicts.push({ code: 'FR.AF.3', detail: 'linea AFS a limitato utilizzo in Sez. 8.5 con FR.AF.3 = «SÌ»', targetId: 'fr-FR.AF.3' });
+  }
+
+  if (deadLegConflicts.length > 0) {
+    checks.push({
+      id: 'cross-rami-morti-fr',
+      code: 'COERENZA-RAMI-MORTI',
+      title: 'Rami morti / linee stagnanti in Sez. 8.5 vs fattori FR = «SÌ»',
+      category: 'Rami Morti / Reti',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — Contraddizione tra censimento Sez. 8.5 e Sezione 5: ${deadLegConflicts.map((c) => c.detail).join('; ')}.`,
+      hint: 'Impostare a «NO» i fattori FR interessati in Sezione 5 (es. FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3) oppure aggiornare il censimento in Sezione 8.5.',
+      sectionsInvolved: 'Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)',
+      matrixComponents: ['Rami morti e linee a limitato utilizzo', 'Flussaggi'],
+      sectionId: 'sec-5',
+      targetId: deadLegConflicts[0].targetId
+    });
+  } else if (populatedDeadRows.length > 0) {
+    checks.push({
+      id: 'cross-rami-morti-fr',
+      code: 'COERENZA-RAMI-MORTI',
+      title: 'Coerenza rami morti / limitato utilizzo (Sez. 8.5) ↔ Sez. 5 FR',
+      category: 'Rami Morti / Reti',
+      status: 'CONFORME',
+      blocking: false,
+      message: `${populatedDeadRows.length} tratto/i censito/i in Sez. 8.5 coerente/i con i fattori FR in Sezione 5.`,
+      sectionsInvolved: 'Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)',
+      matrixComponents: ['Rami morti e linee a limitato utilizzo', 'Flussaggi'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-ramimorti'
+    });
+  } else {
+    checks.push({
+      id: 'cross-rami-morti-fr',
+      code: 'COERENZA-RAMI-MORTI',
+      title: 'Coerenza rami morti / limitato utilizzo (Sez. 8.5) ↔ Sez. 5 FR',
+      category: 'Rami Morti / Reti',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'Nessun ramo morto o linea a limitato utilizzo censito in Sezione 8.5.',
+      sectionsInvolved: 'Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)',
+      matrixComponents: ['Rami morti e linee a limitato utilizzo'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-ramimorti'
+    });
+  }
+
+  // 8. Coerenza presenza impianti Sez. 3 (Torri evaporative / Impianti aeraulici UTA) vs Sez. 5 FR
+  const plantPresenceConflicts: { detail: string; targetId: string; comp: string }[] = [];
+  if (data.coolingTowers?.presente === 'NO' || data.coolingTowers?.presente === 'NA') {
+    const activeTc = ['FR.TC.1', 'FR.TC.2', 'FR.TC.3'].filter((c) => {
+      const r = data.frAnswers?.[c]?.risposta;
+      return r === 'SI' || r === 'NO';
+    });
+    if (activeTc.length > 0) {
+      plantPresenceConflicts.push({
+        detail: `Torri evaporative dichiarate "${data.coolingTowers.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeTc.join(', ')} risultano compilati come SÌ/NO`,
+        targetId: `fr-${activeTc[0]}`,
+        comp: 'Torri evaporative'
+      });
+    }
+  }
+  if (data.aeraulic?.presente === 'NO' || data.aeraulic?.presente === 'NA') {
+    const activeIa = ['FR.IA.1', 'FR.IA.2'].filter((c) => {
+      const r = data.frAnswers?.[c]?.risposta;
+      return r === 'SI' || r === 'NO';
+    });
+    if (activeIa.length > 0) {
+      plantPresenceConflicts.push({
+        detail: `Impianti aeraulici (UTA) dichiarati "${data.aeraulic.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeIa.join(', ')} risultano compilati come SÌ/NO`,
+        targetId: `fr-${activeIa[0]}`,
+        comp: 'UTA e umidificazione'
+      });
+    }
+  }
+
+  if (plantPresenceConflicts.length > 0) {
+    checks.push({
+      id: 'cross-impianti-assenti-fr',
+      code: 'COERENZA-IMPIANTI-ASSENTI',
+      title: 'Impianti assenti/N.A. in Sez. 3 con fattori FR attivi in Sez. 5',
+      category: 'Impianti / Presenza',
+      status: 'BLOCCO',
+      blocking: true,
+      message: `BLOCCO CONSEGNA — ${plantPresenceConflicts.map((p) => p.detail).join('; ')}.`,
+      hint: 'Impostare i relativi fattori FR su «N.A.» oppure aggiornare la presenza impianto in Sezione 3.',
+      sectionsInvolved: 'Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)',
+      matrixComponents: Array.from(new Set(plantPresenceConflicts.map((p) => p.comp))),
+      sectionId: 'sec-5',
+      targetId: plantPresenceConflicts[0].targetId
+    });
+  } else if (
+    !isUnverifiedState(data.coolingTowers?.presente) ||
+    !isUnverifiedState(data.aeraulic?.presente)
+  ) {
+    checks.push({
+      id: 'cross-impianti-assenti-fr',
+      code: 'COERENZA-IMPIANTI-ASSENTI',
+      title: 'Coerenza presenza impianti (Sez. 3) ↔ Sez. 5 FR (Torri / UTA)',
+      category: 'Impianti / Presenza',
+      status: 'CONFORME',
+      blocking: false,
+      message: 'Presenza/assenza di Torri evaporative e impianti UTA coerente tra Sezione 3 e Sezione 5.',
+      sectionsInvolved: 'Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)',
+      matrixComponents: ['Torri evaporative', 'UTA e umidificazione'],
+      sectionId: 'sec-3',
+      targetId: 'sec-3'
+    });
+  } else {
+    checks.push({
+      id: 'cross-impianti-assenti-fr',
+      code: 'COERENZA-IMPIANTI-ASSENTI',
+      title: 'Coerenza presenza impianti (Sez. 3) ↔ Sez. 5 FR (Torri / UTA)',
+      category: 'Impianti / Presenza',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'Presenza Torri/UTA non ancora definita in Sezione 3.',
+      sectionsInvolved: 'Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)',
+      matrixComponents: ['Torri evaporative', 'UTA e umidificazione'],
+      sectionId: 'sec-3',
+      targetId: 'sec-3'
+    });
+  }
+
+  // 9. Coerenza Contesto Sanitario / Classe A / Reparti Critici vs Tabella LG 2015 selezionata
+  const isHealthcareContext =
+    normClass === 'CLASSE_A' ||
+    data.structure?.tipologia === 'nosocomiale' ||
+    data.structure?.repartiCriticiPartoAcqua === 'SI';
+  const selectedTable = data.structure?.tabellaRiferimento || '';
+
+  if (isHealthcareContext && selectedTable === 'TABELLA_6') {
+    checks.push({
+      id: 'cross-classe-tabella',
+      code: 'COERENZA-CLASSE-TABELLA',
+      title: 'Struttura sanitaria / Classe A associata a Tabella 6 civile',
+      category: 'Normativa / Analisi',
+      status: 'INCOERENZA',
+      blocking: false,
+      message:
+        'Incoerenza normativa: la struttura è in Classe A / ambito nosocomiale o presenta reparti critici, ma in Sezione 2 risulta selezionata la Tabella 6 (siti civili/industriali) invece della Tabella 11 o dell’Esclusione Tab. 11 (LG 2015).',
+      hint: 'Verificare in Sezione 2 la Tabella di riferimento LG 2015 (Tabella 11 per strutture sanitarie; Esclusione Tab. 11 < LoD per reparti molto critici/parto in acqua).',
+      sectionsInvolved: 'Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-2',
+      targetId: 'field-structure-tabella'
+    });
+  } else if (selectedTable && (isHealthcareContext || normClass)) {
+    checks.push({
+      id: 'cross-classe-tabella',
+      code: 'COERENZA-CLASSE-TABELLA',
+      title: 'Coerenza ambito struttura ↔ Tabella analitica LG 2015',
+      category: 'Normativa / Analisi',
+      status: 'CONFORME',
+      blocking: false,
+      message: `Tabella LG 2015 selezionata (${selectedTable}) coerente con la tipologia di struttura dichiarata.`,
+      sectionsInvolved: 'Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-2',
+      targetId: 'field-structure-tabella'
+    });
+  } else {
+    checks.push({
+      id: 'cross-classe-tabella',
+      code: 'COERENZA-CLASSE-TABELLA',
+      title: 'Coerenza ambito struttura ↔ Tabella analitica LG 2015',
+      category: 'Normativa / Analisi',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'In attesa di selezione classe/tipologia e tabella LG 2015 in Sezione 2.',
+      sectionsInvolved: 'Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-2',
+      targetId: 'field-structure-tabella'
+    });
+  }
+
+  // 10. Coerenza Campionamenti Sez. 8.8 ↔ Sez. 2 (campionamentiEffettuati) & Azioni Correttive
+  const populatedLegRows = (data.legionellaRows || []).filter(
+    (r) => Boolean(r.puntoPrelievo?.trim()) || Boolean(r.valoreRilevato?.trim())
+  );
+  const defaultLegLimit = getDefaultLegionellaLimit(
+    data.structure?.tabellaRiferimento || 'TABELLA_6',
+    data.structure?.repartiCriticiPartoAcqua,
+    t,
+    data.structure?.legionellaMetodoLoDUfcL
+  );
+  const superamentiCount = populatedLegRows.filter((r) => {
+    const lim = r.limiteRiferimento || defaultLegLimit;
+    return (
+      evaluateSampleConformity(r.valoreRilevato || '', lim, false, t, {
+        lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
+      }) === 'superamento'
+    );
+  }).length;
+  const selectedActionsCount = (data.selectedCorrectiveActions || []).length;
+
+  if (populatedLegRows.length > 0 && data.structure?.campionamentiEffettuati === 'NO') {
+    checks.push({
+      id: 'cross-campionamenti-azioni',
+      code: 'COERENZA-CAMPIONAMENTI-SEZ2',
+      title: 'Campioni Legionella in Sez. 8.8 ma Sez. 2 dichiara «NO»',
+      category: 'Normativa / Analisi',
+      status: 'INCOERENZA',
+      blocking: false,
+      message: `Incoerenza rilevata: risultano ${populatedLegRows.length} punti di campionamento Legionella in Sez. 8.8, ma in Sezione 2 la voce "Campionamenti microbiologici effettuati" è impostata su «NO».`,
+      hint: 'Aggiornare la risposta in Sezione 2 su «SÌ» oppure chiarire se i punti 8.8 sono solo pianificati.',
+      sectionsInvolved: 'Sez. 2 (Campionamenti) ↔ Sez. 8.8 (Prelievi Legionella)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-2',
+      targetId: 'field-structure-campionamenti'
+    });
+  } else if (superamentiCount > 0 && selectedActionsCount === 0) {
+    checks.push({
+      id: 'cross-campionamenti-azioni',
+      code: 'COERENZA-SUPERAMENTO-AZIONI',
+      title: 'Superamento Legionella in Sez. 8.8 senza azioni correttive nel Piano',
+      category: 'Normativa / Analisi',
+      status: 'INCOERENZA',
+      blocking: false,
+      message: `Rilevato/i ${superamentiCount} superamento/i microbiologico/i in Sezione 8.8, ma nessuna azione correttiva risulta selezionata nel Piano d’Intervento (Sez. AC).`,
+      hint: 'Selezionare almeno un’azione correttiva pertinente nella sezione Azioni Correttive (AC) prima di emettere il DVR.',
+      sectionsInvolved: 'Sez. 8.8 (Analisi Legionella) ↔ Sez. AC (Piano d’Intervento)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-azioni',
+      targetId: 'sec-azioni'
+    });
+  } else if (populatedLegRows.length > 0) {
+    checks.push({
+      id: 'cross-campionamenti-azioni',
+      code: 'COERENZA-CAMPIONAMENTI-SEZ2',
+      title: 'Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni',
+      category: 'Normativa / Analisi',
+      status: 'CONFORME',
+      blocking: false,
+      message: `${populatedLegRows.length} punto/i analitico/i in Sez. 8.8 coerente/i con Sez. 2 e Piano d’Intervento.`,
+      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-legionella'
+    });
+  } else {
+    checks.push({
+      id: 'cross-campionamenti-azioni',
+      code: 'COERENZA-CAMPIONAMENTI-SEZ2',
+      title: 'Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni',
+      category: 'Normativa / Analisi',
+      status: 'NON_APPLICABILE',
+      blocking: false,
+      message: 'Nessun campionamento Legionella registrato in Sezione 8.8.',
+      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-8',
+      targetId: 'sec-8-legionella'
+    });
+  }
+
+  const blockingReasons = checks.filter((c) => c.status === 'BLOCCO');
+  const inconsistencies = checks.filter((c) => c.status === 'INCOERENZA');
+  const passedCount = checks.filter((c) => c.status === 'CONFORME').length;
+  const notApplicableCount = checks.filter((c) => c.status === 'NON_APPLICABILE').length;
+
+  return {
+    checks,
+    blockingCount: blockingReasons.length,
+    warningCount: inconsistencies.length,
+    passedCount,
+    notApplicableCount,
+    canDeliver: blockingReasons.length === 0,
+    blockingReasons,
+    inconsistencies
+  };
+}
+
+/**
+ * Valuta la singola riga della Matrice di Congruenza (Sezione 11),
+ * integrando i controlli strutturali (Sez. 5 / 7 / 9) con i controlli automatici di coerenza incrociata.
+ */
+export function evaluateSection11MatrixRow(
+  data: VracuChecklistData,
+  row: Sez11MatrixRowDef,
+  thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS,
+  precomputedReport?: CrossConsistencyReport
+): Section11RowCongruenceResult {
+  const report = precomputedReport || evaluateCrossConsistencyChecks(data, thresholds);
+  const matchingChecks = report.checks.filter((c) => c.matrixComponents.includes(row.componente));
+  const rowBlockers = matchingChecks.filter((c) => c.status === 'BLOCCO');
+  const rowInconsistencies = matchingChecks.filter((c) => c.status === 'INCOERENZA');
+
+  if (rowBlockers.length > 0) {
+    return {
+      status: 'BLOCCO',
+      message: rowBlockers[0].message,
+      details: rowBlockers.map((c) => `${c.code}: ${c.title}`),
+      primaryIssue: rowBlockers[0]
+    };
+  }
+
+  const anyFrNo = row.frCodes.some((code) => data.frAnswers?.[code]?.risposta === 'NO');
+  const anySez7No = row.sez7Codes.some((cod) => data.sez7Answers?.[cod]?.risposta === 'NO');
+
+  const matchingSez9 = VRACU_SCHEMA.section9.find((c) =>
+    row.frCodes.some((fc) => c.frCodes.includes(fc))
+  );
+  const sez9State = matchingSez9 ? data.sez9Components?.[matchingSez9.id] : null;
+
+  if (anyFrNo && (!sez9State?.statoDiFatto || sez9State.statoDiFatto.trim().length < 5)) {
+    return {
+      status: 'DISCORDANZA',
+      message: 'Fattore FR critico a «NO» senza dettagliata descrizione nello Stato di Fatto in Sez. 9.',
+      details: ['Stato di fatto incompleto in Sezione 9 rispetto a FR = «NO».']
+    };
+  }
+
+  if (rowInconsistencies.length > 0) {
+    return {
+      status: 'INCOERENZA',
+      message: rowInconsistencies[0].message,
+      details: rowInconsistencies.map((c) => `${c.code}: ${c.title}`),
+      primaryIssue: rowInconsistencies[0]
+    };
+  }
+
+  if (anyFrNo && !anySez7No && row.sez7Codes.length > 0) {
+    return {
+      status: 'DISCORDANZA',
+      message: 'FR segnato a «NO» ma voci di rilievo correlate marcate come conformi in Sez. 7.',
+      details: ['Allineare le voci di rilievo in Sezione 7 ai fattori FR a «NO».']
+    };
+  }
+
+  const anySez7Answered = row.sez7Codes.some((cod) => !isUnverifiedState(data.sez7Answers?.[cod]?.risposta));
+  const anyFrAnswered = row.frCodes.some((code) => !isUnverifiedState(data.frAnswers?.[code]?.risposta));
+  const hasPassedCross = matchingChecks.some((c) => c.status === 'CONFORME');
+
+  if (!anySez7Answered && !anyFrAnswered && !hasPassedCross) {
+    return {
+      status: 'NON_COMPILATO',
+      message: 'Dati di rilievo e fattori FR non ancora verificati.',
+      details: []
+    };
+  }
+
+  return {
+    status: 'OK',
+    message: 'Coerenza verificata tra rilievi di campo, misure strumentali, fattori di rischio e governance.',
+    details: []
+  };
+}
+
 export function validateSurveyState(
   data: VracuChecklistData,
   thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
@@ -2531,25 +3328,26 @@ export function validateSurveyState(
     }
   }
 
-  // 8. Coerenza Classificazione Strutture Prioritarie (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
-  const normClassDiag = normalizePriorityClass(data.structure?.classePriorita);
-  const isNormativeClassAD =
-    normClassDiag === 'CLASSE_A' ||
-    normClassDiag === 'CLASSE_B' ||
-    normClassDiag === 'CLASSE_C' ||
-    normClassDiag === 'CLASSE_D';
-
-  if (isNormativeClassAD && (!data.general?.gidi?.denominazioneReferente || !data.general.gidi.denominazioneReferente.trim())) {
-    issues.push({
-      severity: 'WARNING',
-      section: 'Sezione 1 / 2 (GIDI)',
-      sectionId: 'sec-1',
-      targetId: 'sec-1-gidi',
-      code: 'GIDI-PRIORITARIO',
-      message: `Struttura in ${normClassDiag.replace('CLASSE_', 'Classe ')} (Allegato VIII): l'identificazione del GIDI è prevista per tutte le classi A, B, C e D, ma il nominativo GIDI in Sezione 1 non risulta compilato.`,
-      hint: 'Compilare l\'identificazione e il ruolo formale del Gestore della Distribuzione Idrica Interna (GIDI) in Sezione 1.'
-    });
+  // 8. Coerenza Incrociata Automatica Pre-Consegna (Sezione 11 — GIDI Classe A blocco, Temperature vs FR, Rami morti, Impianti, Tabelle)
+  const crossReport = evaluateCrossConsistencyChecks(data, t);
+  for (const check of crossReport.checks) {
+    if (check.status === 'BLOCCO' || check.status === 'INCOERENZA') {
+      issues.push({
+        severity: check.status === 'BLOCCO' ? 'ERROR' : 'WARNING',
+        blocking: check.blocking,
+        category: check.category,
+        section: check.sectionsInvolved,
+        sectionId: check.sectionId,
+        targetId: check.targetId,
+        code: check.code,
+        message: check.message,
+        hint: check.hint
+      });
+    }
   }
+
+  // Coerenza Classificazione Strutture Prioritarie (Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
+  const normClassDiag = normalizePriorityClass(data.structure?.classePriorita);
 
   if (data.structure?.classePrioritaStorica === 'CLASSE_E' && !data.structure?.classePrioritaConfermata) {
     issues.push({

@@ -4,6 +4,7 @@
 
 @theme {
   --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --color-brand-50: #f0f7ff;
   --color-brand-100: #e0effe;
   --color-brand-200: #bae0fd;
@@ -45,13 +46,40 @@ body {
   color: #082f49;
 }
 
-/* Typography */
+/* Typography & Tabular Numerals (Inter ovunque per date, contatori, codici, anteprime e stampa) */
 .font-space-grotesk {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-.font-mono-tech {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.font-mono,
+.font-mono-tech,
+code,
+kbd,
+samp {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.tabular-nums,
+.vracu-date,
+.vracu-counter,
+.vracu-code,
+.vracu-kpi,
+.badge-print,
+.doc-paper,
+time,
+table,
+th,
+td,
+input[type="number"],
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+app-word-preview-modal,
+app-report-preview-modal {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 /* Core Elements */
@@ -127,8 +155,32 @@ body {
   body {
     background-color: #FFFFFF !important;
     color: #000000 !important;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1 !important;
     font-size: 10pt;
     line-height: 1.35;
+  }
+
+  table,
+  th,
+  td,
+  time,
+  code,
+  .tabular-nums,
+  .font-mono,
+  .font-mono-tech,
+  .vracu-date,
+  .vracu-counter,
+  .vracu-code,
+  .vracu-kpi,
+  .badge-print,
+  .doc-paper,
+  app-word-preview-modal,
+  app-report-preview-modal {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1 !important;
   }
 
   /* Hide interactive/navigation elements when printing */

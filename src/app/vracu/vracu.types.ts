@@ -886,6 +886,43 @@ export interface DiagnosticIssue {
   code?: string;
   hint?: string;
   targetId?: string; // HTML element id for direct scroll/focus e.g. 'fr-FR.AF.2', 'sez7-B4'
+  blocking?: boolean;
+  category?: string;
+}
+
+export type CrossConsistencyStatus = 'CONFORME' | 'INCOERENZA' | 'BLOCCO' | 'NON_APPLICABILE';
+
+export interface CrossConsistencyCheckResult {
+  id: string;
+  code: string;
+  title: string;
+  category: 'Governance / GIDI' | 'Temperature / FR' | 'Rami Morti / Reti' | 'Impianti / Presenza' | 'Normativa / Analisi';
+  status: CrossConsistencyStatus;
+  blocking: boolean;
+  message: string;
+  hint?: string;
+  sectionsInvolved: string;
+  matrixComponents: string[];
+  sectionId: string;
+  targetId?: string;
+}
+
+export interface CrossConsistencyReport {
+  checks: CrossConsistencyCheckResult[];
+  blockingCount: number;
+  warningCount: number;
+  passedCount: number;
+  notApplicableCount: number;
+  canDeliver: boolean;
+  blockingReasons: CrossConsistencyCheckResult[];
+  inconsistencies: CrossConsistencyCheckResult[];
+}
+
+export interface Section11RowCongruenceResult {
+  status: 'OK' | 'INCOERENZA' | 'BLOCCO' | 'DISCORDANZA' | 'NON_COMPILATO';
+  message: string;
+  details: string[];
+  primaryIssue?: CrossConsistencyCheckResult;
 }
 
 export type UncompiledCategory = 'anagrafica' | 'non_verificato' | 'firme';

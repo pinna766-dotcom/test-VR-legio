@@ -148,6 +148,24 @@ import { EditableReportText } from './editable-report-text';
         </div>
       </header>
 
+      @if (vracuService.hasDeliveryBlockers()) {
+        <div class="shrink-0 bg-rose-900 border-b border-rose-700 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
+          <div class="flex items-center gap-2 min-w-0">
+            <mat-icon class="text-base! w-4! h-4! text-rose-300 shrink-0">gpp_bad</mat-icon>
+            <span class="font-semibold truncate">
+              Consegna bloccata: {{ vracuService.deliveryBlockers().length }} {{ vracuService.deliveryBlockers().length === 1 ? 'controllo incrociato bloccante' : 'controlli incrociati bloccanti' }} da risolvere prima di esportare PDF o HTML.
+            </span>
+          </div>
+          <button
+            type="button"
+            (click)="vracuService.openDeliveryBlockModal('PDF')"
+            class="px-3 py-1 rounded-lg bg-white text-rose-900 hover:bg-rose-50 font-extrabold text-[11px] transition cursor-pointer shrink-0"
+          >
+            Vedi blocchi e risolvi
+          </button>
+        </div>
+      }
+
       @if (editMode()) {
         <div class="shrink-0 bg-sky-50 border-b border-sky-200 px-4 sm:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-xs text-brand-900 print:hidden">
           <div class="flex items-center gap-2 min-w-0">

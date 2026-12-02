@@ -92,6 +92,10 @@ import { DiagnosticIssue } from '../vracu.types';
               <mat-icon class="text-sm! w-4! h-4! text-emerald-600">check</mat-icon>
               <span>5. Le temperature in 8.1 devono riportare tempo di scorrimento; punti 8.8 univoci.</span>
             </div>
+            <div class="flex items-center gap-2">
+              <mat-icon class="text-sm! w-4! h-4! text-emerald-600">check</mat-icon>
+              <span>6. Controlli automatici di coerenza incrociata (Sez. 11): blocco consegna per Classe A senza referente GIDI, verifica temperature ACS/AFS/accumulo vs fattori FR (incluso ACS &lt; 50 °C vs FR.AC.3 / FR.AC.6), rami morti, presenza impianti e tabelle LG 2015.</span>
+            </div>
           </div>
 
           <!-- Issues List -->

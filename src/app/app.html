@@ -47,12 +47,31 @@
               <span>{{ vracuService.saveStatus() === 'saving' ? 'Salvataggio...' : 'Salvato' }}</span>
             </span>
             @if (!vracuService.isOnline()) {
-              <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
-                Offline
-              </span>
+              <button
+                type="button"
+                (click)="vracuService.isCloudModalOpen.set(true)"
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[10px] font-bold transition cursor-pointer tabular-nums"
+                title="Modalità Offline attiva — Dati, foto e firme salvati in IndexedDB locale. Clicca per gestire la cache offline o esportare."
+              >
+                <mat-icon class="text-[12px]! w-3! h-3! leading-none!">cloud_off</mat-icon>
+                <span>Offline</span>
+                @if (vracuService.pendingSyncCount() > 0) {
+                  <span class="px-1 rounded bg-amber-400 text-slate-950 font-extrabold">{{ vracuService.pendingSyncCount() }}</span>
+                }
+              </button>
+            } @else if (vracuService.pendingSyncCount() > 0) {
+              <button
+                type="button"
+                (click)="vracuService.isCloudModalOpen.set(true)"
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/50 text-sky-100 text-[10px] font-bold transition cursor-pointer tabular-nums"
+                title="Modifiche locali in IndexedDB pronte per la sincronizzazione cloud"
+              >
+                <mat-icon class="text-[12px]! w-3! h-3! leading-none!" [class.animate-spin]="vracuService.isCloudSyncing()">sync</mat-icon>
+                <span>In coda: {{ vracuService.pendingSyncCount() }}</span>
+              </button>
             }
             @if (vracuService.data().photos && vracuService.data().photos!.length > 0) {
-              <span class="hidden md:inline-flex items-center gap-0.5 text-[10px] font-semibold text-sky-200 bg-brand-900 px-1.5 py-0.2 rounded border border-brand-700">
+              <span class="hidden md:inline-flex items-center gap-0.5 text-[10px] font-semibold text-sky-200 bg-brand-900 px-1.5 py-0.2 rounded border border-brand-700 tabular-nums">
                 <mat-icon class="text-[12px]! w-3! h-3! leading-none!">photo_camera</mat-icon>
                 {{ vracuService.data().photos!.length }}
               </span>
@@ -218,9 +237,16 @@
                 <mat-icon class="text-sm! text-slate-600">print</mat-icon>
                 <span>Stampa Diretta A4</span>
               </button>
-              <button type="button" (click)="closeStrumenti(); vracuService.isCloudModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
-                <mat-icon class="text-sm! text-cyan-600">cloud_sync</mat-icon>
-                <span>Cloud &amp; Google Drive</span>
+              <button type="button" (click)="closeStrumenti(); vracuService.isCloudModalOpen.set(true)" class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
+                <span class="flex items-center gap-2.5">
+                  <mat-icon class="text-sm! text-cyan-600">cloud_sync</mat-icon>
+                  <span>Offline (IndexedDB) &amp; Cloud Sync</span>
+                </span>
+                @if (vracuService.pendingSyncCount() > 0) {
+                  <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold tabular-nums">
+                    {{ vracuService.pendingSyncCount() }}
+                  </span>
+                }
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.exportStandaloneHtml()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-sky-600">html</mat-icon>
@@ -277,6 +303,54 @@
       </div>
     </div>
   </header>
+
+  <!-- OFFLINE PERSISTENCE STATUS BAR (shown only when offline & not dismissed) -->
+  @if (!vracuService.isOnline() && !vracuService.offlineBannerDismissed()) {
+    <div
+      data-testid="offline-persistence-banner"
+      class="bg-amber-50 border-b border-amber-200 text-amber-950 px-3 sm:px-6 py-2 print:hidden"
+    >
+      <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <mat-icon class="text-base! w-4! h-4! leading-none! text-amber-700 shrink-0">cloud_off</mat-icon>
+          <p class="font-medium truncate">
+            <strong class="font-bold">Modalità Offline attiva:</strong>
+            tutti i dati, foto e firme sono salvati localmente in IndexedDB
+            @if (vracuService.pendingSyncCount() > 0) {
+              <span>· <strong class="tabular-nums">{{ vracuService.pendingSyncCount() }}</strong> in coda di sincronizzazione</span>
+            }
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            (click)="vracuService.exportOfflinePackage()"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-semibold transition cursor-pointer"
+          >
+            <mat-icon class="text-sm! w-3.5! h-3.5! leading-none!">download_for_offline</mat-icon>
+            <span>Esporta Pacchetto Offline</span>
+          </button>
+          <button
+            type="button"
+            (click)="vracuService.isCloudModalOpen.set(true)"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-900 hover:bg-brand-800 text-white font-semibold transition cursor-pointer"
+          >
+            <mat-icon class="text-sm! w-3.5! h-3.5! leading-none!">storage</mat-icon>
+            <span>Cache &amp; Coda</span>
+          </button>
+          <button
+            type="button"
+            (click)="vracuService.offlineBannerDismissed.set(true)"
+            class="p-1 rounded-lg hover:bg-amber-200/70 text-amber-800 transition cursor-pointer"
+            title="Nascondi avviso offline"
+            aria-label="Nascondi avviso offline"
+          >
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">close</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 
   <input #fileInputEl type="file" accept=".json,application/json" (change)="onFileSelected($event)" class="hidden" />
 
@@ -8117,20 +8191,34 @@
 
     <!-- SEZIONE 11: MATRICE DI CONGRUENZA -->
     <section id="sec-11" [class.hidden]="!isSectionVisible('sec-11')" class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-6">
+      @let crossReport = vracuService.crossConsistencyReport();
       <div class="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-start sm:items-center justify-between gap-3 rounded-t-2xl">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div class="min-w-0 flex-1">
             <h2 class="text-base sm:text-lg font-extrabold text-brand-950 flex items-center gap-2">
               <span class="w-7 h-7 rounded-lg bg-brand-900 text-white inline-flex items-center justify-center text-xs font-extrabold shrink-0">11</span>
-              <span>Matrice di congruenza (verifica finale prima di lasciare il sito)</span>
+              <span>Matrice di congruenza e controlli automatici incrociati</span>
             </h2>
             <p class="text-xs text-slate-500 mt-0.5">
-              Tabella di controllo a 16 righe: incrocia componenti § 8.1, rilievi Sez. 7, misure Sez. 8, fattori FR e piano di autocontrollo.
+              Verifica automatica pre-consegna tra anagrafica/GIDI, temperature, rami morti, impianti e matrice a 16 righe (§ 8.1 ↔ Sez. 5, 7, 8, 9).
             </p>
           </div>
-          <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 shrink-0">
-            16 Controlli Incrociati
-          </span>
+          @if (crossReport.blockingCount > 0) {
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900 border border-rose-300 shrink-0 tabular-nums inline-flex items-center gap-1.5">
+              <mat-icon class="text-sm! w-4! h-4! leading-none! text-rose-600">gpp_bad</mat-icon>
+              <span>CONSEGNA BLOCCATA ({{ crossReport.blockingCount }})</span>
+            </span>
+          } @else if (crossReport.warningCount > 0) {
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0 tabular-nums inline-flex items-center gap-1.5">
+              <mat-icon class="text-sm! w-4! h-4! leading-none! text-amber-700">warning_amber</mat-icon>
+              <span>{{ crossReport.warningCount }} {{ crossReport.warningCount === 1 ? 'Incoerenza' : 'Incoerenze' }}</span>
+            </span>
+          } @else {
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 shrink-0 tabular-nums inline-flex items-center gap-1.5">
+              <mat-icon class="text-sm! w-4! h-4! leading-none! text-emerald-700">verified</mat-icon>
+              <span>16 Controlli · Pronta</span>
+            </span>
+          }
         </div>
         <button
           type="button"
@@ -8144,6 +8232,234 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-start sm:items-center justify-between gap-3">
+          <div class="flex-1 min-w-[260px]">
+            <h3 class="text-sm font-extrabold text-brand-950 flex items-center gap-2">
+              <mat-icon class="text-brand-700 text-lg! w-5! h-5! leading-none!">rule</mat-icon>
+              <span>Controllo di Coerenza Incrociata Automatico (Pre-Consegna)</span>
+            </h3>
+            <p class="text-xs text-slate-600 mt-0.5">
+              Segnala automaticamente incoerenze tra sezioni (es. T ACS &lt; 50 °C con FR.AC.3 = «SÌ») e blocca la consegna su criticità inderogabili (es. Classe A senza GIDI).
+            </p>
+          </div>
+          @if (crossReport.blockingCount > 0) {
+            <button
+              type="button"
+              (click)="vracuService.openDeliveryBlockModal('Word (.docx)')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
+            >
+              <mat-icon class="text-sm! w-4! h-4! leading-none!">block</mat-icon>
+              <span>Dettaglio blocco consegna</span>
+            </button>
+          }
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 rounded-xl border bg-white flex items-center gap-3"
+               [class.border-rose-300]="crossReport.blockingCount > 0"
+               [class.bg-rose-50/70]="crossReport.blockingCount > 0"
+               [class.border-slate-200]="crossReport.blockingCount === 0">
+            <mat-icon [class.text-rose-600]="crossReport.blockingCount > 0" [class.text-slate-400]="crossReport.blockingCount === 0">
+              {{ crossReport.blockingCount > 0 ? 'gpp_bad' : 'verified_user' }}
+            </mat-icon>
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-500 font-semibold">Blocchi consegna</div>
+              <div class="text-base font-extrabold tabular-nums"
+                   [class.text-rose-700]="crossReport.blockingCount > 0"
+                   [class.text-slate-900]="crossReport.blockingCount === 0">
+                {{ crossReport.blockingCount }}
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl border bg-white flex items-center gap-3"
+               [class.border-amber-300]="crossReport.warningCount > 0"
+               [class.bg-amber-50/70]="crossReport.warningCount > 0"
+               [class.border-slate-200]="crossReport.warningCount === 0">
+            <mat-icon [class.text-amber-600]="crossReport.warningCount > 0" [class.text-slate-400]="crossReport.warningCount === 0">
+              warning_amber
+            </mat-icon>
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-500 font-semibold">Incoerenze rilevate</div>
+              <div class="text-base font-extrabold tabular-nums"
+                   [class.text-amber-800]="crossReport.warningCount > 0"
+                   [class.text-slate-900]="crossReport.warningCount === 0">
+                {{ crossReport.warningCount }}
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center gap-3">
+            <mat-icon class="text-emerald-600">check_circle</mat-icon>
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-600 font-semibold">Controlli conformi</div>
+              <div class="text-base font-extrabold text-emerald-900 tabular-nums">
+                {{ crossReport.passedCount }}
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl border flex items-center gap-3"
+               [class.border-rose-300]="!crossReport.canDeliver"
+               [class.bg-rose-50]="!crossReport.canDeliver"
+               [class.border-emerald-300]="crossReport.canDeliver"
+               [class.bg-emerald-50]="crossReport.canDeliver">
+            <mat-icon [class.text-rose-600]="!crossReport.canDeliver" [class.text-emerald-600]="crossReport.canDeliver">
+              {{ crossReport.canDeliver ? 'task_alt' : 'lock' }}
+            </mat-icon>
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-600 font-semibold">Stato consegna DVR</div>
+              <div class="text-xs font-extrabold truncate"
+                   [class.text-rose-800]="!crossReport.canDeliver"
+                   [class.text-emerald-900]="crossReport.canDeliver">
+                {{ crossReport.canDeliver ? 'Pronta per consegna' : 'Bloccata' }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Chips -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            (click)="setCrossConsistencyFilter('ALL')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer tabular-nums"
+            [class.bg-brand-900]="crossConsistencyFilter() === 'ALL'"
+            [class.text-white]="crossConsistencyFilter() === 'ALL'"
+            [class.border-brand-900]="crossConsistencyFilter() === 'ALL'"
+            [class.bg-white]="crossConsistencyFilter() !== 'ALL'"
+            [class.text-slate-700]="crossConsistencyFilter() !== 'ALL'"
+            [class.border-slate-300]="crossConsistencyFilter() !== 'ALL'"
+          >
+            Tutti ({{ crossReport.checks.length }})
+          </button>
+          <button
+            type="button"
+            (click)="setCrossConsistencyFilter('BLOCCO')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer tabular-nums"
+            [class.bg-rose-600]="crossConsistencyFilter() === 'BLOCCO'"
+            [class.text-white]="crossConsistencyFilter() === 'BLOCCO'"
+            [class.border-rose-600]="crossConsistencyFilter() === 'BLOCCO'"
+            [class.bg-white]="crossConsistencyFilter() !== 'BLOCCO'"
+            [class.text-rose-800]="crossConsistencyFilter() !== 'BLOCCO'"
+            [class.border-rose-200]="crossConsistencyFilter() !== 'BLOCCO'"
+          >
+            Blocchi ({{ crossReport.blockingCount }})
+          </button>
+          <button
+            type="button"
+            (click)="setCrossConsistencyFilter('INCOERENZA')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer tabular-nums"
+            [class.bg-amber-600]="crossConsistencyFilter() === 'INCOERENZA'"
+            [class.text-white]="crossConsistencyFilter() === 'INCOERENZA'"
+            [class.border-amber-600]="crossConsistencyFilter() === 'INCOERENZA'"
+            [class.bg-white]="crossConsistencyFilter() !== 'INCOERENZA'"
+            [class.text-amber-900]="crossConsistencyFilter() !== 'INCOERENZA'"
+            [class.border-amber-200]="crossConsistencyFilter() !== 'INCOERENZA'"
+          >
+            Incoerenze ({{ crossReport.warningCount }})
+          </button>
+          <button
+            type="button"
+            (click)="setCrossConsistencyFilter('CONFORME')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer tabular-nums"
+            [class.bg-emerald-600]="crossConsistencyFilter() === 'CONFORME'"
+            [class.text-white]="crossConsistencyFilter() === 'CONFORME'"
+            [class.border-emerald-600]="crossConsistencyFilter() === 'CONFORME'"
+            [class.bg-white]="crossConsistencyFilter() !== 'CONFORME'"
+            [class.text-emerald-900]="crossConsistencyFilter() !== 'CONFORME'"
+            [class.border-emerald-200]="crossConsistencyFilter() !== 'CONFORME'"
+          >
+            Conformi ({{ crossReport.passedCount }})
+          </button>
+        </div>
+
+        <!-- Automatic Cross-Consistency Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          @if (filteredCrossConsistencyChecks().length === 0) {
+            <div class="md:col-span-2 p-4 rounded-xl border border-dashed border-slate-300 bg-white text-center text-xs text-slate-500">
+              Nessun controllo incrociato nella categoria selezionata.
+            </div>
+          } @else {
+            @for (check of filteredCrossConsistencyChecks(); track check.id) {
+              <div class="p-3.5 rounded-xl border bg-white flex flex-col justify-between gap-2.5 transition"
+                   [class.border-rose-300]="check.status === 'BLOCCO'"
+                   [class.bg-rose-50/40]="check.status === 'BLOCCO'"
+                   [class.border-amber-300]="check.status === 'INCOERENZA'"
+                   [class.bg-amber-50/40]="check.status === 'INCOERENZA'"
+                   [class.border-emerald-200]="check.status === 'CONFORME'"
+                   [class.border-slate-200]="check.status === 'NON_APPLICABILE'">
+                <div class="space-y-1.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border"
+                            [class.bg-rose-600]="check.status === 'BLOCCO'"
+                            [class.text-white]="check.status === 'BLOCCO'"
+                            [class.border-rose-700]="check.status === 'BLOCCO'"
+                            [class.bg-amber-100]="check.status === 'INCOERENZA'"
+                            [class.text-amber-900]="check.status === 'INCOERENZA'"
+                            [class.border-amber-300]="check.status === 'INCOERENZA'"
+                            [class.bg-emerald-100]="check.status === 'CONFORME'"
+                            [class.text-emerald-900]="check.status === 'CONFORME'"
+                            [class.border-emerald-300]="check.status === 'CONFORME'"
+                            [class.bg-slate-100]="check.status === 'NON_APPLICABILE'"
+                            [class.text-slate-600]="check.status === 'NON_APPLICABILE'"
+                            [class.border-slate-200]="check.status === 'NON_APPLICABILE'">
+                        {{ check.status === 'BLOCCO' ? 'BLOCCO' :
+                           check.status === 'INCOERENZA' ? 'INCOERENZA' :
+                           check.status === 'CONFORME' ? 'CONFORME' : 'N.A.' }}
+                      </span>
+                      <span class="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 tabular-nums">
+                        {{ check.code }}
+                      </span>
+                    </div>
+                    <span class="text-[10px] font-semibold text-slate-500">
+                      {{ check.sectionsInvolved }}
+                    </span>
+                  </div>
+
+                  <div class="text-xs font-extrabold text-slate-900 leading-snug">
+                    {{ check.title }}
+                  </div>
+                  <p class="text-[11px] text-slate-700 leading-relaxed">
+                    {{ check.message }}
+                  </p>
+                  @if (check.hint && (check.status === 'BLOCCO' || check.status === 'INCOERENZA')) {
+                    <p class="text-[11px] text-slate-500 italic">
+                      {{ check.hint }}
+                    </p>
+                  }
+                </div>
+
+                @if (check.status === 'BLOCCO' || check.status === 'INCOERENZA') {
+                  <div class="pt-1 flex justify-end border-t border-slate-200/70">
+                    <button
+                      type="button"
+                      (click)="navigateToCrossCheck(check)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer"
+                      [class.bg-rose-600]="check.status === 'BLOCCO'"
+                      [class.hover:bg-rose-700]="check.status === 'BLOCCO'"
+                      [class.text-white]="check.status === 'BLOCCO'"
+                      [class.border-rose-700]="check.status === 'BLOCCO'"
+                      [class.bg-white]="check.status === 'INCOERENZA'"
+                      [class.hover:bg-amber-50]="check.status === 'INCOERENZA'"
+                      [class.text-amber-900]="check.status === 'INCOERENZA'"
+                      [class.border-amber-300]="check.status === 'INCOERENZA'"
+                    >
+                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">near_me</mat-icon>
+                      <span>Vai alla voce</span>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+
       <!-- Matrix Table -->
       <div class="border border-slate-200 rounded-xl overflow-x-auto text-xs">
         <table class="w-full text-left divide-y divide-slate-200 min-w-[750px]">
@@ -8160,27 +8476,55 @@
           <tbody class="divide-y divide-slate-200 bg-white">
             @for (row of schema.section11; track row.componente) {
               @let statusInfo = getRowCongruenceStatus(row);
-              <tr class="hover:bg-slate-50">
+              <tr class="hover:bg-slate-50"
+                  [class.bg-rose-50/40]="statusInfo.status === 'BLOCCO'"
+                  [class.bg-amber-50/35]="statusInfo.status === 'INCOERENZA'">
                 <td class="p-3 font-semibold text-slate-900">{{ row.componente }}</td>
                 <td class="p-3 font-mono text-slate-600">{{ row.voceRilievoSez7 }}</td>
                 <td class="p-3 font-mono text-slate-600">{{ row.misuraSez8 }}</td>
                 <td class="p-3 font-mono text-amber-800 font-medium">{{ row.fattoriFr }}</td>
                 <td class="p-3 text-slate-600">{{ row.rigaPianoAutocontrollo }}</td>
-                <td class="p-3 text-right">
-                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-block"
-                        [class.bg-emerald-100]="statusInfo.status === 'OK'"
-                        [class.text-emerald-900]="statusInfo.status === 'OK'"
-                        [class.border-emerald-300]="statusInfo.status === 'OK'"
-                        [class.bg-rose-100]="statusInfo.status === 'DISCORDANZA'"
-                        [class.text-rose-900]="statusInfo.status === 'DISCORDANZA'"
-                        [class.border-rose-300]="statusInfo.status === 'DISCORDANZA'"
-                        [class.bg-slate-100]="statusInfo.status === 'NON_COMPILATO'"
-                        [class.text-slate-700]="statusInfo.status === 'NON_COMPILATO'"
-                        [class.border-slate-300]="statusInfo.status === 'NON_COMPILATO'"
-                        [title]="statusInfo.message">
-                    {{ statusInfo.status === 'OK' ? 'CONFORME (OK)' :
-                       statusInfo.status === 'DISCORDANZA' ? 'DISCORDANZA (KO)' : 'DA COMPILARE' }}
-                  </span>
+                <td class="p-3 text-right align-top">
+                  <div class="inline-flex flex-col items-end gap-1 max-w-[230px]">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-block"
+                          [class.bg-emerald-100]="statusInfo.status === 'OK'"
+                          [class.text-emerald-900]="statusInfo.status === 'OK'"
+                          [class.border-emerald-300]="statusInfo.status === 'OK'"
+                          [class.bg-rose-600]="statusInfo.status === 'BLOCCO'"
+                          [class.text-white]="statusInfo.status === 'BLOCCO'"
+                          [class.border-rose-700]="statusInfo.status === 'BLOCCO'"
+                          [class.bg-amber-100]="statusInfo.status === 'INCOERENZA'"
+                          [class.text-amber-900]="statusInfo.status === 'INCOERENZA'"
+                          [class.border-amber-300]="statusInfo.status === 'INCOERENZA'"
+                          [class.bg-rose-100]="statusInfo.status === 'DISCORDANZA'"
+                          [class.text-rose-900]="statusInfo.status === 'DISCORDANZA'"
+                          [class.border-rose-300]="statusInfo.status === 'DISCORDANZA'"
+                          [class.bg-slate-100]="statusInfo.status === 'NON_COMPILATO'"
+                          [class.text-slate-700]="statusInfo.status === 'NON_COMPILATO'"
+                          [class.border-slate-300]="statusInfo.status === 'NON_COMPILATO'"
+                          [title]="statusInfo.message">
+                      {{ statusInfo.status === 'OK' ? 'CONFORME (OK)' :
+                         statusInfo.status === 'BLOCCO' ? 'BLOCCO (KO)' :
+                         statusInfo.status === 'INCOERENZA' ? 'INCOERENZA' :
+                         statusInfo.status === 'DISCORDANZA' ? 'DISCORDANZA (KO)' : 'DA COMPILARE' }}
+                    </span>
+                    @if (statusInfo.details.length > 0) {
+                      <span class="text-[10px] leading-tight text-right"
+                            [class.text-rose-700]="statusInfo.status === 'BLOCCO' || statusInfo.status === 'DISCORDANZA'"
+                            [class.text-amber-800]="statusInfo.status === 'INCOERENZA'">
+                        {{ statusInfo.details[0] }}
+                      </span>
+                    }
+                    @if (statusInfo.primaryIssue) {
+                      <button
+                        type="button"
+                        (click)="navigateToCrossCheck(statusInfo.primaryIssue)"
+                        class="text-[10px] font-bold text-brand-700 hover:text-brand-900 underline cursor-pointer"
+                      >
+                        Apri voce
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -8541,6 +8885,17 @@
         </div>
       </div>
     </div>
+  }
+
+  <!-- DELIVERY BLOCK MODAL (Automatic Cross-Consistency Pre-Delivery Gate) -->
+  @if (vracuService.deliveryBlockModalRequest(); as blockReq) {
+    <app-delivery-block-modal
+      [exportFormat]="blockReq.exportFormat"
+      [blockers]="blockReq.blockers"
+      (closeModal)="vracuService.dismissDeliveryBlockModal()"
+      (navigateToBlocker)="navigateToCrossCheck($event)"
+      (openSection11)="openSection11FromBlockModal()"
+    />
   }
 
   <!-- ARCHIVE DELETION CONFIRMATION MODAL WITH OPTIONAL JSON BACKUP -->
