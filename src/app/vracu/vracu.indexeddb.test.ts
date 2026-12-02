@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   buildOfflineExportBundle,
@@ -7,6 +7,7 @@ import {
   IDB_ASSET_PREFIX,
   InMemoryVracuBackend,
   rehydrateSurveyWithMedia,
+  stripHeavyMediaForLocalStorageFallback,
   VracuOfflineRepository
 } from './vracu.indexeddb';
 import { createDemoChecklistData } from './vracu.logic';
@@ -107,12 +108,13 @@ test('VracuOfflineRepository persists full assessment state, photos, signatures,
   assert.equal(loaded.firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
   assert.equal(loaded.firme.referenteFirmaDataUrl, SAMPLE_PNG_DATA_URL);
 
-  // Remove one photo and clear referent signature -> media store prunes removed blobs
+  // Edits can start from the quota fallback, which stores only references to media.
+  const mirror = stripHeavyMediaForLocalStorageFallback(loaded);
   const updated: VracuChecklistData = {
-    ...loaded,
-    photos: [loaded.photos![0]],
+    ...mirror,
+    photos: mirror.photos?.slice(0, 1),
     firme: {
-      ...loaded.firme,
+      ...mirror.firme,
       referenteFirmaDataUrl: ''
     }
   };
@@ -120,6 +122,9 @@ test('VracuOfflineRepository persists full assessment state, photos, signatures,
 
   const mediaAfter = await backend.getMediaBySurvey('survey-persist-1');
   assert.equal(mediaAfter.length, 2); // 1 photo + 1 tecnico signature
+  const reloaded = await repo.loadAssessment('survey-persist-1');
+  assert.equal(reloaded?.photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
+  assert.equal(reloaded?.firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
   const stats = await repo.computeStorageStats();
   assert.equal(stats.assessmentsCount, 1);
   assert.equal(stats.photosCount, 1);

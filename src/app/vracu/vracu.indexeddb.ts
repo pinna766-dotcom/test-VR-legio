@@ -138,7 +138,7 @@ export interface VracuPersistenceBackend {
 
   getMediaBySurvey(surveyId: string): Promise<StoredMediaAsset[]>;
   getAllMedia(): Promise<StoredMediaAsset[]>;
-  replaceMediaForSurvey(surveyId: string, assets: StoredMediaAsset[]): Promise<void>;
+  putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void>;
   deleteMediaForSurvey(surveyId: string): Promise<void>;
   clearMedia(): Promise<void>;
 
@@ -654,13 +654,13 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
     return (result as StoredMediaAsset[]) || [];
   }
 
-  async replaceMediaForSurvey(surveyId: string, assets: StoredMediaAsset[]): Promise<void> {
+  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
     const db = await this.getDb();
-    const tx = db.transaction(IDB_STORES.MEDIA, 'readwrite');
+    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA], 'readwrite');
     const store = tx.objectStore(IDB_STORES.MEDIA);
     const idx = store.index('surveyId');
     const existingKeys = (await idbRequestToPromise(
-      idx.getAllKeys(IDBKeyRange.only(surveyId))
+      idx.getAllKeys(IDBKeyRange.only(record.surveyId))
     )) as IDBValidKey[];
     const incomingKeySet = new Set(assets.map((a) => a.assetKey));
 
@@ -672,6 +672,7 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
     for (const asset of assets) {
       store.put(asset);
     }
+    tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
     await idbTxComplete(tx);
   }
 
@@ -835,15 +836,16 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
     return Array.from(this.media.values());
   }
 
-  async replaceMediaForSurvey(surveyId: string, assets: StoredMediaAsset[]): Promise<void> {
+  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
     for (const [key, item] of this.media.entries()) {
-      if (item.surveyId === surveyId) {
+      if (item.surveyId === record.surveyId) {
         this.media.delete(key);
       }
     }
     for (const asset of assets) {
       this.media.set(asset.assetKey, asset);
     }
+    this.assessments.set(record.surveyId, record);
   }
 
   async deleteMediaForSurvey(surveyId: string): Promise<void> {
@@ -951,8 +953,26 @@ export class VracuOfflineRepository {
       { ...survey, lastSavedTimestamp: nowIso },
       nowIso
     );
+    // The localStorage mirror can contain references to media already in IndexedDB.
+    const retainedKeys = new Set(
+      [
+        ...(survey.photos ?? []).map((photo) => photo?.dataUrl),
+        survey.firme?.tecnicoFirmaDataUrl,
+        survey.firme?.referenteFirmaDataUrl
+      ].filter(isIdbAssetRef).map((reference) => reference.slice(IDB_ASSET_PREFIX.length))
+    );
+    const assetsByKey = new Map(extracted.assets.map((asset) => [asset.assetKey, asset]));
+    if (retainedKeys.size > 0) {
+      const existingAssets = await this.backend.getMediaBySurvey(extracted.surveyId);
+      for (const asset of existingAssets) {
+        if (retainedKeys.has(asset.assetKey) && !assetsByKey.has(asset.assetKey)) {
+          assetsByKey.set(asset.assetKey, asset);
+        }
+      }
+    }
+    const assets = [...assetsByKey.values()];
     const jsonSize = new TextEncoder().encode(JSON.stringify(extracted.dehydratedSurvey)).length;
-    const mediaBytes = extracted.assets.reduce((acc, item) => acc + item.byteSize, 0);
+    const mediaBytes = assets.reduce((acc, item) => acc + item.byteSize, 0);
 
     const record: StoredAssessmentRecord = {
       surveyId: extracted.surveyId,
@@ -966,13 +986,12 @@ export class VracuOfflineRepository {
       photosCount: extracted.photosCount,
       hasTecnicoSignature: extracted.hasTecnicoSignature,
       hasReferenteSignature: extracted.hasReferenteSignature,
-      mediaKeys: extracted.assets.map((a) => a.assetKey),
+      mediaKeys: [...assetsByKey.keys()],
       estimatedBytes: jsonSize + mediaBytes,
       data: extracted.dehydratedSurvey
     };
 
-    await this.backend.replaceMediaForSurvey(extracted.surveyId, extracted.assets);
-    await this.backend.putAssessment(record);
+    await this.backend.putAssessmentWithMedia(record, assets);
 
     if (options.markActive) {
       await this.backend.putMeta('activeSurveyId', extracted.surveyId);
