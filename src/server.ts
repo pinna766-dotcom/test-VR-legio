@@ -148,10 +148,7 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
       return;
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
+    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella e Sicurezza Idrica (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015 All. 12, Rapporti ISTISAN 22/32).
 Devi redigere il paragrafo tecnico formale dello "Stato di fatto" per il § 8.1 del documento VRACU/DVR Legionella relativo al seguente componente impiantistico:
@@ -221,10 +218,7 @@ app.post('/api/ai/generate-capitolo-5', async (req, res) => {
       return;
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
+    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015, Rapporti ISTISAN 22/32).
 Redigi il testo tecnico formale e completo per il "Capitolo 5 – Descrizione Tecnica degli Impianti Idrici e Aeraulici" del VRACU/DVR Legionella, partendo dalla seguente base informativa rilevata in sopralluogo:
