@@ -44,7 +44,11 @@
                 [class.bg-amber-400]="vracuService.saveStatus() === 'saving'"
                 [class.bg-rose-400]="vracuService.saveStatus() === 'error'"
               ></span>
-              <span>{{ vracuService.saveStatus() === 'saving' ? 'Salvataggio...' : 'Salvato' }}</span>
+              @switch (vracuService.saveStatus()) {
+                @case ('saving') { <span>Salvataggio...</span> }
+                @case ('saved') { <span>Salvato</span> }
+                @case ('error') { <span>Errore di salvataggio</span> }
+              }
             </span>
             @if (!vracuService.isOnline()) {
               <button

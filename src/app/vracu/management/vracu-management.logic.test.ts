@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createDemoChecklistData, createInitialChecklistData } from '../vracu.logic';
 import { VracuChecklistData } from '../vracu.types';
