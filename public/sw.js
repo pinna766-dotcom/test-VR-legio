@@ -1,5 +1,6 @@
-const CACHE_NAME = 'vracu-cache-v1';
+const CACHE_NAME = 'vracu-cache-v2';
 const PRECACHE_ASSETS = [
+  /* build assets */
   '/',
   '/index.html',
   '/manifest.webmanifest',
@@ -15,9 +16,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('PWA Precache partial fail:', err);
-      });
+      return cache.addAll(PRECACHE_ASSETS);
     }).then(() => self.skipWaiting())
   );
 });
@@ -28,7 +27,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((name) => {
-          if (name !== CACHE_NAME) {
+          if (name.startsWith('vracu-cache-') && name !== CACHE_NAME) {
             return caches.delete(name);
           }
         })
@@ -43,7 +42,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Skip non-GET and chrome-extension or external analytics
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
   // Let API calls go to network directly
   if (url.pathname.startsWith('/api/')) {
@@ -74,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 
   // Static assets (scripts, styles, fonts, images)
   event.respondWith(
-    caches.match(req).then((cachedResponse) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(req)).then((cachedResponse) => {
       if (cachedResponse) {
         // Fetch in background to revalidate cache
         fetch(req)

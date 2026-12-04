@@ -17,7 +17,10 @@ import {
   TextRun,
   WidthType
 } from 'docx';
-import { VracuChecklistData } from './vracu.types';
+import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import { evaluateCrossConsistencyChecks } from './vracu.logic';
+import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES } from './vracu-workflow';
+import { CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
 import { splitReportBulletLines } from './vracu.report-text';
 
@@ -244,8 +247,13 @@ function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: n
   });
 }
 
-export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Blob> {
-  const m = buildWordReportModel(data);
+export async function generateVracuWordDoc(
+  data: VracuChecklistData,
+  thresholds = DEFAULT_ALERT_THRESHOLDS,
+  checks: CrossConsistencyCheckResult[] = evaluateCrossConsistencyChecks(data, thresholds).checks,
+  issue?: { number: number; technician: string; issuedAt: string }
+): Promise<Blob> {
+  const m = buildWordReportModel(data, thresholds);
   const denominazione = data.general.denominazione || 'Struttura in esame';
 
   const techSigBytes = dataUrlToUint8Array(m.cap10.approvazione.tecnicoFirmaDataUrl);
@@ -737,6 +745,13 @@ export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Bl
             m.cap11.allegati.map((a) => [a.lettera, a.allegato, a.riferimentoData, a.stato]),
             [14, 34, 28, 24]
           ),
+          pHeading2('Tracciabilità dei controlli automatici'),
+          pBody(`Regole ${CROSS_CHECK_RULESET}. ${issue
+            ? `Revisione ${issue.number}, emessa il ${issue.issuedAt} da ${issue.technician}.`
+            : 'Documento di lavoro.'}`),
+          ...checks.map(check => pBody(
+            `${check.code} (${check.status}) · ${check.sectionsInvolved}. ${check.message} ${CROSS_CHECK_SOURCES[check.code]?.rule ?? ''} ${CROSS_CHECK_SOURCES[check.code]?.source ?? ''}`
+          )),
           pHeading2('Riferimenti consultati'),
           ...splitReportBulletLines(m.cap11.riferimentiConsultati).map((line) => pBullet(line))
         ]

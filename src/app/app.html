@@ -6597,6 +6597,8 @@
           </button>
         </div>
 
+        <app-lab-import-section />
+
         <!-- Header campioni -->
         <div class="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
@@ -6786,6 +6788,12 @@
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
                     <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    @if (row.puntoPrelievo) {
+                      <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
+                    }
+                    @if (row.labResultSource; as source) {
+                      <div class="text-[11px] text-slate-600">RdP {{ source.reportId }} · {{ source.sampleId }} · {{ source.result }} {{ source.unit }}</div>
+                    }
                   </td>
                   <td class="p-2">
                     <select [value]="row.impiantoAssociato || ''" (change)="onLegionellaFieldChange(idx, 'impiantoAssociato', $any($event.target).value)" class="w-full px-1.5 py-1 bg-stone-50 border rounded text-[11px] font-medium">
@@ -8232,6 +8240,7 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <app-survey-workflow-section />
       <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
       <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-start sm:items-center justify-between gap-3">
@@ -8427,6 +8436,13 @@
                   <p class="text-[11px] text-slate-700 leading-relaxed">
                     {{ check.message }}
                   </p>
+                  @if (crossCheckSources[check.code]; as trace) {
+                    <details class="text-xs text-slate-700">
+                      <summary class="cursor-pointer">Regola e fonte</summary>
+                      <p class="mt-1">{{ trace.rule }}</p>
+                      <p>{{ trace.source }} · {{ crossCheckRuleset }}</p>
+                    </details>
+                  }
                   @if (check.hint && (check.status === 'BLOCCO' || check.status === 'INCOERENZA')) {
                     <p class="text-[11px] text-slate-500 italic">
                       {{ check.hint }}

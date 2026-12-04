@@ -1,0 +1,132 @@
+import { createBlankResetChecklistData } from './vracu.logic';
+import type {
+  AlertThresholdsPreferences, CrossConsistencyCheckResult, LegionellaSamplingRow, VracuChecklistData
+} from './vracu.types';
+
+export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.1';
+
+export interface IssuedSurveyRevision {
+  id: string;
+  number: number;
+  issuedAt: string;
+  technician: string;
+  ruleset: string;
+  thresholds: AlertThresholdsPreferences;
+  checks: CrossConsistencyCheckResult[];
+  snapshot: Omit<VracuChecklistData, 'issuedRevisions' | 'reviewRequestedAt'>;
+  wordBase64: string;
+}
+
+export function surveyRevisionSnapshot(data: VracuChecklistData): IssuedSurveyRevision['snapshot'] {
+  const snapshot = { ...data };
+  delete snapshot.issuedRevisions;
+  delete snapshot.reviewRequestedAt;
+  delete snapshot.lastSavedTimestamp;
+  return JSON.parse(JSON.stringify(snapshot));
+}
+
+export function sameSurveyRevision(
+  revision: IssuedSurveyRevision, data: VracuChecklistData, thresholds: AlertThresholdsPreferences
+): boolean {
+  return revision.ruleset === CROSS_CHECK_RULESET &&
+    JSON.stringify(revision.snapshot) === JSON.stringify(surveyRevisionSnapshot(data)) &&
+    JSON.stringify(revision.thresholds) === JSON.stringify(thresholds);
+}
+
+export function samplingPointCode(row: LegionellaSamplingRow): string {
+  return row.controlPointCode?.trim() || row.id;
+}
+
+export function createFollowUpSurvey(source: VracuChecklistData): VracuChecklistData {
+  const blank = createBlankResetChecklistData();
+  const previous = surveyRevisionSnapshot(source);
+  return {
+    ...blank,
+    previousSurveyId: source.surveyId,
+    general: {
+      ...blank.general,
+      denominazione: previous.general.denominazione,
+      indirizzoCompleto: previous.general.indirizzoCompleto,
+      committente: previous.general.committente
+    },
+    structure: {
+      ...blank.structure,
+      tipologia: previous.structure.tipologia,
+      tipologiaAltro: previous.structure.tipologiaAltro,
+      sottotipoPrioritario: previous.structure.sottotipoPrioritario,
+      confineFisicoRete: previous.structure.confineFisicoRete
+    },
+    coldWater: {
+      ...blank.coldWater,
+      fonte: previous.coldWater.fonte,
+      materialeCondutture: previous.coldWater.materialeCondutture,
+      numeroSerbatoi: previous.coldWater.numeroSerbatoi,
+      capacitaTotale: previous.coldWater.capacitaTotale
+    },
+    hotWater: {
+      ...blank.hotWater,
+      fonte: previous.hotWater.fonte,
+      materialeCondutture: previous.hotWater.materialeCondutture,
+      modalitaProduzione: previous.hotWater.modalitaProduzione,
+      numeroBollitori: previous.hotWater.numeroBollitori,
+      capacitaTotale: previous.hotWater.capacitaTotale
+    },
+    legionellaRows: previous.legionellaRows.filter(row => row.puntoPrelievo.trim()).map(row => ({
+      id: row.id,
+      controlPointCode: samplingPointCode(row),
+      puntoPrelievo: row.puntoPrelievo,
+      circuito: row.circuito,
+      impiantoAssociato: row.impiantoAssociato,
+      tipologiaPrelievo: '',
+      configurazione: '',
+      tempPrelievo: ''
+    }))
+  };
+}
+
+export const CROSS_CHECK_SOURCES: Record<string, { rule: string; source: string }> = {
+  'GIDI-PRIORITARIO': {
+    rule: 'Classe selezionata e nominativo GIDI. Il blocco in classe A è un criterio di consegna dell’app.',
+    source: 'D.Lgs. 18/2023, art. 9 e Allegato VIII. Regola applicativa VRACU.'
+  },
+  'COERENZA-ACS-FRAC3': {
+    rule: 'Temperature ACS basse confrontate con la dichiarazione di assenza di rami morti. L’esito segnala una verifica tecnica.',
+    source: 'Linee guida 2015, Allegato 12, FR.AC.3. Controllo incrociato VRACU.'
+  },
+  'COERENZA-ACS-FRAC6': {
+    rule: 'Misure di erogazione ACS confrontate con FR.AC.6.',
+    source: 'Linee guida 2015, Allegato 12, FR.AC.6.'
+  },
+  'COERENZA-ACS-SEZ7': {
+    rule: 'Misure ai terminali e al ritorno confrontate separatamente con B6 e B8.',
+    source: 'Checklist VRACU, Sez. 7 B6/B8 e Sez. 8.1/8.6.'
+  },
+  'COERENZA-AFS-FRAF5': {
+    rule: 'Misure di erogazione AFS confrontate con FR.AF.5.',
+    source: 'Linee guida 2015, Allegato 12, FR.AF.5.'
+  },
+  'COERENZA-ACCUMULO-FRAC7': {
+    rule: 'Misure ai fondi degli accumuli confrontate con FR.AC.7 e B5.',
+    source: 'Linee guida 2015, Allegato 12, FR.AC.7. Checklist VRACU, Sez. 7 B5.'
+  },
+  'COERENZA-RAMI-MORTI': {
+    rule: 'Rami morti e linee a limitato uso censiti confrontati con le risposte FR per circuito.',
+    source: 'Linee guida 2015, Allegato 12, FR.AF.2/3 e FR.AC.3/4.'
+  },
+  'COERENZA-IMPIANTI-ASSENTI': {
+    rule: 'Presenza di torri e UTA confrontata con l’applicabilità dei relativi fattori.',
+    source: 'Checklist VRACU, Sez. 3 e 5. Controllo incrociato VRACU.'
+  },
+  'COERENZA-CLASSE-TABELLA': {
+    rule: 'Contesto sanitario confrontato con la tabella analitica selezionata.',
+    source: 'Linee guida 2015, tabelle per impianti idrici ordinari e strutture sanitarie.'
+  },
+  'COERENZA-CAMPIONAMENTI-SEZ2': {
+    rule: 'Dichiarazione sui campionamenti confrontata con i risultati registrati.',
+    source: 'Checklist VRACU, Sez. 2 e 8.8. Controllo incrociato VRACU.'
+  },
+  'COERENZA-SUPERAMENTO-AZIONI': {
+    rule: 'Esiti analitici confrontati con la presenza di azioni correttive selezionate.',
+    source: 'Checklist VRACU, Sez. 8.8 e piano d’intervento. Controllo incrociato VRACU.'
+  }
+};

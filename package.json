@@ -5,9 +5,9 @@
     "ng": "ng",
     "start": "ng serve",
     "dev": "cross-env ng serve --port=3000 --host=0.0.0.0 --allowed-hosts=true ${DISABLE_HMR:+--live-reload=false}",
-    "build": "ng build",
+    "build": "ng build && node scripts/prepare-offline.mjs",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test",
+    "test": "ng test --watch=false --include=src/app/app.spec.ts && vitest run src/app/vracu",
     "lint": "ng lint",
     "serve:ssr:app": "node dist/app/server/server.mjs"
   },

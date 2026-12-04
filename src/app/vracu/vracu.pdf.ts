@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
 import { VracuChecklistData } from './vracu.types';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -20,7 +20,7 @@ import {
 import { registerInterPdfFont } from './vracu.pdf-fonts';
 import { REPORT_DEFAULT_TEXTS, resolveReportText } from './vracu.report-text';
 
-export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF> {
+export async function generateVracuPdf(data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS): Promise<jsPDF> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -591,7 +591,7 @@ export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF>
   currentY += Math.max(0, (sez6NotaLines.length - 1) * 3.2);
 
   // --- VALUTAZIONE DEL RISCHIO RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 ---
-  const istisan = calculateIstisanRisk(data);
+  const istisan = calculateIstisanRisk(data, thresholds);
 
   currentY += 6;
   if (currentY > pageHeight - 75) {
@@ -898,7 +898,7 @@ export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF>
   doc.setTextColor(...headerBgColor);
   doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)', margin, currentY);
 
-  const samplingPlan = calculateSamplingPointsPlan(data);
+  const samplingPlan = calculateSamplingPointsPlan(data, thresholds);
   currentY += 4;
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(6.8);
@@ -954,7 +954,7 @@ export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF>
     margin: { left: margin, right: margin }
   });
 
-  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data);
+  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data, thresholds);
   const allAnalytical = [analyticalMulti.valutazionePrincipale, ...analyticalMulti.valutazioniSecondarie];
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
   for (const ev of allAnalytical) {
@@ -1060,7 +1060,7 @@ export async function generateVracuPdf(data: VracuChecklistData): Promise<jsPDF>
   }
 
   // 8-ter Check-list TMV e Miscelatori
-  const tmvEval = evaluateTmvMaintenance(data);
+  const tmvEval = evaluateTmvMaintenance(data, thresholds);
   currentY += 3;
   if (currentY > pageHeight - 55) {
     doc.addPage();
