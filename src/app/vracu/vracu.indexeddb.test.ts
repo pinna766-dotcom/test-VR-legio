@@ -261,3 +261,45 @@ test('coalesceSyncQueueEntry & buildOfflineExportBundle preserve complete offlin
   assert.equal(bundle.surveys['survey-bundle-1'].photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
   assert.equal(bundle.surveys['survey-bundle-1'].firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
 });
+
+test('An acknowledged upload preserves a newer edit from another tab and advances its cloud base', async () => {
+  const backend = new InMemoryVracuBackend();
+  const first = new VracuOfflineRepository(backend);
+  const second = new VracuOfflineRepository(backend);
+  const initial = createSurveyWithMedia('survey-concurrent');
+  await first.saveAssessment(initial, { enqueueSync: true, cloudRevision: 4 });
+
+  const sending = Promise.withResolvers<void>();
+  const uploaded = Promise.withResolvers<void>();
+  const run = first.processSyncQueue({
+    upsertSurvey: async (_survey, request) => {
+      assert.equal(request.baseRevision, 4);
+      sending.resolve();
+      await uploaded.promise;
+      return { ok: true, revision: 5 };
+    },
+    deleteSurvey: async () => ({ ok: false })
+  });
+
+  await sending.promise;
+  const newer = { ...initial, general: { ...initial.general, denominazione: 'Modifica nella seconda scheda' } };
+  await second.saveAssessment(newer, { enqueueSync: true });
+  uploaded.resolve();
+  await run;
+
+  assert.equal((await second.getSyncQueue()).length, 1);
+  assert.equal((await backend.getAssessment(initial.surveyId!))?.cloudRevision, 5);
+  assert.equal((await backend.getAssessment(initial.surveyId!))?.syncStatus, 'pending');
+
+  const result = await second.processSyncQueue({
+    upsertSurvey: async (survey, request) => {
+      assert.equal(request.baseRevision, 5);
+      assert.equal(survey.general.denominazione, newer.general.denominazione);
+      return { ok: false, conflict: true, error: 'Revisione cloud più recente' };
+    },
+    deleteSurvey: async () => ({ ok: false })
+  });
+  assert.deepEqual(result.failedIds, [initial.surveyId]);
+  assert.equal((await second.getSyncQueue())[0].status, 'conflict');
+  assert.equal((await second.loadAssessment(initial.surveyId!))?.general.denominazione, newer.general.denominazione);
+});

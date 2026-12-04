@@ -49,6 +49,7 @@ export interface StoredAssessmentRecord {
   dataSopralluogo: string;
   updatedAt: string;
   lastSyncedAt: string | null;
+  cloudRevision?: number;
   syncStatus: OfflineSyncStatus;
   photosCount: number;
   hasTecnicoSignature: boolean;
@@ -63,6 +64,8 @@ export interface SyncQueueEntry {
   id: string;
   surveyId: string;
   operation: 'upsert_survey' | 'delete_survey';
+  version?: string;
+  baseRevision?: number;
   denominazione: string;
   photosCount: number;
   signaturesCount: number;
@@ -71,7 +74,7 @@ export interface SyncQueueEntry {
   attempts: number;
   lastAttemptAt: string | null;
   lastError: string | null;
-  status: 'pending' | 'syncing' | 'error';
+  status: 'pending' | 'syncing' | 'error' | 'conflict';
 }
 
 export interface OfflineStorageStats {
@@ -123,6 +126,62 @@ export interface LegacyLocalStorageSeed {
   managementStore?: ManagementOverlayStore | null;
 }
 
+interface AssessmentWrite {
+  active?: boolean;
+  entry?: SyncQueueEntry;
+  cloudRevision?: number;
+  expectedEntry?: SyncQueueEntry | null;
+}
+
+type SyncOutcome =
+  | { syncedAt: string; baseRevision: number; revision?: number }
+  | { error: string; conflict?: boolean }
+  | { discard: true };
+
+interface SyncResponse {
+  ok: boolean;
+  error?: string;
+  conflict?: boolean;
+  revision?: number;
+  timestamp?: string;
+}
+
+interface SyncRequest {
+  operationId: string;
+  baseRevision: number;
+}
+
+function queueVersion(entry: SyncQueueEntry): string {
+  return entry.version ?? `legacy_${Date.parse(entry.updatedAt) || 0}`;
+}
+
+function matchesQueueEntry(current: SyncQueueEntry | undefined, expected: SyncQueueEntry | null): boolean {
+  return expected ? !!current && current.id === expected.id && queueVersion(current) === queueVersion(expected) : !current;
+}
+
+function applySyncOutcome(
+  expected: SyncQueueEntry, current: SyncQueueEntry | undefined, record: StoredAssessmentRecord | undefined, outcome: SyncOutcome
+): { clear?: boolean; entry?: SyncQueueEntry; record?: StoredAssessmentRecord } {
+  const matches = matchesQueueEntry(current, expected);
+  if ('discard' in outcome) return { clear: matches };
+  if ('error' in outcome) {
+    if (!matches) return {};
+    return {
+      entry: { ...current!, attempts: current!.attempts + 1, lastAttemptAt: new Date().toISOString(),
+        lastError: outcome.error, status: outcome.conflict ? 'conflict' : 'error' },
+      record: record && { ...record, syncStatus: 'error' }
+    };
+  }
+  return {
+    clear: matches,
+    record: record && ((record.cloudRevision ?? 0) <= outcome.baseRevision || matches)
+      ? { ...record, lastSyncedAt: outcome.syncedAt,
+        cloudRevision: outcome.revision === undefined ? record.cloudRevision : Math.max(record.cloudRevision ?? 0, outcome.revision),
+        syncStatus: matches ? 'synced' : record.syncStatus }
+      : undefined
+  };
+}
+
 /**
  * Abstract key-value store adapter allowing the same persistence & sync logic
  * to run natively on browser IndexedDB and deterministically in Node unit tests.
@@ -138,7 +197,9 @@ export interface VracuPersistenceBackend {
 
   getMediaBySurvey(surveyId: string): Promise<StoredMediaAsset[]>;
   getAllMedia(): Promise<StoredMediaAsset[]>;
-  putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void>;
+  putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void>;
+  readAssessmentWithMedia(surveyId: string): Promise<{ record: StoredAssessmentRecord; media: StoredMediaAsset[] } | null>;
+  settleSync(entry: SyncQueueEntry, outcome: SyncOutcome): Promise<void>;
   deleteMediaForSurvey(surveyId: string): Promise<void>;
   clearMedia(): Promise<void>;
 
@@ -462,6 +523,7 @@ export function coalesceSyncQueueEntry(
     id: existing?.id || `sync_${input.surveyId}`,
     surveyId: input.surveyId,
     operation: input.operation,
+    version: globalThis.crypto?.randomUUID?.() ?? `local_${Date.now()}_${Math.random().toString(36).slice(2)}`,
     denominazione: input.denominazione || 'Sopralluogo senza nome',
     photosCount: input.photosCount,
     signaturesCount: input.signaturesCount,
@@ -654,10 +716,10 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
     return (result as StoredMediaAsset[]) || [];
   }
 
-  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
+  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
     if (!this.useDataUrlMedia) {
       try {
-        await this.writeAssessmentWithMedia(record, assets);
+        await this.writeAssessmentWithMedia(record, assets, options);
         return;
       } catch (error) {
         const supportsFallback = error instanceof DOMException &&
@@ -672,40 +734,86 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
       if (!blob) return asset;
       return { ...asset, dataUrlFallback: await blobToDataUrl(blob, asset.mimeType) };
     }));
-    await this.writeAssessmentWithMedia(record, portableAssets);
+    await this.writeAssessmentWithMedia(record, portableAssets, options);
     this.useDataUrlMedia = true;
   }
 
-  private async writeAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
+  private async writeAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
     const db = await this.getDb();
-    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA], 'readwrite');
-    const store = tx.objectStore(IDB_STORES.MEDIA);
-    const incomingKeySet = new Set(assets.map((a) => a.assetKey));
-    const request = store.index('surveyId').getAllKeys(record.surveyId);
+    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA, IDB_STORES.SYNC_QUEUE, IDB_STORES.META], 'readwrite');
+    const media = tx.objectStore(IDB_STORES.MEDIA);
+    const assessments = tx.objectStore(IDB_STORES.ASSESSMENTS);
+    const queue = tx.objectStore(IDB_STORES.SYNC_QUEUE);
+    const incoming = new Set(assets.map((asset) => asset.assetKey));
     let writeError: unknown;
 
-    // Keep dependent writes in the request callback so the transaction stays active in WebKit.
-    request.onsuccess = () => {
-      try {
-        for (const oldKey of request.result) {
-          if (!incomingKeySet.has(String(oldKey))) {
-            store.delete(oldKey);
-          }
-        }
-        for (const asset of assets) {
-          store.put(asset);
-        }
-        tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
-      } catch (error) {
-        writeError = error;
+    // Keep dependent reads and writes in request callbacks for WebKit.
+    const queued = queue.index('surveyId').get(record.surveyId);
+    queued.onsuccess = () => {
+      if (options.expectedEntry !== undefined && !matchesQueueEntry(queued.result, options.expectedEntry)) {
+        writeError = new Error('Il fascicolo locale è cambiato. Riprova dopo aver salvato le modifiche.');
         tx.abort();
+        return;
       }
+      const previous = assessments.get(record.surveyId);
+      previous.onsuccess = () => {
+        const oldKeys = media.index('surveyId').getAllKeys(record.surveyId);
+        oldKeys.onsuccess = () => {
+          try {
+            for (const key of oldKeys.result) {
+              if (!incoming.has(String(key))) media.delete(key);
+            }
+            for (const asset of assets) media.put(asset);
+            const current: StoredAssessmentRecord | undefined = previous.result;
+            if (options.cloudRevision === undefined) {
+              record.cloudRevision = current?.cloudRevision;
+              record.lastSyncedAt = current?.lastSyncedAt ?? record.lastSyncedAt;
+            }
+            assessments.put(record);
+            if (options.entry) queue.put(options.entry);
+            else if (options.expectedEntry && queued.result) queue.delete(queued.result.id);
+            if (options.active) tx.objectStore(IDB_STORES.META).put({ key: 'activeSurveyId', value: record.surveyId });
+          } catch (error) {
+            writeError = error;
+            tx.abort();
+          }
+        };
+      };
     };
     try {
       await idbTxComplete(tx);
     } catch (error) {
       throw writeError ?? error;
     }
+  }
+
+  async readAssessmentWithMedia(surveyId: string): Promise<{ record: StoredAssessmentRecord; media: StoredMediaAsset[] } | null> {
+    const db = await this.getDb();
+    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA], 'readonly');
+    const [record, media] = await Promise.all([
+      idbRequestToPromise(tx.objectStore(IDB_STORES.ASSESSMENTS).get(surveyId)),
+      idbRequestToPromise(tx.objectStore(IDB_STORES.MEDIA).index('surveyId').getAll(surveyId))
+    ]);
+    return record ? { record, media } : null;
+  }
+
+  async settleSync(entry: SyncQueueEntry, outcome: SyncOutcome): Promise<void> {
+    const db = await this.getDb();
+    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.SYNC_QUEUE, IDB_STORES.META], 'readwrite');
+    const queue = tx.objectStore(IDB_STORES.SYNC_QUEUE);
+    const assessments = tx.objectStore(IDB_STORES.ASSESSMENTS);
+    const current = queue.get(entry.id);
+    current.onsuccess = () => {
+      const assessment = assessments.get(entry.surveyId);
+      assessment.onsuccess = () => {
+        const result = applySyncOutcome(entry, current.result, assessment.result, outcome);
+        if (result.clear) queue.delete(entry.id);
+        if (result.entry) queue.put(result.entry);
+        if (result.record) assessments.put(result.record);
+        if ('syncedAt' in outcome) tx.objectStore(IDB_STORES.META).put({ key: 'lastCloudSyncAt', value: outcome.syncedAt });
+      };
+    };
+    await idbTxComplete(tx);
   }
 
   async deleteMediaForSurvey(surveyId: string): Promise<void> {
@@ -867,7 +975,16 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
     return Array.from(this.media.values());
   }
 
-  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
+  async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
+    const current = this.syncQueue.get(`sync_${record.surveyId}`);
+    if (options.expectedEntry !== undefined && !matchesQueueEntry(current, options.expectedEntry)) {
+      throw new Error('Il fascicolo locale è cambiato.');
+    }
+    const previous = this.assessments.get(record.surveyId);
+    if (options.cloudRevision === undefined) {
+      record.cloudRevision = previous?.cloudRevision;
+      record.lastSyncedAt = previous?.lastSyncedAt ?? record.lastSyncedAt;
+    }
     for (const [key, item] of this.media.entries()) {
       if (item.surveyId === record.surveyId) {
         this.media.delete(key);
@@ -877,6 +994,22 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
       this.media.set(asset.assetKey, asset);
     }
     this.assessments.set(record.surveyId, record);
+    if (options.entry) this.syncQueue.set(options.entry.id, options.entry);
+    else if (options.expectedEntry && current) this.syncQueue.delete(current.id);
+    if (options.active) this.meta.set('activeSurveyId', record.surveyId);
+  }
+
+  async readAssessmentWithMedia(surveyId: string): Promise<{ record: StoredAssessmentRecord; media: StoredMediaAsset[] } | null> {
+    const record = this.assessments.get(surveyId);
+    return record ? { record, media: [...this.media.values()].filter((item) => item.surveyId === surveyId) } : null;
+  }
+
+  async settleSync(entry: SyncQueueEntry, outcome: SyncOutcome): Promise<void> {
+    const result = applySyncOutcome(entry, this.syncQueue.get(entry.id), this.assessments.get(entry.surveyId), outcome);
+    if (result.clear) this.syncQueue.delete(entry.id);
+    if (result.entry) this.syncQueue.set(result.entry.id, result.entry);
+    if (result.record) this.assessments.set(result.record.surveyId, result.record);
+    if ('syncedAt' in outcome) this.meta.set('lastCloudSyncAt', outcome.syncedAt);
   }
 
   async deleteMediaForSurvey(surveyId: string): Promise<void> {
@@ -975,6 +1108,8 @@ export class VracuOfflineRepository {
       syncStatus?: OfflineSyncStatus;
       lastSyncedAt?: string | null;
       nowIso?: string;
+      cloudRevision?: number;
+      expectedEntry?: SyncQueueEntry | null;
     } = {}
   ): Promise<StoredAssessmentRecord> {
     const nowIso = options.nowIso || survey.lastSavedTimestamp || new Date().toISOString();
@@ -1013,6 +1148,7 @@ export class VracuOfflineRepository {
       dataSopralluogo: survey.general?.dataSopralluogo || nowIso.slice(0, 10),
       updatedAt: nowIso,
       lastSyncedAt: options.lastSyncedAt !== undefined ? options.lastSyncedAt : existing?.lastSyncedAt ?? null,
+      cloudRevision: options.cloudRevision ?? existing?.cloudRevision,
       syncStatus: options.syncStatus || (options.enqueueSync ? 'pending' : existing?.syncStatus || 'offline_only'),
       photosCount: extracted.photosCount,
       hasTecnicoSignature: extracted.hasTecnicoSignature,
@@ -1022,24 +1158,17 @@ export class VracuOfflineRepository {
       data: extracted.dehydratedSurvey
     };
 
-    await this.backend.putAssessmentWithMedia(record, assets);
-
-    if (options.markActive) {
-      await this.backend.putMeta('activeSurveyId', extracted.surveyId);
-    }
-
-    if (options.enqueueSync) {
-      const queue = await this.backend.getAllSyncQueue();
-      const entry = coalesceSyncQueueEntry(queue, {
-        surveyId: extracted.surveyId,
-        operation: 'upsert_survey',
-        denominazione: record.denominazione,
-        photosCount: record.photosCount,
-        signaturesCount: (record.hasTecnicoSignature ? 1 : 0) + (record.hasReferenteSignature ? 1 : 0),
-        nowIso
-      });
-      await this.backend.putSyncQueueEntry(entry);
-    }
+    const entry = options.enqueueSync ? coalesceSyncQueueEntry(await this.backend.getAllSyncQueue(), {
+      surveyId: extracted.surveyId,
+      operation: 'upsert_survey',
+      denominazione: record.denominazione,
+      photosCount: record.photosCount,
+      signaturesCount: Number(record.hasTecnicoSignature) + Number(record.hasReferenteSignature),
+      nowIso
+    }) : undefined;
+    await this.backend.putAssessmentWithMedia(record, assets, {
+      active: options.markActive, entry, cloudRevision: options.cloudRevision, expectedEntry: options.expectedEntry
+    });
 
     return record;
   }
@@ -1048,10 +1177,8 @@ export class VracuOfflineRepository {
    * Loads a single assessment and rehydrates all its photos & canvas signatures from IndexedDB.
    */
   async loadAssessment(surveyId: string): Promise<VracuChecklistData | null> {
-    const record = await this.backend.getAssessment(surveyId);
-    if (!record) return null;
-    const media = await this.backend.getMediaBySurvey(surveyId);
-    return rehydrateSurveyWithMedia(record.data, media);
+    const snapshot = await this.backend.readAssessmentWithMedia(surveyId);
+    return snapshot ? rehydrateSurveyWithMedia(snapshot.record.data, snapshot.media) : null;
   }
 
   /**
@@ -1109,7 +1236,7 @@ export class VracuOfflineRepository {
           signaturesCount: 0,
           nowIso
         });
-        await this.backend.putSyncQueueEntry(deleteEntry);
+        await this.backend.putSyncQueueEntry({ ...deleteEntry, baseRevision: existing.cloudRevision });
       } else if (pendingItem) {
         await this.backend.deleteSyncQueueEntry(pendingItem.id);
       }
@@ -1169,99 +1296,54 @@ export class VracuOfflineRepository {
     await this.backend.deleteSyncQueueEntry(id);
   }
 
-  async markAssessmentSynced(surveyId: string, syncedAt = new Date().toISOString()): Promise<void> {
-    const record = await this.backend.getAssessment(surveyId);
-    if (record) {
-      await this.backend.putAssessment({
-        ...record,
-        syncStatus: 'synced',
-        lastSyncedAt: syncedAt
-      });
-    }
-    const queue = await this.backend.getAllSyncQueue();
-    const matching = queue.find((item) => item.surveyId === surveyId);
-    if (matching) {
-      await this.backend.deleteSyncQueueEntry(matching.id);
-    }
-    await this.backend.putMeta('lastCloudSyncAt', syncedAt);
+  async discardSyncEntry(entry: SyncQueueEntry): Promise<void> {
+    await this.backend.settleSync(entry, { discard: true });
   }
 
-  /**
-   * Flushes all queued offline operations against the remote transport once online.
-   * Keeps failed entries in IndexedDB with error details and incremented retry counters.
-   */
   async processSyncQueue(transport: {
-    upsertSurvey: (survey: VracuChecklistData) => Promise<{ ok: boolean; error?: string }>;
-    deleteSurvey: (surveyId: string) => Promise<{ ok: boolean; error?: string }>;
-  }): Promise<SyncQueueRunResult> {
+    upsertSurvey: (survey: VracuChecklistData, request: SyncRequest) => Promise<SyncResponse>;
+    deleteSurvey: (surveyId: string, request: SyncRequest) => Promise<SyncResponse>;
+  }, surveyId?: string): Promise<SyncQueueRunResult> {
     const queue = await this.backend.getAllSyncQueue();
     const syncedIds: string[] = [];
     const failedIds: string[] = [];
     let lastSyncedAt: string | null = null;
 
     for (const entry of queue) {
-      const attemptAt = new Date().toISOString();
-      await this.backend.putSyncQueueEntry({
-        ...entry,
-        status: 'syncing',
-        lastAttemptAt: attemptAt
-      });
-
-      try {
-        if (entry.operation === 'delete_survey') {
-          const res = await transport.deleteSurvey(entry.surveyId);
-          if (!res.ok) {
-            throw new Error(res.error || 'Eliminazione remota fallita');
-          }
-          await this.backend.deleteSyncQueueEntry(entry.id);
-          syncedIds.push(entry.surveyId);
-          lastSyncedAt = attemptAt;
-        } else {
-          const fullSurvey = await this.loadAssessment(entry.surveyId);
-          if (!fullSurvey) {
-            // Survey no longer exists locally — drop stale entry
-            await this.backend.deleteSyncQueueEntry(entry.id);
-            continue;
-          }
-          const res = await transport.upsertSurvey(fullSurvey);
-          if (!res.ok) {
-            throw new Error(res.error || 'Invio al server cloud fallito');
-          }
-          await this.markAssessmentSynced(entry.surveyId, attemptAt);
-          syncedIds.push(entry.surveyId);
-          lastSyncedAt = attemptAt;
-        }
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
+      if (surveyId && entry.surveyId !== surveyId) continue;
+      if (entry.status === 'conflict') {
         failedIds.push(entry.surveyId);
-        await this.backend.putSyncQueueEntry({
-          ...entry,
-          attempts: entry.attempts + 1,
-          lastAttemptAt: attemptAt,
-          lastError: message,
-          status: 'error'
-        });
-        const rec = await this.backend.getAssessment(entry.surveyId);
-        if (rec) {
-          await this.backend.putAssessment({
-            ...rec,
-            syncStatus: 'error'
-          });
+        continue;
+      }
+      try {
+        const snapshot = entry.operation === 'upsert_survey' ? await this.backend.readAssessmentWithMedia(entry.surveyId) : null;
+        const current = (await this.backend.getAllSyncQueue()).find((item) => item.id === entry.id);
+        if (!matchesQueueEntry(current, entry)) continue;
+        if (entry.operation === 'upsert_survey' && !snapshot) {
+          await this.backend.settleSync(entry, { discard: true });
+          continue;
         }
+        const baseRevision = snapshot?.record.cloudRevision ?? entry.baseRevision ?? 0;
+        const request = { operationId: queueVersion(entry), baseRevision };
+        const response = snapshot
+          ? await transport.upsertSurvey(await rehydrateSurveyWithMedia(snapshot.record.data, snapshot.media), request)
+          : await transport.deleteSurvey(entry.surveyId, request);
+        if (!response.ok) {
+          failedIds.push(entry.surveyId);
+          await this.backend.settleSync(entry, { error: response.error || 'Sincronizzazione fallita', conflict: response.conflict });
+          continue;
+        }
+        lastSyncedAt = response.timestamp ?? new Date().toISOString();
+        await this.backend.settleSync(entry, { syncedAt: lastSyncedAt, baseRevision, revision: response.revision });
+        syncedIds.push(entry.surveyId);
+      } catch (error: unknown) {
+        failedIds.push(entry.surveyId);
+        const message = error instanceof Error ? error.message : String(error);
+        await this.backend.settleSync(entry, { error: message });
       }
     }
 
-    if (lastSyncedAt) {
-      await this.backend.putMeta('lastCloudSyncAt', lastSyncedAt);
-    }
-
-    const remaining = await this.backend.getAllSyncQueue();
-    return {
-      syncedIds,
-      failedIds,
-      remainingCount: remaining.length,
-      lastSyncedAt
-    };
+    return { syncedIds, failedIds, remainingCount: (await this.backend.getAllSyncQueue()).length, lastSyncedAt };
   }
 
   /**

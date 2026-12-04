@@ -205,9 +205,19 @@ app-report-preview-modal {
   .no-print,
   button,
   input[type="file"],
-  .fixed,
+  .fixed:not(.print-report),
   aside {
     display: none !important;
+  }
+
+  .variation1-wrapper:has(.print-report) > :not(app-report-preview-modal, app-word-preview-modal) {
+    display: none !important;
+  }
+
+  .print-report {
+    display: block !important;
+    position: static !important;
+    background: white !important;
   }
 
   /* Container expand to full A4 page width */
