@@ -1,5 +1,5 @@
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateLeadAssessment,
   calculateSamplingPointsPlan,
@@ -26,7 +26,8 @@ export function generateStandaloneHtml(
   riskTc: RiskEvaluation,
   riskIa: RiskEvaluation,
   riskOther: RiskEvaluation,
-  diagnosticIssues: DiagnosticIssue[]
+  diagnosticIssues: DiagnosticIssue[],
+  thresholds = DEFAULT_ALERT_THRESHOLDS
 ): string {
   const now = new Date();
   const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -397,7 +398,7 @@ export function generateStandaloneHtml(
 
     <!-- Sezione 8-ter - Check-list Manutenzione TMV e Miscelatori -->
     ${(() => {
-      const tmvEval = evaluateTmvMaintenance(data);
+      const tmvEval = evaluateTmvMaintenance(data, thresholds);
       const tmvColor = tmvEval.rischioTmvLivello === 'ALTO' ? '#b91c1c' : tmvEval.rischioTmvLivello === 'MEDIO' ? '#b45309' : '#15803d';
       const tmvChecklist = data.tmvAudit?.checklist || {};
       const tmvDevices = data.tmvAudit?.devices || [];
@@ -523,7 +524,7 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title">SEZIONE 8.8 · Punti di Prelievo, Prevalenza del Lotto e Piombo (Pb)</div>
       ${(() => {
-        const sp = calculateSamplingPointsPlan(data);
+        const sp = calculateSamplingPointsPlan(data, thresholds);
         if (sp.configurazioneIncompleta) {
           return `<div style="font-size:11px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#78350f;">
             <strong>Piano di campionamento incompleto:</strong> configurazione impiantistica Sez. 3 non confermata (${sp.campiConfigurazioneIncompleti.join('; ')}). Nessun minimo forzato automaticamente.
@@ -588,7 +589,7 @@ export function generateStandaloneHtml(
         </tbody>
       </table>
       ${(() => {
-        const multiEval = evaluateAnalyticalResultsForSurvey(data);
+        const multiEval = evaluateAnalyticalResultsForSurvey(data, thresholds);
         const allEvals = [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie];
         return allEvals.map((ev) => {
           const badgeBg = ev.severitaEsito === 'CRITICO' ? '#fee2e2' : ev.severitaEsito === 'VALUTAZIONE_MANUALE' ? '#fef3c7' : ev.severitaEsito === 'AZIONE_RICHIESTA' || ev.severitaEsito === 'ATTENZIONE' ? '#ffedd5' : ev.severitaEsito === 'CONFORME' ? '#dcfce7' : '#f1f5f9';

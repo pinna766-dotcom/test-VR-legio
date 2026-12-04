@@ -1,3 +1,5 @@
+import type { LabResultSource } from './vracu-lab-import';
+import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
 export type TriState = FourState;
 export type LeadPipeState = 'accertata' | 'sospetta' | 'esclusa' | 'NA' | 'NON_VERIFICATO' | 'SI_ACCERTATA' | 'SOSPETTA' | 'NO_ESCLUSA' | '';
@@ -553,6 +555,8 @@ export interface InternalThresholdAlert {
 export interface LegionellaSamplingRow {
   id: string;
   planPointId?: string;
+  controlPointCode?: string;
+  labResultSource?: LabResultSource;
   puntoPrelievo: string;
   circuito: 'ACS' | 'AFS' | '';
   tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento' | '';
@@ -940,6 +944,9 @@ export interface UncompiledFieldItem {
 }
 
 export interface VracuChecklistData {
+  previousSurveyId?: string;
+  reviewRequestedAt?: string;
+  issuedRevisions?: IssuedSurveyRevision[];
   general: GeneralData;
   structure: StructureIdentification;
   coldWater: ColdWaterSystem;

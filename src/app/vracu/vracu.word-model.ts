@@ -1,4 +1,4 @@
-import { VRACU_SCHEMA } from './vracu.constants';
+import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -21,6 +21,7 @@ import {
   validateSurveyState
 } from './vracu.logic';
 import { IstisanRiskLevel, PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
+import { samplingPointCode } from './vracu-workflow';
 import { resolveReportText, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 
 export interface WordMetadataRow {
@@ -290,7 +291,7 @@ function formatTriLabel(val?: string, naMotivo?: string): string {
   return formatFourStateLabel(val, naMotivo);
 }
 
-export function buildWordReportModel(data: VracuChecklistData): WordReportModel {
+export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS): WordReportModel {
   const gen = data.general;
   const gidi = gen.gidi;
   const struct = data.structure;
@@ -315,13 +316,13 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     : 'assente';
   const riskAltri = calculatePlantRisk('FR_ALTRI', data.frAnswers, otherPresence);
 
-  const istisan = calculateIstisanRisk(data);
-  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data);
+  const istisan = calculateIstisanRisk(data, thresholds);
+  const analyticalMulti = evaluateAnalyticalResultsForSurvey(data, thresholds);
   const priorityInfo = evaluateStructurePriorityClassification(data);
   const leadAssessment = calculateLeadAssessment(data.leadRows || [], {
     referenceDate: data.general?.dataSopralluogo
   });
-  const diagnostics = validateSurveyState(data);
+  const diagnostics = validateSurveyState(data, thresholds);
 
   const dateRef = gen.dataSopralluogo || new Date().toISOString().slice(0, 10);
   const sourceRef = gen.referente || gen.committente || 'Referente in sito';
@@ -929,7 +930,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       });
     }
   }
-  const tmvEval = evaluateTmvMaintenance(data);
+  const tmvEval = evaluateTmvMaintenance(data, thresholds);
   if (tmvEval.presente === 'SI' && (tmvEval.noCount > 0 || tmvEval.criticalDevices > 0 || tmvEval.attentionDevices > 0)) {
     criticitaRiscontrate.push({
       id: 'SEZ8-TER-TMV',
@@ -1062,7 +1063,8 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
   const sampleDate = data.legionellaHeader.dataConsegna || dateRef;
 
   for (const [idx, r] of (data.legionellaRows || []).entries()) {
-    const sampleId = `LEG-${String(idx + 1).padStart(2, '0')}`;
+    const source = r.labResultSource;
+    const sampleId = source?.sampleId || `LEG-${String(idx + 1).padStart(2, '0')}`;
     const rowLimit =
       r.limiteRiferimento ||
       getDefaultLegionellaLimit(
@@ -1088,14 +1090,16 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
       dataModalita: `${sampleDate} · ${r.tipologiaPrelievo || 'dopo_scorrimento'} (${r.configurazione || 'con_terminale'})${r.tempPrelievo ? `, T=${r.tempPrelievo}°C` : ''}`,
       analisiRichiesta: r.parametroRicercato || 'Legionella spp. (ISO 11731)',
       laboratorio: labName,
-      note: `Limite rif.: ${rowLimit}${r.impiantoAssociato ? ` · Ambito: ${r.impiantoAssociato}` : ''}`
+      note: `Punto: ${samplingPointCode(r)} · Limite rif.: ${rowLimit}${r.impiantoAssociato ? ` · Ambito: ${r.impiantoAssociato}` : ''}`
     });
     risultati.push({
       idCampione: sampleId,
       parametroMetodo: r.parametroRicercato || 'Legionella spp. (UNI EN ISO 11731)',
       risultatoUnita: r.valoreRilevato ? `${r.valoreRilevato} (Esito: ${derivedEsito || 'in attesa'})` : 'In attesa di referto analitico',
-      dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
-      rapportoProva: esitoLabel
+      dataRapporto: source ? 'Non registrata' : data.legionellaHeader.rapportiAttesiEntro || sampleDate,
+      rapportoProva: source
+        ? `${source.reportId} · Originale: ${source.result} ${source.unit}${source.lod !== null ? ` · LoD ${source.lod}` : ''}${source.loq !== null ? ` · LoQ ${source.loq}` : ''} · ${esitoLabel}`
+        : esitoLabel
     });
   }
 
@@ -1132,7 +1136,7 @@ export function buildWordReportModel(data: VracuChecklistData): WordReportModel 
     });
   }
 
-  const samplingPlan = calculateSamplingPointsPlan(data);
+  const samplingPlan = calculateSamplingPointsPlan(data, thresholds);
   const mainEval = analyticalMulti.valutazionePrincipale;
   const dimensionamentoCampionamento = samplingPlan.configurazioneIncompleta
     ? `Piano di campionamento incompleto: configurazione impiantistica Sez. 3 non ancora confermata (${samplingPlan.campiConfigurazioneIncompleti.join('; ')}). Nessun minimo automatico attribuito fino a verifica tecnica in campo.`

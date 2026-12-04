@@ -2047,7 +2047,7 @@ function parseMeasuredTemperature(raw: string | undefined): number | null {
   if (!raw) return null;
   const cleaned = raw.trim().replace(',', '.').replace(/°\s*c$/i, '').trim();
   if (!cleaned) return null;
-  const match = cleaned.match(/^-?\d+(?:\.\d+)?/);
+  const match = cleaned.match(/^-?\d+(?:\.\d+)?$/);
   if (!match) return null;
   const val = Number.parseFloat(match[0]);
   return Number.isFinite(val) ? val : null;
@@ -2406,16 +2406,21 @@ export function evaluateCrossConsistencyChecks(
   }
 
   // 6. Temperatura fondo accumulo ACS < 60 °C (Sez. 8.7) vs FR.AC.7 = "SI" / B5 = "SI"
-  const accumuloRow = !data.altreMisureNonPresente
-    ? (data.altreMisureRows || []).find((r) => {
+  const accumuloRows = !data.altreMisureNonPresente
+    ? (data.altreMisureRows || []).filter((r) => {
         const g = (r.grandezza || '').toLowerCase();
         return g.includes('fondo dell') && g.includes('accumulo');
       })
-    : undefined;
-  const accumuloVal = parseMeasuredTemperature(accumuloRow?.valoreRilevato);
+    : [];
+  const accumuloMeasurements = accumuloRows.flatMap((row) => {
+    const value = parseMeasuredTemperature(row.valoreRilevato);
+    return value === null ? [] : [{ value, point: row.puntoNote || 'Punto senza nome' }];
+  });
+  const accumuloLow = accumuloMeasurements.filter(({ value }) => value < 60);
+  const formatAccumulo = ({ point, value }: { point: string; value: number }) => `${point}: ${value} °C`;
   const b5Ans = data.sez7Answers?.['B5']?.risposta;
 
-  if (accumuloVal !== null && accumuloVal < 60 && (frAc7 === 'SI' || b5Ans === 'SI')) {
+  if (accumuloLow.length > 0 && (frAc7 === 'SI' || b5Ans === 'SI')) {
     const conflicts: string[] = [];
     if (frAc7 === 'SI') conflicts.push('FR.AC.7 = «SÌ»');
     if (b5Ans === 'SI') conflicts.push('Sez. 7 B5 = «SÌ»');
@@ -2426,14 +2431,14 @@ export function evaluateCrossConsistencyChecks(
       category: 'Temperature / FR',
       status: 'BLOCCO',
       blocking: true,
-      message: `BLOCCO CONSEGNA — In Sez. 8.7 la temperatura al fondo dell’accumulo ACS è ${accumuloVal.toFixed(1).replace(/\.0$/, '')} °C (< 60 °C), in contraddizione con ${conflicts.join(' e ')}.`,
+      message: `BLOCCO CONSEGNA — In Sez. 8.7 risultano temperature al fondo degli accumuli ACS < 60 °C (${accumuloLow.map(formatAccumulo).join(' · ')}), in contraddizione con ${conflicts.join(' e ')}.`,
       hint: 'Allineare FR.AC.7 (Sez. 5) e B5 (Sez. 7) a «NO» con motivazione tecnica o verificare il dato in Sezione 8.7.',
       sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
       matrixComponents: ['Accumuli ACS', 'Temperature'],
       sectionId: frAc7 === 'SI' ? 'sec-5' : 'sec-7',
       targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5'
     });
-  } else if (accumuloVal !== null && (!isUnverifiedState(frAc7) || !isUnverifiedState(b5Ans))) {
+  } else if (accumuloMeasurements.length > 0 && accumuloMeasurements.length === accumuloRows.length && (!isUnverifiedState(frAc7) || !isUnverifiedState(b5Ans))) {
     checks.push({
       id: 'cross-accumulo-frac7',
       code: 'COERENZA-ACCUMULO-FRAC7',
@@ -2441,7 +2446,7 @@ export function evaluateCrossConsistencyChecks(
       category: 'Temperature / FR',
       status: 'CONFORME',
       blocking: false,
-      message: `Temperatura fondo accumulo (${accumuloVal.toFixed(1).replace(/\.0$/, '')} °C) coerente con FR.AC.7 e B5.`,
+      message: `Misure fondo accumulo: ${accumuloMeasurements.map(formatAccumulo).join(' · ')}. Nessuna discordanza rilevata con le risposte compilate FR.AC.7/B5.`,
       sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
       matrixComponents: ['Accumuli ACS', 'Temperature'],
       sectionId: 'sec-5',

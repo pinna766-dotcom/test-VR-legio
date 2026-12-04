@@ -1509,7 +1509,7 @@ export class WordPreviewModal {
   readonly vracuService = inject(VracuService);
   readonly closeModal = output<void>();
 
-  readonly model = computed<WordReportModel>(() => buildWordReportModel(this.vracuService.data()));
+  readonly model = computed<WordReportModel>(() => buildWordReportModel(this.vracuService.data(), this.vracuService.alertThresholds()));
   readonly zoomLevel = signal<number>(1.0);
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
   readonly activeChapter = signal<string>('doc-cover');
@@ -1594,6 +1594,10 @@ export class WordPreviewModal {
   }
 
   printDocument(): void {
+    if (this.vracuService.hasDeliveryBlockers()) {
+      this.vracuService.openDeliveryBlockModal('PDF');
+      return;
+    }
     window.print();
   }
 }

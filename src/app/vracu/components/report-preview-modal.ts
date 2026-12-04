@@ -954,6 +954,10 @@ export class ReportPreviewModal {
   }
 
   printDocument(): void {
+    if (this.vracuService.hasDeliveryBlockers()) {
+      this.vracuService.openDeliveryBlockModal('PDF');
+      return;
+    }
     window.print();
   }
 
