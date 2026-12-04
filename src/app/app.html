@@ -1,8 +1,8 @@
 <div class="min-h-screen bg-slate-100 text-slate-800 flex flex-col font-sans antialiased selection:bg-brand-200 selection:text-brand-900 variation1-wrapper">
 
   <!-- TOP APP BAR: VRACU SUITE PRO VISUAL SHELL -->
-  <header class="print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
-    <div class="flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
+  <header class="app-toolbar print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
+    <div class="app-toolbar-inner flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
       <!-- Left: Mobile Sidebar Toggle + Water Emblem + Active Structure & Save Status -->
       <div class="flex items-center gap-2.5 min-w-0">
         @if (appViewMode() === 'survey') {
@@ -10,12 +10,15 @@
             type="button"
             (click)="toggleMobileNav()"
             aria-label="Apri menu sezioni"
-            class="lg:hidden p-2 rounded-xl hover:bg-brand-800 active:bg-brand-700 transition cursor-pointer"
+            [attr.aria-expanded]="isMobileNavOpen()"
+            aria-controls="survey-sections"
+            id="survey-menu-toggle"
+            class="touch-action-button lg:hidden p-2 rounded-xl hover:bg-brand-800 active:bg-brand-700 transition cursor-pointer"
           >
             <mat-icon class="text-xl! w-5! h-5! leading-none!">menu</mat-icon>
           </button>
         }
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 flex items-center justify-center shadow-inner shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 hidden min-[360px]:flex items-center justify-center shadow-inner shrink-0">
           <mat-icon class="text-white text-xl! w-5! h-5! leading-none!">water_drop</mat-icon>
         </div>
         <div class="min-w-0">
@@ -86,13 +89,14 @@
 
       <!-- Center: Segmented Workspace Switcher -->
       <div
-        class="flex items-center bg-brand-900/90 p-1 rounded-xl border border-brand-800 order-3 xl:order-2 w-full xl:w-auto max-w-full min-w-0 justify-center"
+        class="workspace-switcher flex items-center bg-brand-900/90 p-1 rounded-xl border border-brand-800 order-3 xl:order-2 w-full xl:w-auto max-w-full min-w-0 justify-center"
         role="group"
         aria-label="Modalità di lavoro VRACU"
       >
         <button
           type="button"
           (click)="setAppViewMode('survey')"
+          [attr.aria-pressed]="appViewMode() === 'survey'"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
           [class.bg-sky-500]="appViewMode() === 'survey'"
           [class.text-white]="appViewMode() === 'survey'"
@@ -108,6 +112,7 @@
         <button
           type="button"
           (click)="setAppViewMode('management')"
+          [attr.aria-pressed]="appViewMode() === 'management'"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
           [class.bg-sky-500]="appViewMode() === 'management'"
           [class.text-white]="appViewMode() === 'management'"
@@ -143,12 +148,12 @@
       </div>
 
       <!-- Right: Compact Action Controls -->
-      <div class="flex items-center gap-1.5 shrink-0 order-2 xl:order-3">
+      <div class="toolbar-actions flex items-center gap-1.5 shrink-0 order-2 xl:order-3">
         <!-- Diagnostica Button with Live Badge -->
         <button
           type="button"
           (click)="vracuService.isDiagnosticPanelOpen.set(true)"
-          class="relative inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="relative hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Diagnostica congruenza sopralluogo"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none! text-amber-300">verified_user</mat-icon>
@@ -168,15 +173,22 @@
         <button
           type="button"
           (click)="vracuService.saveNow()"
-          class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer whitespace-nowrap"
+          aria-label="Salva sopralluogo"
+          class="touch-action-button inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer whitespace-nowrap"
           [title]="'Salva ora · Ultimo salvataggio: ' + vracuService.lastSavedFormatted()"
         >
           <span
-            class="w-2 h-2 rounded-full shrink-0"
+            class="hidden sm:inline-block w-2 h-2 rounded-full shrink-0"
             [class.bg-emerald-400]="vracuService.saveStatus() === 'saved'"
             [class.bg-amber-400]="vracuService.saveStatus() === 'saving'"
             [class.bg-rose-400]="vracuService.saveStatus() === 'error'"
           ></span>
+          <mat-icon
+            class="sm:hidden! text-lg! w-[18px]! h-[18px]! leading-none!"
+            [class.text-emerald-300]="vracuService.saveStatus() === 'saved'"
+            [class.text-amber-300]="vracuService.saveStatus() === 'saving'"
+            [class.text-rose-300]="vracuService.saveStatus() === 'error'"
+          >save</mat-icon>
           <span class="hidden sm:inline">Salva</span>
         </button>
 
@@ -184,7 +196,7 @@
         <button
           type="button"
           (click)="exportPdf()"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
           title="Genera documento PDF strutturato e professionale del DVR Legionella"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">picture_as_pdf</mat-icon>
@@ -196,19 +208,37 @@
           <button
             type="button"
             (click)="toggleStrumenti()"
-            class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-800 hover:bg-brand-700 border border-brand-700 text-white transition cursor-pointer"
+            aria-label="Strumenti"
+            [attr.aria-expanded]="isStrumentiOpen()"
+            class="touch-action-button inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-800 hover:bg-brand-700 border border-brand-700 text-white transition cursor-pointer"
             title="Menu Strumenti, Esportazioni e Utility"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">build</mat-icon>
             <span class="hidden sm:inline">Strumenti</span>
-            <mat-icon class="text-sm! w-4! h-4! leading-none!">expand_more</mat-icon>
+            <mat-icon class="hidden! sm:inline-block! text-sm! w-4! h-4! leading-none!">expand_more</mat-icon>
           </button>
 
           @if (isStrumentiOpen()) {
-            <div class="absolute right-0 mt-2 w-68 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
+            <div class="tools-panel absolute right-0 mt-2 w-68 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
               <div class="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 Utility &amp; Esportazioni
               </div>
+              <button type="button" (click)="closeStrumenti(); vracuService.isDiagnosticPanelOpen.set(true)" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">verified_user</mat-icon>
+                <span>Diagnostica ({{ vracuService.errorCount() }})</span>
+              </button>
+              <button type="button" (click)="closeStrumenti(); exportPdf()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-emerald-700">picture_as_pdf</mat-icon>
+                <span>Esporta DVR PDF</span>
+              </button>
+              <button type="button" (click)="openSettingsModal()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">settings</mat-icon>
+                <span>Impostazioni</span>
+              </button>
+              <button type="button" (click)="closeStrumenti(); vracuService.isGuideModalOpen.set(true)" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">help_outline</mat-icon>
+                <span>Guida</span>
+              </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isArchiveModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-brand-700">folder_shared</mat-icon>
                 <span>Archivio Sopralluoghi ({{ vracuService.archivedSurveys().length }})</span>
@@ -286,7 +316,7 @@
         <button
           type="button"
           (click)="openSettingsModal()"
-          class="relative inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="relative hidden sm:inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Impostazioni: personalizza soglie di allerta temperature (ACS/AFS) e concentrazioni di Legionella"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">settings</mat-icon>
@@ -299,7 +329,7 @@
         <button
           type="button"
           (click)="vracuService.isGuideModalOpen.set(true)"
-          class="inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="hidden sm:inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Guida normativa e metodologica"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">help_outline</mat-icon>
@@ -361,7 +391,8 @@
   <!-- SAVE / ALERT NOTIFICATION TOAST -->
   @if (vracuService.saveMessage()) {
     <div
-      class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] bg-brand-950 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border animate-slide-up text-xs font-medium print:hidden"
+      role="status"
+      class="save-toast fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] bg-brand-950 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border animate-slide-up text-xs font-medium print:hidden"
       [class.border-emerald-500/60]="vracuService.toastType() === 'success'"
       [class.border-amber-400/70]="vracuService.toastType() === 'warning'"
       [class.border-rose-500/70]="vracuService.toastType() === 'error'"
@@ -400,7 +431,9 @@
 
     <!-- FULL-HEIGHT STICKY SIDEBAR (Desktop) / SLIDE-OVER DRAWER (Mobile) -->
     <aside
-      class="print:hidden fixed lg:sticky top-0 lg:top-[58px] left-0 z-50 lg:z-30 h-screen lg:h-[calc(100vh-58px)] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      id="survey-sections"
+      class="survey-drawer print:hidden fixed lg:sticky top-0 lg:top-[58px] left-0 z-50 lg:z-30 h-screen lg:h-[calc(100vh-58px)] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      [class.drawer-open]="isMobileNavOpen()"
       [class.translate-x-0]="isMobileNavOpen()"
       [class.-translate-x-full]="!isMobileNavOpen()"
       [class.lg:translate-x-0]="true"
@@ -421,7 +454,8 @@
             <button
               type="button"
               (click)="toggleMobileNav()"
-              class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              id="survey-menu-close"
+              class="touch-action-button lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
               aria-label="Chiudi menu sezioni"
             >
               <mat-icon class="text-lg! w-5! h-5! leading-none!">close</mat-icon>
@@ -442,7 +476,7 @@
       </div>
 
       <!-- Scrollable Section Index -->
-      <nav class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1">
+      <nav aria-label="Sezioni sopralluogo" class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scroll p-2 space-y-1">
         @for (st of stepsConfig; track st.step) {
           <div class="space-y-0.5">
             <button
@@ -645,7 +679,7 @@
       </div>
 
       <!-- MAIN CONTENT CONTAINER -->
-      <main class="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-5 space-y-5">
+      <main class="survey-content flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-5 space-y-5">
 
         <!-- 5-STEP HORIZONTAL PROGRESS BAR (TOP OF WORKSPACE) -->
         <div id="workspace-step-bar" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm print:hidden">
@@ -654,7 +688,7 @@
               <span class="text-xs font-extrabold uppercase tracking-wider text-brand-800 bg-brand-50 px-2.5 py-1 rounded-xl border border-brand-200 shrink-0">
                 Step {{ activeStep() }} di 5
               </span>
-              <span class="text-sm font-extrabold text-brand-950 truncate">
+              <span class="text-sm font-extrabold text-brand-950 sm:truncate">
                 @if (activeStep() === 1) { 1. Struttura, Intestazione e GIDI }
                 @else if (activeStep() === 2) { 2. Dati Impianti e Rilievi per Componente }
                 @else if (activeStep() === 3) { 3. Fattori di Rischio e Livelli di Rischio }
@@ -694,30 +728,34 @@
               <button
                 type="button"
                 (click)="prevStep()"
+                aria-label="Step precedente"
                 [disabled]="activeStep() === 1"
-                class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white hover:bg-slate-50 text-slate-700 border-slate-300"
+                class="touch-action-button px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white hover:bg-slate-50 text-slate-700 border-slate-300"
               >
                 <mat-icon class="text-sm! w-4! h-4!">chevron_left</mat-icon>
-                <span>Indietro</span>
+                <span class="hidden sm:inline">Indietro</span>
               </button>
               <button
                 type="button"
                 (click)="nextStep()"
+                aria-label="Step successivo"
                 [disabled]="activeStep() === 5"
-                class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-brand-700 hover:bg-brand-600 text-white shadow-sm"
+                class="touch-action-button px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-brand-700 hover:bg-brand-600 text-white shadow-sm"
               >
-                <span>Avanti</span>
+                <span class="hidden sm:inline">Avanti</span>
                 <mat-icon class="text-sm! w-4! h-4!">chevron_right</mat-icon>
               </button>
             </div>
           </div>
 
           <!-- Stepper indicator buttons -->
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div class="survey-stepper grid grid-cols-5 gap-2">
             @for (st of stepsConfig; track st.step) {
               <button
                 type="button"
                 (click)="setStep(st.step)"
+                [attr.aria-current]="activeStep() === st.step ? 'step' : null"
+                [attr.aria-label]="'Step ' + st.step + ': ' + st.title"
                 class="flex flex-col items-center p-2 rounded-xl border transition text-center cursor-pointer"
                 [class.bg-brand-800]="activeStep() === st.step"
                 [class.text-white]="activeStep() === st.step"
@@ -729,10 +767,11 @@
                 [class.border-slate-200]="activeStep() !== st.step"
               >
                 <div class="flex items-center gap-1 mb-0.5">
-                  <mat-icon class="text-xs! w-3.5! h-3.5!">{{ st.icon }}</mat-icon>
-                  <span class="text-[11px] font-bold">Step {{ st.step }}</span>
+                  <mat-icon class="hidden! sm:inline-block! text-xs! w-3.5! h-3.5!">{{ st.icon }}</mat-icon>
+                  <span class="sm:hidden text-sm font-bold">{{ st.step }}</span>
+                  <span class="hidden sm:inline text-[11px] font-bold">Step {{ st.step }}</span>
                 </div>
-                <span class="text-[10px] truncate w-full" [class.text-sky-200]="activeStep() === st.step" [class.text-slate-500]="activeStep() !== st.step">
+                <span class="hidden sm:inline text-[10px] truncate w-full" [class.text-sky-200]="activeStep() === st.step" [class.text-slate-500]="activeStep() !== st.step">
                   {{ st.title }}
                 </span>
               </button>
@@ -1491,10 +1530,15 @@
         <div id="field-general-foto" class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div class="font-bold uppercase tracking-wider text-stone-700">Documentazione fotografica eseguita</div>
-            <label class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg text-xs cursor-pointer flex items-center gap-1 shadow-xs transition-colors">
+            <label class="camera-action px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg text-xs cursor-pointer flex items-center gap-1 shadow-xs transition-colors">
               <mat-icon class="text-xs! w-3.5! h-3.5!">add_a_photo</mat-icon>
-              <span>Scatta / Allega</span>
-              <input type="file" accept="image/*" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="hidden" />
+              <span>Allega foto</span>
+              <input type="file" accept="image/*" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="sr-only" />
+            </label>
+            <label class="camera-action sm:hidden inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+              <mat-icon class="text-xs! w-3.5! h-3.5!">photo_camera</mat-icon>
+              <span>Scatta foto</span>
+              <input type="file" accept="image/*" capture="environment" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="sr-only" />
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-4">
@@ -5547,7 +5591,7 @@
             <span class="text-xs text-stone-500">Compilare almeno: distale ACS, prossimale ACS, base colonne ricircolo, fondo accumulo, AFS più caldo, docce, locali prioritari.</span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <!-- View Mode Switch: Table vs Touch Cards -->
             <div class="inline-flex items-center bg-stone-100 p-0.5 rounded-lg border border-stone-200 text-xs">
               <button
@@ -5636,6 +5680,7 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        inputmode="decimal"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5659,6 +5704,7 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        inputmode="decimal"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5734,6 +5780,7 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        inputmode="decimal"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5743,6 +5790,7 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        inputmode="decimal"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -7300,7 +7348,7 @@
               Confronto sistematico per tutti i 13 componenti impiantistici tra lo stato corretto prescritto e lo stato di fatto riscontrato in sito.
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               (click)="vracuService.generateAllStatiDiFatto()"

@@ -28,6 +28,7 @@
               }
             ],
             "styles": [
+              "node_modules/material-icons/iconfont/filled.css",
               "src/styles.css"
             ],
             "server": "src/main.server.ts",
@@ -38,6 +39,7 @@
           },
           "configurations": {
             "production": {
+              "serviceWorker": "ngsw-config.json",
               "budgets": [
                 {
                   "type": "initial",

@@ -98,7 +98,8 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     DeliveryBlockModal
   ],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
+  host: { '(document:keydown.escape)': 'closeMobileNavOnEscape()' }
 })
 export class App {
   readonly vracuService = inject(VracuService);
@@ -110,6 +111,7 @@ export class App {
       this.vracuService.flushAutoSave();
     }
     this.appViewMode.set(mode);
+    this.isMobileNavOpen.set(false);
     this.isStrumentiOpen.set(false);
   }
   readonly schema = VRACU_SCHEMA;
@@ -1303,7 +1305,15 @@ export class App {
   }
 
   toggleMobileNav(): void {
-    this.isMobileNavOpen.update((v) => !v);
+    const open = !this.isMobileNavOpen();
+    this.isMobileNavOpen.set(open);
+    requestAnimationFrame(() => {
+      document.getElementById(open ? 'survey-menu-close' : 'survey-menu-toggle')?.focus();
+    });
+  }
+
+  closeMobileNavOnEscape(): void {
+    if (this.isMobileNavOpen()) this.toggleMobileNav();
   }
 
   setStep(step: number): void {
