@@ -9,7 +9,9 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "serve:ssr:app": "node dist/app/server/server.mjs"
+    "serve:ssr:app": "node --env-file-if-exists=.env dist/app/server/server.mjs",
+    "cloud:backup": "node --env-file-if-exists=.env scripts/cloud-backup.mjs",
+    "test:cloud": "node --test scripts/cloud.integration.test.mjs"
   },
   "private": true,
   "dependencies": {
@@ -42,7 +44,7 @@
     "@angular/compiler-cli": "^21.0.0",
     "@tailwindcss/postcss": "^4.1.12",
     "@types/express": "^5.0.1",
-    "@types/node": "^20.17.19",
+    "@types/node": "^24",
     "angular-eslint": "21.1.0",
     "cross-env": "^10.1.0",
     "eslint": "^9.39.1",
@@ -52,5 +54,8 @@
     "typescript": "~5.9.2",
     "typescript-eslint": "8.47.0",
     "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

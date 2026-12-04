@@ -13,7 +13,7 @@ import { EditableReportText } from './editable-report-text';
   imports: [MatIconModule, EditableReportText],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
+    <div class="print-report fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
       <header class="shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div class="flex items-center gap-3 min-w-0">
@@ -132,6 +132,7 @@ import { EditableReportText } from './editable-report-text';
       </header>
 
       @if (vracuService.hasDeliveryBlockers()) {
+        <div class="hidden print:block font-bold mb-4">BOZZA · CONSEGNA BLOCCATA</div>
         <div class="shrink-0 bg-rose-900 border-b border-rose-700 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
           <div class="flex items-center gap-2 min-w-0">
             <mat-icon class="text-base! w-4! h-4! text-rose-300 shrink-0">gpp_bad</mat-icon>
@@ -1594,6 +1595,6 @@ export class WordPreviewModal {
   }
 
   printDocument(): void {
-    window.print();
+    this.vracuService.printReport();
   }
 }

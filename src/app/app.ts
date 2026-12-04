@@ -1,9 +1,11 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
   inject,
+  Injector,
   signal,
   viewChild
 } from '@angular/core';
@@ -102,6 +104,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
   host: { '(document:keydown.escape)': 'closeMobileNavOnEscape()' }
 })
 export class App {
+  private readonly injector = inject(Injector);
   readonly vracuService = inject(VracuService);
   readonly managementService = inject(VracuManagementService);
   readonly appViewMode = signal<'survey' | 'management'>('survey');
@@ -1155,9 +1158,12 @@ export class App {
   }
 
   printReport(): void {
-    if (typeof window !== 'undefined') {
-      window.print();
+    if (this.vracuService.hasDeliveryBlockers()) {
+      this.vracuService.openDeliveryBlockModal('PDF');
+      return;
     }
+    this.vracuService.isReportPreviewModalOpen.set(true);
+    afterNextRender(() => this.vracuService.printReport(), { injector: this.injector });
   }
 
   onPhotoSelected(event: Event, sectionRef = 'generale', label = 'Rilievo fotografico'): void {

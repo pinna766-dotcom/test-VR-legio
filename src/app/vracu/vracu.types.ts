@@ -940,6 +940,7 @@ export interface UncompiledFieldItem {
 }
 
 export interface VracuChecklistData {
+  localSaveRevision?: number;
   general: GeneralData;
   structure: StructureIdentification;
   coldWater: ColdWaterSystem;
@@ -1383,6 +1384,7 @@ export interface VracuSnapshot {
 
 export interface CloudSurveySummary {
   id: string;
+  revision: number;
   denominazione: string;
   indirizzoCompleto?: string;
   committente?: string;
