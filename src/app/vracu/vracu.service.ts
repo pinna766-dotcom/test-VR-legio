@@ -139,7 +139,9 @@ export class VracuService {
   readonly archivedSurveys = signal<ArchivedSurveySummary[]>([]);
   readonly archiveRevision = signal<number>(0);
   readonly isPristineEmptyDraft = signal<boolean>(false);
-  readonly isTableView81 = signal<'table' | 'cards'>('table');
+  readonly isTableView81 = signal<'table' | 'cards'>(
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches ? 'cards' : 'table'
+  );
   readonly isTableView86 = signal<'table' | 'cards'>('table');
   readonly isCloudSyncing = signal<boolean>(false);
   readonly cloudSurveys = signal<CloudSurveySummary[]>([]);
@@ -543,7 +545,7 @@ export class VracuService {
       window.addEventListener('appinstalled', () => {
         this.isPwaInstalled.set(true);
         this.deferredInstallPrompt.set(null);
-        this.showSaveNotification('VRACU installata con successo come applicazione su questo PC!');
+        this.showSaveNotification('VRACU installata su questo dispositivo.');
       });
       const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches ||
         (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -827,6 +829,10 @@ export class VracuService {
   }
 
   private async handleBackOnline(): Promise<void> {
+    this.flushAutoSave();
+    await this.idbWriteChain;
+    if (!this.isOnline()) return;
+
     const pending = this.pendingSyncCount();
     if (pending > 0 && this.autoSyncOnReconnect()) {
       this.showSaveNotification(
@@ -2451,13 +2457,10 @@ export class VracuService {
     const promptEvent = this.deferredInstallPrompt();
     if (promptEvent) {
       try {
-        promptEvent.prompt();
+        await promptEvent.prompt();
+        this.deferredInstallPrompt.set(null);
         const { outcome } = await promptEvent.userChoice;
-        if (outcome === 'accepted') {
-          this.isPwaInstalled.set(true);
-          this.deferredInstallPrompt.set(null);
-          this.showSaveNotification('VRACU installata con successo sul tuo PC!');
-        }
+        if (outcome === 'accepted') this.isPwaInstalled.set(true);
       } catch (err) {
         console.warn('PWA prompt error:', err);
         this.isUniversalPcModalOpen.set(true);

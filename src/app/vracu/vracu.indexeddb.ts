@@ -530,13 +530,13 @@ function idbRequestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 function idbTxComplete(tx: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
     tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
 export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
   private dbPromise: Promise<IDBDatabase> | null = null;
+  private useDataUrlMedia = false;
 
   get isSupported(): boolean {
     return typeof indexedDB !== 'undefined' && indexedDB !== null;
@@ -655,38 +655,69 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
   }
 
   async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
+    if (!this.useDataUrlMedia) {
+      try {
+        await this.writeAssessmentWithMedia(record, assets);
+        return;
+      } catch (error) {
+        const supportsFallback = error instanceof DOMException &&
+          ['DataCloneError', 'UnknownError'].includes(error.name) &&
+          assets.some((asset) => asset.blob);
+        if (!supportsFallback) throw error;
+      }
+    }
+
+    // Some WebKit storage contexts reject Blob writes but accept strings.
+    const portableAssets = await Promise.all(assets.map(async ({ blob, ...asset }) => {
+      if (!blob) return asset;
+      return { ...asset, dataUrlFallback: await blobToDataUrl(blob, asset.mimeType) };
+    }));
+    await this.writeAssessmentWithMedia(record, portableAssets);
+    this.useDataUrlMedia = true;
+  }
+
+  private async writeAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[]): Promise<void> {
     const db = await this.getDb();
     const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA], 'readwrite');
     const store = tx.objectStore(IDB_STORES.MEDIA);
-    const idx = store.index('surveyId');
-    const existingKeys = (await idbRequestToPromise(
-      idx.getAllKeys(IDBKeyRange.only(record.surveyId))
-    )) as IDBValidKey[];
     const incomingKeySet = new Set(assets.map((a) => a.assetKey));
+    const request = store.index('surveyId').getAllKeys(record.surveyId);
+    let writeError: unknown;
 
-    for (const oldKey of existingKeys) {
-      if (!incomingKeySet.has(String(oldKey))) {
-        store.delete(oldKey);
+    // Keep dependent writes in the request callback so the transaction stays active in WebKit.
+    request.onsuccess = () => {
+      try {
+        for (const oldKey of request.result) {
+          if (!incomingKeySet.has(String(oldKey))) {
+            store.delete(oldKey);
+          }
+        }
+        for (const asset of assets) {
+          store.put(asset);
+        }
+        tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
+      } catch (error) {
+        writeError = error;
+        tx.abort();
       }
+    };
+    try {
+      await idbTxComplete(tx);
+    } catch (error) {
+      throw writeError ?? error;
     }
-    for (const asset of assets) {
-      store.put(asset);
-    }
-    tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
-    await idbTxComplete(tx);
   }
 
   async deleteMediaForSurvey(surveyId: string): Promise<void> {
     const db = await this.getDb();
     const tx = db.transaction(IDB_STORES.MEDIA, 'readwrite');
     const store = tx.objectStore(IDB_STORES.MEDIA);
-    const idx = store.index('surveyId');
-    const existingKeys = (await idbRequestToPromise(
-      idx.getAllKeys(IDBKeyRange.only(surveyId))
-    )) as IDBValidKey[];
-    for (const key of existingKeys) {
-      store.delete(key);
-    }
+    const request = store.index('surveyId').getAllKeys(surveyId);
+    request.onsuccess = () => {
+      for (const key of request.result) {
+        store.delete(key);
+      }
+    };
     await idbTxComplete(tx);
   }
 

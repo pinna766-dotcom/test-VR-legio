@@ -6,7 +6,7 @@ import {
 } from '@angular/ssr/node';
 import { GoogleGenAI } from '@google/genai';
 import express from 'express';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -268,6 +268,11 @@ app.use(
     maxAge: '1y',
     index: false,
     redirect: false,
+    setHeaders: (res, path) => {
+      if (['index.html', 'index.csr.html', 'sw.js', 'ngsw-worker.js', 'ngsw.json', 'manifest.webmanifest'].includes(basename(path))) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
   }),
 );
 

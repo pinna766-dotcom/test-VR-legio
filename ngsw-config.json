@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/index.html",
+          "/index.csr.html",
+          "/*.css",
+          "/*.js",
+          "/media/*.woff*",
+          "/assets/fonts/*.ttf",
+          "/manifest.webmanifest",
+          "/favicon.ico",
+          "/icon.svg",
+          "/apple-touch-icon.png",
+          "/pwa-*.png",
+          "!/sw.js"
+        ]
+      }
+    },
+    {
+      "name": "references",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": { "files": ["/assets/aistudio/**"] }
+    }
+  ],
+  "navigationUrls": ["/**", "!/**/*.*", "!/**/*__*", "!/**/*__*/**", "!/api/**"]
+}

@@ -7,24 +7,24 @@ import { VracuService } from '../vracu.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule],
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
 
         <!-- Header -->
-        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between border-b border-brand-800">
+        <div class="bg-brand-950 text-white px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between border-b border-brand-800">
           <div class="flex items-center gap-3">
             <span class="p-2 bg-sky-500/20 text-sky-300 rounded-xl">
               <mat-icon class="leading-none!">{{ vracuService.isOnline() ? 'cloud_sync' : 'cloud_off' }}</mat-icon>
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight">Persistenza Offline (IndexedDB) &amp; Sincronizzazione Cloud</h2>
-              <p class="text-xs text-sky-200/80">Salvataggio locale affidabile di schede, fotografie e firme canvas con coda di sincronizzazione automatica</p>
+              <p class="hidden sm:block text-xs text-sky-200/80">Salvataggio locale affidabile di schede, fotografie e firme canvas con coda di sincronizzazione automatica</p>
             </div>
           </div>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+            class="min-w-11 min-h-11 shrink-0 text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Chiudi finestra sincronizzazione offline e cloud"
           >
             <mat-icon>close</mat-icon>
@@ -32,7 +32,7 @@ import { VracuService } from '../vracu.service';
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="bg-slate-100 border-b border-slate-200 px-6 flex items-center gap-4 text-xs font-semibold overflow-x-auto">
+        <div class="bg-slate-100 border-b border-slate-200 px-3 sm:px-6 flex items-center gap-4 shrink-0 text-xs font-semibold overflow-x-auto">
           <button
             type="button"
             (click)="activeTab.set('offline_cache')"
@@ -92,7 +92,7 @@ import { VracuService } from '../vracu.service';
         </div>
 
         <!-- Tab Body -->
-        <div class="p-6 overflow-y-auto flex-1 space-y-5 text-sm text-slate-700 bg-slate-50/70">
+        <div class="p-3 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-5 text-sm text-slate-700 bg-slate-50/70">
 
           <!-- TAB 0: OFFLINE INDEXEDDB STORAGE & SYNC QUEUE -->
           @if (activeTab() === 'offline_cache') {
