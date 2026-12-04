@@ -190,7 +190,7 @@ html {
   }
 
   .tools-panel {
-    max-height: min(33rem, calc(100dvh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(33rem, calc(100dvh - 8.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -241,6 +241,7 @@ html {
 
   .tools-panel {
     width: min(19rem, calc(100vw - 1rem));
+    max-height: min(33rem, calc(100dvh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   }
 
   .survey-content :is([id^='sec-'], [id^='field-'], #workspace-step-bar) {

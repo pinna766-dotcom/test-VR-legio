@@ -829,6 +829,10 @@ export class VracuService {
   }
 
   private async handleBackOnline(): Promise<void> {
+    this.flushAutoSave();
+    await this.idbWriteChain;
+    if (!this.isOnline()) return;
+
     const pending = this.pendingSyncCount();
     if (pending > 0 && this.autoSyncOnReconnect()) {
       this.showSaveNotification(
