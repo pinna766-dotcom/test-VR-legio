@@ -118,7 +118,7 @@ import { VracuService } from '../vracu.service';
                 <button
                   type="button"
                   (click)="onSyncPendingQueue()"
-                  [disabled]="vracuService.isCloudSyncing() || !vracuService.isOnline()"
+                  [disabled]="!vracuService.serverCloudAvailable || vracuService.isCloudSyncing() || !vracuService.isOnline()"
                   class="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
                   <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isCloudSyncing()">
@@ -220,12 +220,13 @@ import { VracuService } from '../vracu.service';
               <label class="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
                 <input
                   type="checkbox"
-                  [checked]="vracuService.autoSyncOnReconnect()"
+                  [disabled]="!vracuService.serverCloudAvailable"
+                  [checked]="vracuService.serverCloudAvailable && vracuService.autoSyncOnReconnect()"
                   (change)="onToggleAutoSync($event)"
                   class="w-4 h-4 rounded border-slate-300 text-brand-700 focus:ring-brand-600 cursor-pointer"
                 />
                 <span class="text-xs font-semibold text-slate-700">
-                  {{ vracuService.autoSyncOnReconnect() ? 'Attiva' : 'Manuale' }}
+                  {{ !vracuService.serverCloudAvailable ? 'Non disponibile' : vracuService.autoSyncOnReconnect() ? 'Attiva' : 'Manuale' }}
                 </span>
               </label>
             </div>
@@ -319,11 +320,11 @@ import { VracuService } from '../vracu.service';
                     [class.bg-amber-500]="!vracuService.isOnline()"
                   ></span>
                   <h3 class="font-bold text-slate-900 text-sm m-0">
-                    Stato Connessione: {{ vracuService.isOnline() ? 'Online · Server Cloud Connesso' : 'Dispositivo Offline' }}
+                    Stato Connessione: {{ !vracuService.serverCloudAvailable ? 'Sincronizzazione cloud disattivata' : vracuService.isOnline() ? 'Dispositivo Online' : 'Dispositivo Offline' }}
                   </h3>
                 </div>
                 <p class="text-xs text-slate-500">
-                  Permette di sincronizzare i sopralluoghi compilati in campo su tablet (completi di foto e firme) e ritrovarli istantaneamente sul PC dell'ufficio per la redazione della relazione tecnica VRACU.
+                  I fascicoli restano nel browser. Per trasferirli su un altro dispositivo, esporta e importa un pacchetto offline.
                 </p>
               </div>
 
@@ -331,7 +332,7 @@ import { VracuService } from '../vracu.service';
                 <button
                   type="button"
                   (click)="onSyncCurrent()"
-                  [disabled]="vracuService.isCloudSyncing() || !vracuService.isOnline()"
+                  [disabled]="!vracuService.serverCloudAvailable || vracuService.isCloudSyncing() || !vracuService.isOnline()"
                   class="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold rounded-xl text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
                 >
                   <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isCloudSyncing()">
@@ -343,6 +344,7 @@ import { VracuService } from '../vracu.service';
                 <button
                   type="button"
                   (click)="vracuService.fetchCloudSurveys()"
+                  [disabled]="!vracuService.serverCloudAvailable"
                   class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors cursor-pointer"
                   title="Aggiorna lista dal cloud"
                   aria-label="Aggiorna lista dal cloud"

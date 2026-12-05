@@ -19,6 +19,16 @@ import {
   resolveReportText
 } from './vracu.report-text';
 
+// Imported records are runtime data, not trusted HTML, even for enum and numeric fields.
+const htmlText = (value: unknown): string =>
+  escapeHtmlText(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+
+function embeddedImage(value: unknown): string {
+  return typeof value === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+    ? value
+    : '';
+}
+
 export function generateStandaloneHtml(
   data: VracuChecklistData,
   riskAf: RiskEvaluation,
@@ -51,12 +61,15 @@ export function generateStandaloneHtml(
   const annotazioniFinali = rText('sez10.annotazioni', data.annotazioniLibere || '');
   const footerText = rText('footer.text', REPORT_DEFAULT_TEXTS['footer.text']);
 
+  const technicianSignature = embeddedImage(data.firme.tecnicoFirmaDataUrl);
+  const contactSignature = embeddedImage(data.firme.referenteFirmaDataUrl);
+
   const getRiskBadge = (r: RiskEvaluation) => {
     if (r.level === 'NON_VALUTABILE') {
       return `<span style="background:#f1f5f9;color:#475569;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">NON VERIFICATO</span>`;
     }
     if (r.level === 'NON_PRESENTE') {
-      return `<span style="background:#f1f5f9;color:#475569;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">${r.levelLabel.toUpperCase()}</span>`;
+      return `<span style="background:#f1f5f9;color:#475569;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">${htmlText(r.levelLabel.toUpperCase())}</span>`;
     }
     if (r.level === 'VERDE') {
       return `<span style="background:#dcfce7;color:#15803d;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">LIVELLO 1/3 — VERDE (Basso)</span>`;
@@ -78,11 +91,9 @@ export function generateStandaloneHtml(
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <title>Fascicolo VRACU — ${data.general.denominazione || 'Sopralluogo Tecnico'}</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-Ly5N7hfg2ILqQD8qjfrNRGdeV9zTxlJEU/jhMitXdoU='; base-uri 'none'; form-action 'none'">
+  <title>Fascicolo VRACU — ${htmlText(data.general.denominazione || 'Sopralluogo Tecnico')}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --primary: #051e30;
@@ -206,7 +217,7 @@ export function generateStandaloneHtml(
         <span style="font-size:12px;color:var(--muted);margin-left:8px;">Esportato il ${dateStr} alle ${timeStr}</span>
       </div>
       <div>
-        <button class="btn" onclick="window.print()">Stampa / Salva in PDF</button>
+        <button class="btn" id="print-report" type="button">Stampa / Salva in PDF</button>
       </div>
     </div>
 
@@ -232,12 +243,12 @@ export function generateStandaloneHtml(
         <span style="font-size:11px;background:var(--brand-50);color:var(--accent);border:1px solid var(--brand-200);padding:2px 8px;border-radius:4px;font-weight:700;">Art. 9 D.Lgs. 18/2023</span>
       </div>
       <div class="grid-3">
-        <div class="info-item"><div class="info-label">Referente GIDI Designato</div><div class="info-val">${data.general.gidi?.denominazioneReferente || 'Non formalizzato'}</div></div>
-        <div class="info-item"><div class="info-label">Recapito Telefonico</div><div class="info-val">${data.general.gidi?.recapito || '-'}</div></div>
-        <div class="info-item"><div class="info-label">Email / PEC</div><div class="info-val">${data.general.gidi?.emailPec || '-'}</div></div>
-        <div class="info-item"><div class="info-label">Codice Fiscale / P.IVA</div><div class="info-val">${data.general.gidi?.cfPiva || '-'}</div></div>
-        <div class="info-item"><div class="info-label">Ruolo Formale</div><div class="info-val">${data.general.gidi?.ruoloNomina || '-'}</div></div>
-        <div class="info-item"><div class="info-label">Estremi Atto di Nomina</div><div class="info-val">${data.general.gidi?.attoNomina || '-'}</div></div>
+        <div class="info-item"><div class="info-label">Referente GIDI Designato</div><div class="info-val">${htmlText(data.general.gidi?.denominazioneReferente || 'Non formalizzato')}</div></div>
+        <div class="info-item"><div class="info-label">Recapito Telefonico</div><div class="info-val">${htmlText(data.general.gidi?.recapito || '-')}</div></div>
+        <div class="info-item"><div class="info-label">Email / PEC</div><div class="info-val">${htmlText(data.general.gidi?.emailPec || '-')}</div></div>
+        <div class="info-item"><div class="info-label">Codice Fiscale / P.IVA</div><div class="info-val">${htmlText(data.general.gidi?.cfPiva || '-')}</div></div>
+        <div class="info-item"><div class="info-label">Ruolo Formale</div><div class="info-val">${htmlText(data.general.gidi?.ruoloNomina || '-')}</div></div>
+        <div class="info-item"><div class="info-label">Estremi Atto di Nomina</div><div class="info-val">${htmlText(data.general.gidi?.attoNomina || '-')}</div></div>
       </div>
       ${sez1Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Sezione 1</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez1Nota)}</div></div>` : ''}
     </div>
@@ -270,16 +281,16 @@ export function generateStandaloneHtml(
             SI: ${item.ev.siCount} · NO: ${item.ev.noCount} · N.A.: ${item.ev.naCount} · Non verif.: ${item.ev.nonVerificatoCount} · Compl.: <strong>${item.ev.completionPercentage}%</strong>
           </div>
           <div style="font-size:10px;color:#475569;margin-top:3px;">
-            Codici NO: [${item.ev.noCodes.join(', ') || 'Nessuno'}]
+            Codici NO: [${htmlText(item.ev.noCodes.join(', ') || 'Nessuno')}]
           </div>
           ${
             item.ev.provisionalLevelLabel
-              ? `<div style="font-size:10px;color:#92400e;margin-top:3px;"><strong>Livello provvisorio:</strong> ${item.ev.provisionalLevelLabel}</div>`
+              ? `<div style="font-size:10px;color:#92400e;margin-top:3px;"><strong>Livello provvisorio:</strong> ${htmlText(item.ev.provisionalLevelLabel)}</div>`
               : ''
           }
           ${
             item.ev.definitiveLevelImpossible && item.ev.definitiveLevelImpossibleReason
-              ? `<div style="font-size:10px;color:#334155;margin-top:3px;">${item.ev.definitiveLevelImpossibleReason}</div>`
+              ? `<div style="font-size:10px;color:#334155;margin-top:3px;">${htmlText(item.ev.definitiveLevelImpossibleReason)}</div>`
               : ''
           }
         </div>`
@@ -299,22 +310,22 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title">SEZIONI 1 & 2 · Dati Descrittivi della Struttura e ReMaF</div>
       <div class="grid-3">
-        <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${priorityInfo.tipologiaStrutturaLabel}</div></div>
-        <div class="info-item"><div class="info-label">Classe Normativa (All. VIII)</div><div class="info-val">${priorityInfo.classeLabel} · ${priorityInfo.confermataDaTecnico ? 'Verificata' : 'Da confermare'}</div></div>
-        <div class="info-item"><div class="info-label">Riferimento & Obblighi</div><div class="info-val">${priorityInfo.riferimentoNormativo}<br/><span style="font-size:11px;font-weight:500;">Obblighi: ${priorityInfo.obblighiApplicabili.join('; ') || '—'}${priorityInfo.raccomandazioni.length > 0 ? ' · Raccomandazioni: ' + priorityInfo.raccomandazioni.join('; ') : ''}${priorityInfo.condizioniParticolari.length > 0 ? ' · Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : ''}</span></div></div>
-        <div class="info-item"><div class="info-label">Tabella / Ambito LG 2015</div><div class="info-val">${data.structure.tabellaRiferimento || 'Determinata da impianto'}</div></div>
-        <div class="info-item"><div class="info-label">Locali Sanitari in non Sanitario</div><div class="info-val">${data.structure.localiSanitariInImmobile === 'SI' ? 'Sì: ' + (data.structure.localiSanitariQuali || '—') : formatFourStateLabel(data.structure.localiSanitariInImmobile, na['localiSanitariInImmobile'])}</div></div>
-        <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio'])}</div></div>
-        <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata'])} ${data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : ''}</div></div>
-        <div class="info-item"><div class="info-label">Piano Gestione Rischio</div><div class="info-val">${formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione'])}</div></div>
-        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${formatFourStateLabel(data.structure.campionamentiEffettuati, na['campionamentiEffettuati'])}</div></div>
-        <div class="info-item"><div class="info-label">Registro d'Igiene Presente</div><div class="info-val">${formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene'])}</div></div>
-        <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari'])}</div></div>
-        <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile'])}</div></div>
-        <div class="info-item"><div class="info-label">Sistema di Disinfezione</div><div class="info-val">${formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione'])}${data.structure.sistemaDisinfezione === 'SI' ? ` (Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : ''}</div></div>
-        <div class="info-item"><div class="info-label">ReMaF: D.M. 174/2004</div><div class="info-val">${data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (Conforme DM 174/2004)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (Non conforme)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174'])}</div></div>
-        <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${data.structure.remfa?.tipoBiocida || '—'} · Archivio: ${formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni'])}</div></div>
-        <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo'])} · ACS: ${formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo'])} (Epoca: ${data.coldWater.epocaCostruzioneEdificio || 'Non verificata'})</div></div>
+        <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${htmlText(priorityInfo.tipologiaStrutturaLabel)}</div></div>
+        <div class="info-item"><div class="info-label">Classe Normativa (All. VIII)</div><div class="info-val">${htmlText(priorityInfo.classeLabel)} · ${priorityInfo.confermataDaTecnico ? 'Verificata' : 'Da confermare'}</div></div>
+        <div class="info-item"><div class="info-label">Riferimento & Obblighi</div><div class="info-val">${htmlText(priorityInfo.riferimentoNormativo)}<br/><span style="font-size:11px;font-weight:500;">Obblighi: ${htmlText(priorityInfo.obblighiApplicabili.join('; ') || '—')}${htmlText(priorityInfo.raccomandazioni.length > 0 ? ' · Raccomandazioni: ' + priorityInfo.raccomandazioni.join('; ') : '')}${htmlText(priorityInfo.condizioniParticolari.length > 0 ? ' · Condizioni particolari: ' + priorityInfo.condizioniParticolari.join(' ') : '')}</span></div></div>
+        <div class="info-item"><div class="info-label">Tabella / Ambito LG 2015</div><div class="info-val">${htmlText(data.structure.tabellaRiferimento || 'Determinata da impianto')}</div></div>
+        <div class="info-item"><div class="info-label">Locali Sanitari in non Sanitario</div><div class="info-val">${htmlText(data.structure.localiSanitariInImmobile === 'SI' ? 'Sì: ' + (data.structure.localiSanitariQuali || '—') : formatFourStateLabel(data.structure.localiSanitariInImmobile, na['localiSanitariInImmobile']))}</div></div>
+        <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${htmlText(data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio']))}</div></div>
+        <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata']))} ${htmlText(data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : '')}</div></div>
+        <div class="info-item"><div class="info-label">Piano Gestione Rischio</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione']))}</div></div>
+        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.campionamentiEffettuati, na['campionamentiEffettuati']))}</div></div>
+        <div class="info-item"><div class="info-label">Registro d'Igiene Presente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene']))}</div></div>
+        <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${htmlText(data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari']))}</div></div>
+        <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${htmlText(data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile']))}</div></div>
+        <div class="info-item"><div class="info-label">Sistema di Disinfezione</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione']))}${htmlText(data.structure.sistemaDisinfezione === 'SI' ? ` (Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : '')}</div></div>
+        <div class="info-item"><div class="info-label">ReMaF: D.M. 174/2004</div><div class="info-val">${htmlText(data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (Conforme DM 174/2004)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (Non conforme)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174']))}</div></div>
+        <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${htmlText(data.structure.remfa?.tipoBiocida || '—')} · Archivio: ${htmlText(formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']))}</div></div>
+        <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${htmlText(formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo']))} · ACS: ${htmlText(formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo']))} (Epoca: ${htmlText(data.coldWater.epocaCostruzioneEdificio || 'Non verificata')})</div></div>
       </div>
       ${sez2Motivazione ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Motivazione Classificazione / Note Struttura</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez2Motivazione)}</div></div>` : ''}
     </div>
@@ -341,7 +352,7 @@ export function generateStandaloneHtml(
                 <td style="font-weight:700;color:var(--accent);">${item.code}</td>
                 <td>${item.label}</td>
                 <td style="text-align:center;">${getStatusBadge(ans.risposta || 'NON_VERIFICATO')}</td>
-                <td style="font-size:11px;color:${ans.risposta === 'NO' ? '#b91c1c' : 'inherit'};">${noteDisplay}</td>
+                <td style="font-size:11px;color:${ans.risposta === 'NO' ? '#b91c1c' : 'inherit'};">${formatHtmlMultiline(noteDisplay)}</td>
               </tr>`;
             }).join('')}
           `).join('')}
@@ -381,12 +392,12 @@ export function generateStandaloneHtml(
                 const lvlRiv = n.livelloRivalutato || n.livelloResiduo;
                 return `
             <tr>
-              <td><strong>${n.sistemaInteressato || n.nomeNodo}</strong>${n.componente ? ' · ' + n.componente : ''}<br><span style="font-size:10px;color:var(--muted);">${n.pericolo ? n.pericolo + ' — ' : ''}${n.eventoPericoloso || n.descrizionePericolo}</span><br><span style="font-size:10px;color:#475569;">Evidenza: ${n.evidenzaIniziale || 'Da integrare'}</span></td>
-              <td style="text-align:center;font-weight:700;color:${c0};">${n.rischioIniziale !== null ? `${n.rischioIniziale}/25 (${n.livelloIniziale})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaIniziale ?? '—'}×${n.gravitaIniziale ?? '—'}</span></td>
-              <td style="font-size:10px;"><strong>${n.misuraControllo || '—'}</strong><br>Giudizio: ${n.giudizioEfficaciaMisura || 'NON_VERIFICATA'} (${n.ultimaVerificaMisura || 'data n.d.'})</td>
-              <td style="text-align:center;font-weight:700;color:${cRes};">${rRiv !== null ? `${rRiv}/25 (${lvlRiv})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${n.probabilitaRivalutata ?? '—'}×${n.gravitaRivalutata ?? '—'}</span></td>
-              <td style="font-size:10px;">${n.azioneMiglioramento || '—'}<br><span style="color:var(--muted);">Resp.: ${n.responsabileMiglioramento || '—'} · Scad.: ${n.scadenzaMiglioramento || '—'}</span></td>
-              <td style="text-align:center;font-weight:700;color:${cPost};">${n.rischioPostIntervento !== null ? `${n.rischioPostIntervento}/25 (${n.livelloPostIntervento})` : '—'}<br><span style="font-size:9px;font-weight:400;color:var(--muted);">${n.rischioAttesoNonAncoraRaggiunto && n.rischioPostIntervento !== null ? 'Previsione non raggiunta' : ''}</span></td>
+              <td><strong>${htmlText(n.sistemaInteressato || n.nomeNodo)}</strong>${htmlText(n.componente ? ' · ' + n.componente : '')}<br><span style="font-size:10px;color:var(--muted);">${htmlText(n.pericolo ? n.pericolo + ' — ' : '')}${htmlText(n.eventoPericoloso || n.descrizionePericolo)}</span><br><span style="font-size:10px;color:#475569;">Evidenza: ${htmlText(n.evidenzaIniziale || 'Da integrare')}</span></td>
+              <td style="text-align:center;font-weight:700;color:${c0};">${n.rischioIniziale !== null ? `${htmlText(n.rischioIniziale)}/25 (${htmlText(n.livelloIniziale)})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${htmlText(n.probabilitaIniziale ?? '—')}×${htmlText(n.gravitaIniziale ?? '—')}</span></td>
+              <td style="font-size:10px;"><strong>${htmlText(n.misuraControllo || '—')}</strong><br>Giudizio: ${htmlText(n.giudizioEfficaciaMisura || 'NON_VERIFICATA')} (${htmlText(n.ultimaVerificaMisura || 'data n.d.')})</td>
+              <td style="text-align:center;font-weight:700;color:${cRes};">${rRiv !== null ? `${htmlText(rRiv)}/25 (${htmlText(lvlRiv)})` : 'Incompleto'}<br><span style="font-size:10px;font-weight:400;color:var(--muted);">${htmlText(n.probabilitaRivalutata ?? '—')}×${htmlText(n.gravitaRivalutata ?? '—')}</span></td>
+              <td style="font-size:10px;">${htmlText(n.azioneMiglioramento || '—')}<br><span style="color:var(--muted);">Resp.: ${htmlText(n.responsabileMiglioramento || '—')} · Scad.: ${htmlText(n.scadenzaMiglioramento || '—')}</span></td>
+              <td style="text-align:center;font-weight:700;color:${cPost};">${n.rischioPostIntervento !== null ? `${htmlText(n.rischioPostIntervento)}/25 (${htmlText(n.livelloPostIntervento)})` : '—'}<br><span style="font-size:9px;font-weight:400;color:var(--muted);">${n.rischioAttesoNonAncoraRaggiunto && n.rischioPostIntervento !== null ? 'Previsione non raggiunta' : ''}</span></td>
             </tr>
           `;
               })
@@ -409,7 +420,7 @@ export function generateStandaloneHtml(
         <span style="color:${tmvColor};font-size:12px;">${tmvEval.rischioTmvLivello} · ${tmvEval.noCount} NO · ${tmvEval.criticalDevices} crit.</span>
       </div>
       <div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
-        <strong>Evidenze TMV per valutazione evento Terminali:</strong> ${tmvEval.correlationSummary}
+        <strong>Evidenze TMV per valutazione evento Terminali:</strong> ${htmlText(tmvEval.correlationSummary)}
       </div>
       ${tmvEval.presente === 'SI' ? `
       <table>
@@ -428,8 +439,8 @@ export function generateStandaloneHtml(
             return `<tr>
               <td style="font-weight:700;font-variant-numeric:tabular-nums;">${def.code}</td>
               <td><strong>${def.title}</strong></td>
-              <td style="text-align:center;font-weight:700;color:${ans === 'NO' ? '#b91c1c' : ans === 'SI' ? '#15803d' : '#475569'};">${ans}</td>
-              <td style="font-size:11px;color:var(--muted);">${st?.note || '-'}</td>
+              <td style="text-align:center;font-weight:700;color:${ans === 'NO' ? '#b91c1c' : ans === 'SI' ? '#15803d' : '#475569'};">${htmlText(ans)}</td>
+              <td style="font-size:11px;color:var(--muted);">${htmlText(st?.note || '-')}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -452,18 +463,18 @@ export function generateStandaloneHtml(
             ${tmvDevices.map((d, i) => {
               const ev = tmvEval.deviceEvaluations[i];
               return `<tr>
-                <td style="font-weight:600;">${d.ubicazione || '-'}</td>
-                <td>${d.tempAcsMonteC ? d.tempAcsMonteC + ' °C' : '-'}</td>
-                <td>${d.tempAfsMonteC ? d.tempAfsMonteC + ' °C' : '-'}</td>
-                <td>${d.tempMiscelataC ? d.tempMiscelataC + ' °C' : '-'}</td>
-                <td>${d.lunghezzaTrattoValleM ? d.lunghezzaTrattoValleM + ' m' : '-'}</td>
-                <td style="text-align:center;font-weight:700;">${ev?.esito || '-'}</td>
+                <td style="font-weight:600;">${htmlText(d.ubicazione || '-')}</td>
+                <td>${htmlText(d.tempAcsMonteC ? d.tempAcsMonteC + ' °C' : '-')}</td>
+                <td>${htmlText(d.tempAfsMonteC ? d.tempAfsMonteC + ' °C' : '-')}</td>
+                <td>${htmlText(d.tempMiscelataC ? d.tempMiscelataC + ' °C' : '-')}</td>
+                <td>${htmlText(d.lunghezzaTrattoValleM ? d.lunghezzaTrattoValleM + ' m' : '-')}</td>
+                <td style="text-align:center;font-weight:700;">${htmlText(ev?.esito || '-')}</td>
               </tr>`;
             }).join('')}
           </tbody>
         </table>
       </div>` : ''}
-      ` : `<div style="font-size:11px;color:var(--muted);font-style:italic;">Stato TMV: ${tmvEval.rischioTmvLabel}${data.tmvAudit?.naMotivo ? ' — ' + data.tmvAudit.naMotivo : ''}</div>`}
+      ` : `<div style="font-size:11px;color:var(--muted);font-style:italic;">Stato TMV: ${htmlText(tmvEval.rischioTmvLabel)}${htmlText(data.tmvAudit?.naMotivo ? ' — ' + data.tmvAudit.naMotivo : '')}</div>`}
     </div>`;
     })()}
 
@@ -485,11 +496,11 @@ export function generateStandaloneHtml(
         <tbody>
           ${data.temperatureRows.filter((r) => r.puntoControllo || r.tempAcs || r.tempAfs).map((r) => `
             <tr>
-              <td style="font-weight:600;">${r.puntoControllo || '-'}</td>
-              <td style="font-weight:700;color:${r.tempAcs && Number(r.tempAcs) < 50 ? '#b91c1c' : '#15803d'};">${r.tempAcs ? r.tempAcs + ' °C' : '-'}</td>
-              <td style="font-weight:700;color:${r.tempAfs && Number(r.tempAfs) > 20 ? '#b91c1c' : '#15803d'};">${r.tempAfs ? r.tempAfs + ' °C' : '-'}</td>
-              <td>${r.tempoScorrimento || '-'}</td>
-              <td>${r.oraRilievo || '-'}</td>
+              <td style="font-weight:600;">${htmlText(r.puntoControllo || '-')}</td>
+              <td style="font-weight:700;color:${r.tempAcs && Number(r.tempAcs) < 50 ? '#b91c1c' : '#15803d'};">${htmlText(r.tempAcs ? r.tempAcs + ' °C' : '-')}</td>
+              <td style="font-weight:700;color:${r.tempAfs && Number(r.tempAfs) > 20 ? '#b91c1c' : '#15803d'};">${htmlText(r.tempAfs ? r.tempAfs + ' °C' : '-')}</td>
+              <td>${htmlText(r.tempoScorrimento || '-')}</td>
+              <td>${htmlText(r.oraRilievo || '-')}</td>
               <td>${r.tempAcs ? (r.acsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
               <td>${r.tempAfs ? (r.afsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
             </tr>
@@ -503,18 +514,18 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title">SEZIONE 8.4 · CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI</div>
       <div class="grid-3" style="margin-bottom:12px;">
-        <div class="info-item"><div class="info-label">Agente Disinfettante</div><div class="info-val">${data.disinfectionKinetics.agenteDisinfettante}</div></div>
-        <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${data.disinfectionKinetics.concentrazioneResiduo} mg/L</div></div>
-        <div class="info-item"><div class="info-label">Tempo di Contatto t</div><div class="info-val">${data.disinfectionKinetics.tempoContattoMinuti} min</div></div>
-        <div class="info-item"><div class="info-label">Prodotto c × t</div><div class="info-val font-bold">${data.disinfectionKinetics.prodottoCt} mg·min/L</div></div>
-        <div class="info-item"><div class="info-label">pH Rilevato</div><div class="info-val">${data.disinfectionKinetics.phRilevato}</div></div>
-        <div class="info-item"><div class="info-label">Temperatura Acqua</div><div class="info-val">${data.disinfectionKinetics.temperaturaAcqua} °C</div></div>
-        <div class="info-item"><div class="info-label">Frazione Attiva HClO</div><div class="info-val font-bold">${data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale}%</div></div>
+        <div class="info-item"><div class="info-label">Agente Disinfettante</div><div class="info-val">${htmlText(data.disinfectionKinetics.agenteDisinfettante)}</div></div>
+        <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${htmlText(data.disinfectionKinetics.concentrazioneResiduo)} mg/L</div></div>
+        <div class="info-item"><div class="info-label">Tempo di Contatto t</div><div class="info-val">${htmlText(data.disinfectionKinetics.tempoContattoMinuti)} min</div></div>
+        <div class="info-item"><div class="info-label">Prodotto c × t</div><div class="info-val font-bold">${htmlText(data.disinfectionKinetics.prodottoCt)} mg·min/L</div></div>
+        <div class="info-item"><div class="info-label">pH Rilevato</div><div class="info-val">${htmlText(data.disinfectionKinetics.phRilevato)}</div></div>
+        <div class="info-item"><div class="info-label">Temperatura Acqua</div><div class="info-val">${htmlText(data.disinfectionKinetics.temperaturaAcqua)} °C</div></div>
+        <div class="info-item"><div class="info-label">Frazione Attiva HClO</div><div class="info-val font-bold">${htmlText(data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale)}%</div></div>
         <div class="info-item"><div class="info-label">Stato Efficacia Trattamento</div><div class="info-val" style="color:${data.disinfectionKinetics.condizioneInefficaciaRilevata ? '#b91c1c' : '#15803d'};font-weight:700;">${data.disinfectionKinetics.condizioneInefficaciaRilevata ? 'NON IDONEO / CRITICO' : 'CONFORME'}</div></div>
       </div>
       ${data.disinfectionKinetics.condizioneInefficaciaRilevata ? `
         <div style="background:#fee2e2;border:1px solid #f87171;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:11px;margin-bottom:8px;">
-          <strong>Segnalazione Inefficacia:</strong> ${data.disinfectionKinetics.motivazioneInefficacia}
+          <strong>Segnalazione Inefficacia:</strong> ${htmlText(data.disinfectionKinetics.motivazioneInefficacia)}
         </div>
       ` : ''}
       <div style="font-size:11px;color:var(--muted);font-style:italic;"><strong>Raccomandazione:</strong> ${formatHtmlMultiline(rText('sez84.raccomandazione', data.disinfectionKinetics.raccomandazioneAzione || ''))}</div>
@@ -527,15 +538,15 @@ export function generateStandaloneHtml(
         const sp = calculateSamplingPointsPlan(data, thresholds);
         if (sp.configurazioneIncompleta) {
           return `<div style="font-size:11px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#78350f;">
-            <strong>Piano di campionamento incompleto:</strong> configurazione impiantistica Sez. 3 non confermata (${sp.campiConfigurazioneIncompleti.join('; ')}). Nessun minimo forzato automaticamente.
+            <strong>Piano di campionamento incompleto:</strong> configurazione impiantistica Sez. 3 non confermata (${htmlText(sp.campiConfigurazioneIncompleti.join('; '))}). Nessun minimo forzato automaticamente.
           </div>`;
         }
         return `<div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
-          <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati in Sez. 8.8: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${sp.frequenzaMonitoraggio}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
+          <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati in Sez. 8.8: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${htmlText(sp.frequenzaMonitoraggio)}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
         </div>`;
       })()}
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">
-        Laboratorio incaricato: <strong>${data.legionellaHeader?.laboratorio || 'Non indicato'}</strong> · Data consegna: <strong>${data.legionellaHeader?.dataConsegna || '-'}</strong> · Rapporti attesi: <strong>${data.legionellaHeader?.rapportiAttesiEntro || '-'}</strong>
+        Laboratorio incaricato: <strong>${htmlText(data.legionellaHeader?.laboratorio || 'Non indicato')}</strong> · Data consegna: <strong>${htmlText(data.legionellaHeader?.dataConsegna || '-')}</strong> · Rapporti attesi: <strong>${htmlText(data.legionellaHeader?.rapportiAttesiEntro || '-')}</strong>
       </div>
       <table>
         <thead>
@@ -571,12 +582,12 @@ export function generateStandaloneHtml(
               const lbl = derived === 'conforme' ? 'CONFORME' : derived === 'superamento' ? 'SUPERAMENTO' : derived === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
               return `
                 <tr>
-                  <td style="font-weight:600;">${r.puntoPrelievo}</td>
-                  <td>${r.circuito || '-'}</td>
-                  <td>${r.tipologiaPrelievo || '-'}</td>
-                  <td style="font-weight:600;color:var(--accent);">${r.parametroRicercato || 'L_PNEUMOPHILA_SG1'}</td>
-                  <td style="font-weight:700;font-variant-numeric:tabular-nums;">${r.valoreRilevato || 'In analisi'}</td>
-                  <td>${lim}</td>
+                  <td style="font-weight:600;">${htmlText(r.puntoPrelievo)}</td>
+                  <td>${htmlText(r.circuito || '-')}</td>
+                  <td>${htmlText(r.tipologiaPrelievo || '-')}</td>
+                  <td style="font-weight:600;color:var(--accent);">${htmlText(r.parametroRicercato || 'L_PNEUMOPHILA_SG1')}</td>
+                  <td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(r.valoreRilevato || 'In analisi')}</td>
+                  <td>${htmlText(lim)}</td>
                   <td style="text-align:center;">
                     <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
                       ${lbl}
@@ -596,26 +607,26 @@ export function generateStandaloneHtml(
           const badgeFg = ev.severitaEsito === 'CRITICO' ? '#b91c1c' : ev.severitaEsito === 'VALUTAZIONE_MANUALE' ? '#92400e' : ev.severitaEsito === 'AZIONE_RICHIESTA' || ev.severitaEsito === 'ATTENZIONE' ? '#c2410c' : ev.severitaEsito === 'CONFORME' ? '#15803d' : '#475569';
           return `<div style="margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:11px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <strong>${ev.tabellaTitolo} · ${ev.fasciaLabel}</strong>
+              <strong>${htmlText(ev.tabellaTitolo)} · ${htmlText(ev.fasciaLabel)}</strong>
               <span style="padding:2px 8px;border-radius:4px;font-weight:700;background:${badgeBg};color:${badgeFg};">${ev.severitaEsito}</span>
             </div>
             <div style="margin-bottom:6px;">
-              Validi: <strong>${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}</strong> · Positivi: <strong>${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%)</strong> · Casi: <strong>${ev.presenzaCasi}</strong> · Conferma: <strong>${ev.confermaRisultato}</strong>
+              Validi: <strong>${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali}</strong> · Positivi: <strong>${ev.numeroCampioniPositivi} (${ev.percentualePositivita.toFixed(1)}%)</strong> · Casi: <strong>${htmlText(ev.presenzaCasi)}</strong> · Conferma: <strong>${htmlText(ev.confermaRisultato)}</strong>
             </div>
-            <div style="margin-bottom:6px;">${ev.esitoInterpretazione}</div>
-            ${ev.valutazioneProvvisoria && ev.datiMancanti.length > 0 ? `<div style="background:#fffbeb;border:1px solid #f59e0b;color:#78350f;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione provvisoria (${ev.statoValutazione}) — dati mancanti o non verificati:</strong> ${ev.datiMancanti.join(' · ')}</div>` : ''}
-            ${ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione manuale richiesta:</strong> ${ev.motivoValutazioneManuale}</div>` : ''}
+            <div style="margin-bottom:6px;">${htmlText(ev.esitoInterpretazione)}</div>
+            ${ev.valutazioneProvvisoria && ev.datiMancanti.length > 0 ? `<div style="background:#fffbeb;border:1px solid #f59e0b;color:#78350f;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione provvisoria (${ev.statoValutazione}) — dati mancanti o non verificati:</strong> ${htmlText(ev.datiMancanti.join(' · '))}</div>` : ''}
+            ${ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale ? `<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;border-radius:4px;margin-bottom:6px;"><strong>Valutazione manuale richiesta:</strong> ${htmlText(ev.motivoValutazioneManuale)}</div>` : ''}
             ${ev.vascaDettaglio ? `
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
-                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>1. Verifica misure di controllo:</strong> ${ev.vascaDettaglio.verificaMisureControllo.join(' ')}</div>
-                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>2. Necessità ricampionamento:</strong> ${ev.vascaDettaglio.necessitaRicampionamento.dettaglio}</div>
-                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>3. Revisione valutazione:</strong> ${ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio}</div>
-                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>4. Sospensione e gestione qualificata:</strong> ${ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>1. Verifica misure di controllo:</strong> ${htmlText(ev.vascaDettaglio.verificaMisureControllo.join(' '))}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>2. Necessità ricampionamento:</strong> ${htmlText(ev.vascaDettaglio.necessitaRicampionamento.dettaglio)}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>3. Revisione valutazione:</strong> ${htmlText(ev.vascaDettaglio.necessitaRevisioneValutazione.dettaglio)}</div>
+                <div style="background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:4px;"><strong>4. Sospensione e gestione qualificata:</strong> ${htmlText(ev.vascaDettaglio.sospensioneUtilizzoGestioneQualificata.dettaglio)}</div>
               </div>
-            ` : (ev.azioniControllo.length > 0 ? `<ul style="margin:4px 0 4px 16px;">${ev.azioniControllo.map((a) => `<li>${a}</li>`).join('')}</ul>` : '')}
-            ${(ev.avvisiSogliaInterna?.length ?? 0) > 0 ? `<div style="background:var(--brand-50);border:1px solid var(--brand-200);color:var(--brand-900);padding:6px 8px;border-radius:6px;margin-top:6px;"><strong>Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015):</strong> ${(ev.avvisiSogliaInterna || []).map((a) => `${a.puntoPrelievo}: ${a.valoreOriginale} (soglia interna ${a.sogliaInternaLabel})`).join('; ')}</div>` : ''}
-            ${ev.avvertenze.length > 0 ? `<div style="color:#92400e;margin-top:4px;"><strong>Avvertenze:</strong> ${ev.avvertenze.join(' · ')}</div>` : ''}
-            <div style="color:var(--muted);margin-top:4px;font-size:10px;">${ev.riferimentoNormativo}</div>
+            ` : (ev.azioniControllo.length > 0 ? `<ul style="margin:4px 0 4px 16px;">${ev.azioniControllo.map((a) => `<li>${htmlText(a)}</li>`).join('')}</ul>` : '')}
+            ${(ev.avvisiSogliaInterna?.length ?? 0) > 0 ? `<div style="background:var(--brand-50);border:1px solid var(--brand-200);color:var(--brand-900);padding:6px 8px;border-radius:6px;margin-top:6px;"><strong>Avvisi interni di allerta gestionale (Livello C · non modificano la classificazione LG 2015):</strong> ${(ev.avvisiSogliaInterna || []).map((a) => `${htmlText(a.puntoPrelievo)}: ${htmlText(a.valoreOriginale)} (soglia interna ${htmlText(a.sogliaInternaLabel)})`).join('; ')}</div>` : ''}
+            ${ev.avvertenze.length > 0 ? `<div style="color:#92400e;margin-top:4px;"><strong>Avvertenze:</strong> ${htmlText(ev.avvertenze.join(' · '))}</div>` : ''}
+            <div style="color:var(--muted);margin-top:4px;font-size:10px;">${htmlText(ev.riferimentoNormativo)}</div>
           </div>`;
         }).join('');
       })()}
@@ -659,23 +670,23 @@ export function generateStandaloneHtml(
               const lbl = derivedPb === 'conforme' ? 'CONFORME' : derivedPb === 'superamento' ? 'SUPERAMENTO' : derivedPb === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
               return `
               <tr>
-                <td style="font-weight:600;">${r.puntoPrelievo || '-'}</td>
-                <td>${r.circuito || 'AFS'}</td>
-                <td>${r.tempoRistagnoOre || 'notturno'}</td>
-                <td style="font-weight:700;color:${fg};">${r.valoreRilevatoUgL || 'In attesa'}</td>
-                <td>${lim}</td>
+                <td style="font-weight:600;">${htmlText(r.puntoPrelievo || '-')}</td>
+                <td>${htmlText(r.circuito || 'AFS')}</td>
+                <td>${htmlText(r.tempoRistagnoOre || 'notturno')}</td>
+                <td style="font-weight:700;color:${fg};">${htmlText(r.valoreRilevatoUgL || 'In attesa')}</td>
+                <td>${htmlText(lim)}</td>
                 <td style="text-align:center;">
                   <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
                     ${lbl}
                   </span>
                 </td>
-                <td style="font-size:11px;color:var(--muted);">${r.noteAzioni || '-'}</td>
+                <td style="font-size:11px;color:var(--muted);">${htmlText(r.noteAzioni || '-')}</td>
               </tr>
               `;
             }).join('')}
           </tbody>
         </table>
-        ${leadAssessment.avvertenze.length > 0 ? `<div style="font-size:11px;color:#92400e;margin-top:6px;"><strong>Avvertenze Piombo:</strong> ${leadAssessment.avvertenze.join(' · ')}</div>` : ''}
+        ${leadAssessment.avvertenze.length > 0 ? `<div style="font-size:11px;color:#92400e;margin-top:6px;"><strong>Avvertenze Piombo:</strong> ${htmlText(leadAssessment.avvertenze.join(' · '))}</div>` : ''}
       </div>
       `;
       })()}
@@ -687,16 +698,19 @@ export function generateStandaloneHtml(
     <div class="card">
       <div class="card-title">DOCUMENTAZIONE FOTOGRAFICA DI SOPRALLUOGO (${data.photos.length} Scatti)</div>
       <div class="photo-grid">
-        ${data.photos.map((p) => `
+        ${data.photos.map((p) => {
+          const photoSrc = embeddedImage(p.dataUrl);
+          return `
           <div class="photo-card">
-            <img src="${p.dataUrl}" alt="${p.caption || 'Foto rilievo'}">
+            ${photoSrc ? `<img src="${photoSrc}" alt="${htmlText(p.caption || 'Foto rilievo')}">` : '<div class="photo-caption">Immagine non disponibile</div>'}
             <div class="photo-caption">
-              <div style="font-weight:700;color:var(--primary);margin-bottom:2px;">${p.componentLabel || 'Rilievo'}</div>
-              <div>${p.caption || 'Nessuna didascalia'}</div>
-              <div style="font-size:10px;color:var(--muted);margin-top:4px;">${p.timestamp || ''}</div>
+              <div style="font-weight:700;color:var(--primary);margin-bottom:2px;">${htmlText(p.componentLabel || 'Rilievo')}</div>
+              <div>${htmlText(p.caption || 'Nessuna didascalia')}</div>
+              <div style="font-size:10px;color:var(--muted);margin-top:4px;">${htmlText(p.timestamp || '')}</div>
             </div>
           </div>
-        `).join('')}
+        `;
+        }).join('')}
       </div>
     </div>` : ''}
 
@@ -717,14 +731,14 @@ export function generateStandaloneHtml(
         <tbody>
           ${data.selectedCorrectiveActions.map((act) => `
             <tr>
-              <td style="font-weight:700;font-variant-numeric:tabular-nums;">${act.id.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(act.id)}</td>
               <td>
-                <div style="font-weight:700;">${act.title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
-                ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${act.description.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>` : ''}
+                <div style="font-weight:700;">${htmlText(act.title)}</div>
+                ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${htmlText(act.description)}</div>` : ''}
               </td>
-              <td style="font-weight:600;">${act.priorita.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
-              <td>${(act.responsabile || '-').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
-              <td>${(act.scadenza || '-').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+              <td style="font-weight:600;">${htmlText(act.priorita)}</td>
+              <td>${htmlText((act.responsabile || '-'))}</td>
+              <td>${htmlText((act.scadenza || '-'))}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -786,13 +800,13 @@ export function generateStandaloneHtml(
           <div class="info-label">Tecnico Incaricato</div>
           <div class="info-val">${escapeHtmlText(data.firme.tecnicoNome || data.general.tecnico || '-')}</div>
           <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${escapeHtmlText(data.firme.tecnicoData || '-')}</div>
-          ${data.firme.tecnicoFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.tecnicoFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Tecnico"></div>` : ''}
+          ${technicianSignature ? `<div style="margin-top:8px;"><img src="${technicianSignature}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Tecnico"></div>` : ''}
         </div>
         <div class="info-item">
           <div class="info-label">Referente in Sito (Presa d'Atto)</div>
           <div class="info-val">${escapeHtmlText(data.firme.referenteNome || data.general.referente || '-')}</div>
           <div style="font-size:11px;color:var(--muted);margin-top:4px;">Data: ${escapeHtmlText(data.firme.referenteData || '-')}</div>
-          ${data.firme.referenteFirmaDataUrl ? `<div style="margin-top:8px;"><img src="${data.firme.referenteFirmaDataUrl}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Referente"></div>` : ''}
+          ${contactSignature ? `<div style="margin-top:8px;"><img src="${contactSignature}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Referente"></div>` : ''}
         </div>
       </div>
     </div>
@@ -801,6 +815,7 @@ export function generateStandaloneHtml(
       ${formatHtmlMultiline(footerText)}
     </div>
   </div>
+  <script>document.getElementById('print-report').addEventListener('click', () => window.print());</script>
 </body>
 </html>`;
 }

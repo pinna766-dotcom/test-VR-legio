@@ -147,6 +147,8 @@ export class VracuService {
   readonly isTableView81 = signal<'table' | 'cards'>('table');
   readonly isTableView86 = signal<'table' | 'cards'>('table');
   readonly isCloudSyncing = signal<boolean>(false);
+  readonly serverCloudAvailable = false;
+  private readonly cloudDisabledMessage = 'Sincronizzazione cloud disattivata: usa il salvataggio locale o il backup.';
   readonly cloudSurveys = signal<CloudSurveySummary[]>([]);
   readonly cloudSyncError = signal<string>('');
   readonly saveMessage = signal<string>('');
@@ -164,7 +166,8 @@ export class VracuService {
   readonly autoSaveIntervalSec = signal<number>(30); // 15, 30, 60 seconds
   readonly isAutoSaveActive = signal<boolean>(true);
   readonly snapshots = signal<VracuSnapshot[]>([]);
-  readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  private readonly localMode = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-vr-local');
+  readonly isOnline = signal<boolean>(!this.localMode && (typeof navigator !== 'undefined' ? navigator.onLine : true));
   readonly collapsedSections = signal<Record<string, boolean>>({});
   readonly generatingComponentId = signal<string | null>(null);
   readonly isGeneratingAllComponents = signal<boolean>(false);
@@ -486,6 +489,7 @@ export class VracuService {
     // 4. Online/offline event handlers with automatic sync queue flush on reconnect
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
+        if (this.localMode) return;
         this.isOnline.set(true);
         this.offlineBannerDismissed.set(false);
         void this.handleBackOnline();
@@ -680,7 +684,7 @@ export class VracuService {
       await this.refreshOfflineStorageStats(true);
 
       // If the app starts online after an offline session, automatically flush queued edits
-      if (this.isOnline() && this.autoSyncOnReconnect() && this.pendingSyncCount() > 0) {
+      if (this.serverCloudAvailable && this.isOnline() && this.autoSyncOnReconnect() && this.pendingSyncCount() > 0) {
         void this.syncPendingQueueNow(true);
       }
     } catch (err) {
@@ -829,6 +833,10 @@ export class VracuService {
   }
 
   private async handleBackOnline(): Promise<void> {
+    if (!this.serverCloudAvailable) {
+      this.showSaveNotification('Connessione ripristinata. I fascicoli restano salvati in locale.');
+      return;
+    }
     const pending = this.pendingSyncCount();
     if (pending > 0 && this.autoSyncOnReconnect()) {
       this.showSaveNotification(
@@ -874,7 +882,7 @@ export class VracuService {
     this.isPristineEmptyDraft.set(false);
 
     // 1. Primary durable persistence in IndexedDB (stores full state + binary photo Blobs + canvas signature Blobs + sync queue)
-    const shouldEnqueueSync = options.enqueueSync !== false;
+    const shouldEnqueueSync = !this.localMode && options.enqueueSync !== false;
     if (this.offlineRepo.isSupported) {
       this.saveStatus.set('saving');
       void this.queueIdbTask(async () => {
@@ -882,7 +890,7 @@ export class VracuService {
           await this.offlineRepo.saveAssessment(payload, {
             markActive: true,
             enqueueSync: shouldEnqueueSync,
-            syncStatus: shouldEnqueueSync ? 'pending' : 'synced',
+            syncStatus: this.localMode ? 'offline_only' : shouldEnqueueSync ? 'pending' : 'synced',
             nowIso: timestamp
           });
           if (this.lastSavedTimestamp() === timestamp) this.saveStatus.set('saved');
@@ -1252,6 +1260,7 @@ export class VracuService {
 
   // --- CLOUD SYNC & OFFLINE QUEUE SYNCHRONIZATION (Express /api/surveys) ---
   async syncToCloud(): Promise<boolean> {
+    if (!this.serverCloudAvailable) { this.cloudSyncError.set(this.cloudDisabledMessage); return false; }
     if (!this.isOnline()) {
       this.cloudSyncError.set('Dispositivo offline: impossibile sincronizzare con il server cloud. I dati restano al sicuro in IndexedDB locale.');
       this.flushAutoSave();
@@ -1302,6 +1311,10 @@ export class VracuService {
   }
 
   async syncPendingQueueNow(silentIfEmpty = false): Promise<SyncQueueRunResult> {
+    if (!this.serverCloudAvailable) {
+      if (!silentIfEmpty) this.showSaveNotification(this.cloudDisabledMessage, 'warning');
+      return { syncedIds: [], failedIds: [], remainingCount: this.pendingSyncCount(), lastSyncedAt: null };
+    }
     if (!this.isOnline()) {
       const remaining = this.pendingSyncQueue().length;
       if (!silentIfEmpty) {
@@ -1429,7 +1442,7 @@ export class VracuService {
   }
 
   async fetchCloudSurveys(): Promise<void> {
-    if (!this.isOnline()) return;
+    if (!this.serverCloudAvailable || !this.isOnline()) return;
     try {
       const res = await fetch('/api/surveys');
       if (res.ok) {
@@ -2548,7 +2561,7 @@ export class VracuService {
       this.suppressNextAutoSaveEffect = true;
       this.data.set(next);
       const persist = this.idbWriteChain.then(async () => {
-        await this.offlineRepo.saveAssessment(next, { markActive: true, enqueueSync: true });
+        await this.offlineRepo.saveAssessment(next, { markActive: true, enqueueSync: !this.localMode });
       });
       this.idbWriteChain = persist.catch(() => undefined);
       try {
@@ -2861,7 +2874,7 @@ export class VracuService {
     void this.queueIdbTask(async () => {
       await this.offlineRepo.saveAssessment(enriched, {
         markActive: this.data().surveyId === enriched.surveyId,
-        enqueueSync: true,
+        enqueueSync: !this.localMode,
         nowIso: ts
       });
       this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
@@ -3030,7 +3043,7 @@ export class VracuService {
       void this.queueIdbTask(async () => {
         await this.offlineRepo.saveAssessment(cloned, {
           markActive: false,
-          enqueueSync: true,
+          enqueueSync: !this.localMode,
           nowIso
         });
         this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
@@ -3297,7 +3310,7 @@ export class VracuService {
           for (const item of importedPayloads) {
             await this.offlineRepo.saveAssessment(item, {
               markActive: item.surveyId === this.data().surveyId,
-              enqueueSync: true
+              enqueueSync: !this.localMode
             });
           }
           this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());

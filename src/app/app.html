@@ -308,12 +308,13 @@
   @if (!vracuService.isOnline() && !vracuService.offlineBannerDismissed()) {
     <div
       data-testid="offline-persistence-banner"
+      role="region" aria-label="Modalità offline"
       class="bg-amber-50 border-b border-amber-200 text-amber-950 px-3 sm:px-6 py-2 print:hidden"
     >
       <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2 min-w-0">
           <mat-icon class="text-base! w-4! h-4! leading-none! text-amber-700 shrink-0">cloud_off</mat-icon>
-          <p class="font-medium truncate">
+          <p class="font-medium break-words">
             <strong class="font-bold">Modalità Offline attiva:</strong>
             tutti i dati, foto e firme sono salvati localmente in IndexedDB
             @if (vracuService.pendingSyncCount() > 0) {
@@ -1338,8 +1339,8 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
         <div id="field-general-denominazione" class="space-y-1">
-          <label class="font-semibold text-stone-700">Denominazione struttura *</label>
-          <input
+          <label for="input-general-denominazione" class="font-semibold text-stone-700">Denominazione struttura *</label>
+          <input id="input-general-denominazione"
             type="text"
             [value]="vracuService.data().general.denominazione"
             (input)="vracuService.updateGeneral('denominazione', $any($event.target).value)"
@@ -1349,8 +1350,8 @@
         </div>
 
         <div id="field-general-indirizzo" class="space-y-1 md:col-span-2">
-          <label class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
-          <input
+          <label for="input-general-indirizzo" class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
+          <input id="input-general-indirizzo"
             type="text"
             [value]="vracuService.data().general.indirizzoCompleto"
             (input)="vracuService.updateGeneral('indirizzoCompleto', $any($event.target).value)"
@@ -1360,8 +1361,8 @@
         </div>
 
         <div id="field-general-committente" class="space-y-1">
-          <label class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
-          <input
+          <label for="input-general-committente" class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
+          <input id="input-general-committente"
             type="text"
             [value]="vracuService.data().general.committente"
             (input)="vracuService.updateGeneral('committente', $any($event.target).value)"

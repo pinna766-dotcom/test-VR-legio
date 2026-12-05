@@ -13,114 +13,13 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
+// Until authenticated, per-survey authorization and durable storage are available,
+// leave cloud synchronization closed. Local storage and offline exports are unaffected.
+app.use('/api/surveys', (_req, res) => {
+  res.status(503).json({ success: false, error: 'Sincronizzazione cloud disattivata. Usa il salvataggio locale o il backup.' });
+});
+
 app.use(express.json({ limit: '50mb' }));
-
-// In-memory + file-backed survey store for multi-device sync
-interface SurveyIndexEntry {
-  id: string;
-  denominazione: string;
-  indirizzoCompleto?: string;
-  committente?: string;
-  tecnico?: string;
-  dataSopralluogo?: string;
-  lastSavedTimestamp: string;
-  summary?: string;
-}
-
-interface StoredSurvey {
-  id?: string;
-  general?: {
-    denominazione?: string;
-    indirizzoCompleto?: string;
-    committente?: string;
-    tecnico?: string;
-    dataSopralluogo?: string;
-    circuitoValutazione?: string;
-  };
-  structure?: {
-    tipologia?: string;
-  };
-  lastSavedTimestamp?: string;
-  [key: string]: unknown;
-}
-
-const surveysStore = new Map<string, StoredSurvey>();
-
-// Seed with an example demo or load from disk if present
-app.get('/api/surveys', (_req, res) => {
-  try {
-    const list: SurveyIndexEntry[] = [];
-    for (const [id, survey] of surveysStore.entries()) {
-      list.push({
-        id,
-        denominazione: survey.general?.denominazione || 'Sopralluogo Senza Nome',
-        indirizzoCompleto: survey.general?.indirizzoCompleto || '',
-        committente: survey.general?.committente || '',
-        tecnico: survey.general?.tecnico || '',
-        dataSopralluogo: survey.general?.dataSopralluogo || '',
-        lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString(),
-        summary: `AFS: ${survey.general?.circuitoValutazione || 'Acquedotto'} · ${survey.structure?.tipologia || 'Struttura'}`
-      });
-    }
-    // Sort by lastSavedTimestamp descending
-    list.sort((a, b) => (b.lastSavedTimestamp || '').localeCompare(a.lastSavedTimestamp || ''));
-    res.json({ success: true, count: list.length, surveys: list });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ success: false, error: message });
-  }
-});
-
-app.get('/api/surveys/:id', (req, res) => {
-  const { id } = req.params;
-  const survey = surveysStore.get(id);
-  if (!survey) {
-    res.status(404).json({ success: false, error: 'Sopralluogo non trovato nel server' });
-    return;
-  }
-  res.json({ success: true, survey });
-});
-
-app.post('/api/surveys', (req, res) => {
-  try {
-    const body = req.body as StoredSurvey;
-    if (!body || !body.general) {
-      res.status(400).json({ success: false, error: 'Dati del sopralluogo non validi' });
-      return;
-    }
-    const id =
-      (typeof body['surveyId'] === 'string' && body['surveyId'].trim()) ||
-      body.id ||
-      `survey_${(body.general.denominazione || 'unnamed').replace(/[^a-zA-Z0-9]/g, '_')}_${body.general.dataSopralluogo || Date.now()}`;
-    const timestamp = new Date().toISOString();
-    const toSave: StoredSurvey = {
-      ...body,
-      id,
-      surveyId: id,
-      lastSavedTimestamp: timestamp
-    };
-    surveysStore.set(id, toSave);
-    res.json({
-      success: true,
-      id,
-      timestamp,
-      message: `Sopralluogo per "${body.general.denominazione || 'struttura'}" sincronizzato sul cloud con successo!`
-    });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ success: false, error: message });
-  }
-});
-
-app.delete('/api/surveys/:id', (req, res) => {
-  const { id } = req.params;
-  if (surveysStore.has(id)) {
-    surveysStore.delete(id);
-    res.json({ success: true, message: 'Sopralluogo rimosso dal cloud' });
-  } else {
-    res.status(404).json({ success: false, error: 'Sopralluogo non trovato' });
-  }
-});
 
 // --- AI GENERATION ENDPOINTS (@google/genai) FOR § 8.1 STATO DI FATTO AND CAPITOLO 5 ---
 app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
