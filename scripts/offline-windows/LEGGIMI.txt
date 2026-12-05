@@ -1,0 +1,21 @@
+VR LEGIO OFFLINE – Windows
+
+1. Estrai l'intera cartella dallo ZIP. Non avviare direttamente dall'archivio.
+2. Verifica di avere Node.js 24 (se non è installato, installalo una volta).
+3. Fai doppio clic su “Avvia VR Legio.cmd”. Se il browser non si apre,
+   digita http://127.0.0.1:4210 nella barra degli indirizzi.
+4. Lascia aperta la finestra nera durante l'uso. Chiudila quando hai finito.
+
+Non servono Wi-Fi, Git, Bun, npm, Google AI Studio o una chiave Gemini per
+usare il pacchetto estratto. Le funzioni cloud e Gemini sono disattivate.
+L'app usa i testi generati dalle proprie regole.
+
+I fascicoli, le foto e le firme sono salvati nel profilo del browser sul PC,
+non nella cartella estratta. Apri sempre lo stesso indirizzo con lo stesso
+browser e profilo, non in modalità InPrivate/In incognito. Non cancellare i
+dati di questo sito. Esporta periodicamente un backup con “Esporta Pacchetto
+Offline” e custodiscilo dove conservi i documenti di lavoro. Non copiare la
+sola cartella del programma pensando di aver copiato anche i fascicoli.
+
+Se hai già fascicoli nella versione online o su localhost:4200, esportali
+da lì e importali qui. L'archivio non viene trasferito automaticamente.
