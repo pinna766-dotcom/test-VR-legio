@@ -22,7 +22,7 @@ import { evaluateCrossConsistencyChecks } from './vracu.logic';
 import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES } from './vracu-workflow';
 import { CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
-import { splitReportBulletLines } from './vracu.report-text';
+import { splitReportBulletLines, WORD_SAMPLING_CHAPTER_TITLE } from './vracu.report-text';
 
 const DOC_FONT = 'Inter';
 const COLOR_BRAND_950 = '051E30';
@@ -133,19 +133,24 @@ function pBody(text: string, options: { italic?: boolean; boldPrefix?: string; s
   });
 }
 
-function pBullet(text: string): Paragraph {
+function pBullet(text: string, italic = false): Paragraph {
   return new Paragraph({
     bullet: { level: 0 },
     spacing: { after: 70, line: 264 },
     children: [
       new TextRun({
         text,
+        italics: italic,
         size: 21,
-        color: COLOR_TEXT,
+        color: italic ? COLOR_MUTED : COLOR_TEXT,
         font: DOC_FONT
       })
     ]
   });
+}
+
+function pBullets(text: string, options: { italic?: boolean } = {}): Paragraph[] {
+  return splitReportBulletLines(text).map((line) => pBullet(line, options.italic));
 }
 
 function createCalloutBox(title: string, bodyText: string): Table {
@@ -224,15 +229,16 @@ function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: n
           width: colWidthsPct && colWidthsPct[cIdx] ? { size: colWidthsPct[cIdx], type: WidthType.PERCENTAGE } : undefined,
           children: [
             new Paragraph({
-              children: [
+              children: (cellVal || '—').split(/\r?\n/).map((line, idx) =>
                 new TextRun({
-                  text: cellVal || '—',
+                  text: line,
+                  break: idx > 0 ? 1 : undefined,
                   bold: cIdx === 0 && headers.length === 2,
                   size: 19,
                   color: COLOR_TEXT,
                   font: DOC_FONT
                 })
-              ]
+              )
             })
           ]
         })
@@ -474,7 +480,7 @@ export async function generateVracuWordDoc(
           pBody('4. Descrizione degli impianti idrici e tecnologici', { spaceAfter: 60 }),
           pBody('5. Sopralluogo e acquisizione delle informazioni', { spaceAfter: 60 }),
           pBody('6. Identificazione dei pericoli e valutazione del rischio', { spaceAfter: 60 }),
-          pBody('7. Indagini analitiche e monitoraggio microbiologico', { spaceAfter: 60 }),
+          pBody(WORD_SAMPLING_CHAPTER_TITLE, { spaceAfter: 60 }),
           pBody('8. Misure di prevenzione e controllo', { spaceAfter: 60 }),
           pBody('9. Piano di gestione e programma degli interventi', { spaceAfter: 60 }),
           pBody('10. Conclusioni', { spaceAfter: 60 }),
@@ -490,11 +496,11 @@ export async function generateVracuWordDoc(
           pHeading2('1.2 Scopo della valutazione'),
           pBody(m.cap1.scopo),
           pHeading2('1.3 Campo di applicazione'),
-          pBody(m.cap1.campoApplicazione),
+          ...pBullets(m.cap1.campoApplicazione),
           pHeading2('1.4 Obiettivi'),
           pBody(m.cap1.obiettivi),
           pHeading2('1.5 Destinatari e responsabilità'),
-          pBody(m.cap1.destinatariResponsabilita, { spaceAfter: 160 }),
+          ...pBullets(m.cap1.destinatariResponsabilita),
           createCalloutBox('Distinzione dal DVR:', m.cap1.distinzioneDvr),
 
           // CAPITOLO 2
@@ -505,7 +511,7 @@ export async function generateVracuWordDoc(
           pHeading2('2.2 Linee guida e documenti tecnici'),
           ...splitReportBulletLines(m.cap2.lineeGuidaTecniche).map((line) => pBullet(line)),
           pHeading2('2.3 Norme tecniche applicabili'),
-          pBody(m.cap2.normeTecnicheApplicabili),
+          ...pBullets(m.cap2.normeTecnicheApplicabili),
           pHeading2('2.4 Documentazione esaminata'),
           createStyledTable(
             ['Documento / fonte', 'Data o revisione', 'Esito / riferimento'],
@@ -524,11 +530,11 @@ export async function generateVracuWordDoc(
             [35, 65]
           ),
           pHeading2('3.2–3.3 Attività, destinazione d’uso e caratteristiche dell’edificio'),
-          pBody(m.cap3.attivitaEdificio),
+          ...pBullets(m.cap3.attivitaEdificio),
           pHeading2('3.4 Utenti e potenziale vulnerabilità'),
-          pBody(m.cap3.utentiVulnerabilita),
+          ...pBullets(m.cap3.utentiVulnerabilita),
           pHeading2('3.5 Modalità e periodo di utilizzo'),
-          pBody(m.cap3.modalitaUtilizzo),
+          ...pBullets(m.cap3.modalitaUtilizzo),
           pHeading2('3.6 Organizzazione e responsabilità'),
           createStyledTable(
             ['Funzione / ruolo', 'Responsabile', 'Compito / delega', 'Recapito o riferimento'],
@@ -543,7 +549,7 @@ export async function generateVracuWordDoc(
           ...m.cap4.sistemi.flatMap((sys) => [
             pHeading2(sys.title),
             pBody(sys.intro, { italic: true, spaceAfter: 40 }),
-            pBody(sys.content)
+            ...pBullets(sys.content)
           ]),
 
           // CAPITOLO 5
@@ -555,9 +561,9 @@ export async function generateVracuWordDoc(
             [32, 68]
           ),
           pHeading2('5.2 Documentazione acquisita'),
-          pBody(m.cap5.documentazioneAcquisita),
+          ...pBullets(m.cap5.documentazioneAcquisita),
           pHeading2('5.3 Verifiche visive e impiantistiche'),
-          pBody(m.cap5.verificheVisiveImpiantistiche),
+          ...pBullets(m.cap5.verificheVisiveImpiantistiche),
           pHeading2('5.4 Rilievi strumentali e misurazioni'),
           m.cap5.rilieviStrumentali.length > 0
             ? createStyledTable(
@@ -566,9 +572,9 @@ export async function generateVracuWordDoc(
               )
             : pBody(m.cap5.rilieviStrumentaliVuoto),
           pHeading2('5.5 Condizioni di esercizio'),
-          pBody(m.cap5.condizioniEsercizio),
+          ...pBullets(m.cap5.condizioniEsercizio),
           pHeading2('5.6 Evidenze fotografiche'),
-          pBody(m.cap5.evidenzeFotografiche),
+          ...pBullets(m.cap5.evidenzeFotografiche),
           pHeading2('5.7 Criticità riscontrate'),
           m.cap5.criticitaRiscontrate.length > 0
             ? createStyledTable(
@@ -583,7 +589,7 @@ export async function generateVracuWordDoc(
           pHeading2('6.1 Inquadramento del pericolo'),
           pBody(m.cap6.inquadramentoPericolo),
           pHeading2('6.2 Sistemi e punti potenzialmente a rischio'),
-          pBody(m.cap6.sistemiPuntiRischio),
+          ...pBullets(m.cap6.sistemiPuntiRischio),
           pHeading2('6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015 — sistema separato da ISTISAN 22/32)'),
           createStyledTable(
             ['Impianto', 'SI', 'NO (+1)', 'N.A.', 'Non verif.', 'Compl.', 'Codici NO', 'Esito / Livello'],
@@ -608,23 +614,27 @@ export async function generateVracuWordDoc(
               ]
             : []),
           pHeading2('6.4 Misure preventive esistenti'),
-          pBody(m.cap6.misurePreventiveEsistenti),
+          ...pBullets(m.cap6.misurePreventiveEsistenti),
           pHeading2('6.5 Metodo e risultato della valutazione'),
-          pBody(m.cap6.metodoRisultatoIntro),
+          ...pBullets(m.cap6.metodoRisultatoIntro),
           ...(m.cap6.istisanSummary.isIncompleta
             ? [
                 createCalloutBox(
                   'Completezza valutazione:',
-                  `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.motiviIncompletezza.join(' ')}`
+                  [`${m.cap6.istisanSummary.livelloLabel}.`, ...m.cap6.istisanSummary.motiviIncompletezza].join('\n')
                 )
               ]
             : []),
           pBody(
             m.cap6.istisanSummary.punteggio !== null
-              ? `P = ${m.cap6.istisanSummary.probabilita}/5 · G = ${m.cap6.istisanSummary.gravita}/5 · R = ${m.cap6.istisanSummary.punteggio}/25 (${m.cap6.istisanSummary.livelloLabel}). ${m.cap6.istisanSummary.worstEventSummary} ${m.cap6.istisanSummary.giudizioSintetico}`
-              : `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.giudizioSintetico}`,
+              ? `P = ${m.cap6.istisanSummary.probabilita}/5 · G = ${m.cap6.istisanSummary.gravita}/5 · R = ${m.cap6.istisanSummary.punteggio}/25 (${m.cap6.istisanSummary.livelloLabel}).`
+              : `${m.cap6.istisanSummary.livelloLabel}.`,
             { boldPrefix: 'Sintesi ISTISAN 22/32: ' }
           ),
+          ...pBullets([
+            m.cap6.istisanSummary.punteggio !== null ? m.cap6.istisanSummary.worstEventSummary : '',
+            m.cap6.istisanSummary.giudizioSintetico
+          ].join('\n')),
           ...(m.cap6.tabellaValutazione.length > 0
             ? m.cap6.tabellaValutazione.flatMap((t, idx) => [
                 pBody(`${idx + 1}. ${t.sistemaComponente} — Stato: ${t.statoCompletezza}`, {
@@ -661,17 +671,17 @@ export async function generateVracuWordDoc(
                 )
               ]),
           pHeading2('6.6 Criticità e priorità'),
-          pBody(m.cap6.criticitaPriorita),
+          ...pBullets(m.cap6.criticitaPriorita),
           pHeading2('6.7 Rischio residuo e ruolo professionale'),
-          pBody(m.cap6.rischioResiduo, { spaceAfter: 120 }),
+          ...pBullets(m.cap6.rischioResiduo),
           createCalloutBox('Supporto tecnico e responsabilità professionale:', m.cap6.supportoTecnicoNote),
 
           // CAPITOLO 7
-          pHeading1('7. Indagini analitiche e monitoraggio microbiologico'),
+          pHeading1(WORD_SAMPLING_CHAPTER_TITLE),
           pHeading2('7.1 Finalità'),
           pBody(m.cap7.finalita),
           pHeading2('7.2–7.4 Piano, punti e modalità di campionamento'),
-          pBody(m.cap7.dimensionamentoCampionamento),
+          ...pBullets(m.cap7.dimensionamentoCampionamento),
           m.cap7.pianoCampionamento.length > 0
             ? createStyledTable(
                 ['ID campione', 'Punto / sistema', 'Data e modalità', 'Analisi richiesta', 'Laboratorio', 'Note'],
@@ -679,7 +689,7 @@ export async function generateVracuWordDoc(
               )
             : pBody(m.cap7.pianoCampionamentoVuoto),
           pHeading2('7.5 Metodo analitico'),
-          pBody(m.cap7.metodoAnalitico),
+          ...pBullets(m.cap7.metodoAnalitico),
           pHeading2('7.6 Risultati'),
           m.cap7.risultati.length > 0
             ? createStyledTable(
@@ -687,8 +697,9 @@ export async function generateVracuWordDoc(
                 m.cap7.risultati.map((r) => [r.idCampione, r.parametroMetodo, r.risultatoUnita, r.dataRapporto, r.rapportoProva])
               )
             : pBody(m.cap7.risultatiVuoto),
+          pBody(m.cap7.rapportiProvaAllegati),
           pHeading2('7.7–7.8 Interpretazione ed esito del monitoraggio'),
-          pBody(m.cap7.interpretazioneEsito),
+          ...pBullets(m.cap7.interpretazioneEsito),
           ...(m.cap7.assenzaDatiAnalitici
             ? [createCalloutBox('Assenza di dati analitici:', m.cap7.assenzaDatiAnaliticiNote)]
             : []),
@@ -699,8 +710,8 @@ export async function generateVracuWordDoc(
           ...m.cap8.misure.flatMap((mis) => [
             pHeading2(mis.title),
             pBody(mis.intro, { italic: true, spaceAfter: 40 }),
-            pBody(mis.description),
-            pBody(mis.applicabileText, { italic: true })
+            ...pBullets(mis.description),
+            ...pBullets(mis.applicabileText, { italic: true })
           ]),
 
           // CAPITOLO 9
@@ -718,22 +729,22 @@ export async function generateVracuWordDoc(
             m.cap9.manutenzioneFrequenze.map((mf) => [mf.attivitaParametro, mf.puntoSistema, mf.frequenzaCriterio, mf.responsabile, mf.registrazione])
           ),
           pHeading2('9.5–9.6 Anomalie, non conformità e risultati analitici'),
-          pBody(m.cap9.gestioneAnomalie),
+          ...pBullets(m.cap9.gestioneAnomalie),
           pHeading2('9.7 Responsabilità'),
-          pBody(m.cap9.responsabilita),
+          ...pBullets(m.cap9.responsabilita),
           pHeading2('9.8 Registrazioni e conservazione'),
-          pBody(m.cap9.registrazioniConservazione),
+          ...pBullets(m.cap9.registrazioniConservazione),
 
           // CAPITOLO 10
           pHeading1('10. Conclusioni'),
           pHeading2('10.1 Sintesi delle evidenze'),
-          pBody(m.cap10.sintesiEvidenze),
+          ...pBullets(m.cap10.sintesiEvidenze),
           pHeading2('10.2 Esito della valutazione'),
-          pBody(m.cap10.esitoValutazione),
+          ...pBullets(m.cap10.esitoValutazione),
           pHeading2('10.3–10.4 Criticità e interventi prioritari'),
-          pBody(m.cap10.criticitaInterventiPrioritari),
+          ...pBullets(m.cap10.criticitaInterventiPrioritari),
           pHeading2('10.5 Aggiornamento della valutazione'),
-          pBody(m.cap10.aggiornamentoValutazione),
+          ...pBullets(m.cap10.aggiornamentoValutazione),
           pHeading2('Approvazione e sottoscrizioni'),
           signatureTable,
 

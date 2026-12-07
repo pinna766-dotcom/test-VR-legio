@@ -1,6 +1,11 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+
+const require = createRequire(import.meta.url);
+const { unzipSync, strFromU8 } = createRequire(require.resolve('docx'))('fflate');
 
 async function boot(page) {
   await page.goto('/');
@@ -104,10 +109,38 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   expect(original.suggestedFilename()).toMatch(/_rev1\.docx$/);
   const bytes = await readFile(await original.path());
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  expect(xml).toContain('I rapporti di prova relativi ai campionamenti effettuati');
+  expect(xml).toContain('<w:numPr>');
   await page.reload();
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
   await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
   const again = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
   expect(await readFile(await (await again).path())).toEqual(bytes);
+});
+
+test('lo ZIP HTML si apre senza rete e salva un backup senza installazione', async ({ context, page }, testInfo) => {
+  const zip = await readFile(new URL('../dist/app/browser/vr-legio.zip', import.meta.url));
+  const htmlPath = testInfo.outputPath('VR-Legio.html');
+  const files = unzipSync(zip);
+  await writeFile(htmlPath, files['VR-Legio.html']);
+  expect(strFromU8(files['LEGGIMI.txt'])).toContain('Chrome');
+  const network = [];
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) network.push(request.url());
+  });
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(htmlPath).href);
+  await expect(offline(page).getByText('Versione HTML.')).toBeVisible();
+  const name = 'Sopralluogo sintetico HTML';
+  await den(page).fill(name);
+  await save(page).click();
+  const pending = page.waitForEvent('download');
+  await offline(page).getByRole('button', { name: /Esporta Pacchetto Offline/ }).click();
+  const download = await pending;
+  expect(await readFile(await download.path(), 'utf8')).toContain(name);
+  await page.reload();
+  await expect(den(page)).toHaveValue(name);
+  expect(network).toEqual([]);
 });

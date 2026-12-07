@@ -94,6 +94,7 @@ import {
 import { previewLabImport } from './vracu-lab-import';
 import { generateVracuPdf } from './vracu.pdf';
 import { generateVracuWordDoc } from './vracu.docx';
+import { IS_STANDALONE_HTML } from '../standalone-html';
 import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
@@ -166,7 +167,8 @@ export class VracuService {
   readonly autoSaveIntervalSec = signal<number>(30); // 15, 30, 60 seconds
   readonly isAutoSaveActive = signal<boolean>(true);
   readonly snapshots = signal<VracuSnapshot[]>([]);
-  private readonly localMode = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-vr-local');
+  readonly isStandaloneHtml = IS_STANDALONE_HTML;
+  private readonly localMode = this.isStandaloneHtml || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-vr-local'));
   readonly isOnline = signal<boolean>(!this.localMode && (typeof navigator !== 'undefined' ? navigator.onLine : true));
   readonly collapsedSections = signal<Record<string, boolean>>({});
   readonly generatingComponentId = signal<string | null>(null);

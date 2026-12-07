@@ -2,10 +2,14 @@ import {
   ApplicationConfig,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import {provideRouter} from '@angular/router';
+import {provideRouter, withDisabledInitialNavigation} from '@angular/router';
 
 import {routes} from './app.routes';
+import {IS_STANDALONE_HTML} from './standalone-html';
 
 export const appConfig: ApplicationConfig = {
-  providers: [provideBrowserGlobalErrorListeners(), provideRouter(routes)],
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    IS_STANDALONE_HTML ? provideRouter(routes, withDisabledInitialNavigation()) : provideRouter(routes),
+  ],
 };

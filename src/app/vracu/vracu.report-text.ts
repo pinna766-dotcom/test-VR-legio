@@ -1,5 +1,7 @@
 import { ReportTextOverrides, ReportTextScope } from './vracu.types';
 
+export const WORD_SAMPLING_CHAPTER_TITLE = '7. Campionamento e risultati analitici';
+
 /** Default static narrative texts used in the 11-chapter Word Technical Report */
 export const WORD_DEFAULT_TEXTS = {
   'cover.eyebrow': 'VRACU / DOCUMENTO TECNICO',
@@ -11,7 +13,7 @@ export const WORD_DEFAULT_TEXTS = {
   'indice.notaMetodologica':
     'I campi e le tabelle della presente relazione sono popolati dinamicamente dai dati verificati in sede di sopralluogo VRACU. Le checklist di campo supportano la raccolta dati ma non sostituiscono il giudizio tecnico del professionista incaricato.',
   'cap1.premessa':
-    'La presente relazione documenta l’attività di valutazione e gestione del rischio di esposizione a Legionella associato ai sistemi e alle apparecchiature presenti nella struttura. Il documento organizza le informazioni disponibili, le osservazioni effettuate e le misure di prevenzione e controllo pertinenti, con l’obiettivo di sostenere una gestione consapevole e verificabile.',
+    'La relazione documenta la valutazione del rischio di esposizione a Legionella negli impianti esaminati. Si basa sulle osservazioni del sopralluogo, sui documenti messi a disposizione e sui risultati analitici disponibili. Individua le criticità, descrive le misure di controllo già adottate e indica gli interventi da programmare. Le conclusioni si riferiscono agli impianti e alle condizioni riportati nella relazione.',
   'cap1.scopo':
     'La valutazione considera le condizioni che possono favorire la presenza e la moltiplicazione di Legionella e la sua diffusione attraverso aerosol o altre modalità pertinenti ai sistemi esaminati. Le conclusioni sono riferite alle evidenze raccolte alla data indicata e alla metodologia esplicitata nel capitolo 6.',
   'cap1.obiettivi':
@@ -45,6 +47,8 @@ export const WORD_DEFAULT_TEXTS = {
     'Nessun punto di campionamento analitico inserito nel presente verbale.',
   'cap7.risultatiVuoto':
     'Nessun rapporto di prova inserito nella tabella analitica.',
+  'cap7.rapportiProvaAllegati':
+    'I rapporti di prova relativi ai campionamenti effettuati saranno allegati alla presente relazione non appena disponibili (Allegato G).',
   'cap7.assenzaDatiAnaliticiNote':
     'Non sono disponibili risultati analitici riferibili al periodo della presente valutazione. L’assenza di referti non costituisce prova di assenza di Legionella.',
   'cap8.intro':
