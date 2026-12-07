@@ -4,7 +4,8 @@ import { VracuService } from '../vracu.service';
 import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 import {
   countReportTextOverrides,
-  hasReportTextOverride
+  hasReportTextOverride,
+  WORD_SAMPLING_CHAPTER_TITLE
 } from '../vracu.report-text';
 import { EditableReportText } from './editable-report-text';
 
@@ -353,6 +354,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="1.3 Campo di applicazione"
                 [value]="m.cap1.campoApplicazione"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap1.campoApplicazione')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -375,6 +377,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="1.5 Destinatari e responsabilità"
                 [value]="m.cap1.destinatariResponsabilita"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap1.destinatariResponsabilita')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -439,6 +442,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="2.3 Norme tecniche applicabili"
                 [value]="m.cap2.normeTecnicheApplicabili"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap2.normeTecnicheApplicabili')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -513,6 +517,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="3.2–3.3 Attività ed edificio"
                 [value]="m.cap3.attivitaEdificio"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap3.attivitaEdificio')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -524,6 +529,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="3.4 Utenti e vulnerabilità"
                 [value]="m.cap3.utentiVulnerabilita"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap3.utentiVulnerabilita')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -535,6 +541,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="3.5 Modalità e periodo di utilizzo"
                 [value]="m.cap3.modalitaUtilizzo"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap3.modalitaUtilizzo')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -621,6 +628,7 @@ import { EditableReportText } from './editable-report-text';
                   <app-editable-report-text
                     [label]="sys.title"
                     [value]="sys.content"
+                    [displayAsBullets]="true"
                     [editMode]="editMode()"
                     [isCustomized]="isOverridden('cap4.sys.' + sys.code)"
                     textClass="text-xs leading-relaxed text-slate-700"
@@ -661,6 +669,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="5.2 Documentazione acquisita"
                 [value]="m.cap5.documentazioneAcquisita"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.documentazioneAcquisita')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -672,6 +681,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="5.3 Verifiche visive e impiantistiche"
                 [value]="m.cap5.verificheVisiveImpiantistiche"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.verificheVisiveImpiantistiche')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -726,6 +736,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="5.5 Condizioni di esercizio"
                 [value]="m.cap5.condizioniEsercizio"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.condizioniEsercizio')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -737,6 +748,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="5.6 Evidenze fotografiche"
                 [value]="m.cap5.evidenzeFotografiche"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.evidenzeFotografiche')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -805,6 +817,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="6.2 Sistemi e punti potenzialmente a rischio"
                 [value]="m.cap6.sistemiPuntiRischio"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.sistemiPuntiRischio')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -861,6 +874,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="6.4 Misure preventive esistenti"
                 [value]="m.cap6.misurePreventiveEsistenti"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.misurePreventiveEsistenti')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -872,6 +886,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="6.5 Metodo e risultato della valutazione"
                 [value]="m.cap6.metodoRisultatoIntro"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.metodoRisultatoIntro')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -888,7 +903,12 @@ import { EditableReportText } from './editable-report-text';
                 <div class="text-slate-700">{{ m.cap6.istisanSummary.giudizioSintetico }}</div>
                 @if (m.cap6.istisanSummary.isIncompleta) {
                   <div class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-semibold">
-                    {{ m.cap6.istisanSummary.livelloLabel }} — {{ m.cap6.istisanSummary.motiviIncompletezza.join(' · ') }}
+                    <div>{{ m.cap6.istisanSummary.livelloLabel }}</div>
+                    <ul class="mt-1 list-disc space-y-1 whitespace-pre-line pl-5">
+                      @for (motivo of m.cap6.istisanSummary.motiviIncompletezza; track $index) {
+                        <li>{{ motivo }}</li>
+                      }
+                    </ul>
                   </div>
                 }
               </div>
@@ -980,6 +1000,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="6.6 Criticità e priorità"
                 [value]="m.cap6.criticitaPriorita"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.criticitaPriorita')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -991,6 +1012,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="6.7 Rischio residuo e ruolo professionale"
                 [value]="m.cap6.rischioResiduo"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.rischioResiduo')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1015,7 +1037,7 @@ import { EditableReportText } from './editable-report-text';
 
           <!-- CAPITOLO 7 -->
           <section id="doc-cap-7" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">7. Indagini analitiche e monitoraggio microbiologico</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ samplingChapterTitle }}</h2>
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
               <h3 class="text-sm font-bold text-brand-700">7.1 Finalità</h3>
@@ -1034,6 +1056,7 @@ import { EditableReportText } from './editable-report-text';
                 <app-editable-report-text
                   label="7.2–7.4 Dimensionamento campionamento"
                   [value]="m.cap7.dimensionamentoCampionamento"
+                  [displayAsBullets]="true"
                   [editMode]="editMode()"
                   [isCustomized]="isOverridden('cap7.dimensionamentoCampionamento')"
                   textClass="text-xs leading-relaxed text-slate-800"
@@ -1087,6 +1110,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="7.5 Metodo analitico"
                 [value]="m.cap7.metodoAnalitico"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.metodoAnalitico')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1135,10 +1159,20 @@ import { EditableReportText } from './editable-report-text';
             }
 
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <app-editable-report-text
+                label="7.6 Rapporti di prova da allegare"
+                [value]="m.cap7.rapportiProvaAllegati"
+                [editMode]="editMode()"
+                [isCustomized]="isOverridden('cap7.rapportiProvaAllegati')"
+                textClass="text-xs leading-relaxed text-slate-700"
+                (valueChange)="updateWordText('cap7.rapportiProvaAllegati', $event)"
+                (resetValue)="resetWordText('cap7.rapportiProvaAllegati')"
+              />
               <h3 class="text-sm font-bold text-brand-700 pt-1">7.7–7.8 Interpretazione ed esito del monitoraggio</h3>
               <app-editable-report-text
                 label="7.7–7.8 Interpretazione ed esito"
                 [value]="m.cap7.interpretazioneEsito"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.interpretazioneEsito')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1193,6 +1227,7 @@ import { EditableReportText } from './editable-report-text';
                   <app-editable-report-text
                     [label]="mis.title + ' — Descrizione'"
                     [value]="mis.description"
+                    [displayAsBullets]="true"
                     [editMode]="editMode()"
                     [isCustomized]="isOverridden('cap8.mis.' + mis.code)"
                     textClass="text-xs leading-relaxed text-slate-700"
@@ -1202,9 +1237,9 @@ import { EditableReportText } from './editable-report-text';
                   <app-editable-report-text
                     [label]="mis.title + ' — Responsabilità / Frequenza'"
                     [value]="mis.applicabileText"
+                    [displayAsBullets]="true"
                     [editMode]="editMode()"
                     [isCustomized]="isOverridden('cap8.misApp.' + mis.code)"
-                    [multiline]="false"
                     textClass="text-[11px] font-medium text-slate-600 pt-0.5"
                     inputClass="text-[11px] font-medium text-slate-700"
                     (valueChange)="updateWordText('cap8.misApp.' + mis.code, $event)"
@@ -1290,6 +1325,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="9.5–9.6 Gestione anomalie"
                 [value]="m.cap9.gestioneAnomalie"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap9.gestioneAnomalie')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1301,6 +1337,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="9.7 Responsabilità"
                 [value]="m.cap9.responsabilita"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap9.responsabilita')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1312,6 +1349,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="9.8 Registrazioni e conservazione"
                 [value]="m.cap9.registrazioniConservazione"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap9.registrazioniConservazione')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1330,6 +1368,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="10.1 Sintesi delle evidenze"
                 [value]="m.cap10.sintesiEvidenze"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap10.sintesiEvidenze')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1341,6 +1380,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="10.2 Esito della valutazione"
                 [value]="m.cap10.esitoValutazione"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap10.esitoValutazione')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1352,6 +1392,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="10.3–10.4 Criticità e interventi prioritari"
                 [value]="m.cap10.criticitaInterventiPrioritari"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap10.criticitaInterventiPrioritari')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1363,6 +1404,7 @@ import { EditableReportText } from './editable-report-text';
               <app-editable-report-text
                 label="10.5 Aggiornamento della valutazione"
                 [value]="m.cap10.aggiornamentoValutazione"
+                [displayAsBullets]="true"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap10.aggiornamentoValutazione')"
                 textClass="text-xs leading-relaxed text-slate-700"
@@ -1494,6 +1536,11 @@ import { EditableReportText } from './editable-report-text';
     </div>
   `,
   styles: [`
+    article td {
+      white-space: pre-line;
+      vertical-align: top;
+    }
+
     @media print {
       body {
         background-color: white !important;
@@ -1514,6 +1561,7 @@ export class WordPreviewModal {
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
   readonly activeChapter = signal<string>('doc-cover');
   readonly editMode = signal<boolean>(false);
+  readonly samplingChapterTitle = WORD_SAMPLING_CHAPTER_TITLE;
 
   readonly customOverrideCount = computed<number>(() =>
     countReportTextOverrides(this.vracuService.data().reportTextOverrides, 'word')
@@ -1542,7 +1590,7 @@ export class WordPreviewModal {
     { id: 'doc-cap-4', title: '4. Descrizione degli impianti idrici e tecnologici' },
     { id: 'doc-cap-5', title: '5. Sopralluogo e acquisizione delle informazioni' },
     { id: 'doc-cap-6', title: '6. Identificazione dei pericoli e valutazione del rischio' },
-    { id: 'doc-cap-7', title: '7. Indagini analitiche e monitoraggio microbiologico' },
+    { id: 'doc-cap-7', title: WORD_SAMPLING_CHAPTER_TITLE },
     { id: 'doc-cap-8', title: '8. Misure di prevenzione e controllo' },
     { id: 'doc-cap-9', title: '9. Piano di gestione e programma degli interventi' },
     { id: 'doc-cap-10', title: '10. Conclusioni' },

@@ -6,6 +6,7 @@
     "start": "node --env-file-if-exists=.env ./node_modules/@angular/cli/bin/ng.js serve",
     "dev": "npm start -- --port 3000",
     "build": "ng build && node scripts/prepare-offline.mjs",
+    "build:html": "npm run build && node scripts/build-standalone-html.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false --include=src/app/app.spec.ts && vitest run src/app/vracu",
     "lint": "ng lint",

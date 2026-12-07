@@ -28,3 +28,13 @@ richiede Node 24 e apre un server solo su loopback, all'indirizzo fisso
 `http://127.0.0.1:4210`. La versione locale non si appoggia alla cache PWA.
 Non cambiare indirizzo nelle versioni successive: il browser lo usa per
 ritrovare i fascicoli salvati.
+
+### ZIP con app HTML (senza Node.js per chi la usa)
+
+Dopo l’installazione delle dipendenze di sviluppo, esegui `npm run build:html`.
+In `dist/app/browser/` trovi `vr-legio.zip` (app e istruzioni), `vr-legio.html`
+e `versione-html.html`. Le pagine e lo ZIP sono prodotti di build, non file
+da aggiungere al repository. Per l’uso in Chrome estrai l’intero ZIP prima
+di aprire `VR-Legio.html`. È una modalità distinta dal launcher Windows:
+prima di cambiare versione, percorso o profilo, esporta un backup e importalo
+nel nuovo ambiente. La sincronizzazione cloud resta disattivata.
