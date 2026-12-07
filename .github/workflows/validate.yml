@@ -4,7 +4,11 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     env:
       NG_BUILD_MAX_WORKERS: 2
     steps:
@@ -19,6 +23,9 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build:html
-      - run: npx playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: npx playwright install chromium
       - run: npm run test:e2e
       - run: npm run package:offline:windows

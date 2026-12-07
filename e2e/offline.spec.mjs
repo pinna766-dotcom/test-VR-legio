@@ -149,7 +149,7 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   expect(reconstructed.bytes.subarray(0, 5).toString()).toBe('%PDF-');
 });
 
-test('lo ZIP HTML si apre senza rete e salva un backup senza installazione', async ({ context, page }, testInfo) => {
+test('lo ZIP HTML si apre, salva e ripristina il backup senza rete', async ({ browser, context, page }, testInfo) => {
   const zip = await readFile(new URL('../dist/app/browser/vr-legio.zip', import.meta.url));
   const htmlPath = testInfo.outputPath('VR-Legio.html');
   const files = unzipSync(zip);
@@ -168,8 +168,24 @@ test('lo ZIP HTML si apre senza rete e salva un backup senza installazione', asy
   const pending = page.waitForEvent('download');
   await offline(page).getByRole('button', { name: /Esporta Pacchetto Offline/ }).click();
   const download = await pending;
-  expect(await readFile(await download.path(), 'utf8')).toContain(name);
+  const backup = await readFile(await download.path());
+  expect(backup.toString()).toContain(name);
   await page.reload();
   await expect(den(page)).toHaveValue(name);
+  const clean = await browser.newContext({ offline: true });
+  try {
+    const restored = await clean.newPage();
+    restored.on('request', request => {
+      if (/^https?:/.test(request.url())) network.push(request.url());
+    });
+    await restored.goto(pathToFileURL(htmlPath).href);
+    await expect(den(restored)).toHaveValue('');
+    await restored.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
+      name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup
+    });
+    await expect(den(restored)).toHaveValue(name);
+  } finally {
+    await clean.close();
+  }
   expect(network).toEqual([]);
 });
