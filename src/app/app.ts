@@ -68,6 +68,9 @@ import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
 import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
+import { LabImportSection } from './vracu/components/lab-import-section';
+import { SurveyWorkflowSection } from './vracu/components/survey-workflow-section';
+import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES, samplingPointCode } from './vracu/vracu-workflow';
 import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
 
 @Component({
@@ -95,13 +98,18 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
-    DeliveryBlockModal
+    DeliveryBlockModal,
+    LabImportSection,
+    SurveyWorkflowSection
   ],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
   readonly vracuService = inject(VracuService);
+  readonly crossCheckRuleset = CROSS_CHECK_RULESET;
+  readonly crossCheckSources = CROSS_CHECK_SOURCES;
+  readonly samplingPointCode = samplingPointCode;
   readonly managementService = inject(VracuManagementService);
   readonly appViewMode = signal<'survey' | 'management'>('survey');
 
@@ -1153,6 +1161,10 @@ export class App {
   }
 
   printReport(): void {
+    if (this.vracuService.hasDeliveryBlockers()) {
+      this.vracuService.openDeliveryBlockModal('PDF');
+      return;
+    }
     if (typeof window !== 'undefined') {
       window.print();
     }

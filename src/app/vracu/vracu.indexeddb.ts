@@ -133,6 +133,7 @@ export interface VracuPersistenceBackend {
   getAssessment(surveyId: string): Promise<StoredAssessmentRecord | null>;
   getAllAssessments(): Promise<StoredAssessmentRecord[]>;
   putAssessment(record: StoredAssessmentRecord): Promise<void>;
+  commitAssessment(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: { markActive?: boolean; enqueueSync?: boolean }): Promise<void>;
   deleteAssessment(surveyId: string): Promise<void>;
   clearAssessments(): Promise<void>;
 
@@ -474,6 +475,17 @@ export function coalesceSyncQueueEntry(
   };
 }
 
+function buildAssessmentQueueEntry(record: StoredAssessmentRecord, queue: SyncQueueEntry[]): SyncQueueEntry {
+  return coalesceSyncQueueEntry(queue, {
+    surveyId: record.surveyId,
+    operation: 'upsert_survey',
+    denominazione: record.denominazione,
+    photosCount: record.photosCount,
+    signaturesCount: Number(record.hasTecnicoSignature) + Number(record.hasReferenteSignature),
+    nowIso: record.updatedAt
+  });
+}
+
 export function buildOfflineExportBundle(params: {
   activeSurveyId: string | null;
   archiveIndex: ArchivedSurveySummary[];
@@ -616,6 +628,34 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
     const tx = db.transaction(IDB_STORES.ASSESSMENTS, 'readonly');
     const result = await idbRequestToPromise(tx.objectStore(IDB_STORES.ASSESSMENTS).getAll());
     return (result as StoredAssessmentRecord[]) || [];
+  }
+
+  async commitAssessment(
+    record: StoredAssessmentRecord,
+    assets: StoredMediaAsset[],
+    options: { markActive?: boolean; enqueueSync?: boolean }
+  ): Promise<void> {
+    const db = await this.getDb();
+    const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA, IDB_STORES.META, IDB_STORES.SYNC_QUEUE], 'readwrite');
+    const complete = idbTxComplete(tx);
+    const media = tx.objectStore(IDB_STORES.MEDIA);
+    const queue = tx.objectStore(IDB_STORES.SYNC_QUEUE);
+    try {
+      const [oldKeys, oldQueue] = await Promise.all([
+        idbRequestToPromise(media.index('surveyId').getAllKeys(IDBKeyRange.only(record.surveyId))),
+        options.enqueueSync ? idbRequestToPromise(queue.getAll()) as Promise<SyncQueueEntry[]> : []
+      ]);
+      for (const key of oldKeys) media.delete(key);
+      for (const asset of assets) media.put(asset);
+      tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
+      if (options.markActive) tx.objectStore(IDB_STORES.META).put({ key: 'activeSurveyId', value: record.surveyId, updatedAt: record.updatedAt });
+      if (options.enqueueSync) queue.put(buildAssessmentQueueEntry(record, oldQueue));
+      await complete;
+    } catch (error) {
+      try { tx.abort(); } catch { /* The transaction may have already aborted. */ }
+      await complete.catch(() => undefined);
+      throw error;
+    }
   }
 
   async putAssessment(record: StoredAssessmentRecord): Promise<void> {
@@ -815,6 +855,20 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
     return Array.from(this.assessments.values());
   }
 
+  async commitAssessment(
+    record: StoredAssessmentRecord,
+    assets: StoredMediaAsset[],
+    options: { markActive?: boolean; enqueueSync?: boolean }
+  ): Promise<void> {
+    void this.replaceMediaForSurvey(record.surveyId, assets);
+    this.assessments.set(record.surveyId, record);
+    if (options.markActive) await this.putMeta('activeSurveyId', record.surveyId);
+    if (options.enqueueSync) {
+      const queue = await this.getAllSyncQueue();
+      await this.putSyncQueueEntry(buildAssessmentQueueEntry(record, queue));
+    }
+  }
+
   async putAssessment(record: StoredAssessmentRecord): Promise<void> {
     this.assessments.set(record.surveyId, record);
   }
@@ -971,25 +1025,7 @@ export class VracuOfflineRepository {
       data: extracted.dehydratedSurvey
     };
 
-    await this.backend.replaceMediaForSurvey(extracted.surveyId, extracted.assets);
-    await this.backend.putAssessment(record);
-
-    if (options.markActive) {
-      await this.backend.putMeta('activeSurveyId', extracted.surveyId);
-    }
-
-    if (options.enqueueSync) {
-      const queue = await this.backend.getAllSyncQueue();
-      const entry = coalesceSyncQueueEntry(queue, {
-        surveyId: extracted.surveyId,
-        operation: 'upsert_survey',
-        denominazione: record.denominazione,
-        photosCount: record.photosCount,
-        signaturesCount: (record.hasTecnicoSignature ? 1 : 0) + (record.hasReferenteSignature ? 1 : 0),
-        nowIso
-      });
-      await this.backend.putSyncQueueEntry(entry);
-    }
+    await this.backend.commitAssessment(record, extracted.assets, options);
 
     return record;
   }

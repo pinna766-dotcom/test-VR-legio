@@ -45,3 +45,9 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Browser test output and locally installed external skills
+/playwright-report/
+/test-results/
+/.agents/skills/*
+!/.agents/skills/vr-legio-collaudo/

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import {
@@ -312,4 +312,27 @@ test('generateStandaloneHtml includes escaped custom report overrides and newly 
     htmlEmptyActions.includes('Nessun nodo PSA registrato per il sito.'),
     'Custom empty PSA note missing when threeStageRiskNodes is empty'
   );
+});
+
+test('Cap. 7 omette righe precompilate ma mantiene punti in attesa ed esiti senza punto', () => {
+  const d = createDemoChecklistData();
+  d.legionellaHeader.rapportiAttesiEntro = '2026-11-06';
+  d.legionellaRows = [
+    { ...d.legionellaRows[0], puntoPrelievo: ' ', valoreRilevato: '' },
+    { ...d.legionellaRows[1], puntoPrelievo: 'Terminale in attesa', valoreRilevato: '' },
+    { ...d.legionellaRows[2], puntoPrelievo: '', valoreRilevato: '80' },
+    { ...d.legionellaRows[2], labResultSource: {
+      sampleId: 'DEMO-3', reportId: 'RDP-DEMO', reportDate: '2026-11-04',
+      result: '80', unit: 'UFC/L', lod: null, loq: null
+    } }
+  ];
+  d.leadRows = [{ ...d.leadRows![0], puntoPrelievo: '', valoreRilevatoUgL: '' }];
+  const m = buildWordReportModel(d, undefined, { number: 2, issuedAt: '2026-11-09T12:00:00Z', technician: 'QA' });
+  assert.match(m.codiceRevisione, /Rev\. 2 \(2026-11-09\)/);
+  assert.equal(m.cap7.pianoCampionamento.length, 3);
+  assert.equal(m.cap7.risultati.length, 3);
+  assert.equal(m.cap7.risultati[0].risultatoUnita, 'In attesa di referto analitico');
+  assert.match(m.cap7.risultati[1].risultatoUnita, /80/);
+  assert.deepEqual(m.cap7.risultati.map(r => r.dataRapporto), ['Non registrata', 'Non registrata', '2026-11-04']);
+  assert.equal(m.cap7.refertiAttesiEntro, '2026-11-06');
 });

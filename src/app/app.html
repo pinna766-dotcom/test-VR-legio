@@ -181,10 +181,10 @@
           type="button"
           (click)="exportPdf()"
           class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
-          title="Genera documento PDF strutturato e professionale del DVR Legionella"
+          title="Scarica bozza PDF dai dati correnti"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">picture_as_pdf</mat-icon>
-          <span class="hidden sm:inline">Esporta DVR</span>
+          <span class="hidden sm:inline">Bozza PDF</span>
         </button>
 
         <!-- Strumenti Dropdown Menu -->
@@ -264,10 +264,12 @@
                 <mat-icon class="text-sm! text-slate-600">file_upload</mat-icon>
                 <span>Importa JSON</span>
               </button>
-              <button type="button" (click)="closeStrumenti(); vracuService.promptPwaInstall()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
-                <mat-icon class="text-sm! text-brand-700">{{ vracuService.isPwaInstalled() ? 'install_desktop' : 'download_for_offline' }}</mat-icon>
-                <span>{{ vracuService.isPwaInstalled() ? 'App PWA Pronta' : 'Installa App Offline' }}</span>
-              </button>
+              @if (!vracuService.isStandaloneHtml) {
+                <button type="button" (click)="closeStrumenti(); vracuService.promptPwaInstall()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
+                  <mat-icon class="text-sm! text-brand-700">{{ vracuService.isPwaInstalled() ? 'install_desktop' : 'download_for_offline' }}</mat-icon>
+                  <span>{{ vracuService.isPwaInstalled() ? 'App PWA Pronta' : 'Installa App Offline' }}</span>
+                </button>
+              }
               <div class="pt-1 mt-1 border-t border-slate-100">
                 <button type="button" (click)="openResetConfirmModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-rose-50 text-rose-700 font-semibold text-left transition cursor-pointer">
                   <mat-icon class="text-sm! text-rose-600">restart_alt</mat-icon>
@@ -308,15 +310,21 @@
   @if (!vracuService.isOnline() && !vracuService.offlineBannerDismissed()) {
     <div
       data-testid="offline-persistence-banner"
+      role="region" aria-label="Modalità offline"
       class="bg-amber-50 border-b border-amber-200 text-amber-950 px-3 sm:px-6 py-2 print:hidden"
     >
       <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2 min-w-0">
           <mat-icon class="text-base! w-4! h-4! leading-none! text-amber-700 shrink-0">cloud_off</mat-icon>
-          <p class="font-medium truncate">
-            <strong class="font-bold">Modalità Offline attiva:</strong>
-            tutti i dati, foto e firme sono salvati localmente in IndexedDB
-            @if (vracuService.pendingSyncCount() > 0) {
+          <p class="font-medium break-words">
+            @if (vracuService.isStandaloneHtml) {
+              <strong class="font-bold">Versione HTML.</strong>
+              I dati, le foto e le firme vengono salvati in questo browser.
+            } @else {
+              <strong class="font-bold">Modalità Offline attiva:</strong>
+              tutti i dati, foto e firme sono salvati localmente in IndexedDB
+            }
+            @if (!vracuService.isStandaloneHtml && vracuService.pendingSyncCount() > 0) {
               <span>· <strong class="tabular-nums">{{ vracuService.pendingSyncCount() }}</strong> in coda di sincronizzazione</span>
             }
           </p>
@@ -896,13 +904,15 @@
                 Tutti i dati, foto, rilievi e livelli di rischio vengono salvati regolarmente in locale.
               </span>
             </div>
-            <button
-              type="button"
-              (click)="vracuService.isUniversalPcModalOpen.set(true)"
-              class="px-3 py-1.5 bg-amber-200/90 hover:bg-amber-300 rounded-xl font-bold text-amber-900 cursor-pointer text-[11px] shrink-0 self-start sm:self-auto transition"
-            >
-              Info Offline &amp; Guida PC
-            </button>
+            @if (!vracuService.isStandaloneHtml) {
+              <button
+                type="button"
+                (click)="vracuService.isUniversalPcModalOpen.set(true)"
+                class="px-3 py-1.5 bg-amber-200/90 hover:bg-amber-300 rounded-xl font-bold text-amber-900 cursor-pointer text-[11px] shrink-0 self-start sm:self-auto transition"
+              >
+                Info Offline &amp; Guida PC
+              </button>
+            }
           </div>
         }
 
@@ -1338,8 +1348,8 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
         <div id="field-general-denominazione" class="space-y-1">
-          <label class="font-semibold text-stone-700">Denominazione struttura *</label>
-          <input
+          <label for="input-general-denominazione" class="font-semibold text-stone-700">Denominazione struttura *</label>
+          <input id="input-general-denominazione"
             type="text"
             [value]="vracuService.data().general.denominazione"
             (input)="vracuService.updateGeneral('denominazione', $any($event.target).value)"
@@ -1349,8 +1359,8 @@
         </div>
 
         <div id="field-general-indirizzo" class="space-y-1 md:col-span-2">
-          <label class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
-          <input
+          <label for="input-general-indirizzo" class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
+          <input id="input-general-indirizzo"
             type="text"
             [value]="vracuService.data().general.indirizzoCompleto"
             (input)="vracuService.updateGeneral('indirizzoCompleto', $any($event.target).value)"
@@ -1360,8 +1370,8 @@
         </div>
 
         <div id="field-general-committente" class="space-y-1">
-          <label class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
-          <input
+          <label for="input-general-committente" class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
+          <input id="input-general-committente"
             type="text"
             [value]="vracuService.data().general.committente"
             (input)="vracuService.updateGeneral('committente', $any($event.target).value)"
@@ -6597,6 +6607,8 @@
           </button>
         </div>
 
+        <app-lab-import-section />
+
         <!-- Header campioni -->
         <div class="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
@@ -6786,6 +6798,12 @@
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
                     <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    @if (row.puntoPrelievo) {
+                      <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
+                    }
+                    @if (row.labResultSource; as source) {
+                      <div class="text-[11px] text-slate-600">RdP {{ source.reportId }} · {{ source.sampleId }} · {{ source.result }} {{ source.unit }}</div>
+                    }
                   </td>
                   <td class="p-2">
                     <select [value]="row.impiantoAssociato || ''" (change)="onLegionellaFieldChange(idx, 'impiantoAssociato', $any($event.target).value)" class="w-full px-1.5 py-1 bg-stone-50 border rounded text-[11px] font-medium">
@@ -8232,6 +8250,7 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <app-survey-workflow-section />
       <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
       <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-start sm:items-center justify-between gap-3">
@@ -8427,6 +8446,13 @@
                   <p class="text-[11px] text-slate-700 leading-relaxed">
                     {{ check.message }}
                   </p>
+                  @if (crossCheckSources[check.code]; as trace) {
+                    <details class="text-xs text-slate-700">
+                      <summary class="cursor-pointer">Regola e fonte</summary>
+                      <p class="mt-1">{{ trace.rule }}</p>
+                      <p>{{ trace.source }} · {{ crossCheckRuleset }}</p>
+                    </details>
+                  }
                   @if (check.hint && (check.status === 'BLOCCO' || check.status === 'INCOERENZA')) {
                     <p class="text-[11px] text-slate-500 italic">
                       {{ check.hint }}
