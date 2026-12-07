@@ -51,7 +51,7 @@ test('Una revisione emessa resta immutata nel backup dopo una modifica alla bozz
   const revision = {
     id: 'revision-test', number: 1, issuedAt: '2026-12-04T17:00:00Z', technician: 'Tecnico di prova',
     ruleset: CROSS_CHECK_RULESET, thresholds: DEFAULT_ALERT_THRESHOLDS, checks: evaluateCrossConsistencyChecks(data).checks,
-    snapshot: surveyRevisionSnapshot(data), wordBase64: 'ZmlsZQ=='
+    snapshot: surveyRevisionSnapshot(data), wordBase64: 'ZmlsZQ==', pdfBase64: 'JVBERi0='
   };
   data.issuedRevisions = [revision];
   expect(sameSurveyRevision(revision, data, DEFAULT_ALERT_THRESHOLDS)).toBe(true);
@@ -68,4 +68,18 @@ test('Una revisione emessa resta immutata nel backup dopo una modifica alla bozz
     await restored.saveAssessment(survey);
   }
   expect((await restored.loadAssessment(data.surveyId!))?.issuedRevisions?.[0]).toEqual(revision);
+});
+
+test('La data effettiva del referto CSV è facoltativa e convalidata', () => {
+  const d = createFollowUpSurvey(createDemoChecklistData());
+  const code = samplingPointCode(d.legionellaRows[0]);
+  const withDate = header.trimEnd() + ';data_rapporto\n';
+  const base = `${code};C1;R1;100;UFC/L;;;`;
+  expect(previewLabImport(withDate + base + '2026-11-04', d.legionellaRows)[0]).toMatchObject({
+    source: { reportDate: '2026-11-04' }, issues: []
+  });
+  const invalid = previewLabImport(withDate + base + '2026-02-30', d.legionellaRows)[0];
+  expect(invalid.issues).toContain('Data rapporto non valida: usa AAAA-MM-GG.');
+  expect(invalid.source.reportDate).toBeUndefined();
+  expect(previewLabImport(withDate + base, d.legionellaRows)[0].issues).toEqual([]);
 });

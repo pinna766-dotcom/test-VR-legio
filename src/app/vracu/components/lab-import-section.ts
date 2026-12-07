@@ -10,6 +10,7 @@ import { VracuService } from '../vracu.service';
       <summary class="cursor-pointer text-sm font-bold text-slate-900">Importa risultati dal laboratorio</summary>
       <p class="my-2">Usa un CSV UTF‑8 con le intestazioni indicate. Abbina il codice punto a una riga di questo fascicolo.</p>
       <code class="block overflow-x-auto">codice_punto;id_campione;rapporto;risultato;unita;lod;loq</code>
+      <p>Colonna facoltativa: <code>data_rapporto</code> (AAAA-MM-GG, data effettiva del referto).</p>
       <label class="mt-3 block">File CSV
         <input type="file" accept=".csv,text/csv" class="ml-2" (change)="readFile($event)">
       </label>

@@ -38,3 +38,17 @@ da aggiungere al repository. Per l’uso in Chrome estrai l’intero ZIP prima
 di aprire `VR-Legio.html`. È una modalità distinta dal launcher Windows:
 prima di cambiare versione, percorso o profilo, esporta un backup e importalo
 nel nuovo ambiente. La sincronizzazione cloud resta disattivata.
+
+### Consegne Word e PDF
+«Emetti e archivia Word e PDF» registra entrambi i documenti dalla medesima
+istantanea con il numero di revisione. Il PDF archiviato si scarica nella
+sezione Revisione del fascicolo. «Bozza PDF» fotografa invece i dati correnti
+e non sostituisce il PDF emesso. Per le revisioni precedenti la funzione
+«Rigenera PDF» usa l'istantanea e le soglie archiviate e identifica la copia
+come rigenerata: non modifica il Word originale né finge di recuperare byte
+che non erano stati salvati.
+
+Nel capitolo 7 si esportano i punti con nome o risultato, non le righe
+precompilate vuote. Un punto nominato senza referto resta in attesa. La
+scadenza prevista non è una data di emissione: è esposta a parte.
+Il CSV Legionella può includere `data_rapporto` (facoltativa, AAAA-MM-GG).

@@ -2491,10 +2491,11 @@ export class VracuService {
       return;
     }
     try {
-      const doc = await generateVracuPdf(this.data(), this.alertThresholds());
-      const filename = `VRACU_Sopralluogo_${this.data().general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${this.data().general.dataSopralluogo || '2026'}.pdf`;
+      const data = this.data();
+      const doc = await generateVracuPdf(data, this.alertThresholds());
+      const filename = `VRACU_Bozza_${data.general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${data.general.dataSopralluogo || 'senza_data'}.pdf`;
       doc.save(filename);
-      this.showSaveNotification(`Documento PDF ufficiale generato: ${filename}`);
+      this.showSaveNotification(`Bozza PDF dei dati correnti generata: ${filename}`);
     } catch (e: unknown) {
       console.error('Error generating PDF:', e);
       const msg = e instanceof Error ? e.message : String(e);
@@ -2535,11 +2536,9 @@ export class VracuService {
       const revisions = current.issuedRevisions ?? [];
       const metadata = { number: (revisions.at(-1)?.number ?? 0) + 1, technician, issuedAt: new Date().toISOString() };
       const word = await generateVracuWordDoc(snapshot, thresholds, checks, metadata);
-      const bytes = new Uint8Array(await word.arrayBuffer());
-      const characters: string[] = [];
-      for (let offset = 0; offset < bytes.length; offset += 8192) {
-        characters.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
-      }
+      const pdf = await generateVracuPdf(snapshot, thresholds, metadata);
+      const wordBase64 = this.revisionDocumentBase64(await word.arrayBuffer());
+      const pdfBase64 = this.revisionDocumentBase64(pdf.output('arraybuffer'));
       if (this.data() !== current || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
         throw new Error('Dati modificati durante la generazione. Ripeti l’emissione sulla versione aggiornata.');
       }
@@ -2550,7 +2549,8 @@ export class VracuService {
         thresholds,
         checks,
         snapshot,
-        wordBase64: btoa(characters.join(''))
+        wordBase64,
+        pdfBase64
       };
       if (!this.offlineRepo.isSupported) throw new Error('IndexedDB non è disponibile per conservare la revisione.');
       await this.idbWriteChain;
@@ -2589,12 +2589,45 @@ export class VracuService {
   }
 
   downloadIssuedWord(revision: IssuedSurveyRevision): void {
-    const bytes = Uint8Array.from(atob(revision.wordBase64), character => character.charCodeAt(0));
-    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    const filename = this.revisionFilename(revision) + '.docx';
+    this.downloadArchivedDocument(revision.wordBase64, filename, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  }
+
+  async downloadIssuedPdf(revision: IssuedSurveyRevision): Promise<void> {
+    try {
+      const filename = this.revisionFilename(revision);
+      if (revision.pdfBase64) {
+        this.downloadArchivedDocument(revision.pdfBase64, filename + '.pdf', 'application/pdf');
+      } else {
+        // Old revisions have an archived snapshot but no original PDF.
+        const pdf = await generateVracuPdf(revision.snapshot, revision.thresholds, revision, true);
+        pdf.save(filename + '_rigenerato.pdf');
+      }
+    } catch (error) {
+      this.showSaveNotification(error instanceof Error ? error.message : 'PDF della revisione non disponibile.', 'error');
+    }
+  }
+
+  private revisionFilename(revision: IssuedSurveyRevision): string {
+    return `VRACU_${revision.snapshot.general.denominazione.replace(/[^a-zA-Z0-9_-]/g, '_')}_rev${revision.number}`;
+  }
+
+  private revisionDocumentBase64(buffer: ArrayBuffer): string {
+    const bytes = new Uint8Array(buffer);
+    const characters: string[] = [];
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      characters.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
+    }
+    return btoa(characters.join(''));
+  }
+
+  private downloadArchivedDocument(base64: string, filename: string, type: string): void {
+    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+    const blob = new Blob([bytes], { type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `VRACU_${revision.snapshot.general.denominazione.replace(/[^a-zA-Z0-9_-]/g, '_')}_rev${revision.number}.docx`;
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
