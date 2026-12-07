@@ -1,10 +1,12 @@
 import { parseAnalyticalReading } from './vracu.analytical';
+import { isReportDate } from './vracu-report-samples';
 import { samplingPointCode } from './vracu-workflow';
 import type { LegionellaSamplingRow } from './vracu.types';
 
 export interface LabResultSource {
   sampleId: string;
   reportId: string;
+  reportDate?: string;
   result: string;
   unit: string;
   lod: number | null;
@@ -61,7 +63,8 @@ function readCsv(text: string): string[][] {
 export function previewLabImport(text: string, rows: LegionellaSamplingRow[]): LabImportRow[] {
   const [header, ...records] = readCsv(text);
   const fields = ['codice_punto', 'id_campione', 'rapporto', 'risultato', 'unita', 'lod', 'loq'];
-  if (!header || header.length !== fields.length || fields.some(field => !header.includes(field))) {
+  const optionalDate = header?.includes('data_rapporto');
+  if (!header || header.length !== fields.length + (optionalDate ? 1 : 0) || fields.some(field => !header.includes(field))) {
     throw new Error('Intestazioni richieste: ' + fields.join(';'));
   }
   if (!records.length || records.length > 2000) throw new Error('Il CSV deve contenere da 1 a 2.000 righe dati.');
@@ -89,6 +92,8 @@ export function previewLabImport(text: string, rows: LegionellaSamplingRow[]): L
     const issues: string[] = [];
     const result = column(values, 'risultato');
     const unit = column(values, 'unita');
+    const reportDate = column(values, 'data_rapporto');
+    if (reportDate && !isReportDate(reportDate)) issues.push('Data rapporto non valida: usa AAAA-MM-GG.');
     const readLimit = (field: 'lod' | 'loq'): number | null => {
       const input = column(values, field);
       if (!input) return null;
@@ -100,7 +105,7 @@ export function previewLabImport(text: string, rows: LegionellaSamplingRow[]): L
     const lod = readLimit('lod');
     const loq = readLimit('loq');
     if (lod !== null && loq !== null && loq < lod) issues.push('LoQ inferiore a LoD.');
-    if (values.length !== fields.length || !pointCode || !sampleId || !reportId || !result) issues.push('Campi richiesti mancanti o colonne non allineate.');
+    if (values.length !== header.length || !pointCode || !sampleId || !reportId || !result) issues.push('Campi richiesti mancanti o colonne non allineate.');
     if (!/^ufc\s*\/\s*l$/i.test(unit)) issues.push('Unità richiesta: UFC/L.');
     const parsed = parseAnalyticalReading(result, { lod, loq, expectedUnit: 'UFC/L' });
     if (result && (parsed.requiresManualVerification || !parsed.isValidForCalculation)) issues.push('Risultato da verificare prima dell’importazione.');
@@ -109,6 +114,6 @@ export function previewLabImport(text: string, rows: LegionellaSamplingRow[]): L
     if (!matches.length) issues.push('Nessun punto con questo codice.');
     if (matches.length > 1) issues.push('Codice associato a più righe del fascicolo.');
     if (matches[0]?.valoreRilevato?.trim() || matches[0]?.labResultSource) issues.push('Il punto contiene già un risultato.');
-    return { csvRow, pointCode, targetId: matches.length === 1 ? matches[0].id : undefined, source: { reportId, sampleId, result, unit, lod, loq }, issues };
+    return { csvRow, pointCode, targetId: matches.length === 1 ? matches[0].id : undefined, source: { reportId, sampleId, result, unit, lod, loq, ...(reportDate && isReportDate(reportDate) ? { reportDate } : {}) }, issues };
   });
 }

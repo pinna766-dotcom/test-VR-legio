@@ -5,16 +5,25 @@ import type {
 
 export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.1';
 
-export interface IssuedSurveyRevision {
-  id: string;
+export interface SurveyIssueMetadata {
   number: number;
   issuedAt: string;
   technician: string;
+}
+
+export function reportRevisionLabel(data: Pick<VracuChecklistData, 'surveyId'>, issue?: SurveyIssueMetadata): string {
+  const code = `VRACU-${data.surveyId || '001'}`;
+  return issue ? `${code} / Rev. ${issue.number} (${issue.issuedAt.slice(0, 10)})` : `${code} / Bozza`;
+}
+
+export interface IssuedSurveyRevision extends SurveyIssueMetadata {
+  id: string;
   ruleset: string;
   thresholds: AlertThresholdsPreferences;
   checks: CrossConsistencyCheckResult[];
   snapshot: Omit<VracuChecklistData, 'issuedRevisions' | 'reviewRequestedAt'>;
   wordBase64: string;
+  pdfBase64?: string; // assente nelle revisioni emesse prima dell’archiviazione PDF
 }
 
 export function surveyRevisionSnapshot(data: VracuChecklistData): IssuedSurveyRevision['snapshot'] {

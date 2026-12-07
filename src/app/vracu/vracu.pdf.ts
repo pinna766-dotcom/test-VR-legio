@@ -18,9 +18,13 @@ import {
 } from './vracu.logic';
 
 import { registerInterPdfFont } from './vracu.pdf-fonts';
+import { isDocumentedLeadSample, isDocumentedLegionellaSample } from './vracu-report-samples';
+import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
 import { REPORT_DEFAULT_TEXTS, resolveReportText } from './vracu.report-text';
 
-export async function generateVracuPdf(data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS): Promise<jsPDF> {
+export async function generateVracuPdf(
+  data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS, issue?: SurveyIssueMetadata, reconstructed = false
+): Promise<jsPDF> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -29,6 +33,9 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
 
   const pdfFont = await registerInterPdfFont(doc);
 
+  const revisionLabel = reportRevisionLabel(data, issue);
+  const pdfStatus = reconstructed ? 'COPIA PDF RIGENERATA' : issue ? 'REVISIONE EMESSA' : 'BOZZA - DATI CORRENTI';
+  doc.setProperties({ title: `${revisionLabel} - ${pdfStatus}` });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
@@ -112,6 +119,10 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
   doc.text(quadroLines, margin + 4, bannerY);
 
   let currentY = 12 + bannerHeight + 4;
+  doc.setTextColor(...brand950);
+  doc.setFont(pdfFont, 'bold');
+  doc.text(`${pdfStatus} · ${revisionLabel}`, margin, currentY + 1);
+  currentY += 7;
 
   // --- SYNOPTIC RISK BADGE STRIP ---
   doc.setFillColor(...calloutBgColor);
@@ -926,14 +937,14 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
   };
 
   const legRows = data.legionellaRows
-    .filter((r) => r.puntoPrelievo)
+    .filter(isDocumentedLegionellaSample)
     .map((r) => {
       const rowLimit = r.limiteRiferimento || defaultLegLimit;
       const derivedEsito = evaluateSampleConformity(r.valoreRilevato || '', rowLimit, false, undefined, {
         lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
       });
       return [
-        r.puntoPrelievo,
+        r.puntoPrelievo?.trim() || 'Punto da identificare',
         r.circuito || '—',
         r.tipologiaPrelievo || '—',
         r.tempPrelievo ? `${r.tempPrelievo} °C` : '—',
@@ -992,7 +1003,7 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
   }
 
   // 8.8.B Campionamento Piombo (Pb) a primo getto (verifica temporale D.Lgs. 18/2023 - D.Lgs. 102/2025)
-  const populatedLeadRows = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
+  const populatedLeadRows = (data.leadRows || []).filter(isDocumentedLeadSample);
   if (populatedLeadRows.length > 0) {
     if (currentY > pageHeight - 45) {
       doc.addPage();
@@ -1015,7 +1026,7 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
         referenceDate: r.dataPrelievo || data.general?.dataSopralluogo
       });
       return [
-        r.puntoPrelievo || '—',
+        r.puntoPrelievo?.trim() || 'Punto da identificare',
         r.circuito || 'AFS',
         r.tempoRistagnoOre || 'notturno',
         r.valoreRilevatoUgL || 'In analisi',
@@ -1432,7 +1443,7 @@ export async function generateVracuPdf(data: VracuChecklistData, thresholds = DE
     doc.setDrawColor(226, 232, 240);
     doc.line(margin, pageHeight - 10, pageWidth - margin, pageHeight - 10);
 
-    const footerTrunc = doc.splitTextToSize(resolvedFooter, contentWidth - 26)[0] || resolvedFooter;
+    const footerTrunc = doc.splitTextToSize(`${pdfStatus} · ${revisionLabel} · ${resolvedFooter}`, contentWidth - 26)[0];
     doc.text(footerTrunc, margin, pageHeight - 6);
     doc.text(`Pagina ${i} di ${totalPages}`, pageWidth - margin - 20, pageHeight - 6);
   }

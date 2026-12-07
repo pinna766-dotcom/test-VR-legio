@@ -1158,6 +1158,9 @@ import { EditableReportText } from './editable-report-text';
               />
             }
 
+            @if (m.cap7.refertiAttesiEntro) {
+              <p class="text-xs text-slate-700">Referti attesi entro: {{ m.cap7.refertiAttesiEntro }}</p>
+            }
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
               <app-editable-report-text
                 label="7.6 Rapporti di prova da allegare"

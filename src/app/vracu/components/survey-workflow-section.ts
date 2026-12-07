@@ -15,7 +15,7 @@ import { VracuService } from '../vracu.service';
         }
         @if (service.surveyWorkflowState() === 'In revisione') {
           <button type="button" class="rounded bg-emerald-800 px-3 py-2 text-white disabled:opacity-50"
-            [disabled]="service.issuingRevision() || service.hasDeliveryBlockers()" (click)="service.issueSurveyRevision()">Emetti e archivia Word</button>
+            [disabled]="service.issuingRevision() || service.hasDeliveryBlockers()" (click)="service.issueSurveyRevision()">Emetti e archivia Word e PDF</button>
           <button type="button" class="rounded border px-3 py-2" [disabled]="service.issuingRevision()"
             (click)="service.returnSurveyToDraft()">Torna alla bozza</button>
         }
@@ -41,6 +41,9 @@ import { VracuService } from '../vracu.service';
             <li>
               <button type="button" class="text-left text-sky-800 underline" (click)="service.downloadIssuedWord(revision)">
                 Scarica Word della revisione {{ revision.number }}
+              </button>
+              <button type="button" class="ml-3 text-left text-sky-800 underline" (click)="service.downloadIssuedPdf(revision)">
+                {{ revision.pdfBase64 ? 'Scarica PDF della revisione' : 'Rigenera PDF della revisione' }} {{ revision.number }}
               </button>
               <span class="ml-2 text-xs text-slate-600">{{ revision.issuedAt.slice(0, 10) }} · {{ revision.technician }}</span>
             </li>

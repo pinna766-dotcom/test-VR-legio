@@ -104,7 +104,7 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
   await expect(workflow.getByText('In revisione', { exact: true })).toBeVisible();
   const issued = page.waitForEvent('download');
-  await workflow.getByRole('button', { name: 'Emetti e archivia Word' }).click();
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const original = await issued;
   expect(original.suggestedFilename()).toMatch(/_rev1\.docx$/);
   const bytes = await readFile(await original.path());
@@ -112,12 +112,41 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
   expect(xml).toContain('I rapporti di prova relativi ai campionamenti effettuati');
   expect(xml).toContain('<w:numPr>');
+  expect(xml).not.toContain('LEG-04');
+  expect(xml).toContain('Referti attesi entro:');
+  expect(xml).toContain('Non registrata');
+  const getPdf = async (label) => {
+    const pending = page.waitForEvent('download');
+    await workflow.getByRole('button', { name: label }).click();
+    const download = await pending;
+    return { filename: download.suggestedFilename(), bytes: await readFile(await download.path()) };
+  };
+  const pdf = await getPdf('Scarica PDF della revisione 1');
+  expect(pdf.filename).toMatch(/_rev1\.pdf$/);
+  expect(pdf.bytes.subarray(0, 5).toString()).toBe('%PDF-');
   await page.reload();
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
   await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
   const again = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
   expect(await readFile(await (await again).path())).toEqual(bytes);
+  await den(page).fill('Nome bozza QA modificato');
+  await save(page).click();
+  expect(await getPdf('Scarica PDF della revisione 1')).toEqual(pdf);
+  const draftReady = page.waitForEvent('download');
+  await page.getByTitle('Scarica bozza PDF dai dati correnti').click();
+  expect((await draftReady).suggestedFilename()).toMatch(/Bozza_Nome_bozza_QA_modificato/);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  const backupReady = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Esporta JSON', exact: false }).click();
+  const legacy = JSON.parse(await readFile(await (await backupReady).path(), 'utf8'));
+  delete legacy.issuedRevisions[0].pdfBase64;
+  await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
+    name: 'revisione-legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))
+  });
+  const reconstructed = await getPdf('Rigenera PDF della revisione 1');
+  expect(reconstructed.filename).toBe(pdf.filename.replace('.pdf', '_rigenerato.pdf'));
+  expect(reconstructed.bytes.subarray(0, 5).toString()).toBe('%PDF-');
 });
 
 test('lo ZIP HTML si apre senza rete e salva un backup senza installazione', async ({ context, page }, testInfo) => {

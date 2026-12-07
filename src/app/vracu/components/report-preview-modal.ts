@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
+import { isDocumentedLeadSample, isDocumentedLegionellaSample } from '../vracu-report-samples';
 import { VRACU_SCHEMA } from '../vracu.constants';
 import {
   formatControlEffectivenessLabel,
@@ -118,10 +119,10 @@ import { EditableReportText } from './editable-report-text';
             type="button"
             (click)="vracuService.exportPdf()"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition-all cursor-pointer"
-            title="Genera file PDF impaginato"
+            title="Scarica bozza PDF dai dati correnti"
           >
             <mat-icon class="text-base! w-4! h-4! text-rose-400">picture_as_pdf</mat-icon>
-            <span class="hidden sm:inline">Scarica PDF</span>
+            <span class="hidden sm:inline">Scarica bozza PDF</span>
           </button>
 
           <!-- HTML Autonomo -->
@@ -615,10 +616,9 @@ import { EditableReportText } from './editable-report-text';
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200 text-slate-900">
-                @for (row of vracuService.data().legionellaRows; track row.id) {
-                  @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
+                @for (row of legionellaSamples(); track row.id) {
                     <tr>
-                      <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo }}</td>
+                      <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo?.trim() || 'Punto da identificare' }}</td>
                       <td class="p-1.5 text-center border-r border-slate-300 uppercase">{{ row.circuito }}</td>
                       <td class="p-1.5 border-r border-slate-300 tabular-nums text-[11px]">{{ row.parametroRicercato }}</td>
                       <td class="p-1.5 border-r border-slate-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
@@ -628,12 +628,11 @@ import { EditableReportText } from './editable-report-text';
                         {{ row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
                       </td>
                     </tr>
-                  }
                 }
               </tbody>
             </table>
 
-            @let leadList = vracuService.data().leadRows;
+            @let leadList = leadSamples();
             @let leadEval = vracuService.leadAssessment();
             @if (leadList && leadList.length > 0) {
               <div class="mt-4 pt-3 border-t border-slate-200">
@@ -660,10 +659,9 @@ import { EditableReportText } from './editable-report-text';
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-200 text-slate-900">
-                    @for (row of vracuService.data().leadRows; track row.id) {
-                      @if (row.puntoPrelievo && row.puntoPrelievo.trim() !== '') {
+                    @for (row of leadList; track row.id) {
                         <tr>
-                          <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo }}</td>
+                          <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo?.trim() || 'Punto da identificare' }}</td>
                           <td class="p-1.5 text-center border-r border-slate-300 uppercase tabular-nums">{{ row.circuito }}</td>
                           <td class="p-1.5 border-r border-slate-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
                           <td class="p-1.5 border-r border-slate-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
@@ -674,7 +672,6 @@ import { EditableReportText } from './editable-report-text';
                           </td>
                           <td class="p-1.5 text-slate-600 italic">{{ row.noteAzioni || '—' }}</td>
                         </tr>
-                      }
                     }
                   </tbody>
                 </table>
@@ -884,6 +881,8 @@ import { EditableReportText } from './editable-report-text';
 export class ReportPreviewModal {
   readonly vracuService = inject(VracuService);
   readonly closeModal = output<void>();
+  readonly legionellaSamples = computed(() => this.vracuService.data().legionellaRows.filter(isDocumentedLegionellaSample));
+  readonly leadSamples = computed(() => (this.vracuService.data().leadRows ?? []).filter(isDocumentedLeadSample));
 
   readonly schema = VRACU_SCHEMA;
   readonly defaultTexts = REPORT_DEFAULT_TEXTS;

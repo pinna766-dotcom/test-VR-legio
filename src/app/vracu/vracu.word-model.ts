@@ -21,7 +21,8 @@ import {
   validateSurveyState
 } from './vracu.logic';
 import { IstisanRiskLevel, PlantPresenceFourState, RiskEvaluation, VracuChecklistData } from './vracu.types';
-import { samplingPointCode } from './vracu-workflow';
+import { reportRevisionLabel, samplingPointCode, type SurveyIssueMetadata } from './vracu-workflow';
+import { isDocumentedLeadSample, isDocumentedLegionellaSample, isReportDate } from './vracu-report-samples';
 import { resolveReportText, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 
 export interface WordMetadataRow {
@@ -233,6 +234,7 @@ export interface WordReportModel {
     metodoAnalitico: string;
     risultati: WordSamplingResultRow[];
     risultatiVuoto: string;
+    refertiAttesiEntro: string;
     rapportiProvaAllegati: string;
     interpretazioneEsito: string;
     assenzaDatiAnalitici: boolean;
@@ -292,7 +294,7 @@ function formatTriLabel(val?: string, naMotivo?: string): string {
   return formatFourStateLabel(val, naMotivo);
 }
 
-export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS): WordReportModel {
+export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS, issue?: SurveyIssueMetadata): WordReportModel {
   const gen = data.general;
   const gidi = gen.gidi;
   const struct = data.structure;
@@ -327,7 +329,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
 
   const dateRef = gen.dataSopralluogo || new Date().toISOString().slice(0, 10);
   const sourceRef = gen.referente || gen.committente || 'Referente in sito';
-  const codiceRevisione = `VRACU-${data.surveyId || '001'} / Rev. 1 (${dateRef})`;
+  const codiceRevisione = reportRevisionLabel(data, issue);
 
   const absentRuleText = (systemName: string) =>
     `Non applicabile – il sistema (${systemName}) non è presente nella struttura, secondo le informazioni verificate in data ${dateRef} da ${sourceRef}.`;
@@ -1174,7 +1176,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
   const labName = data.legionellaHeader.laboratorio || 'Laboratorio accreditato ACCREDIA (da specificare)';
   const sampleDate = data.legionellaHeader.dataConsegna || dateRef;
 
-  for (const [idx, r] of (data.legionellaRows || []).entries()) {
+  for (const [idx, r] of (data.legionellaRows || []).filter(isDocumentedLegionellaSample).entries()) {
     const source = r.labResultSource;
     const sampleId = source?.sampleId || `LEG-${String(idx + 1).padStart(2, '0')}`;
     const rowLimit =
@@ -1198,7 +1200,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
             : 'In attesa di referto';
     pianoCampionamento.push({
       idCampione: sampleId,
-      puntoSistema: `${r.puntoPrelievo || 'Punto n.d.'} (${r.circuito || 'ACS'})`,
+      puntoSistema: `${r.puntoPrelievo?.trim() || 'Punto da identificare'} (${r.circuito || 'ACS'})`,
       dataModalita: [
         sampleDate,
         `${r.tipologiaPrelievo || 'dopo_scorrimento'} (${r.configurazione || 'con_terminale'})`,
@@ -1212,14 +1214,14 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       idCampione: sampleId,
       parametroMetodo: r.parametroRicercato || 'Legionella spp. (UNI EN ISO 11731)',
       risultatoUnita: r.valoreRilevato ? `${r.valoreRilevato} (Esito: ${derivedEsito || 'in attesa'})` : 'In attesa di referto analitico',
-      dataRapporto: source ? 'Non registrata' : data.legionellaHeader.rapportiAttesiEntro || sampleDate,
+      dataRapporto: source?.reportDate && isReportDate(source.reportDate) ? source.reportDate : 'Non registrata',
       rapportoProva: source
         ? `${source.reportId} · Originale: ${source.result} ${source.unit}${source.lod !== null ? ` · LoD ${source.lod}` : ''}${source.loq !== null ? ` · LoQ ${source.loq}` : ''} · ${esitoLabel}`
         : esitoLabel
     });
   }
 
-  for (const [idx, pb] of (data.leadRows || []).entries()) {
+  for (const [idx, pb] of (data.leadRows || []).filter(isDocumentedLeadSample).entries()) {
     const sampleId = `PB-${String(idx + 1).padStart(2, '0')}`;
     const pbLimitStr = pb.limiteUgL || leadAssessment.criterioNormativo.etichettaLimite;
     const pbDerived = evaluateSampleConformity(pb.valoreRilevatoUgL || '', pbLimitStr, true, undefined, {
@@ -1237,7 +1239,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
             : 'In attesa di referto';
     pianoCampionamento.push({
       idCampione: sampleId,
-      puntoSistema: `${pb.puntoPrelievo || 'Punto erogazione potabile'} (${pb.circuito || 'AFS'})`,
+      puntoSistema: `${pb.puntoPrelievo?.trim() || 'Punto da identificare'} (${pb.circuito || 'AFS'})`,
       dataModalita: `${pb.dataPrelievo || sampleDate}\nPrimo getto dopo ristagno (${pb.tempoRistagnoOre || 'notturno'})`,
       analisiRichiesta: 'Piombo (Pb) D.Lgs. 18/2023 & D.Lgs. 102/2025',
       laboratorio: labName,
@@ -1247,7 +1249,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       idCampione: sampleId,
       parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte B',
       risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} (${pbDerived || 'in attesa'})` : 'In attesa di referto',
-      dataRapporto: data.legionellaHeader.rapportiAttesiEntro || sampleDate,
+      dataRapporto: 'Non registrata',
       rapportoProva: pb.noteAzioni || pbLabel
     });
   }
@@ -1619,6 +1621,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
         'Piombo (Pb) — Determinazione chimica a primo getto secondo D.Lgs. 18/2023.'
       ].join('\n'),
       risultati,
+      refertiAttesiEntro: data.legionellaHeader.rapportiAttesiEntro || '',
       risultatiVuoto: WORD_DEFAULT_TEXTS['cap7.risultatiVuoto'],
       rapportiProvaAllegati: WORD_DEFAULT_TEXTS['cap7.rapportiProvaAllegati'],
       interpretazioneEsito,

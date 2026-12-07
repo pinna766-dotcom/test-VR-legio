@@ -259,7 +259,7 @@ export async function generateVracuWordDoc(
   checks: CrossConsistencyCheckResult[] = evaluateCrossConsistencyChecks(data, thresholds).checks,
   issue?: { number: number; technician: string; issuedAt: string }
 ): Promise<Blob> {
-  const m = buildWordReportModel(data, thresholds);
+  const m = buildWordReportModel(data, thresholds, issue);
   const denominazione = data.general.denominazione || 'Struttura in esame';
 
   const techSigBytes = dataUrlToUint8Array(m.cap10.approvazione.tecnicoFirmaDataUrl);
@@ -697,6 +697,7 @@ export async function generateVracuWordDoc(
                 m.cap7.risultati.map((r) => [r.idCampione, r.parametroMetodo, r.risultatoUnita, r.dataRapporto, r.rapportoProva])
               )
             : pBody(m.cap7.risultatiVuoto),
+          ...(m.cap7.refertiAttesiEntro ? [pBody(`Referti attesi entro: ${m.cap7.refertiAttesiEntro}`)] : []),
           pBody(m.cap7.rapportiProvaAllegati),
           pHeading2('7.7–7.8 Interpretazione ed esito del monitoraggio'),
           ...pBullets(m.cap7.interpretazioneEsito),
