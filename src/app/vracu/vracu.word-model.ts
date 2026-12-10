@@ -1516,7 +1516,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
 
   const baseModel: WordReportModel = {
     codiceRevisione,
-    footerText: `Relazione tecnica Legionella • ${codiceRevisione} · Struttura standard in 11 capitoli autopopolata da sopralluogo VRACU`,
+    footerText: `Relazione tecnica Legionella • ${codiceRevisione} · Dati di sopralluogo VRACU`,
     cover: {
       eyebrow: WORD_DEFAULT_TEXTS['cover.eyebrow'],
       title: WORD_DEFAULT_TEXTS['cover.title'],

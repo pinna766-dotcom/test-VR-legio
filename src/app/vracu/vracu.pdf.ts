@@ -1,4 +1,4 @@
-import { buildCongruenceReportSection, includesReportSection, type ReportSectionId } from './vracu-report-sections';
+import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
 import { jsPDF } from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
 import { VracuChecklistData } from './vracu.types';
@@ -45,6 +45,8 @@ export async function generateVracuPdf(
   const contentWidth = pageWidth - margin * 2;
   const na = data.naMotivi || {};
   const included = (id: ReportSectionId) => includesReportSection(data, id);
+  const numbers = technicalChapterNumbers(data, 'pdf', false);
+  const title = (id: ReportSectionId, label: string) => `${numbers.get(id)}. ${label}`;
 
   const brand950: [number, number, number] = [5, 30, 48];
   const headerBgColor: [number, number, number] = [8, 47, 73];
@@ -161,7 +163,7 @@ export async function generateVracuPdf(
   // --- SEZIONE 1: DATI GENERALI ---
   autoTable(doc, {
     startY: currentY,
-    head: [[{ content: 'SEZIONE 1 · DATI GENERALI, COMMITTENTE, GIDI E SOPRALLUOGO', colSpan: 4 }]],
+    head: [[{ content: title('general', 'DATI GENERALI, COMMITTENTE, GIDI E SOPRALLUOGO'), colSpan: 4 }]],
     body: [
       [
         { content: 'Denominazione struttura:', styles: { fontStyle: 'bold', cellWidth: 40 } },
@@ -181,14 +183,16 @@ export async function generateVracuPdf(
         { content: 'Referente in sito e recapito:', styles: { fontStyle: 'bold' } },
         { content: data.general.referente || '—' }
       ],
+      ...(included('general-gidi') ? [
       [
-        { content: 'GIDI (Gestore Rete Idrica Interna):', styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } },
+        { content: 'GIDI (Gestore Rete Idrica Interna):', styles: { fontStyle: 'bold' as const, fillColor: calloutBgColor, textColor: headerBgColor } },
         {
           colSpan: 3,
           content: `${data.general.gidi?.denominazioneReferente || 'Non formalizzato'} — Tel: ${data.general.gidi?.recapito || '—'} — PEC: ${data.general.gidi?.emailPec || '—'} — CF/P.IVA: ${data.general.gidi?.cfPiva || '—'} (Atto: ${data.general.gidi?.attoNomina || '—'})`,
-          styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: brand950 }
+          styles: { fontStyle: 'bold' as const, fillColor: calloutBgColor, textColor: brand950 }
         }
-      ],
+      ]
+      ] : []),
       [
         { content: 'Condizioni del sopralluogo:', styles: { fontStyle: 'bold' } },
         {
@@ -237,11 +241,11 @@ export async function generateVracuPdf(
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
 
   const sez1Nota = resolveReportText(data.reportTextOverrides, 'report', 'sez1.notaGenerale', '').trim();
-  if (sez1Nota) {
+  if (included('general-note') && sez1Nota) {
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(7);
     doc.setTextColor(51, 65, 85);
-    const sez1Lines = doc.splitTextToSize(`Nota integrativa Sez. 1: ${sez1Nota}`, contentWidth);
+    const sez1Lines = doc.splitTextToSize(`Nota integrativa sul sopralluogo: ${sez1Nota}`, contentWidth);
     doc.text(sez1Lines, margin, currentY);
     currentY += sez1Lines.length * 3.3 + 2;
   }
@@ -262,7 +266,7 @@ export async function generateVracuPdf(
 
   autoTable(doc, {
     startY: currentY,
-    head: [[{ content: 'SEZIONE 2 · IDENTIFICAZIONE DELLA STRUTTURA E REQUISITI ReMaF (D.Lgs. 18/2023 e D.Lgs. 102/2025)', colSpan: 4 }]],
+    head: [[{ content: title('structure', 'IDENTIFICAZIONE DELLA STRUTTURA E REQUISITI ReMaF (D.Lgs. 18/2023 e D.Lgs. 102/2025)'), colSpan: 4 }]],
     body: [
       [
         { content: 'Tipologia di struttura:', styles: { fontStyle: 'bold', cellWidth: 40 } },
@@ -305,12 +309,14 @@ export async function generateVracuPdf(
               : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio'])
         }
       ],
+      ...(included('structure-remaf') ? [
       [
-        { content: 'ReMaF (D.M. 174/2004 e Biocidi):', styles: { fontStyle: 'bold' } },
+        { content: 'ReMaF (D.M. 174/2004 e Biocidi):', styles: { fontStyle: 'bold' as const } },
         { content: `DM 174: ${formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174'])} · Tipo: ${data.structure.remfa?.tipoBiocida || '—'}` },
-        { content: 'Archiviazione 5 anni ReMaF:', styles: { fontStyle: 'bold' } },
+        { content: 'Archiviazione 5 anni ReMaF:', styles: { fontStyle: 'bold' as const } },
         { content: formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']) }
-      ],
+      ]
+      ] : []),
       [
         { content: 'Valutazione rischio già effettuata:', styles: { fontStyle: 'bold' } },
         {
@@ -397,7 +403,7 @@ export async function generateVracuPdf(
 
   autoTable(doc, {
     startY: currentY,
-    head: [[{ content: 'SEZIONE 3 · DATI IDENTIFICATIVI DEGLI IMPIANTI (rif. § 4.5 – 4.7 e cap. 5 VRACU)', colSpan: 4 }]],
+    head: [[{ content: title('plants', 'DATI IDENTIFICATIVI DEGLI IMPIANTI (rif. § 4.5 – 4.7 e cap. 5 VRACU)'), colSpan: 4 }]],
     body: [
       [
         { content: 'Impianto Acqua Fredda Sanitaria (AFS):', colSpan: 4, styles: { fontStyle: 'bold', fillColor: calloutBgColor, textColor: headerBgColor } }
@@ -405,8 +411,10 @@ export async function generateVracuPdf(
       [
         { content: 'Fonte approvvigionamento:', styles: { fontStyle: 'bold', cellWidth: 40 } },
         { content: data.coldWater.fonte || 'Non verificato', styles: { cellWidth: 55 } },
-        { content: 'Materiali condutture / Piombo:', styles: { fontStyle: 'bold', cellWidth: 40 } },
+        ...(included('plants-afs-materials') ? [
+        { content: 'Materiali condutture / Piombo:', styles: { fontStyle: 'bold' as const, cellWidth: 40 } },
         { content: `${materialsAf || 'Non verificato'} · Pb: ${formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo'])}`, styles: { cellWidth: 47 } }
+        ] : [{ content: '', colSpan: 2 }])
       ],
       [
         { content: 'Serbatoi accumulo AFS:', styles: { fontStyle: 'bold' } },
@@ -420,8 +428,10 @@ export async function generateVracuPdf(
       [
         { content: 'Modalità produzione ACS:', styles: { fontStyle: 'bold' } },
         { content: data.hotWater.modalitaProduzione && !isUnverifiedState(data.hotWater.modalitaProduzione) ? (data.hotWater.modalitaProduzione === 'NA' ? formatFourStateLabel('NA', na['hw_modalitaProduzione']) : data.hotWater.modalitaProduzione) : 'Non verificato' },
-        { content: 'Materiali condutture / Piombo ACS:', styles: { fontStyle: 'bold' } },
+        ...(included('plants-acs-materials') ? [
+        { content: 'Materiali condutture / Piombo ACS:', styles: { fontStyle: 'bold' as const } },
         { content: `${materialsAc || 'Non verificato'} · Pb: ${formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo'])}` }
+        ] : [{ content: '', colSpan: 2 }])
       ],
       [
         { content: 'Bollitori / Accumuli ACS:', styles: { fontStyle: 'bold' } },
@@ -475,7 +485,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
-  doc.text('SEZIONE 5 · LISTA DI CONTROLLO DEI FATTORI DI RISCHIO (Allegato 12 LG 7 maggio 2015)', margin, currentY);
+  doc.text(title('factors', 'LISTA DI CONTROLLO DEI FATTORI DI RISCHIO (Allegato 12 LG 7 maggio 2015)'), margin, currentY);
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
@@ -551,7 +561,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...brand950);
-  doc.text('SEZIONE 6 · RIEPILOGO ESITI E ATTRIBUZIONE LIVELLO DI RISCHIO (rif. § 4.9 VRACU)', margin, currentY);
+  doc.text(title('risk-summary', 'RIEPILOGO ESITI E ATTRIBUZIONE LIVELLO DI RISCHIO (rif. § 4.9 VRACU)'), margin, currentY);
 
   currentY += 4;
 
@@ -638,10 +648,11 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(...brand950);
-  doc.text('VALUTAZIONE DEL RISCHIO DI SISTEMA IDRICO — RAPPORTI ISTISAN 22/32 (D.Lgs. 18/2023)', margin, currentY);
+  doc.text(title('psa', 'VALUTAZIONE DEL RISCHIO DI SISTEMA IDRICO — RAPPORTI ISTISAN 22/32 (D.Lgs. 18/2023)'), margin, currentY);
 
   currentY += 3;
 
+  if (included('psa-summary')) {
   const istisanBg: [number, number, number] =
     istisan.livelloRischio === 'ELEVATO' ? [254, 226, 226] :
     istisan.livelloRischio === 'ALTO' ? [255, 237, 213] :
@@ -687,6 +698,9 @@ export async function generateVracuPdf(
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
 
+  }
+
+  if (included('psa-details')) {
   const hazardRows = istisan.pericoli.map((p) => [
     { content: p.title, styles: { fontStyle: 'bold', cellWidth: 62 } },
     {
@@ -714,6 +728,8 @@ export async function generateVracuPdf(
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   }
 
+  }
+
   if (included('inspections')) {
   // --- NEW PAGE FOR SEZIONE 7: RILIEVI DI SOPRALLUOGO ---
   doc.addPage();
@@ -722,7 +738,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
-  doc.text('SEZIONE 7 · RILIEVI DI SOPRALLUOGO PER COMPONENTE (Alimentano il § 8.1 VRACU)', margin, currentY);
+  doc.text(title('inspections', 'RILIEVI DI SOPRALLUOGO PER COMPONENTE (Alimentano il § 8.1 VRACU)'), margin, currentY);
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
@@ -794,12 +810,6 @@ export async function generateVracuPdf(
   doc.addPage();
   currentY = 16;
 
-  doc.setFont(pdfFont, 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(...brand950);
-  doc.text('SEZIONE 8 · MISURE DI CAMPO (Alimentano il § 8.1 e il cap. 6 del VRACU)', margin, currentY);
-
-  currentY += 6;
   }
 
   if (included('temperatures')) {
@@ -807,7 +817,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8.1 · Temperature ai punti di controllo (Target: ACS ≥ 50 °C, AFS ≤ 20 °C, Accumulo ≥ 60 °C)', margin, currentY);
+  doc.text(title('temperatures', 'Temperature ai punti di controllo (Target: ACS ≥ 50 °C, AFS ≤ 20 °C, Accumulo ≥ 60 °C)'), margin, currentY);
 
   currentY += 2;
 
@@ -846,7 +856,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna', margin, currentY);
+  doc.text(title('recirculation', 'Rete di ricircolo ACS: temperature di ritorno per colonna'), margin, currentY);
 
   currentY += 2;
 
@@ -904,7 +914,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8.7 · Altre misure di campo e parametri chimico-fisici', margin, currentY);
+  doc.text(title('field-measurements', 'Altre misure di campo e parametri chimico-fisici'), margin, currentY);
 
   currentY += 2;
 
@@ -954,10 +964,11 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp.', margin, currentY);
+  doc.text(title('sampling', 'Punti di prelievo per la ricerca di Legionella spp.'), margin, currentY);
 
-  const samplingPlan = calculateSamplingPointsPlan(data, thresholds);
   currentY += 4;
+  if (included('sampling-plan')) {
+  const samplingPlan = calculateSamplingPointsPlan(data, thresholds);
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
@@ -970,6 +981,9 @@ export async function generateVracuPdf(
   doc.text(dimLines, margin, currentY);
   currentY += dimLines.length * 3.2 + 1.5;
 
+  }
+
+  if (included('sampling-points')) {
   const defaultLegLimit = getDefaultLegionellaLimit(
     data.structure?.tabellaRiferimento || 'TABELLA_6',
     data.structure?.repartiCriticiPartoAcqua,
@@ -1005,9 +1019,12 @@ export async function generateVracuPdf(
     margin: { left: margin, right: margin }
   });
 
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+  }
+
+  if (included('sampling-interpretation')) {
   const analyticalMulti = evaluateAnalyticalResultsForSurvey(data, thresholds);
   const allAnalytical = [analyticalMulti.valutazionePrincipale, ...analyticalMulti.valutazioniSecondarie];
-  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
   for (const ev of allAnalytical) {
     if (currentY > pageHeight - 40) {
       doc.addPage();
@@ -1043,6 +1060,8 @@ export async function generateVracuPdf(
   }
   }
 
+  }
+
   if (included('lead')) {
   // 8.8.B Campionamento Piombo (Pb) a primo getto (verifica temporale D.Lgs. 18/2023 - D.Lgs. 102/2025)
   const populatedLeadRows = (data.leadRows || []).filter(isDocumentedLeadSample);
@@ -1057,7 +1076,7 @@ export async function generateVracuPdf(
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(120, 53, 15);
-    doc.text(`8.8.B · Piombo (Pb) a primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`, margin, currentY);
+    doc.text(title('lead', `Piombo (Pb) a primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`), margin, currentY);
     currentY += 3.5;
 
     const leadBody = populatedLeadRows.map((r) => {
@@ -1099,7 +1118,7 @@ export async function generateVracuPdf(
   }
   }
 
-  if (included('sampling') || included('lead')) {
+  if (numbers.has('sampling') || numbers.has('lead')) {
   const sez88Nota = resolveReportText(data.reportTextOverrides, 'report', 'sez88.notaCampionamento', '').trim();
   if (sez88Nota) {
     if (currentY > pageHeight - 30) {
@@ -1127,7 +1146,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori', margin, currentY);
+  doc.text(title('tmv', 'Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori'), margin, currentY);
   currentY += 4;
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(6.8);
@@ -1167,7 +1186,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
-  doc.text('SEZIONE 9 · SINTESI PER COMPONENTE: STATO CORRETTO E STATO DI FATTO (§ 8.1 VRACU)', margin, currentY);
+  doc.text(title('components', 'SINTESI PER COMPONENTE: STATO CORRETTO E STATO DI FATTO (§ 8.1 VRACU)'), margin, currentY);
 
   currentY += 6;
 
@@ -1223,7 +1242,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
-  doc.text(`PIANO D'INTERVENTO · AZIONI CORRETTIVE SELEZIONATE (${selectedActions.length})`, margin, currentY);
+  doc.text(title('actions', `PIANO D'INTERVENTO · AZIONI CORRETTIVE SELEZIONATE (${selectedActions.length})`), margin, currentY);
   currentY += 3;
 
   autoTable(doc, {
@@ -1284,10 +1303,11 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
-  doc.text('SEZIONE 10 · ANNOTAZIONI LIBERE, IMPEGNI «N.A.» E FIRME', margin, currentY);
+  doc.text(title('closure', 'ANNOTAZIONI LIBERE, IMPEGNI «N.A.» E FIRME'), margin, currentY);
 
   currentY += 4;
 
+  if (included('closure-notes')) {
   // Annotazioni
   const resolvedAnnotazioni = resolveReportText(
     data.reportTextOverrides,
@@ -1307,6 +1327,9 @@ export async function generateVracuPdf(
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
 
+  }
+
+  if (included('closure-signatures')) {
   // Firme con Canvas Image se presente
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
@@ -1371,6 +1394,7 @@ export async function generateVracuPdf(
 
   currentY += boxHeight + 6;
   }
+  }
 
   const congruence = buildCongruenceReportSection(data, thresholds);
   if (congruence) {
@@ -1381,7 +1405,9 @@ export async function generateVracuPdf(
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(...brand950);
-    doc.text(congruence.title, margin, currentY);
+    doc.text(title('congruence', congruence.title), margin, currentY);
+    currentY += 3;
+    if (included('congruence-table')) {
     autoTable(doc, {
       startY: currentY + 3,
       head: [congruence.headers],
@@ -1391,8 +1417,11 @@ export async function generateVracuPdf(
       headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
       margin: { left: margin, right: margin }
     });
+      currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+    }
+    if (included('congruence-trace')) {
     autoTable(doc, {
-      startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4,
+      startY: currentY,
       head: [[`Tracciabilità dei controlli automatici · ${congruence.ruleset}`]],
       body: congruence.checks.map(text => [text]),
       theme: 'grid',
@@ -1400,6 +1429,7 @@ export async function generateVracuPdf(
       headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold' },
       margin: { left: margin, right: margin }
     });
+    }
   }
 
   // --- PHOTOGRAPHIC DOCUMENTATION ANNEX IN PDF ---
@@ -1411,7 +1441,7 @@ export async function generateVracuPdf(
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(9);
     doc.setTextColor(255, 255, 255);
-    doc.text(`ALLEGATO FOTOGRAFICO DI SOPRALLUOGO (${data.photos.length} RILIEVI)`, margin + 3, photoY + 5.5);
+    doc.text(title('photos', `ALLEGATO FOTOGRAFICO DI SOPRALLUOGO (${data.photos.length} RILIEVI)`), margin + 3, photoY + 5.5);
 
     photoY += 12;
     const imgWidth = (contentWidth - 6) / 2;

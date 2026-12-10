@@ -72,6 +72,6 @@ test('HTML: esclude solo i blocchi scelti, conservando copertina e dati sorgente
   data.excludedReportSections = ['congruence', 'sampling', 'actions'];
   const selected = makeReport(data);
   assert.doesNotMatch(selected, /report-congruence|COERENZA-ACCUMULO-FRAC7|Punti di Prelievo e Prevalenza del Lotto|AZIONI CORRETTIVE SELEZIONATE PER IL PIANO/);
-  assert.match(selected, /SEZIONE 10 · Chiusura/);
+  assert.match(selected, /\d+\. Chiusura, Firme/);
   assert.ok(data.legionellaRows.length > 0);
 });

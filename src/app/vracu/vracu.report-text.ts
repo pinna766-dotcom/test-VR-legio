@@ -7,7 +7,7 @@ export const WORD_DEFAULT_TEXTS = {
   'cover.eyebrow': 'VRACU / DOCUMENTO TECNICO',
   'cover.title': 'Valutazione e gestione del rischio Legionella',
   'cover.subtitle': 'Relazione tecnica',
-  'cover.tagline': 'Documento tecnico redatto dai rilievi di sopralluogo VRACU · struttura standard in 11 capitoli',
+  'cover.tagline': 'Documento tecnico redatto dai rilievi di sopralluogo VRACU',
   'cover.naturaDocumento':
     'Relazione tecnica di valutazione e gestione del rischio Legionella. Non costituisce, da sola, il Documento di Valutazione dei Rischi (DVR) del datore di lavoro ai sensi del D.Lgs. 81/2008.',
   'indice.notaMetodologica':
