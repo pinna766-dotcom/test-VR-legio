@@ -1,3 +1,4 @@
+import { correctiveActionForCheck } from './non-conformity-actions';
 import {
   AlertThresholdsPreferences,
   IstisanRiskLevel,
@@ -112,6 +113,7 @@ export function sanitizeManagementStore(raw: unknown): ManagementOverlayStore {
               ov.status === 'aperta' || ov.status === 'in_gestione' || ov.status === 'chiusa'
                 ? ov.status
                 : 'aperta',
+            prescribedAction: typeof ov.prescribedAction === 'string' ? ov.prescribedAction.trim() || undefined : undefined,
             progressNotes: cleanNotes,
             updatedAt: typeof ov.updatedAt === 'string' && ov.updatedAt ? ov.updatedAt : new Date().toISOString()
           };
@@ -459,6 +461,7 @@ export function extractNonConformitiesRegister(
       detail: string;
       severity: NonConformitySeverity;
       normativeOrTechnicalBasis: string;
+      suggestedAction: string;
     }) => {
       const ncKey = `${surveyId}::${input.source}::${normalizeSlug(input.code)}`;
       const ov = store.nonConformityOverlays[ncKey];
@@ -487,6 +490,8 @@ export function extractNonConformitiesRegister(
         closedAt: ov?.closedAt || '',
         resolutionNote: ov?.resolutionNote || '',
         progressNotes,
+        suggestedAction: input.suggestedAction,
+        prescribedAction: ov?.prescribedAction,
         normativeOrTechnicalBasis: input.normativeOrTechnicalBasis
       });
     };
@@ -497,6 +502,7 @@ export function extractNonConformitiesRegister(
         const meta = frLabelMap.get(code);
         pushNc({
           code,
+          suggestedAction: correctiveActionForCheck(code),
           source: 'FR_ALLEGATO_12',
           sourceLabel: 'Fattore di Rischio (All. 12 LG 2015)',
           sourceSectionId: 'sec-5',
@@ -521,6 +527,7 @@ export function extractNonConformitiesRegister(
             : 'MEDIA';
         pushNc({
           code: `SEZ7-${cod}`,
+          suggestedAction: correctiveActionForCheck(cod),
           source: 'RILIEVI_SEZ_7',
           sourceLabel: `Rilievi Componente Sez. 7 (${def?.sectionLetter || 'Gen.'})`,
           sourceSectionId: 'sec-7',
@@ -548,6 +555,10 @@ export function extractNonConformitiesRegister(
         if (afsBad) parts.push(`AFS ${tAfs}°C > ${thresholds.afsMaxC}°C`);
         pushNc({
           code: `TEMP-${row.id}`,
+          suggestedAction: [
+            acsBad && correctiveActionForCheck('B6'),
+            afsBad && correctiveActionForCheck('FR.AF.5')
+          ].filter(Boolean).join(' '),
           source: 'TEMPERATURE_SEZ_8_1',
           sourceLabel: 'Temperature Terminali (Sez. 8.1)',
           sourceSectionId: 'sec-8',
@@ -573,6 +584,11 @@ export function extractNonConformitiesRegister(
         if (row.durezzaValle) issues.push(`durezza valle ${row.durezzaValle}`);
         pushNc({
           code: `FILT-${row.id}`,
+          suggestedAction: [
+            needsReplace && 'Far sostituire l’elemento secondo le istruzioni del costruttore e verificarne il funzionamento.',
+            needsClean && 'Far pulire l’elemento secondo le istruzioni del costruttore e verificarne il funzionamento.',
+            missingMaint && 'Integrare il registro con le evidenze di manutenzione o programmare il controllo mancante.'
+          ].filter(Boolean).join(' '),
           source: 'FILTRI_TRATTAMENTI_SEZ_8_3',
           sourceLabel: 'Filtri e Trattamento Acqua (Sez. 8.3)',
           sourceSectionId: 'sec-8',
@@ -589,6 +605,7 @@ export function extractNonConformitiesRegister(
       const dk = survey.disinfectionKinetics;
       pushNc({
         code: 'DISINF-CT',
+        suggestedAction: 'Far verificare da personale qualificato le misure, il funzionamento del dosaggio e la procedura applicata. Registrare l’esito prima di modificare il trattamento.',
         source: 'CINETICA_DISINFEZIONE_SEZ_8_4',
         sourceLabel: 'Cinetica Disinfezione c·t (Sez. 8.4)',
         sourceSectionId: 'sec-8',
@@ -606,6 +623,7 @@ export function extractNonConformitiesRegister(
       if (survey.hotWater?.reteRicircoloPresente === 'SI' && survey.ricircoloFooter?.pompaRicircolo === 'ferma') {
         pushNc({
           code: 'REC-POMPA-FERMA',
+          suggestedAction: 'Far diagnosticare l’arresto della pompa e ripristinare il ricircolo in sicurezza. Documentare il funzionamento e i rilievi alle colonne.',
           source: 'RICIRCOLO_SEZ_8_6',
           sourceLabel: 'Rete Ricircolo ACS (Sez. 8.6)',
           sourceSectionId: 'sec-8',
@@ -620,6 +638,7 @@ export function extractNonConformitiesRegister(
         if (row.esito === 'CRITICO_LT_50' || (tRit !== null && tRit < thresholds.acsRicircoloMinC)) {
           pushNc({
             code: `REC-${row.id}`,
+            suggestedAction: correctiveActionForCheck('B8'),
             source: 'RICIRCOLO_SEZ_8_6',
             sourceLabel: 'Rete Ricircolo ACS (Sez. 8.6)',
             sourceSectionId: 'sec-8',
@@ -637,6 +656,7 @@ export function extractNonConformitiesRegister(
       if (row.ubicazione?.trim() && row.condizione) {
         pushNc({
           code: `DEAD-${row.id}`,
+          suggestedAction: correctiveActionForCheck(row.condizione === 'ramo_morto' ? 'FR.AF.2' : 'FR.AF.3'),
           source: 'RAMI_MORTI_SEZ_8_5',
           sourceLabel: 'Rami Morti / Stagnazione (Sez. 8.5)',
           sourceSectionId: 'sec-8',
@@ -655,6 +675,7 @@ export function extractNonConformitiesRegister(
         if (dev.esito === 'CRITICO' || dev.esito === 'ATTENZIONE') {
           pushNc({
             code: `TMV-${dev.id}`,
+            suggestedAction: correctiveActionForCheck('B10'),
             source: 'TMV_SEZ_8_TER',
             sourceLabel: 'Valvole TMV e Miscelatori (Sez. 8-ter)',
             sourceSectionId: 'sec-tmv',
@@ -670,6 +691,7 @@ export function extractNonConformitiesRegister(
           const def = tmvChecklistMap.get(itemId);
           pushNc({
             code: `TMV-CHK-${itemId}`,
+            suggestedAction: def ? `Integrare la verifica mancante nel programma TMV: ${def.title}. Registrarne l’esito.` : correctiveActionForCheck('B10'),
             source: 'TMV_SEZ_8_TER',
             sourceLabel: 'Check-list TMV (Sez. 8-ter)',
             sourceSectionId: 'sec-tmv',
@@ -698,6 +720,7 @@ export function extractNonConformitiesRegister(
         const valNum = parseNumericMeasurement(row.valoreRilevato);
         pushNc({
           code: `LEG-${row.id}`,
+          suggestedAction: 'Informare il gestore e far valutare il referto, il circuito e i soggetti esposti. Definire le misure con il tecnico e documentare il controllo successivo.',
           source: 'ANALITICA_LEGIONELLA',
           sourceLabel: 'Esito Analitico Legionella (Sez. 8.8)',
           sourceSectionId: 'sec-8',
@@ -722,6 +745,7 @@ export function extractNonConformitiesRegister(
       if (derivedPb === 'superamento') {
         pushNc({
           code: `PB-${row.id}`,
+          suggestedAction: 'Informare il gestore, verificare referto e punto di prelievo e individuare la possibile fonte di cessione. Far valutare le misure precauzionali e programmare una verifica documentata.',
           source: 'ANALITICA_PIOMBO',
           sourceLabel: 'Esito Analitico Piombo Pb (Sez. 8.8)',
           sourceSectionId: 'sec-8',
@@ -737,6 +761,7 @@ export function extractNonConformitiesRegister(
     if (survey.structure?.pianoGestione === 'NO') {
       pushNc({
         code: 'DOC-PIANO-GESTIONE',
+        suggestedAction: correctiveActionForCheck('DOC-PIANO-GESTIONE'),
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
@@ -749,6 +774,7 @@ export function extractNonConformitiesRegister(
     if (survey.structure?.registroIgiene === 'NO') {
       pushNc({
         code: 'DOC-REGISTRO-IGIENE',
+        suggestedAction: correctiveActionForCheck('DOC-REGISTRO-IGIENE'),
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
@@ -761,6 +787,7 @@ export function extractNonConformitiesRegister(
     if (survey.structure?.remfa?.conformitaDm174 === 'NO') {
       pushNc({
         code: 'REMAF-DM174',
+        suggestedAction: correctiveActionForCheck('REMAF-DM174'),
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
@@ -773,6 +800,7 @@ export function extractNonConformitiesRegister(
     if (survey.structure?.remfa?.archiviazione5Anni === 'NO') {
       pushNc({
         code: 'REMAF-ARCHIVIO-5ANNI',
+        suggestedAction: correctiveActionForCheck('REMAF-ARCHIVIO-5ANNI'),
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
@@ -795,6 +823,7 @@ export function extractNonConformitiesRegister(
         if (isIneffective) reasons.push('Misura di controllo esistente INEFFICACE');
         pushNc({
           code: `ISTISAN-${node.nodoId}`,
+          suggestedAction: node.azioneMiglioramento?.trim() || 'Rivedere la misura di controllo per l’evento; pianificare l’intervento e verificare l’efficacia prima di rivalutare il rischio.',
           source: 'RISCHIO_ISTISAN_SEZ_6',
           sourceLabel: 'Valutazione ISTISAN 22/32 (Sez. 6)',
           sourceSectionId: 'sec-6',

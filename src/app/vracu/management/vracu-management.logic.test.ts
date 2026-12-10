@@ -575,7 +575,27 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
     );
   }
 
-  // Verifica gravità specifica per F6 (protezione anti-riflusso -> CRITICA) e pompa ricircolo ferma
+  assert.ok(ncs.every(nc => nc.suggestedAction.trim() && !nc.prescribedAction));
+  const pump = ncs.find(nc => nc.code === 'REC-POMPA-FERMA')!;
+  const lead = ncs.find(nc => nc.source === 'ANALITICA_PIOMBO')!;
+  const realEvent = ncs.find(nc => nc.code === 'ISTISAN-N-REAL-1')!;
+  assert.match(pump.suggestedAction, /arresto della pompa/);
+  assert.match(lead.suggestedAction, /fonte di cessione/);
+  assert.equal(realEvent.suggestedAction, s.threeStageRiskNodes[0].azioneMiglioramento);
+
+  store.nonConformityOverlays[pump.ncKey] = {
+    ncKey: pump.ncKey,
+    status: 'aperta',
+    prescribedAction: '  Verifica del tecnico incaricato e rilievi documentati.  ',
+    updatedAt: '2026-01-15T10:00:00Z'
+  };
+  const cleanStore = sanitizeManagementStore(JSON.parse(JSON.stringify(store)));
+  const prescribed = extractNonConformitiesRegister([s], cleanStore).find(nc => nc.ncKey === pump.ncKey)!;
+  assert.equal(prescribed.prescribedAction, 'Verifica del tecnico incaricato e rilievi documentati.');
+  assert.equal(prescribed.suggestedAction, pump.suggestedAction);
+  assert.equal(prescribed.status, 'aperta');
+
+  // Verifica gravità specifica per F6 (casi associati) e pompa ricircolo ferma
   const f6 = ncs.find((nc) => nc.source === 'RILIEVI_SEZ_7' && nc.code === 'SEZ7-F6');
   assert.ok(f6);
   assert.equal(f6.severity, 'CRITICA');
