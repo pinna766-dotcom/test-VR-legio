@@ -156,6 +156,10 @@
               }
 
               <div class="text-[11px] text-slate-600 leading-relaxed">{{ nc.detail }}</div>
+              <div class="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11px] text-slate-800">
+                <strong>{{ nc.prescribedAction ? 'Azione correttiva prescritta' : 'Azione correttiva proposta · da validare' }}</strong>
+                <p class="mt-0.5 whitespace-pre-wrap break-words">{{ nc.prescribedAction || nc.suggestedAction }}</p>
+              </div>
 
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
                 <span><strong>Riferimento:</strong> {{ nc.normativeOrTechnicalBasis }}</span>
@@ -419,6 +423,15 @@
                   <input type="date" formControlName="targetDate" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg" />
                 </div>
               </div>
+              <label class="block text-[11px] font-semibold text-slate-700">
+                Azione correttiva da prescrivere
+                <textarea rows="3" formControlName="actionText"
+                          class="block w-full mt-1 px-2 py-1.5 border border-slate-300 rounded-lg font-normal"></textarea>
+              </label>
+              <label class="flex items-start gap-2 text-[11px] text-slate-800">
+                <input type="checkbox" class="mt-0.5" formControlName="confirmAction" />
+                <span>Conferma come prescrizione. Senza spunta resta la proposta automatica.</span>
+              </label>
               <div>
                 <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Evidenza / Nota di Chiusura Sintetica</label>
                 <input
@@ -438,7 +451,8 @@
                 </button>
                 <button
                   type="submit"
-                  class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-600 text-white font-bold cursor-pointer"
+                  [disabled]="ncDetailsForm.controls.confirmAction.value && !ncDetailsForm.controls.actionText.value.trim()"
+                  class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-600 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
                   <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">save</mat-icon>
                   <span>Salva Dettagli</span>

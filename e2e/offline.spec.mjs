@@ -488,3 +488,40 @@ test('HTML offline: il metodo di valutazione si può escludere mentre si compila
   expect(withMethod).toContain('6.5 Metodo e risultato della valutazione');
   expect(withMethod).toContain(retained);
 });
+
+test('HTML offline: il registro propone, salva e conserva una prescrizione per la non conformità', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+  await save(page).click();
+
+  const register = page.locator('#sec-nc app-non-conformities-register');
+  const first = register.locator('article').first();
+  const proposal = first.getByText('Azione correttiva proposta · da validare', { exact: true });
+  await expect(proposal).toBeVisible();
+  const suggested = (await proposal.locator('..').locator('p').textContent()).trim();
+  expect(suggested.length).toBeGreaterThan(20);
+
+  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  const action = first.getByRole('textbox', { name: 'Azione correttiva da prescrivere' });
+  await expect(action).toHaveValue(suggested);
+  // Saving only the existing details does not validate the suggested action.
+  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
+  await expect(proposal).toBeVisible();
+
+  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  const prescribed = 'Verifica QA del componente con esito documentato.';
+  await action.fill(prescribed);
+  await first.getByRole('checkbox', { name: /Conferma come prescrizione/ }).check();
+  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
+  const card = register.locator('article').filter({ hasText: prescribed });
+  await expect(card.getByText('Azione correttiva prescritta', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+  await expect(card.getByText(prescribed, { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  await expect(card.getByRole('checkbox', { name: /Conferma come prescrizione/ })).toBeChecked();
+  await expect(card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' })).toHaveValue(prescribed);
+});
