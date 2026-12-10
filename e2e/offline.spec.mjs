@@ -525,3 +525,55 @@ test('HTML offline: il registro propone, salva e conserva una prescrizione per l
   await expect(card.getByRole('checkbox', { name: /Conferma come prescrizione/ })).toBeChecked();
   await expect(card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' })).toHaveValue(prescribed);
 });
+
+test('HTML offline: report e revisioni archiviano una sola prescrizione con tutti i rilievi', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const register = page.locator('#sec-nc app-non-conformities-register');
+  const confirm = async (code, text) => {
+    const card = register.locator('article').filter({ has: page.getByText(code, { exact: true }) });
+    await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+    await card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' }).fill(text);
+    const flag = card.getByRole('checkbox', { name: /Conferma come prescrizione/ });
+    await flag.check();
+    await card.getByRole('button', { name: 'Salva Dettagli' }).click();
+  };
+  const shared = 'Prescrizione QA: verifica del ramo cieco';
+  await confirm('FR.AC.3', shared);
+  await confirm('SEZ7-B11', shared + '.');
+  await save(page).click();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Anteprima Report A4', exact: true }).click();
+  const preview = page.locator('app-report-preview-modal');
+  const action = preview.locator('tr').filter({ hasText: shared });
+  await expect(action).toHaveCount(1);
+  await expect(action).toContainText('FR.AC.3');
+  await expect(action).toContainText('SEZ7-B11');
+  const pendingHtml = page.waitForEvent('download');
+  await preview.getByTitle(/Esporta file HTML autonomo/).click();
+  const html = await readFile(await (await pendingHtml).path(), 'utf8');
+  expect(html.split(shared)).toHaveLength(2);
+  expect(html).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  await preview.getByTitle('Chiudi anteprima').click();
+
+  const workflow = page.locator('app-survey-workflow-section');
+  await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
+  const pendingWord = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const bytes = await readFile(await (await pendingWord).path());
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  expect(xml.split(shared)).toHaveLength(2);
+  expect(xml).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
+
+  await confirm('FR.AC.3', 'Prescrizione modificata dopo emissione');
+  await expect(workflow.getByText('Bozza', { exact: true })).toBeVisible();
+  const archived = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
+  expect(await readFile(await (await archived).path())).toEqual(bytes);
+});

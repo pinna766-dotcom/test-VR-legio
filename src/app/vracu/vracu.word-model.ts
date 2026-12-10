@@ -1,3 +1,4 @@
+import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { includesReportSection } from './vracu-report-sections';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
@@ -1449,20 +1450,20 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     }
   ];
 
-  // Chapter 9 — populated strictly from user-selected corrective actions (+ Sez. 10 N.A. commitments)
+  // Chapter 9 — selected actions and confirmed prescriptions (+ Sez. 10 N.A. commitments)
   const misureCorrettive: WordCorrectiveActionRow[] = [];
-  for (const act of data.selectedCorrectiveActions || []) {
+  for (const act of reportCorrectiveActions(data)) {
     const desc = act.description?.trim();
     const title = act.title?.trim();
     const azioneMotivazione =
       desc && title && desc !== title ? `${title}\n${desc}` : title || desc || 'Azione correttiva';
     misureCorrettive.push({
       id: act.id,
-      azioneMotivazione,
+      azioneMotivazione: [azioneMotivazione, reportActionFindingText(act)].filter(Boolean).join('\n'),
       priorita: act.priorita || 'Media',
       responsabile: act.responsabile || gidi.denominazioneReferente || gen.referente || 'GIDI / Gestore',
-      scadenza: act.scadenza || 'Entro 60 giorni',
-      evidenzaChiusura: act.evidenzaChiusura || 'Registro manutenzione / rapporto verifica'
+      scadenza: act.scadenza || (act.findingRefs?.length ? 'Da definire' : 'Entro 60 giorni'),
+      evidenzaChiusura: act.evidenzaChiusura || (act.findingRefs?.length ? 'Da definire' : 'Registro manutenzione / rapporto verifica')
     });
   }
   for (const na of data.naCommitments || []) {

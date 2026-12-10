@@ -1037,6 +1037,7 @@ export interface VracuChecklistData {
 
   // Azioni correttive selezionate per il piano d'intervento e report finale
   selectedCorrectiveActions?: SelectedCorrectiveAction[];
+  reportCorrectiveActions?: SelectedCorrectiveAction[]; // issuance snapshot, not an editable selection
 
   // Calcolatore automatico numero punti di campionamento (LG 2015 / ISTISAN 22-32 / D.Lgs. 18/2023)
   samplingCalculator?: SamplingCalculatorConfig;
@@ -1341,6 +1342,15 @@ export interface CorrectiveActionCatalogItem {
   defaultEvidenza: string;
 }
 
+export interface ReportFindingRef {
+  key: string;
+  code: string;
+  source: string;
+  title: string;
+  responsible: string;
+  deadline: string;
+}
+
 export interface SelectedCorrectiveAction {
   id: string;
   catalogId?: string;
@@ -1352,6 +1362,7 @@ export interface SelectedCorrectiveAction {
   scadenza: string;
   evidenzaChiusura: string;
   isCustom?: boolean;
+  findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }
 
 export interface VracuPhoto {

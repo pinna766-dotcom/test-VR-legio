@@ -1,3 +1,4 @@
+import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { isDocumentedLeadSample } from './vracu-report-samples';
 import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
@@ -45,6 +46,7 @@ export function generateStandaloneHtml(
   const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
+  const actions = reportCorrectiveActions(data);
   const included = (id: ReportSectionId) => includesReportSection(data, id);
   const numbers = technicalChapterNumbers(data, 'html', Boolean(data.disinfectionKinetics?.includiNelReport));
   const congruence = buildCongruenceReportSection(data, thresholds);
@@ -765,8 +767,8 @@ ${included('photos') ? `
 ${included('actions') ? `
     <!-- Azioni Correttive Selezionate -->
     <div class="card">
-      <div class="card-title">${numbers.get('actions')}. AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${(data.selectedCorrectiveActions || []).length})</div>
-      ${(data.selectedCorrectiveActions && data.selectedCorrectiveActions.length > 0) ? `
+      <div class="card-title">${numbers.get('actions')}. AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${actions.length})</div>
+      ${actions.length > 0 ? `
       <table>
         <thead>
           <tr>
@@ -778,12 +780,13 @@ ${included('actions') ? `
           </tr>
         </thead>
         <tbody>
-          ${data.selectedCorrectiveActions.map((act) => `
+          ${actions.map((act) => `
             <tr>
               <td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(act.id)}</td>
               <td>
                 <div style="font-weight:700;">${htmlText(act.title)}</div>
                 ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${htmlText(act.description)}</div>` : ''}
+                ${act.findingRefs?.length ? `<div style="font-size:11px;margin-top:4px;">${formatHtmlMultiline(reportActionFindingText(act))}</div>` : ''}
               </td>
               <td style="font-weight:600;">${htmlText(act.priorita)}</td>
               <td>${htmlText((act.responsabile || '-'))}</td>

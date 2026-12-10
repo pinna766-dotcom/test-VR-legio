@@ -1,3 +1,4 @@
+import { reportActionFindingText, reportCorrectiveActions } from '../vracu-report-actions';
 import { includesReportSection, technicalChapterNumbers, type ReportSectionId } from '../vracu-report-sections';
 import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
@@ -771,9 +772,9 @@ import { EditableReportText } from './editable-report-text';
           <!-- AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
-              {{ number('actions') }}. PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ (vracuService.data().selectedCorrectiveActions || []).length }})
+              {{ number('actions') }}. PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ reportActions().length }})
             </h2>
-            @let selectedActions = vracuService.data().selectedCorrectiveActions || [];
+            @let selectedActions = reportActions();
             @if (selectedActions.length > 0) {
               <div class="border border-slate-300 rounded overflow-hidden">
                 <table class="w-full text-[11px] border-collapse">
@@ -794,6 +795,9 @@ import { EditableReportText } from './editable-report-text';
                           <div class="font-bold text-slate-900">{{ act.title }}</div>
                           @if (act.description && act.description !== act.title) {
                             <div class="text-[10px] text-slate-600 mt-0.5">{{ act.description }}</div>
+                          }
+                          @if (act.findingRefs?.length) {
+                            <div class="text-[10px] text-slate-700 mt-1 whitespace-pre-line">{{ reportActionFindingText(act) }}</div>
                           }
                         </td>
                         <td class="p-2 border-r border-slate-200 align-top font-semibold text-slate-800">{{ act.priorita }}</td>
@@ -939,6 +943,9 @@ export class ReportPreviewModal {
   number(id: ReportSectionId): number | undefined {
     return this.numbers().get(id);
   }
+
+  readonly reportActions = computed(() => reportCorrectiveActions(this.vracuService.reportData()));
+  readonly reportActionFindingText = reportActionFindingText;
 
   readonly legionellaSamples = computed(() => this.vracuService.data().legionellaRows.filter(isDocumentedLegionellaSample));
   readonly leadSamples = computed(() => (this.vracuService.data().leadRows ?? []).filter(isDocumentedLeadSample));
