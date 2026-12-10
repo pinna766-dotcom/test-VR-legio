@@ -1,3 +1,4 @@
+import { buildCongruenceReportSection, includesReportSection, type ReportSectionId } from './vracu-report-sections';
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
@@ -43,6 +44,8 @@ export function generateStandaloneHtml(
   const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
+  const included = (id: ReportSectionId) => includesReportSection(data, id);
+  const congruence = buildCongruenceReportSection(data, thresholds);
   const priorityInfo = evaluateStructurePriorityClassification(data);
   const rText = (key: string, fallback: string) =>
     resolveReportText(data.reportTextOverrides, 'report', key, fallback);
@@ -236,6 +239,7 @@ export function generateStandaloneHtml(
       </div>
     </div>
 
+${included('general') ? `
     <!-- Sezione 1 - GIDI (Gestore Distribuzione Idrica Interna) -->
     <div class="card" style="border-left: 4px solid var(--accent);">
       <div class="card-title">
@@ -252,7 +256,9 @@ export function generateStandaloneHtml(
       </div>
       ${sez1Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Sezione 1</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez1Nota)}</div></div>` : ''}
     </div>
+    ` : ''}
 
+${included('risk-summary') ? `
     <!-- Sezione 6 - Livelli di Rischio Sintesi -->
     <div class="card">
       <div class="card-title">
@@ -296,6 +302,7 @@ export function generateStandaloneHtml(
         </div>`
           )
           .join('')}
+${included('congruence') ? `
         <div class="info-item">
           <div class="info-label">Diagnostica Congruenza</div>
           <div style="margin-top:4px;font-weight:700;color:${diagnosticIssues.some((i) => i.severity === 'ERROR') ? '#b91c1c' : '#15803d'};">
@@ -303,9 +310,14 @@ export function generateStandaloneHtml(
           </div>
           <div style="font-size:11px;color:var(--muted);margin-top:6px;">${diagnosticIssues.length} segnalazioni registrate</div>
         </div>
+    ` : ''}
+
+
       </div>
     </div>
+    ` : ''}
 
+${included('structure') ? `
     <!-- Sezione 1 & 2 Dati Generali e Struttura -->
     <div class="card">
       <div class="card-title">SEZIONI 1 & 2 · Dati Descrittivi della Struttura e ReMaF</div>
@@ -329,7 +341,9 @@ export function generateStandaloneHtml(
       </div>
       ${sez2Motivazione ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Motivazione Classificazione / Note Struttura</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez2Motivazione)}</div></div>` : ''}
     </div>
+    ` : ''}
 
+${included('factors') ? `
     <!-- Sezione 5 - Fattori di Rischio Completi -->
     <div class="card">
       <div class="card-title">SEZIONE 5 · Lista di Controllo Fattori di Rischio (Allegato 12 LG 2015)</div>
@@ -359,7 +373,9 @@ export function generateStandaloneHtml(
         </tbody>
       </table>
     </div>
+    ` : ''}
 
+${included('psa') ? `
     <!-- Valutazione del Rischio per Evento Pericoloso (ISTISAN 22/32 Tabella 6) -->
     <div class="card">
       <div class="card-title">VALUTAZIONE DEL RISCHIO PER EVENTO PERICOLOSO · ISTISAN 22/32 (TABELLA 6)</div>
@@ -406,7 +422,9 @@ export function generateStandaloneHtml(
         </tbody>
       </table>
     </div>
+    ` : ''}
 
+${included('tmv') ? `
     <!-- Sezione 8-ter - Check-list Manutenzione TMV e Miscelatori -->
     ${(() => {
       const tmvEval = evaluateTmvMaintenance(data, thresholds);
@@ -477,7 +495,9 @@ export function generateStandaloneHtml(
       ` : `<div style="font-size:11px;color:var(--muted);font-style:italic;">Stato TMV: ${htmlText(tmvEval.rischioTmvLabel)}${htmlText(data.tmvAudit?.naMotivo ? ' — ' + data.tmvAudit.naMotivo : '')}</div>`}
     </div>`;
     })()}
+    ` : ''}
 
+${included('temperatures') ? `
     <!-- Sezione 8.1 - Misure Temperature -->
     <div class="card">
       <div class="card-title">SEZIONE 8.1 · Rilievi Termici ai Punti di Controllo</div>
@@ -508,7 +528,9 @@ export function generateStandaloneHtml(
         </tbody>
       </table>
     </div>
+    ` : ''}
 
+${included('disinfection') ? `
     <!-- Sezione 8.4 Cinetica di Disinfezione (se inclusa) -->
     ${data.disinfectionKinetics?.includiNelReport ? `
     <div class="card">
@@ -530,10 +552,12 @@ export function generateStandaloneHtml(
       ` : ''}
       <div style="font-size:11px;color:var(--muted);font-style:italic;"><strong>Raccomandazione:</strong> ${formatHtmlMultiline(rText('sez84.raccomandazione', data.disinfectionKinetics.raccomandazioneAzione || ''))}</div>
     </div>` : ''}
+    ` : ''}
 
+${included('sampling') ? `
     <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
     <div class="card">
-      <div class="card-title">SEZIONE 8.8 · Punti di Prelievo, Prevalenza del Lotto e Piombo (Pb)</div>
+      <div class="card-title">SEZIONE 8.8 · Punti di Prelievo e Prevalenza del Lotto</div>
       ${(() => {
         const sp = calculateSamplingPointsPlan(data, thresholds);
         if (sp.configurazioneIncompleta) {
@@ -631,6 +655,10 @@ export function generateStandaloneHtml(
         }).join('');
       })()}
 
+    </div>
+    ` : ''}
+
+${included('lead') ? `
       ${(() => {
         const populatedLead = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
         if (populatedLead.length === 0) return '';
@@ -638,7 +666,7 @@ export function generateStandaloneHtml(
           referenceDate: data.general?.dataSopralluogo
         });
         return `
-      <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border);">
+      <div class="card">
         <div style="font-weight:700;font-size:12px;color:#78350f;margin-bottom:4px;text-transform:uppercase;">
           8.8.B · Campionamento Piombo (Pb) a Primo Getto (${leadAssessment.criterioNormativo.versione})
         </div>
@@ -690,9 +718,13 @@ export function generateStandaloneHtml(
       </div>
       `;
       })()}
-      ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento (Sez. 8.8)</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
-    </div>
+    ` : ''}
 
+${(included('sampling') || included('lead')) && !!sez88Nota ? `
+      ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento (Sez. 8.8)</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
+    ` : ''}
+
+${included('photos') ? `
     <!-- Documentazione Fotografica -->
     ${data.photos && data.photos.length > 0 ? `
     <div class="card">
@@ -713,7 +745,9 @@ export function generateStandaloneHtml(
         }).join('')}
       </div>
     </div>` : ''}
+    ` : ''}
 
+${included('actions') ? `
     <!-- Azioni Correttive Selezionate -->
     <div class="card">
       <div class="card-title">AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${(data.selectedCorrectiveActions || []).length})</div>
@@ -748,7 +782,9 @@ export function generateStandaloneHtml(
         ${formatHtmlMultiline(azioniNotaVuota)}
       </div>`}
     </div>
+    ` : ''}
 
+${included('components') ? `
     <!-- Sezione 9 - Sintesi per Componente -->
     ${(() => {
       const visibleSez9 = VRACU_SCHEMA.section9.filter((comp) => {
@@ -783,7 +819,9 @@ export function generateStandaloneHtml(
       </div>
     </div>`;
     })()}
+    ` : ''}
 
+${included('closure') ? `
     <!-- Sezione 10 - Firme -->
     <div class="card">
       <div class="card-title">SEZIONE 10 · Chiusura, Firme e Presa d'Atto</div>
@@ -810,6 +848,19 @@ export function generateStandaloneHtml(
         </div>
       </div>
     </div>
+    ` : ''}
+
+    ${congruence ? `
+    <div class="card" id="report-congruence">
+      <div class="card-title">${htmlText(congruence.title)}</div>
+      <table>
+        <thead><tr>${congruence.headers.map(text => `<th>${htmlText(text)}</th>`).join('')}</tr></thead>
+        <tbody>${congruence.rows.map(row => `<tr>${row.map(text => `<td>${htmlText(text)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+      <h3>Tracciabilità dei controlli automatici</h3>
+      <p>Regole ${htmlText(congruence.ruleset)}</p>
+      <ul>${congruence.checks.map(text => `<li>${htmlText(text)}</li>`).join('')}</ul>
+    </div>` : ''}
 
     <div style="text-align:center;font-size:11px;color:var(--muted);padding:12px 0 24px;">
       ${formatHtmlMultiline(footerText)}

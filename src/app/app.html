@@ -8325,6 +8325,11 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <div class="flex flex-wrap items-center gap-2"><button type="button" (click)="vracuService.isReportSectionsOpen.set(true)"
+                  class="btn-pro-secondary print:hidden">
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">checklist</mat-icon>
+            <span>Sezioni del report</span>
+          </button></div>
       <app-survey-workflow-section />
       <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
       <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
@@ -8870,6 +8875,9 @@
   } <!-- end @else survey workspace -->
 
   <!-- MODALS -->
+  @if (vracuService.isReportSectionsOpen()) {
+    <app-report-sections-panel />
+  }
   @if (vracuService.isGuideModalOpen()) {
     <app-guide-modal (closeModal)="vracuService.isGuideModalOpen.set(false)" />
   }

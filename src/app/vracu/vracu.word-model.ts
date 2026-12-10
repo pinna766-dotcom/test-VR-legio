@@ -1,3 +1,4 @@
+import { includesReportSection } from './vracu-report-sections';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
@@ -1493,7 +1494,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     `Check-list TMV: ${tmvEval.rischioTmvLabel}.`,
     `Campionamento analitico: ${pianoCampionamento.length} punti.`,
     `Documentazione fotografica: ${photos.length} foto allegate.`,
-    diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.',
+    includesReportSection(data, 'congruence') ? (diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.') : '',
     data.annotazioniLibere ? `Annotazioni aggiuntive di sopralluogo: ${data.annotazioniLibere}` : ''
   ]
     .filter(Boolean)
@@ -1505,7 +1506,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     { lettera: 'B', allegato: 'Inventario impianti e terminali', riferimentoData: `Sez. 3 & Sez. 8 (${hw.compartiGeneratori.length} comparti)`, stato: 'Allegato' },
     { lettera: 'C', allegato: 'Schemi e planimetrie', riferimentoData: docs.schemiIdraulici || docs.planimetrie ? `Visionato il ${dateRef}` : '—', stato: docs.schemiIdraulici || docs.planimetrie ? 'Disponibile / acquisito' : 'Non disponibile' },
     { lettera: 'D', allegato: 'Tabelle rilievi strumentali', riferimentoData: `${rilieviStrumentali.length} misure registrate`, stato: rilieviStrumentali.length > 0 ? 'Allegato' : 'Da integrare' },
-    { lettera: 'E', allegato: 'Schede o matrici di valutazione', riferimentoData: `Allegato 12 + ISTISAN 22/32 + Matrice Sez. 11`, stato: 'Allegato' },
+    { lettera: 'E', allegato: 'Schede o matrici di valutazione', riferimentoData: `Allegato 12 + ISTISAN 22/32${includesReportSection(data, 'congruence') ? ' + Matrice Sez. 11' : ''}`, stato: 'Allegato' },
     { lettera: 'F', allegato: 'Piano e verbali di campionamento', riferimentoData: `${pianoCampionamento.length} punti campionati`, stato: pianoCampionamento.length > 0 ? 'Allegato' : 'Non previsto / assente' },
     { lettera: 'G', allegato: 'Rapporti di prova', riferimentoData: data.legionellaHeader.laboratorio || '—', stato: docs.rapportiProvaPrecedenti || pianoCampionamento.length > 0 ? 'Disponibile / in attesa referto' : 'Non disponibile' },
     { lettera: 'H', allegato: 'Documentazione fotografica', riferimentoData: `${photos.length} immagini`, stato: photos.length > 0 ? 'Allegato' : 'Non allegata' },

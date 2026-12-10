@@ -1,3 +1,5 @@
+import { includesReportSection, type ReportSectionId } from '../vracu-report-sections';
+import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
@@ -19,10 +21,10 @@ import { EditableReportText } from './editable-report-text';
 
 @Component({
   selector: 'app-report-preview-modal',
-  imports: [MatIconModule, EditableReportText],
+  imports: [MatIconModule, EditableReportText, CongruenceReportPreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
+    <div class="vracu-print-preview fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
       <header class="shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg print:hidden">
         <div class="flex items-center gap-3 min-w-0">
@@ -44,6 +46,8 @@ import { EditableReportText } from './editable-report-text';
 
         <!-- Controls & Export Actions -->
         <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" class="px-3 py-1.5 rounded-lg border border-brand-700 bg-brand-900 text-white text-xs font-semibold cursor-pointer"
+                  (click)="vracuService.isReportSectionsOpen.set(true)">Sezioni del report</button>
           <!-- Zoom Controls -->
           <div class="hidden md:flex items-center bg-brand-900 rounded-lg p-0.5 border border-brand-700 text-xs">
             <button
@@ -193,7 +197,7 @@ import { EditableReportText } from './editable-report-text';
       }
 
       <!-- Main Scrollable Body containing A4 Sheet -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
+      <div class="vracu-print-container flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
         <article
           class="bg-white text-slate-900 w-full max-w-[210mm] h-fit rounded-sm shadow-2xl p-8 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top tabular-nums"
           [style.transform]="'scale(' + zoomLevel() + ')'"
@@ -258,6 +262,7 @@ import { EditableReportText } from './editable-report-text';
             </div>
           </header>
 
+          @if (included('general')) {
           <!-- SEZIONE 1: Dati Generali, Committente, Sopralluogo & GIDI -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3 flex items-center gap-1.5">
@@ -318,7 +323,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('structure')) {
           <!-- SEZIONE 2: Identificazione Struttura & Classificazione -->
           @let pInfo = vracuService.priorityClassification();
           <section class="mb-6 pb-5 border-b border-slate-200">
@@ -377,7 +384,9 @@ import { EditableReportText } from './editable-report-text';
               <div><strong>ReMaF & DM 174/2004:</strong> {{ formatState(vracuService.data().structure.remfa?.conformitaDm174, 'conformitaDm174') }} (Archivio 5 anni: {{ formatState(vracuService.data().structure.remfa?.archiviazione5Anni, 'archiviazione5Anni') }})</div>
             </div>
           </section>
+          }
 
+          @if (included('risk-summary')) {
           <!-- SEZIONE 6 & 5: Esito Rischio Allegato 12 LG 7 Maggio 2015 -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-2">
@@ -435,7 +444,9 @@ import { EditableReportText } from './editable-report-text';
               </tbody>
             </table>
           </section>
+          }
 
+          @if (included('psa')) {
           <!-- MATRICE DEL RISCHIO A 3 STADI (PSA / ISTISAN 22/32) -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <div class="flex items-center justify-between mb-2">
@@ -538,7 +549,9 @@ import { EditableReportText } from './editable-report-text';
               </table>
             }
           </section>
+          }
 
+          @if (included('disinfection')) {
           <!-- SEZIONE 8.4: CINETICA DI DISINFEZIONE (se inclusa) -->
           @if (vracuService.data().disinfectionKinetics?.includiNelReport) {
             <section class="mb-6 pb-5 border-b border-slate-200">
@@ -578,9 +591,12 @@ import { EditableReportText } from './editable-report-text';
               </div>
             </section>
           }
+          }
 
+          @if (included('sampling') || (included('lead') && leadSamples().length > 0)) {
           <!-- SEZIONE 8.8: PREVALENZA DEL LOTTO & CAMPIONAMENTO -->
           <section class="mb-6 pb-5 border-b border-slate-200">
+            @if (included('sampling')) {
             <div class="flex items-center justify-between mb-2">
               <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
                 SEZIONE 8.8 · PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
@@ -632,9 +648,11 @@ import { EditableReportText } from './editable-report-text';
               </tbody>
             </table>
 
+            }
+
             @let leadList = leadSamples();
             @let leadEval = vracuService.leadAssessment();
-            @if (leadList && leadList.length > 0) {
+            @if (included('lead') && leadList.length > 0) {
               <div class="mt-4 pt-3 border-t border-slate-200">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-bold text-[11px] text-amber-950 uppercase flex items-center gap-1.5">
@@ -693,7 +711,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('components')) {
           <!-- SEZIONE 9: Sintesi per componente (Stato Corretto vs Stato di Fatto) -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
@@ -731,7 +751,9 @@ import { EditableReportText } from './editable-report-text';
               }
             </div>
           </section>
+          }
 
+          @if (included('actions')) {
           <!-- AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
@@ -797,7 +819,9 @@ import { EditableReportText } from './editable-report-text';
               </div>
             }
           </section>
+          }
 
+          @if (included('closure')) {
           <!-- SEZIONE 10: Firme e Chiusura Sopralluogo -->
           <section class="mb-4">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
@@ -847,6 +871,9 @@ import { EditableReportText } from './editable-report-text';
               </div>
             </div>
           </section>
+          }
+
+          <app-congruence-report-preview />
 
           <!-- Document Footer -->
           <footer class="mt-8 pt-4 border-t border-slate-300 text-center text-[10px] text-slate-500 tabular-nums">
@@ -881,6 +908,11 @@ import { EditableReportText } from './editable-report-text';
 export class ReportPreviewModal {
   readonly vracuService = inject(VracuService);
   readonly closeModal = output<void>();
+
+  included(id: ReportSectionId): boolean {
+    return includesReportSection(this.vracuService.data(), id);
+  }
+
   readonly legionellaSamples = computed(() => this.vracuService.data().legionellaRows.filter(isDocumentedLegionellaSample));
   readonly leadSamples = computed(() => (this.vracuService.data().leadRows ?? []).filter(isDocumentedLeadSample));
 

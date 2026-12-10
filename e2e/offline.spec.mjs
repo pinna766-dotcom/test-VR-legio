@@ -359,3 +359,63 @@ test('HTML offline: la matrice apre le domande e le misure esatte anche in sezio
   await check.getByRole('button', { name: 'Vai a FR.AC.7', exact: true }).click();
   await expect(page.locator('[id="fr-FR.AC.7"]')).toBeFocused();
 });
+
+test('HTML offline: la dashboard filtra anteprima e report, e la revisione conserva la selezione', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const matrix = page.locator('#sec-11');
+  const matrixHeading = matrix.getByRole('heading', { name: /Matrice di congruenza/ });
+  const panel = page.getByRole('dialog', { name: 'Sezioni del report' });
+  await matrix.getByRole('button', { name: 'Sezioni del report' }).click();
+  await panel.getByRole('checkbox', { name: 'Matrice di congruenza e controlli incrociati' }).uncheck();
+  await panel.getByRole('checkbox', { name: /1\. Premessa e finalità/ }).uncheck();
+  await panel.getByRole('checkbox', { name: /Identificazione della struttura e ReMaF/ }).uncheck();
+  await panel.getByRole('button', { name: 'Fatto' }).click();
+  await expect(matrixHeading).toBeVisible();
+  await save(page).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Anteprima Report A4', exact: true }).click();
+  const report = page.locator('app-report-preview-modal');
+  await expect(report.getByText('Anteprima Report Finale')).toBeVisible();
+  await expect(report.getByTestId('report-congruence')).toHaveCount(0);
+  await expect(report.locator('article').getByText(/SEZIONE 2.*Identificazione/i)).toHaveCount(0);
+  const htmlResult = page.waitForEvent('download');
+  await report.getByTitle(/Esporta file HTML autonomo/).click();
+  const finalHtml = await readFile(await (await htmlResult).path(), 'utf8');
+  expect(finalHtml).not.toContain('report-congruence');
+  expect(finalHtml).not.toContain('Dati Descrittivi della Struttura e ReMaF');
+  expect(finalHtml).toContain('Chiusura, Firme e Presa d');
+  await report.getByTitle('Chiudi anteprima').click();
+
+  await page.getByTitle('Apri anteprima relazione Word (.docx) a 11 capitoli ed esportazione').click();
+  const wordPreview = page.locator('app-word-preview-modal');
+  await expect(wordPreview.locator('#doc-cap-1')).toHaveCount(0);
+  await expect(wordPreview.locator('#doc-cap-3')).toBeVisible();
+  await expect(wordPreview.getByTestId('report-congruence')).toHaveCount(0);
+  await wordPreview.getByRole('button', { name: 'Chiudi', exact: true }).click();
+
+  const workflow = page.locator('app-survey-workflow-section');
+  await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
+  const issued = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const bytes = await readFile(await (await issued).path());
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  expect(xml).not.toContain('Premessa e finalità');
+  expect(xml).not.toContain('Matrice di congruenza e controlli automatici incrociati');
+  expect(xml).not.toContain('Matrice Sez. 11');
+  expect(xml).toContain('Identificazione e descrizione della struttura');
+
+  await matrix.getByRole('button', { name: 'Sezioni del report' }).click();
+  await panel.getByRole('button', { name: 'Seleziona tutte' }).click();
+  await panel.getByRole('button', { name: 'Fatto' }).click();
+  const archived = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
+  expect(await readFile(await (await archived).path())).toEqual(bytes);
+});

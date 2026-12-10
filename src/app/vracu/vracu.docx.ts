@@ -19,7 +19,7 @@ import {
 } from 'docx';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import { evaluateCrossConsistencyChecks } from './vracu.logic';
-import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES } from './vracu-workflow';
+import { buildCongruenceReportSection, includesReportSection, WORD_REPORT_SECTIONS } from './vracu-report-sections';
 import { CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
 import { splitReportBulletLines, WORD_SAMPLING_CHAPTER_TITLE } from './vracu.report-text';
@@ -260,6 +260,8 @@ export async function generateVracuWordDoc(
   issue?: { number: number; technician: string; issuedAt: string }
 ): Promise<Blob> {
   const m = buildWordReportModel(data, thresholds, issue);
+  const includedChapters = WORD_REPORT_SECTIONS.filter(section => includesReportSection(data, section.id));
+  const congruence = buildCongruenceReportSection(data, thresholds, { ...evaluateCrossConsistencyChecks(data, thresholds), checks });
   const denominazione = data.general.denominazione || 'Struttura in esame';
 
   const techSigBytes = dataUrlToUint8Array(m.cap10.approvazione.tecnicoFirmaDataUrl);
@@ -470,25 +472,15 @@ export async function generateVracuWordDoc(
           new Paragraph({ text: '', spacing: { after: 220 } }),
           createCalloutBox('Natura del documento:', m.cover.naturaDocumento),
 
-          new Paragraph({ children: [new PageBreak()] }),
+          ...(includedChapters.length ? [
+            new Paragraph({ children: [new PageBreak()] }),
+            pHeading1('Indice'),
+            ...includedChapters.map(section => pBody(section.label, { spaceAfter: 60 })),
+            createCalloutBox('Nota metodologica:', m.indice.notaMetodologica),
+            new Paragraph({ children: [new PageBreak()] })
+          ] : []),
 
-          // PAGE 2: INDICE
-          pHeading1('Indice'),
-          pBody('1. Premessa e finalità', { spaceAfter: 60 }),
-          pBody('2. Riferimenti normativi e documentali', { spaceAfter: 60 }),
-          pBody('3. Identificazione e descrizione della struttura', { spaceAfter: 60 }),
-          pBody('4. Descrizione degli impianti idrici e tecnologici', { spaceAfter: 60 }),
-          pBody('5. Sopralluogo e acquisizione delle informazioni', { spaceAfter: 60 }),
-          pBody('6. Identificazione dei pericoli e valutazione del rischio', { spaceAfter: 60 }),
-          pBody(WORD_SAMPLING_CHAPTER_TITLE, { spaceAfter: 60 }),
-          pBody('8. Misure di prevenzione e controllo', { spaceAfter: 60 }),
-          pBody('9. Piano di gestione e programma degli interventi', { spaceAfter: 60 }),
-          pBody('10. Conclusioni', { spaceAfter: 60 }),
-          pBody('11. Allegati', { spaceAfter: 180 }),
-          createCalloutBox('Nota metodologica:', m.indice.notaMetodologica),
-
-          new Paragraph({ children: [new PageBreak()] }),
-
+          ...(includesReportSection(data, 'word-1') ? [
           // CAPITOLO 1
           pHeading1('1. Premessa e finalità'),
           pHeading2('1.1 Premessa'),
@@ -501,8 +493,9 @@ export async function generateVracuWordDoc(
           pBody(m.cap1.obiettivi),
           pHeading2('1.5 Destinatari e responsabilità'),
           ...pBullets(m.cap1.destinatariResponsabilita),
-          createCalloutBox('Distinzione dal DVR:', m.cap1.distinzioneDvr),
-
+          createCalloutBox('Distinzione dal DVR:', m.cap1.distinzioneDvr)
+          ] : []),
+          ...(includesReportSection(data, 'word-2') ? [
           // CAPITOLO 2
           pHeading1('2. Riferimenti normativi e documentali'),
           pBody(m.cap2.intro),
@@ -519,8 +512,9 @@ export async function generateVracuWordDoc(
             [40, 25, 35]
           ),
           new Paragraph({ text: '', spacing: { after: 140 } }),
-          createCalloutBox('Applicabilità:', m.cap2.applicabilita),
-
+          createCalloutBox('Applicabilità:', m.cap2.applicabilita)
+          ] : []),
+          ...(includesReportSection(data, 'word-3') ? [
           // CAPITOLO 3
           pHeading1('3. Identificazione e descrizione della struttura'),
           pHeading2('3.1 Dati identificativi'),
@@ -540,8 +534,9 @@ export async function generateVracuWordDoc(
             ['Funzione / ruolo', 'Responsabile', 'Compito / delega', 'Recapito o riferimento'],
             m.cap3.organizzazioneResponsabilita.map((o) => [o.funzione, o.responsabile, o.compito, o.recapito]),
             [25, 25, 30, 20]
-          ),
-
+          )
+          ] : []),
+          ...(includesReportSection(data, 'word-4') ? [
           // CAPITOLO 4
           pHeading1('4. Descrizione degli impianti idrici e tecnologici'),
           pBody(m.cap4.intro),
@@ -550,8 +545,9 @@ export async function generateVracuWordDoc(
             pHeading2(sys.title),
             pBody(sys.intro, { italic: true, spaceAfter: 40 }),
             ...pBullets(sys.content)
-          ]),
-
+          ])
+          ] : []),
+          ...(includesReportSection(data, 'word-5') ? [
           // CAPITOLO 5
           pHeading1('5. Sopralluogo e acquisizione delle informazioni'),
           pHeading2('5.1 Data e modalità'),
@@ -582,8 +578,9 @@ export async function generateVracuWordDoc(
                 m.cap5.criticitaRiscontrate.map((c) => [c.id, c.evidenza, c.fonte, c.rilevanza, c.approfondimento]),
                 [12, 34, 18, 18, 18]
               )
-            : pBody(m.cap5.criticitaVuoto),
-
+            : pBody(m.cap5.criticitaVuoto)
+          ] : []),
+          ...(includesReportSection(data, 'word-6') ? [
           // CAPITOLO 6
           pHeading1('6. Identificazione dei pericoli e valutazione del rischio'),
           pHeading2('6.1 Inquadramento del pericolo'),
@@ -674,8 +671,9 @@ export async function generateVracuWordDoc(
           ...pBullets(m.cap6.criticitaPriorita),
           pHeading2('6.7 Rischio residuo e ruolo professionale'),
           ...pBullets(m.cap6.rischioResiduo),
-          createCalloutBox('Supporto tecnico e responsabilità professionale:', m.cap6.supportoTecnicoNote),
-
+          createCalloutBox('Supporto tecnico e responsabilità professionale:', m.cap6.supportoTecnicoNote)
+          ] : []),
+          ...(includesReportSection(data, 'word-7') ? [
           // CAPITOLO 7
           pHeading1(WORD_SAMPLING_CHAPTER_TITLE),
           pHeading2('7.1 Finalità'),
@@ -703,8 +701,9 @@ export async function generateVracuWordDoc(
           ...pBullets(m.cap7.interpretazioneEsito),
           ...(m.cap7.assenzaDatiAnalitici
             ? [createCalloutBox('Assenza di dati analitici:', m.cap7.assenzaDatiAnaliticiNote)]
-            : []),
-
+            : [])
+          ] : []),
+          ...(includesReportSection(data, 'word-8') ? [
           // CAPITOLO 8
           pHeading1('8. Misure di prevenzione e controllo'),
           pBody(m.cap8.intro),
@@ -713,8 +712,9 @@ export async function generateVracuWordDoc(
             pBody(mis.intro, { italic: true, spaceAfter: 40 }),
             ...pBullets(mis.description),
             ...pBullets(mis.applicabileText, { italic: true })
-          ]),
-
+          ])
+          ] : []),
+          ...(includesReportSection(data, 'word-9') ? [
           // CAPITOLO 9
           pHeading1('9. Piano di gestione e programma degli interventi'),
           pHeading2('9.1 Misure correttive e preventive'),
@@ -734,8 +734,9 @@ export async function generateVracuWordDoc(
           pHeading2('9.7 Responsabilità'),
           ...pBullets(m.cap9.responsabilita),
           pHeading2('9.8 Registrazioni e conservazione'),
-          ...pBullets(m.cap9.registrazioniConservazione),
-
+          ...pBullets(m.cap9.registrazioniConservazione)
+          ] : []),
+          ...(includesReportSection(data, 'word-10') ? [
           // CAPITOLO 10
           pHeading1('10. Conclusioni'),
           pHeading2('10.1 Sintesi delle evidenze'),
@@ -747,8 +748,9 @@ export async function generateVracuWordDoc(
           pHeading2('10.5 Aggiornamento della valutazione'),
           ...pBullets(m.cap10.aggiornamentoValutazione),
           pHeading2('Approvazione e sottoscrizioni'),
-          signatureTable,
-
+          signatureTable
+          ] : []),
+          ...(includesReportSection(data, 'word-11') ? [
           // CAPITOLO 11
           pHeading1('11. Allegati'),
           pBody(m.cap11.intro),
@@ -757,15 +759,17 @@ export async function generateVracuWordDoc(
             m.cap11.allegati.map((a) => [a.lettera, a.allegato, a.riferimentoData, a.stato]),
             [14, 34, 28, 24]
           ),
-          pHeading2('Tracciabilità dei controlli automatici'),
-          pBody(`Regole ${CROSS_CHECK_RULESET}. ${issue
-            ? `Revisione ${issue.number}, emessa il ${issue.issuedAt} da ${issue.technician}.`
-            : 'Documento di lavoro.'}`),
-          ...checks.map(check => pBody(
-            `${check.code} (${check.status}) · ${check.sectionsInvolved}. ${check.message} ${CROSS_CHECK_SOURCES[check.code]?.rule ?? ''} ${CROSS_CHECK_SOURCES[check.code]?.source ?? ''}`
-          )),
           pHeading2('Riferimenti consultati'),
           ...splitReportBulletLines(m.cap11.riferimentiConsultati).map((line) => pBullet(line))
+          ] : []),
+          ...(congruence ? [
+            pHeading1(congruence.title),
+            createStyledTable(congruence.headers, congruence.rows, [19, 18, 8, 14, 25, 16]),
+            pHeading2('Tracciabilità dei controlli automatici'),
+            pBody(`Regole ${congruence.ruleset}.`),
+            ...congruence.checks.map(text => pBody(text))
+          ] : [])
+
         ]
       }
     ]

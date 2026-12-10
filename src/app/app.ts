@@ -1,3 +1,4 @@
+import { ReportSectionsPanel } from './vracu/components/report-sections-panel';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
@@ -95,6 +96,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     PhotoViewerModal,
     UniversalPcModal,
     ReportPreviewModal,
+    ReportSectionsPanel,
     WordPreviewModal,
     ResetConfirmModal,
     SettingsModal,

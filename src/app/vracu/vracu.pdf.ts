@@ -1,3 +1,4 @@
+import { buildCongruenceReportSection, includesReportSection, type ReportSectionId } from './vracu-report-sections';
 import { jsPDF } from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
 import { VracuChecklistData } from './vracu.types';
@@ -22,6 +23,8 @@ import { isDocumentedLeadSample, isDocumentedLegionellaSample } from './vracu-re
 import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
 import { REPORT_DEFAULT_TEXTS, resolveReportText } from './vracu.report-text';
 
+type PdfTableCell = string | { content: string; colSpan?: number; rowSpan?: number; styles?: Record<string, unknown> };
+
 export async function generateVracuPdf(
   data: VracuChecklistData, thresholds = DEFAULT_ALERT_THRESHOLDS, issue?: SurveyIssueMetadata, reconstructed = false
 ): Promise<jsPDF> {
@@ -41,6 +44,7 @@ export async function generateVracuPdf(
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
   const na = data.naMotivi || {};
+  const included = (id: ReportSectionId) => includesReportSection(data, id);
 
   const brand950: [number, number, number] = [5, 30, 48];
   const headerBgColor: [number, number, number] = [8, 47, 73];
@@ -122,8 +126,13 @@ export async function generateVracuPdf(
   doc.setTextColor(...brand950);
   doc.setFont(pdfFont, 'bold');
   doc.text(`${pdfStatus} · ${revisionLabel}`, margin, currentY + 1);
-  currentY += 7;
+  currentY += 6;
+  doc.setFontSize(8);
+  const facilityLines = doc.splitTextToSize(data.general.denominazione || 'Struttura non indicata', contentWidth);
+  doc.text(facilityLines, margin, currentY);
+  currentY += facilityLines.length * 3.5 + 3.5;
 
+  if (included('risk-summary')) {
   // --- SYNOPTIC RISK BADGE STRIP ---
   doc.setFillColor(...calloutBgColor);
   doc.setDrawColor(...calloutBorderColor);
@@ -146,7 +155,9 @@ export async function generateVracuPdf(
   doc.text(riskBadges.join('   |   '), margin + 3, currentY + 10.5);
 
   currentY += 18;
+  }
 
+  if (included('general')) {
   // --- SEZIONE 1: DATI GENERALI ---
   autoTable(doc, {
     startY: currentY,
@@ -234,7 +245,9 @@ export async function generateVracuPdf(
     doc.text(sez1Lines, margin, currentY);
     currentY += sez1Lines.length * 3.3 + 2;
   }
+  }
 
+  if (included('structure')) {
   // --- SEZIONE 2: IDENTIFICAZIONE DELLA STRUTTURA ---
   const tipologiaLabelMap: Record<string, string> = {
     collettivo: 'Ad uso collettivo',
@@ -345,7 +358,9 @@ export async function generateVracuPdf(
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  }
 
+  if (included('plants')) {
   // --- SEZIONE 3: DATI IDENTIFICATIVI IMPIANTI ---
   const materialsAfList = Object.entries(data.coldWater.materialeCondutture)
     .filter(([k, v]) => v && k !== 'altroSpecificare')
@@ -449,7 +464,10 @@ export async function generateVracuPdf(
     headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 8 },
     margin: { left: margin, right: margin }
   });
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  }
 
+  if (included('factors')) {
   // --- NEW PAGE FOR SEZIONE 5: FATTORI DI RISCHIO FR ---
   doc.addPage();
   currentY = 16;
@@ -466,7 +484,6 @@ export async function generateVracuPdf(
 
   currentY += 8;
 
-  type PdfTableCell = string | { content: string; colSpan?: number; rowSpan?: number; styles?: Record<string, unknown> };
 
   // Build FR table data
   const frTableRows: PdfTableCell[][] = [];
@@ -521,7 +538,9 @@ export async function generateVracuPdf(
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  }
 
+  if (included('risk-summary')) {
   // Check if we need a page break for Sezione 6
   if (currentY > pageHeight - 65) {
     doc.addPage();
@@ -600,7 +619,13 @@ export async function generateVracuPdf(
   const sez6NotaLines = doc.splitTextToSize(sez6Nota, contentWidth);
   doc.text(sez6NotaLines, margin, currentY);
   currentY += Math.max(0, (sez6NotaLines.length - 1) * 3.2);
+  }
 
+  if (included('psa')) {
+  if (currentY > pageHeight - 60) {
+    doc.addPage();
+    currentY = 16;
+  }
   // --- VALUTAZIONE DEL RISCHIO RAPPORTI ISTISAN 22/32 · D.LGS. 18/2023 ---
   const istisan = calculateIstisanRisk(data, thresholds);
 
@@ -686,7 +711,10 @@ export async function generateVracuPdf(
     headStyles: { font: pdfFont, fillColor: accentHeaderBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  }
 
+  if (included('inspections')) {
   // --- NEW PAGE FOR SEZIONE 7: RILIEVI DI SOPRALLUOGO ---
   doc.addPage();
   currentY = 16;
@@ -757,7 +785,11 @@ export async function generateVracuPdf(
     headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7.2 },
     margin: { left: margin, right: margin }
   });
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  }
 
+  if ((['temperatures', 'recirculation', 'field-measurements', 'sampling', 'tmv'] as const).some(included) ||
+      (included('lead') && (data.leadRows ?? []).some(isDocumentedLeadSample))) {
   // --- NEW PAGE FOR SEZIONE 8: MISURE DI CAMPO ---
   doc.addPage();
   currentY = 16;
@@ -768,7 +800,9 @@ export async function generateVracuPdf(
   doc.text('SEZIONE 8 · MISURE DI CAMPO (Alimentano il § 8.1 e il cap. 6 del VRACU)', margin, currentY);
 
   currentY += 6;
+  }
 
+  if (included('temperatures')) {
   // 8.1 Temperature
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
@@ -800,7 +834,9 @@ export async function generateVracuPdf(
   });
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  }
 
+  if (included('recirculation')) {
   // 8.6 Rete di ricircolo ACS
   if (currentY > pageHeight - 50) {
     doc.addPage();
@@ -856,7 +892,9 @@ export async function generateVracuPdf(
 
     currentY += 5;
   }
+  }
 
+  if (included('field-measurements')) {
   // 8.7 Altre misure di campo
   if (currentY > pageHeight - 55) {
     doc.addPage();
@@ -897,8 +935,17 @@ export async function generateVracuPdf(
   }
 
   currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  }
 
-  // 8.8 Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)
+  const formatOutcomeLabel = (outcome: string): string => {
+    if (outcome === 'conforme') return 'CONFORME';
+    if (outcome === 'superamento') return 'SUPERAMENTO';
+    if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
+    return 'IN ATTESA';
+  };
+
+  if (included('sampling')) {
+  // 8.8 Punti di prelievo per la ricerca di Legionella spp.
   if (currentY > pageHeight - 55) {
     doc.addPage();
     currentY = 16;
@@ -907,7 +954,7 @@ export async function generateVracuPdf(
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...headerBgColor);
-  doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp. e Piombo (Pb)', margin, currentY);
+  doc.text('8.8 · Punti di prelievo per la ricerca di Legionella spp.', margin, currentY);
 
   const samplingPlan = calculateSamplingPointsPlan(data, thresholds);
   currentY += 4;
@@ -929,13 +976,6 @@ export async function generateVracuPdf(
     undefined,
     data.structure?.legionellaMetodoLoDUfcL ?? null
   );
-  const formatOutcomeLabel = (outcome: string): string => {
-    if (outcome === 'conforme') return 'CONFORME';
-    if (outcome === 'superamento') return 'SUPERAMENTO';
-    if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
-    return 'IN ATTESA';
-  };
-
   const legRows = data.legionellaRows
     .filter(isDocumentedLegionellaSample)
     .map((r) => {
@@ -1001,7 +1041,9 @@ export async function generateVracuPdf(
     doc.text(evLines, margin, currentY);
     currentY += evLines.length * 3.1 + 2;
   }
+  }
 
+  if (included('lead')) {
   // 8.8.B Campionamento Piombo (Pb) a primo getto (verifica temporale D.Lgs. 18/2023 - D.Lgs. 102/2025)
   const populatedLeadRows = (data.leadRows || []).filter(isDocumentedLeadSample);
   if (populatedLeadRows.length > 0) {
@@ -1055,7 +1097,9 @@ export async function generateVracuPdf(
       currentY += pbWarnLines.length * 3.0 + 2;
     }
   }
+  }
 
+  if (included('sampling') || included('lead')) {
   const sez88Nota = resolveReportText(data.reportTextOverrides, 'report', 'sez88.notaCampionamento', '').trim();
   if (sez88Nota) {
     if (currentY > pageHeight - 30) {
@@ -1069,7 +1113,9 @@ export async function generateVracuPdf(
     doc.text(sez88Lines, margin, currentY);
     currentY += sez88Lines.length * 3.2 + 2;
   }
+  }
 
+  if (included('tmv')) {
   // 8-ter Check-list TMV e Miscelatori
   const tmvEval = evaluateTmvMaintenance(data, thresholds);
   currentY += 3;
@@ -1110,7 +1156,10 @@ export async function generateVracuPdf(
       margin: { left: margin, right: margin }
     });
   }
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  }
 
+  if (included('components')) {
   // --- NEW PAGE FOR SEZIONE 9: SINTESI STATO CORRETTO E STATO DI FATTO ---
   doc.addPage();
   currentY = 16;
@@ -1162,7 +1211,10 @@ export async function generateVracuPdf(
     headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 7 },
     margin: { left: margin, right: margin }
   });
+  currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  }
 
+  if (included('actions')) {
   // --- NEW PAGE FOR AZIONI CORRETTIVE SELEZIONATE, SEZIONE 10 & 11 ---
   doc.addPage();
   currentY = 16;
@@ -1219,6 +1271,13 @@ export async function generateVracuPdf(
     const azLines = doc.splitTextToSize(`Nota integrativa piano d'intervento: ${azioniNota}`, contentWidth);
     doc.text(azLines, margin, currentY);
     currentY += azLines.length * 3.2 + 2;
+  }
+  }
+
+  if (included('closure')) {
+  if (currentY > pageHeight - 60) {
+    doc.addPage();
+    currentY = 16;
   }
   currentY += 2;
 
@@ -1311,52 +1370,40 @@ export async function generateVracuPdf(
   }
 
   currentY += boxHeight + 6;
+  }
 
-  // --- SEZIONE 11: MATRICE DI CONGRUENZA ---
-  doc.setFont(pdfFont, 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(...brand950);
-  doc.text('SEZIONE 11 · MATRICE DI CONGRUENZA (Verifica prima di lasciare il sito)', margin, currentY);
-
-  currentY += 2;
-
-  const matrixRows = VRACU_SCHEMA.section11.map((row) => {
-    const anyFrNo = row.frCodes.some((code) => data.frAnswers[code]?.risposta === 'NO');
-    const anySez7No = row.sez7Codes.some((cod) => data.sez7Answers[cod]?.risposta === 'NO');
-    const matchingSez9 = VRACU_SCHEMA.section9.find((c) => row.frCodes.some((fc) => c.frCodes.includes(fc)));
-    const sez9State = matchingSez9 ? data.sez9Components[matchingSez9.id] : null;
-    const anySez7Answered = row.sez7Codes.some((cod) => !isUnverifiedState(data.sez7Answers[cod]?.risposta));
-    const anyFrAnswered = row.frCodes.some((code) => !isUnverifiedState(data.frAnswers[code]?.risposta));
-
-    let statoLabel = 'CONGRUENTE';
-    if ((anyFrNo && (!sez9State?.statoDiFatto || sez9State.statoDiFatto.trim().length < 5)) || (anyFrNo && !anySez7No && row.sez7Codes.length > 0)) {
-      statoLabel = 'DISCORDANZA';
-    } else if (!anySez7Answered && !anyFrAnswered) {
-      statoLabel = 'DA VERIFICARE';
+  const congruence = buildCongruenceReportSection(data, thresholds);
+  if (congruence) {
+    if (currentY > pageHeight - 36) {
+      doc.addPage();
+      currentY = 16;
     }
-
-    return [
-      row.componente,
-      row.voceRilievoSez7,
-      row.misuraSez8,
-      row.fattoriFr,
-      row.rigaPianoAutocontrollo,
-      statoLabel
-    ];
-  });
-
-  autoTable(doc, {
-    startY: currentY,
-    head: [['Componente § 8.1', 'Voce Rilievo', 'Misura', 'Fattori FR', 'Piano Autocontrollo', 'Stato']],
-    body: matrixRows,
-    theme: 'grid',
-    styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
-    headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
-    margin: { left: margin, right: margin }
-  });
+    doc.setFont(pdfFont, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...brand950);
+    doc.text(congruence.title, margin, currentY);
+    autoTable(doc, {
+      startY: currentY + 3,
+      head: [congruence.headers],
+      body: congruence.rows,
+      theme: 'grid',
+      styles: { font: pdfFont, fontSize: 6.2, cellPadding: 1.2, textColor: [30, 41, 59] },
+      headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
+      margin: { left: margin, right: margin }
+    });
+    autoTable(doc, {
+      startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4,
+      head: [[`Tracciabilità dei controlli automatici · ${congruence.ruleset}`]],
+      body: congruence.checks.map(text => [text]),
+      theme: 'grid',
+      styles: { font: pdfFont, fontSize: 6.8, cellPadding: 1.5 },
+      headStyles: { font: pdfFont, fillColor: headerBgColor, textColor: 255, fontStyle: 'bold' },
+      margin: { left: margin, right: margin }
+    });
+  }
 
   // --- PHOTOGRAPHIC DOCUMENTATION ANNEX IN PDF ---
-  if (data.photos && data.photos.length > 0) {
+  if (included('photos') && data.photos && data.photos.length > 0) {
     doc.addPage();
     let photoY = 16;
     doc.setFillColor(...headerBgColor);
