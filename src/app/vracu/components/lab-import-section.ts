@@ -12,7 +12,7 @@ import { VracuService } from '../vracu.service';
       <code class="block overflow-x-auto">codice_punto;id_campione;rapporto;risultato;unita;lod;loq</code>
       <p>Colonna facoltativa: <code>data_rapporto</code> (AAAA-MM-GG, data effettiva del referto).</p>
       <label class="mt-3 block">File CSV
-        <input type="file" accept=".csv,text/csv" class="ml-2" (change)="readFile($event)">
+        <input type="file" accept=".csv,text/csv" class="block mt-1 max-w-full" (change)="readFile($event)">
       </label>
       @if (message()) {
         <p role="status" class="mt-2 font-semibold">{{ message() }}</p>

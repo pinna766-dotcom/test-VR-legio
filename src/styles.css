@@ -8,6 +8,24 @@
   font-display: block;
 }
 
+/* The local font declaration alone does not style Angular Material ligatures. */
+.material-icons.mat-ligature-font {
+  font-family: 'Material Icons';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+}
+
+@media screen {
+  html {
+    scroll-padding-top: calc(var(--vracu-header-height, 0px) + 0.75rem);
+  }
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('/assets/fonts/Inter-Regular.ttf') format('truetype');
