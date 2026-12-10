@@ -435,3 +435,56 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
   expect(await readFile(await (await archived).path())).toEqual(bytes);
 });
+
+test('HTML offline: il metodo di valutazione si può escludere mentre si compila', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  await page.getByTitle('Apri anteprima relazione Word (.docx) ed esportazione').click();
+  const word = page.locator('app-word-preview-modal');
+  const chapter = word.locator('#doc-cap-6');
+  const index = word.locator('#doc-indice');
+  const choice = chapter.getByRole('checkbox', { name: 'Includi Metodo e risultato della valutazione nella relazione Word' });
+  await expect(choice).toBeChecked();
+  await word.getByRole('button', { name: 'Modifica tutto' }).click();
+  const editor = chapter.getByRole('textbox', { name: 'Modifica Metodo e risultato della valutazione', exact: true });
+  const retained = 'Testo di prova del metodo, salvato anche se escluso.';
+  await editor.fill(retained);
+  await choice.uncheck();
+  await expect(editor).toHaveValue(retained);
+  await expect(index.getByText('6.5 Criticità e priorità', { exact: true })).toBeVisible();
+  await expect(index.getByText(/Metodo e risultato della valutazione/)).toHaveCount(0);
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(chapter.getByText(retained, { exact: true })).toBeHidden();
+  await expect(chapter.getByRole('heading', { name: /Metodo e risultato della valutazione/ })).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+
+  const xmlAfterDownload = async () => {
+    const pending = page.waitForEvent('download');
+    await word.getByRole('button', { name: 'Scarica Word (.docx)' }).click();
+    return strFromU8(unzipSync(await readFile(await (await pending).path()))['word/document.xml']);
+  };
+  const withoutMethod = await xmlAfterDownload();
+  expect(withoutMethod).not.toContain('Metodo e risultato della valutazione');
+  expect(withoutMethod).not.toContain(retained);
+
+  await word.locator('header').getByRole('button', { name: 'Fine modifica' }).click();
+  await expect(choice).not.toBeChecked();
+  await expect(chapter.getByText(retained, { exact: true })).toHaveCount(0);
+  await word.getByRole('button', { name: 'Sezioni del report' }).click();
+  const panel = page.getByRole('dialog', { name: 'Sezioni del report' });
+  await panel.getByLabel('Sottosezioni: 6. Identificazione dei pericoli e valutazione del rischio').click();
+  await expect(panel.getByRole('checkbox', { name: 'Metodo e risultato della valutazione', exact: true })).not.toBeChecked();
+  await panel.getByRole('button', { name: 'Fatto' }).click();
+
+  await choice.check();
+  await expect(index.getByText('6.5 Metodo e risultato della valutazione', { exact: true })).toBeVisible();
+  await expect(chapter.getByText(retained, { exact: true })).toBeVisible();
+  const withMethod = await xmlAfterDownload();
+  expect(withMethod).toContain('6.5 Metodo e risultato della valutazione');
+  expect(withMethod).toContain(retained);
+});
