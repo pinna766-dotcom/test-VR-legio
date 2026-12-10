@@ -1452,7 +1452,10 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
 
   // Chapter 9 — selected actions and confirmed prescriptions (+ Sez. 10 N.A. commitments)
   const misureCorrettive: WordCorrectiveActionRow[] = [];
+  const actionsInPlan = includesReportSection(data, 'word-9') && includesReportSection(data, 'word-sub-9.1');
+  const confirmedIds = new Set<string>();
   for (const act of reportCorrectiveActions(data)) {
+    if (act.findingRefs?.length) confirmedIds.add(act.id);
     const desc = act.description?.trim();
     const title = act.title?.trim();
     const azioneMotivazione =
@@ -1664,8 +1667,10 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       criticitaInterventiPrioritari:
         misureCorrettive.length > 0
           ? [
-              `Interventi prioritari selezionati al Capitolo 9: ${misureCorrettive.length}.`,
-              ...misureCorrettive.map((m) => `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza}).`)
+              `Interventi prioritari individuati: ${misureCorrettive.length}.`,
+              ...misureCorrettive.map((m) => actionsInPlan && confirmedIds.has(m.id)
+                ? `[${m.id}] Prescrizione confermata: vedi Misure correttive e preventive.`
+                : `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza}).`)
             ].join('\n')
           : 'Nessuna azione correttiva selezionata nel piano d\'intervento; mantenere le misure ordinarie di autocontrollo e monitoraggio programmato.',
       aggiornamentoValutazione: [
