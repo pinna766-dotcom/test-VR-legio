@@ -23,6 +23,7 @@ import {
   PriorityClassificationSummary,
   PriorityStructureSubtype,
   RecommendedSamplingPoint,
+  ReviewTarget,
   RiskEvaluation,
   SamplingCalculationLine,
   SamplingCalculatorConfig,
@@ -2053,6 +2054,13 @@ function parseMeasuredTemperature(raw: string | undefined): number | null {
   return Number.isFinite(val) ? val : null;
 }
 
+function reviewTarget(sectionId: string, targetId: string, label: string): ReviewTarget {
+  return { sectionId, targetId, label };
+}
+
+const reviewFr = (code: string) => reviewTarget('sec-5', `fr-${code}`, code);
+const reviewSez7 = (code: string) => reviewTarget('sec-7', `sez7-${code}`, `Rilievo ${code}`);
+
 /**
  * Motore automatico di coerenza incrociata pre-consegna (Sezione 11 — Matrice di Congruenza & Diagnostica).
  * Verifica in modo deterministico e trasparente le contraddizioni tra:
@@ -2095,7 +2103,8 @@ export function evaluateCrossConsistencyChecks(
         sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
         matrixComponents: ['Gestione e documentazione'],
         sectionId: 'sec-1',
-        targetId: 'sec-1-gidi'
+        targetId: 'sec-1-gidi',
+        reviewTargets: [reviewTarget('sec-1', 'cross-gidi-nome', 'Denominazione referente GIDI'), reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')]
       });
     } else {
       checks.push({
@@ -2126,7 +2135,8 @@ export function evaluateCrossConsistencyChecks(
         sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
         matrixComponents: ['Gestione e documentazione'],
         sectionId: 'sec-1',
-        targetId: 'sec-1-gidi'
+        targetId: 'sec-1-gidi',
+        reviewTargets: [reviewTarget('sec-1', 'cross-gidi-nome', 'Denominazione referente GIDI'), reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')]
       });
     } else {
       checks.push({
@@ -2162,6 +2172,9 @@ export function evaluateCrossConsistencyChecks(
   // Raccolta misure strumentali reali di temperatura (Sez. 8.1 erogazione ACS/AFS, Sez. 8.6 ritorno ricircolo, Sez. 8.7 fondo accumulo)
   const acsLow81: string[] = [];
   const afsHigh81: string[] = [];
+  const acsTargets81: ReviewTarget[] = [];
+  const afsTargets81: ReviewTarget[] = [];
+  const acsTargets86: ReviewTarget[] = [];
   let hasAnyAcs81 = false;
   let hasAnyAfs81 = false;
 
@@ -2172,6 +2185,7 @@ export function evaluateCrossConsistencyChecks(
       hasAnyAcs81 = true;
       if (valAcs < 50) {
         acsLow81.push(`${label}: ${valAcs.toFixed(1).replace(/\.0$/, '')} °C`);
+        acsTargets81.push(reviewTarget('sec-8', `cross-temp-acs-${row.id}`, `8.1 · ACS · ${label}`));
       }
     }
     const valAfs = parseMeasuredTemperature(row.tempAfs);
@@ -2179,6 +2193,7 @@ export function evaluateCrossConsistencyChecks(
       hasAnyAfs81 = true;
       if (valAfs > 20) {
         afsHigh81.push(`${label}: ${valAfs.toFixed(1).replace(/\.0$/, '')} °C`);
+        afsTargets81.push(reviewTarget('sec-8', `cross-temp-afs-${row.id}`, `8.1 · AFS · ${label}`));
       }
     }
   }
@@ -2193,6 +2208,7 @@ export function evaluateCrossConsistencyChecks(
         hasAnyAcs86 = true;
         if (valRit < 50) {
           acsLow86.push(`${label} (ritorno): ${valRit.toFixed(1).replace(/\.0$/, '')} °C`);
+          acsTargets86.push(reviewTarget('sec-8', `cross-ritorno-${row.id}`, `8.6 · Ritorno · ${label}`));
         }
       }
     }
@@ -2219,7 +2235,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)',
       matrixComponents: ['Temperature', 'Rami morti e linee a limitato utilizzo', 'Rete di ricircolo ACS'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AC.3'
+      targetId: 'fr-FR.AC.3',
+      reviewTargets: [reviewFr('FR.AC.3'), ...acsTargets81, ...acsTargets86]
     });
   } else if (hasAnyAcsTemp && !isUnverifiedState(frAc3)) {
     checks.push({
@@ -2268,7 +2285,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
       matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AC.6'
+      targetId: 'fr-FR.AC.6',
+      reviewTargets: [reviewFr('FR.AC.6'), ...acsTargets81, ...acsTargets86]
     });
   } else if (hasAnyAcsTemp && !isUnverifiedState(frAc6)) {
     checks.push({
@@ -2324,7 +2342,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)',
       matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
       sectionId: 'sec-7',
-      targetId: b6Mismatch ? 'sez7-B6' : 'sez7-B8'
+      targetId: b6Mismatch ? 'sez7-B6' : 'sez7-B8',
+      reviewTargets: [
+        ...(b6Mismatch ? [reviewSez7('B6'), ...acsTargets81] : []),
+        ...(b8Mismatch ? [reviewSez7('B8'), ...acsTargets86] : [])
+      ]
     });
   } else if (hasAnyAcsTemp && (!isUnverifiedState(b6Ans) || !isUnverifiedState(b8Ans))) {
     checks.push({
@@ -2370,7 +2392,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)',
       matrixComponents: ['Temperature'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AF.5'
+      targetId: 'fr-FR.AF.5',
+      reviewTargets: [reviewFr('FR.AF.5'), ...afsTargets81]
     });
   } else if (hasAnyAfs81 && !isUnverifiedState(frAf5)) {
     checks.push({
@@ -2407,14 +2430,14 @@ export function evaluateCrossConsistencyChecks(
 
   // 6. Temperatura fondo accumulo ACS < 60 °C (Sez. 8.7) vs FR.AC.7 = "SI" / B5 = "SI"
   const accumuloRows = !data.altreMisureNonPresente
-    ? (data.altreMisureRows || []).filter((r) => {
-        const g = (r.grandezza || '').toLowerCase();
+    ? (data.altreMisureRows || []).map((row, index) => ({ row, index })).filter(({ row }) => {
+        const g = (row.grandezza || '').toLowerCase();
         return g.includes('fondo dell') && g.includes('accumulo');
       })
     : [];
-  const accumuloMeasurements = accumuloRows.flatMap((row) => {
+  const accumuloMeasurements = accumuloRows.flatMap(({ row, index }) => {
     const value = parseMeasuredTemperature(row.valoreRilevato);
-    return value === null ? [] : [{ value, point: row.puntoNote || 'Punto senza nome' }];
+    return value === null ? [] : [{ value, point: row.puntoNote || 'Punto senza nome', id: index }];
   });
   const accumuloLow = accumuloMeasurements.filter(({ value }) => value < 60);
   const formatAccumulo = ({ point, value }: { point: string; value: number }) => `${point}: ${value} °C`;
@@ -2436,7 +2459,12 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
       matrixComponents: ['Accumuli ACS', 'Temperature'],
       sectionId: frAc7 === 'SI' ? 'sec-5' : 'sec-7',
-      targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5'
+      targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5',
+      reviewTargets: [
+        ...(frAc7 === 'SI' ? [reviewFr('FR.AC.7')] : []),
+        ...(b5Ans === 'SI' ? [reviewSez7('B5')] : []),
+        ...accumuloLow.map(row => reviewTarget('sec-8', `cross-accumulo-${row.id}`, `8.7 · ${row.point} · ${row.value} °C`))
+      ]
     });
   } else if (accumuloMeasurements.length > 0 && accumuloMeasurements.length === accumuloRows.length && (!isUnverifiedState(frAc7) || !isUnverifiedState(b5Ans))) {
     checks.push({
@@ -2506,7 +2534,18 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)',
       matrixComponents: ['Rami morti e linee a limitato utilizzo', 'Flussaggi'],
       sectionId: 'sec-5',
-      targetId: deadLegConflicts[0].targetId
+      targetId: deadLegConflicts[0].targetId,
+      reviewTargets: [
+        ...deadLegConflicts.map(({ code }) => reviewFr(code)),
+        ...populatedDeadRows.filter(row => {
+          const code = row.linea === 'ACS'
+            ? (row.condizione === 'ramo_morto' ? 'FR.AC.3' : 'FR.AC.4')
+            : (row.condizione === 'ramo_morto' ? 'FR.AF.2' : 'FR.AF.3');
+          return (row.linea === 'ACS' || row.linea === 'AFS') &&
+            (row.condizione === 'ramo_morto' || row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale') &&
+            deadLegConflicts.some(conflict => conflict.code === code);
+        }).map(row => reviewTarget('sec-8', `cross-ramo-${row.id}`, `8.5 · ${row.ubicazione || row.linea}`))
+      ]
     });
   } else if (populatedDeadRows.length > 0) {
     checks.push({
@@ -2539,7 +2578,7 @@ export function evaluateCrossConsistencyChecks(
   }
 
   // 8. Coerenza presenza impianti Sez. 3 (Torri evaporative / Impianti aeraulici UTA) vs Sez. 5 FR
-  const plantPresenceConflicts: { detail: string; targetId: string; comp: string }[] = [];
+  const plantPresenceConflicts: { detail: string; targetId: string; comp: string; reviewTargets: ReviewTarget[] }[] = [];
   if (data.coolingTowers?.presente === 'NO' || data.coolingTowers?.presente === 'NA') {
     const activeTc = ['FR.TC.1', 'FR.TC.2', 'FR.TC.3'].filter((c) => {
       const r = data.frAnswers?.[c]?.risposta;
@@ -2549,7 +2588,8 @@ export function evaluateCrossConsistencyChecks(
       plantPresenceConflicts.push({
         detail: `Torri evaporative dichiarate "${data.coolingTowers.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeTc.join(', ')} risultano compilati come SÌ/NO`,
         targetId: `fr-${activeTc[0]}`,
-        comp: 'Torri evaporative'
+        comp: 'Torri evaporative',
+        reviewTargets: [reviewTarget('sec-3', 'field-ct-presente', 'Presenza torri evaporative'), ...activeTc.map(reviewFr)]
       });
     }
   }
@@ -2562,7 +2602,8 @@ export function evaluateCrossConsistencyChecks(
       plantPresenceConflicts.push({
         detail: `Impianti aeraulici (UTA) dichiarati "${data.aeraulic.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeIa.join(', ')} risultano compilati come SÌ/NO`,
         targetId: `fr-${activeIa[0]}`,
-        comp: 'UTA e umidificazione'
+        comp: 'UTA e umidificazione',
+        reviewTargets: [reviewTarget('sec-3', 'field-uta-presente', 'Presenza UTA'), ...activeIa.map(reviewFr)]
       });
     }
   }
@@ -2580,7 +2621,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)',
       matrixComponents: Array.from(new Set(plantPresenceConflicts.map((p) => p.comp))),
       sectionId: 'sec-5',
-      targetId: plantPresenceConflicts[0].targetId
+      targetId: plantPresenceConflicts[0].targetId,
+      reviewTargets: plantPresenceConflicts.flatMap(conflict => conflict.reviewTargets)
     });
   } else if (
     !isUnverifiedState(data.coolingTowers?.presente) ||
@@ -2636,7 +2678,15 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
-      targetId: 'field-structure-tabella'
+      targetId: 'field-structure-tabella',
+      reviewTargets: [
+        reviewTarget('sec-2', 'field-structure-tabella', 'Tabella analitica LG 2015'),
+        ...(normClass === 'CLASSE_A' ? [reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')] : []),
+        ...(data.structure?.tipologia === 'nosocomiale'
+          ? [reviewTarget('sec-2', 'field-structure-tipologia', 'Tipologia di struttura')] : []),
+        ...(data.structure?.repartiCriticiPartoAcqua === 'SI'
+          ? [reviewTarget('sec-2', 'field-structure-reparti', 'Reparti critici / parto in acqua')] : [])
+      ]
     });
   } else if (selectedTable && (isHealthcareContext || normClass)) {
     checks.push({
@@ -2678,14 +2728,15 @@ export function evaluateCrossConsistencyChecks(
     t,
     data.structure?.legionellaMetodoLoDUfcL
   );
-  const superamentiCount = populatedLegRows.filter((r) => {
+  const superamentiRows = populatedLegRows.filter((r) => {
     const lim = r.limiteRiferimento || defaultLegLimit;
     return (
       evaluateSampleConformity(r.valoreRilevato || '', lim, false, t, {
         lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
       }) === 'superamento'
     );
-  }).length;
+  });
+  const superamentiCount = superamentiRows.length;
   const selectedActionsCount = (data.selectedCorrectiveActions || []).length;
 
   if (populatedLegRows.length > 0 && data.structure?.campionamentiEffettuati === 'NO') {
@@ -2701,7 +2752,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 2 (Campionamenti) ↔ Sez. 8.8 (Prelievi Legionella)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
-      targetId: 'field-structure-campionamenti'
+      targetId: 'field-structure-campionamenti',
+      reviewTargets: [
+        reviewTarget('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati'),
+        ...populatedLegRows.map(row => reviewTarget('sec-8', `cross-punto-${row.id}`, `8.8 · ${row.puntoPrelievo || 'Punto da identificare'}`))
+      ]
     });
   } else if (superamentiCount > 0 && selectedActionsCount === 0) {
     checks.push({
@@ -2716,7 +2771,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.8 (Analisi Legionella) ↔ Sez. AC (Piano d’Intervento)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-azioni',
-      targetId: 'sec-azioni'
+      targetId: 'sec-azioni',
+      reviewTargets: [
+        reviewTarget('sec-azioni', 'cross-scelta-azioni', 'Scelta delle azioni correttive'),
+        ...superamentiRows.map(row => reviewTarget('sec-8', `cross-risultato-${row.id}`, `8.8 · Referto · ${row.puntoPrelievo || 'Punto da identificare'}`))
+      ]
     });
   } else if (populatedLegRows.length > 0) {
     checks.push({
@@ -2779,17 +2838,22 @@ export function evaluateSection11MatrixRow(
   const matchingChecks = report.checks.filter((c) => c.matrixComponents.includes(row.componente));
   const rowBlockers = matchingChecks.filter((c) => c.status === 'BLOCCO');
   const rowInconsistencies = matchingChecks.filter((c) => c.status === 'INCOERENZA');
+  const crossTargets = [...rowBlockers, ...rowInconsistencies].flatMap(check => check.reviewTargets ?? []);
+  const withCrossTargets = (targets: ReviewTarget[] = []) =>
+    Array.from(new Map([...targets, ...crossTargets].map(target => [target.targetId, target])).values());
 
   if (rowBlockers.length > 0) {
     return {
       status: 'BLOCCO',
       message: rowBlockers[0].message,
       details: rowBlockers.map((c) => `${c.code}: ${c.title}`),
-      primaryIssue: rowBlockers[0]
+      primaryIssue: rowBlockers[0],
+      reviewTargets: withCrossTargets()
     };
   }
 
-  const anyFrNo = row.frCodes.some((code) => data.frAnswers?.[code]?.risposta === 'NO');
+  const frNo = row.frCodes.filter((code) => data.frAnswers?.[code]?.risposta === 'NO');
+  const anyFrNo = frNo.length > 0;
   const anySez7No = row.sez7Codes.some((cod) => data.sez7Answers?.[cod]?.risposta === 'NO');
 
   const matchingSez9 = VRACU_SCHEMA.section9.find((c) =>
@@ -2801,7 +2865,11 @@ export function evaluateSection11MatrixRow(
     return {
       status: 'DISCORDANZA',
       message: 'Fattore FR critico a «NO» senza dettagliata descrizione nello Stato di Fatto in Sez. 9.',
-      details: ['Stato di fatto incompleto in Sezione 9 rispetto a FR = «NO».']
+      details: ['Stato di fatto incompleto in Sezione 9 rispetto a FR = «NO».'],
+      reviewTargets: withCrossTargets([
+        ...(matchingSez9 ? [reviewTarget('sec-9', `cross-stato-${matchingSez9.id}`, 'Stato di fatto · ' + matchingSez9.title)] : []),
+        ...frNo.map(reviewFr)
+      ])
     };
   }
 
@@ -2810,7 +2878,8 @@ export function evaluateSection11MatrixRow(
       status: 'INCOERENZA',
       message: rowInconsistencies[0].message,
       details: rowInconsistencies.map((c) => `${c.code}: ${c.title}`),
-      primaryIssue: rowInconsistencies[0]
+      primaryIssue: rowInconsistencies[0],
+      reviewTargets: withCrossTargets()
     };
   }
 
@@ -2818,7 +2887,8 @@ export function evaluateSection11MatrixRow(
     return {
       status: 'DISCORDANZA',
       message: 'FR segnato a «NO» ma voci di rilievo correlate marcate come conformi in Sez. 7.',
-      details: ['Allineare le voci di rilievo in Sezione 7 ai fattori FR a «NO».']
+      details: ['Allineare le voci di rilievo in Sezione 7 ai fattori FR a «NO».'],
+      reviewTargets: withCrossTargets([...frNo.map(reviewFr), ...row.sez7Codes.map(reviewSez7)])
     };
   }
 

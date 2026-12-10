@@ -28,6 +28,7 @@ import {
   LeadSamplingRow,
   PlantPresenceFourState,
   RecirculationRow,
+  ReviewTarget,
   SampleSystemScope,
   Section11RowCongruenceResult,
   SelectedCorrectiveAction,
@@ -1192,6 +1193,25 @@ export class App {
 
   setCrossConsistencyFilter(filter: 'ALL' | 'BLOCCO' | 'INCOERENZA' | 'CONFORME'): void {
     this.crossConsistencyFilter.set(filter);
+  }
+
+  navigateToReviewTarget(target: ReviewTarget): void {
+    this.setAppViewMode('survey');
+    this.isMobileNavOpen.set(false);
+    this.activeStep.set(this.getStepForSection(target.sectionId));
+    this.vracuService.activeSection.set(target.sectionId);
+    this.vracuService.setSectionCollapsed(target.sectionId, false);
+
+    setTimeout(() => {
+      const field = document.getElementById(target.targetId);
+      const element = field?.getClientRects().length ? field : document.getElementById(target.sectionId);
+      if (!element) return;
+      if (!element.matches('input, textarea, select, button')) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      element.classList.add('cross-check-target');
+      setTimeout(() => element.classList.remove('cross-check-target'), 3500);
+    }, 60);
   }
 
   navigateToCrossCheck(check: CrossConsistencyCheckResult): void {

@@ -203,3 +203,8 @@ html {
   table { page-break-inside: auto; }
   tr { page-break-inside: avoid; }
 }
+
+.cross-check-target {
+  outline: 3px solid #b45309 !important;
+  outline-offset: -2px;
+}
