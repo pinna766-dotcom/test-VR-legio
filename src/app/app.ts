@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -80,6 +81,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatIconModule,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     GuideModal,
     DiagnosticModal,
@@ -238,6 +240,7 @@ export class App {
     if (this.vracuService.isSectionCollapsed(sectionId)) {
       this.vracuService.setSectionCollapsed(sectionId, false);
     }
+    if (this.isCollapsed(elementId)) this.vracuService.setSectionCollapsed(elementId, false);
     setTimeout(() => {
       const el = document.getElementById(elementId) || document.getElementById(sectionId);
       if (el) {
@@ -382,6 +385,48 @@ export class App {
     );
   });
 
+  readonly hasRemafData = computed(() => {
+    const { structure, naMotivi } = this.vracuService.data();
+    const remfa = structure.remfa;
+    return !isUnverifiedState(remfa?.conformitaDm174) || !isUnverifiedState(remfa?.archiviazione5Anni) ||
+      !!(remfa?.tipoBiocida?.trim() || remfa?.noteReMaF?.trim() ||
+        naMotivi?.['conformitaDm174']?.trim() || naMotivi?.['archiviazione5Anni']?.trim());
+  });
+
+  hasPipeMaterialData(circuit: 'coldWater' | 'hotWater'): boolean {
+    const materials = this.vracuService.data()[circuit].materialeCondutture;
+    return !!(materials && Object.values(materials).some(value => typeof value === 'string' ? value.trim() : value));
+  }
+
+  readonly hasLegionellaSamplingData = computed(() => {
+    const { legionellaHeader, legionellaRows } = this.vracuService.data();
+    const standardLimit = this.getRecommendedLegionellaLimit();
+    return !!(legionellaHeader.laboratorio?.trim() || legionellaHeader.dataConsegna?.trim() ||
+      legionellaHeader.rapportiAttesiEntro?.trim()) ||
+      legionellaRows.some(row => {
+        const limit = row.limiteRiferimento?.trim();
+        return !!(row.puntoPrelievo?.trim() || row.valoreRilevato?.trim() || row.planPointId ||
+          row.controlPointCode || row.labResultSource || row.circuito || row.tipologiaPrelievo ||
+          row.tempPrelievo?.trim() || row.configurazione || row.impiantoAssociato ||
+          row.metodoLoDUfcL != null || row.metodoLoQUfcL != null ||
+          (row.parametroRicercato && row.parametroRicercato !== 'legionella_spp') ||
+          (limit && limit !== standardLimit && limit !== '≤ 100 UFC/L'));
+      });
+  });
+
+  readonly hasLeadSamplingData = computed(() => {
+    const data = this.vracuService.data();
+    const standardLimit = `${resolveLeadNormativeCriterion(data.general.dataSopralluogo).valoreParametricoUgL} µg/L`;
+    return (data.leadRows ?? []).some(row => {
+      const limit = row.limiteUgL?.trim();
+      const stagnation = row.tempoRistagnoOre?.trim();
+      return !!(row.puntoPrelievo?.trim() || row.valoreRilevatoUgL?.trim() || row.noteAzioni?.trim() ||
+        row.dataPrelievo?.trim() || row.metodoLoDUgL != null || row.metodoLoQUgL != null ||
+        row.circuito === 'ACS' || (stagnation && stagnation !== 'notturno (> 8h)') ||
+        (limit && limit !== '10 µg/L' && limit !== standardLimit));
+    });
+  });
+
   readonly psaExpanded = computed(() => this.hasPsaData() || !this.isCollapsed('istisan-risk-box'));
 
   readonly allegato12SummaryRows = computed(() => [
@@ -448,6 +493,7 @@ export class App {
       this.vracuService.activeSection.set(issue.sectionId);
     }
 
+    if (issue.targetId && this.isCollapsed(issue.targetId)) this.vracuService.setSectionCollapsed(issue.targetId, false);
     setTimeout(() => {
       const targetId = issue.targetId || issue.sectionId;
       if (targetId) {
@@ -1414,6 +1460,7 @@ export class App {
       this.vracuService.activeSection.set(item.sectionId);
     }
 
+    if (item.targetId && this.isCollapsed(item.targetId)) this.vracuService.setSectionCollapsed(item.targetId, false);
     setTimeout(() => {
       const targetId = item.targetId || item.sectionId;
       if (targetId) {
