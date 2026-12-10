@@ -316,3 +316,46 @@ test('HTML offline: piombo, materiali e punti di prelievo vuoti si possono nasco
     await expect(body).toBeVisible();
   }
 });
+
+test('HTML offline: la matrice apre le domande e le misure esatte anche in sezioni compresse', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await expect(den(page)).toBeVisible();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  const exported = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Esporta JSON/ }).click();
+  const survey = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
+  const grandezza = 'Temperatura al fondo dell’accumulo ACS';
+  survey.altreMisureRows = [
+    { grandezza, valoreRilevato: '55', puntoNote: 'Bollitore A' },
+    { grandezza, valoreRilevato: '64', puntoNote: 'Bollitore B' },
+    { grandezza, valoreRilevato: '57', puntoNote: 'Bollitore C' }
+  ];
+  survey.frAnswers['FR.AC.7'] = { risposta: 'SI', note: '' };
+  survey.sez7Answers['B5'] = { ...survey.sez7Answers.B5, risposta: 'SI' };
+  await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
+    name: 'congruenza.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(survey))
+  });
+  const matrix = page.locator('#sec-11');
+  const openMatrix = () => page.locator('aside nav').getByRole('button', { name: /11 Matrice Congruenza/ }).click();
+  await openMatrix();
+  const check = matrix.locator('[data-cross-check="COERENZA-ACCUMULO-FRAC7"]');
+  await expect(check.getByRole('button', { name: /Bollitore B/ })).toHaveCount(0);
+  await check.getByRole('button', { name: /Vai a 8.7 · Bollitore C/ }).click();
+  const measured = page.locator('#cross-accumulo-2');
+  await expect(measured).toBeFocused();
+  await expect(measured).toHaveValue('57');
+
+  await page.locator('#sec-8').getByRole('button', { name: 'Comprimi', exact: true }).click();
+  await openMatrix();
+  const matrixRow = matrix.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Accumuli ACS', exact: true }) });
+  await matrixRow.getByRole('button', { name: /Vai a 8.7 · Bollitore A/ }).click();
+  await expect(page.locator('#cross-accumulo-0')).toBeFocused();
+  await openMatrix();
+  await check.getByRole('button', { name: 'Vai a Rilievo B5', exact: true }).click();
+  await expect(page.locator('#sez7-B5')).toBeFocused();
+  await openMatrix();
+  await check.getByRole('button', { name: 'Vai a FR.AC.7', exact: true }).click();
+  await expect(page.locator('[id="fr-FR.AC.7"]')).toBeFocused();
+});

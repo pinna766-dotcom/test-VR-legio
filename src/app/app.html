@@ -10,6 +10,17 @@
     }
   </ng-template>
 
+  <ng-template #reviewLinks let-targets>
+    @for (target of targets; track target.targetId) {
+      <button type="button" (click)="navigateToReviewTarget(target)"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-brand-800 bg-white border border-brand-200 hover:bg-brand-50 cursor-pointer text-left"
+              [attr.aria-label]="'Vai a ' + target.label">
+        <mat-icon class="text-xs! w-3.5! h-3.5! leading-none! shrink-0">near_me</mat-icon>
+        <span>{{ target.label }}</span>
+      </button>
+    }
+  </ng-template>
+
   <!-- TOP APP BAR: VRACU SUITE PRO VISUAL SHELL -->
   <header #appHeader class="print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
     <div class="flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
@@ -1713,6 +1724,7 @@
               <label class="font-semibold text-slate-800">Nominativo referente / GIDI incaricato *</label>
               <input
                 type="text"
+                id="cross-gidi-nome"
                 [value]="vracuService.data().general.gidi.denominazioneReferente"
                 (input)="updateGidi('denominazioneReferente', $any($event.target).value)"
                 placeholder="es. Ing. Mario Rossi"
@@ -5683,6 +5695,7 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5706,6 +5719,7 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5781,6 +5795,7 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5790,6 +5805,7 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -6305,7 +6321,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <select [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
+                    <select [id]="'cross-ramo-' + row.id" [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
                             [class.text-red-700]="row.condizione === 'ramo_morto'"
                             [class.text-amber-800]="row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale'">
                       <option value="">-- Condizione --</option>
@@ -6431,7 +6447,8 @@
                   <td class="p-2">
                     <input
                       type="text"
-                      [value]="row.tempRitorno"
+                      [id]="'cross-ritorno-' + row.id"
+                        [value]="row.tempRitorno"
                       (input)="row.tempRitorno = $any($event.target).value; onRecirculationTempChange(row)"
                       placeholder="°C"
                       class="w-full px-2 py-1 bg-stone-50 border rounded text-xs text-center font-bold"
@@ -6599,12 +6616,13 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-200 bg-white">
-                @for (row of vracuService.data().altreMisureRows; track row.grandezza) {
+                @for (row of vracuService.data().altreMisureRows; track $index; let measurementIndex = $index) {
                   <tr class="hover:bg-stone-50">
                     <td class="p-2 font-medium text-slate-900">{{ row.grandezza }}</td>
                     <td class="p-2">
                       <input
                         type="text"
+                        [id]="'cross-accumulo-' + measurementIndex"
                         [value]="row.valoreRilevato"
                         (input)="row.valoreRilevato = $any($event.target).value"
                         placeholder="Valore..."
@@ -6845,7 +6863,7 @@
               @for (row of vracuService.data().legionellaRows; track row.id; let idx = $index) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
-                    <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    <input type="text" [id]="'cross-punto-' + row.id" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
                     @if (row.puntoPrelievo) {
                       <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
                     }
@@ -6894,7 +6912,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <input type="text" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
+                    <input type="text" [id]="'cross-risultato-' + row.id" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
                            [class.border-red-400]="row.esitoConformita === 'superamento'"
                            [class.bg-red-50]="row.esitoConformita === 'superamento'"
                            [class.text-red-700]="row.esitoConformita === 'superamento'" />
@@ -7519,6 +7537,7 @@
               </div>
               <textarea
                 rows="3"
+                [id]="'cross-stato-' + comp.id"
                 [value]="cState?.statoDiFatto || ''"
                 (input)="vracuService.updateSez9Component(comp.id, cState?.esito || '', $any($event.target).value)"
                 placeholder="Descrivere lo stato di fatto riscontrato in sito oppure cliccare su 'Genera Stato di Fatto da Rilievi'..."
@@ -7810,7 +7829,7 @@
 
       @if (!isCollapsed('sec-azioni')) {
       <!-- Toolbar azioni rapide & ricerca -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+      <div id="cross-scelta-azioni" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -8461,6 +8480,7 @@
           } @else {
             @for (check of filteredCrossConsistencyChecks(); track check.id) {
               <div class="p-3.5 rounded-xl border bg-white flex flex-col justify-between gap-2.5 transition"
+                   [attr.data-cross-check]="check.code"
                    [class.border-rose-300]="check.status === 'BLOCCO'"
                    [class.bg-rose-50/40]="check.status === 'BLOCCO'"
                    [class.border-amber-300]="check.status === 'INCOERENZA'"
@@ -8516,24 +8536,12 @@
                   }
                 </div>
 
-                @if (check.status === 'BLOCCO' || check.status === 'INCOERENZA') {
-                  <div class="pt-1 flex justify-end border-t border-slate-200/70">
-                    <button
-                      type="button"
-                      (click)="navigateToCrossCheck(check)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer"
-                      [class.bg-rose-600]="check.status === 'BLOCCO'"
-                      [class.hover:bg-rose-700]="check.status === 'BLOCCO'"
-                      [class.text-white]="check.status === 'BLOCCO'"
-                      [class.border-rose-700]="check.status === 'BLOCCO'"
-                      [class.bg-white]="check.status === 'INCOERENZA'"
-                      [class.hover:bg-amber-50]="check.status === 'INCOERENZA'"
-                      [class.text-amber-900]="check.status === 'INCOERENZA'"
-                      [class.border-amber-300]="check.status === 'INCOERENZA'"
-                    >
-                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">near_me</mat-icon>
-                      <span>Vai alla voce</span>
-                    </button>
+                @if (check.reviewTargets?.length) {
+                  <div class="pt-2 border-t border-slate-200/70">
+                    <p class="mb-1 text-[10px] font-semibold text-slate-600">Vai alla domanda o al rilievo</p>
+                    <div class="flex flex-wrap gap-1.5">
+                      <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: check.reviewTargets }" />
+                    </div>
                   </div>
                 }
               </div>
@@ -8597,14 +8605,10 @@
                         {{ statusInfo.details[0] }}
                       </span>
                     }
-                    @if (statusInfo.primaryIssue) {
-                      <button
-                        type="button"
-                        (click)="navigateToCrossCheck(statusInfo.primaryIssue)"
-                        class="text-[10px] font-bold text-brand-700 hover:text-brand-900 underline cursor-pointer"
-                      >
-                        Apri voce
-                      </button>
+                    @if (statusInfo.reviewTargets?.length) {
+                      <div class="flex flex-wrap justify-end gap-1.5">
+                        <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: statusInfo.reviewTargets }" />
+                      </div>
                     }
                   </div>
                 </td>

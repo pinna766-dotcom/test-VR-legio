@@ -896,6 +896,12 @@ export interface DiagnosticIssue {
 
 export type CrossConsistencyStatus = 'CONFORME' | 'INCOERENZA' | 'BLOCCO' | 'NON_APPLICABILE';
 
+export interface ReviewTarget {
+  sectionId: string;
+  targetId: string;
+  label: string;
+}
+
 export interface CrossConsistencyCheckResult {
   id: string;
   code: string;
@@ -909,6 +915,7 @@ export interface CrossConsistencyCheckResult {
   matrixComponents: string[];
   sectionId: string;
   targetId?: string;
+  reviewTargets?: ReviewTarget[];
 }
 
 export interface CrossConsistencyReport {
@@ -927,6 +934,7 @@ export interface Section11RowCongruenceResult {
   message: string;
   details: string[];
   primaryIssue?: CrossConsistencyCheckResult;
+  reviewTargets?: ReviewTarget[];
 }
 
 export type UncompiledCategory = 'anagrafica' | 'non_verificato' | 'firme';
