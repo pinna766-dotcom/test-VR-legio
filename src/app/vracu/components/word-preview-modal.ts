@@ -966,9 +966,23 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
             }
-            @if (included('word-sub-6.5')) {
-            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.5') }}</h3>
+            @let includeMethod = included('word-sub-6.5');
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1" [class.print:hidden]="!includeMethod">
+              <h3 class="text-sm font-bold text-brand-700">
+                {{ title('word-sub-6.5') || 'Metodo e risultato della valutazione' }}
+              </h3>
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 print:hidden">
+                <input type="checkbox" [checked]="includeMethod"
+                       aria-label="Includi Metodo e risultato della valutazione nella relazione Word"
+                       (change)="vracuService.setReportSectionIncluded('word-sub-6.5', $any($event.target).checked)" />
+                <span>Includi nella relazione Word</span>
+              </label>
+            </div>
+            @if (!includeMethod) {
+              <p class="text-xs text-slate-600 print:hidden">Escluso dalla relazione. Il testo e i risultati restano nel fascicolo.</p>
+            }
+            @if (includeMethod || editMode()) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700" [class.print:hidden]="!includeMethod">
               <app-editable-report-text
                 label="Metodo e risultato della valutazione"
                 [value]="m.cap6.metodoRisultatoIntro"
