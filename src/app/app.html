@@ -4325,14 +4325,28 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
-            <span class="font-medium text-stone-600">Matrice:</span>
-            <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
-              ISTISAN 22/32 P × G (B · M · A · E)
-            </span>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            @if (psaExpanded()) {
+              <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
+                Matrice ISTISAN 22/32 P × G (B · M · A · E)
+              </span>
+            }
+            @if (!hasPsaData()) {
+              <button
+                type="button"
+                (click)="toggleSection('istisan-risk-box')"
+                class="btn-pro-secondary"
+                [attr.aria-expanded]="psaExpanded()"
+                aria-controls="psa-content"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ psaExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                <span>{{ psaExpanded() ? 'Nascondi PSA' : 'Mostra PSA' }}</span>
+              </button>
+            }
           </div>
         </div>
 
+        <div id="psa-content" [hidden]="!psaExpanded()" class="space-y-5 sm:space-y-6">
         <!-- COMPLETENESS SAFEGUARD BANNER -->
         @if (vracuService.istisanRisk().isIncompleta) {
           <div class="p-3 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
@@ -5338,6 +5352,7 @@
               </div>
             </div>
           }
+        </div>
         </div>
       </div>
       }

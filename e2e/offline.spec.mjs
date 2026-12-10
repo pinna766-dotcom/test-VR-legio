@@ -247,3 +247,35 @@ test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({
   await expect(page.getByLabel('File CSV')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('HTML offline: il PSA si nasconde solo finché non è iniziata la compilazione', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const psa = page.locator('#istisan-risk-box');
+  const body = psa.locator('#psa-content');
+  const addEvent = psa.getByRole('button', { name: 'Aggiungi il Primo Evento Pericoloso' });
+  const hide = psa.getByRole('button', { name: 'Nascondi PSA' });
+  const show = psa.getByRole('button', { name: 'Mostra PSA' });
+
+  await expect(addEvent).toBeVisible();
+  await hide.click();
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(body).toBeHidden();
+  await expect(page.locator('#sec-6')).toBeVisible();
+  await show.click();
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(addEvent).toBeVisible();
+
+  const override = psa.getByRole('checkbox', { name: /Abilita Giudizio Tecnico/ });
+  await override.check();
+  await expect(hide).toHaveCount(0);
+  await override.uncheck();
+  await expect(hide).toBeVisible();
+
+  await addEvent.click();
+  await expect(psa.getByTitle('Rimuovi questo evento pericoloso')).toBeVisible();
+  await expect(body).toBeVisible();
+  await expect(hide).toHaveCount(0);
+});
