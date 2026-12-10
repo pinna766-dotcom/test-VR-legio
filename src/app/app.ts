@@ -1,7 +1,9 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   signal,
@@ -112,6 +114,24 @@ export class App {
   readonly samplingPointCode = samplingPointCode;
   readonly managementService = inject(VracuManagementService);
   readonly appViewMode = signal<'survey' | 'management'>('survey');
+
+  readonly headerRef = viewChild.required<ElementRef<HTMLElement>>('appHeader');
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const header = this.headerRef().nativeElement;
+      const rootStyle = header.ownerDocument.documentElement.style;
+      const updateHeight = () => rootStyle.setProperty('--vracu-header-height', `${header.offsetHeight}px`);
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(header);
+      updateHeight();
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        rootStyle.removeProperty('--vracu-header-height');
+      });
+    });
+  }
 
   setAppViewMode(mode: 'survey' | 'management'): void {
     if (mode === 'management') {

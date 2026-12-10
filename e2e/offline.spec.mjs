@@ -189,3 +189,61 @@ test('lo ZIP HTML si apre, salva e ripristina il backup senza rete', async ({ br
   }
   expect(network).toEqual([]);
 });
+
+test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1100, height: 820 });
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await expect(den(page)).toBeVisible();
+
+  const icon = page.locator('header mat-icon').filter({ hasText: /^water_drop$/ });
+  await expect(icon).toHaveCSS('font-family', /Material Icons/);
+  expect(await icon.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('20px "Material Icons"');
+  })).toBe(true);
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const index = page.locator('aside nav');
+  const sections = page.locator('main > section[id^="sec-"]');
+  const ids = await sections.evaluateAll(nodes => nodes.map(node => node.id));
+  expect(ids.length).toBeGreaterThan(10);
+  const titleBelowHeader = (id) => page.locator(`#${id}`).evaluate(section => {
+    const heading = section.querySelector('h2') ?? section;
+    const rect = heading.getBoundingClientRect();
+    const header = document.querySelector('app-root > div > header').getBoundingClientRect();
+    return rect.top >= header.bottom && rect.bottom <= innerHeight;
+  });
+
+  // Exercise the real section navigation for every section after scrolling.
+  const buttons = index.locator('button.text-left');
+  await expect(buttons).toHaveCount(ids.length);
+  const bySection = new Map((await buttons.allTextContents()).map((label, i) => [label.trim().split(/\s+/)[0], i]));
+  const badges = { 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'NC', 'sec-azioni': 'AC', 'sec-diag': 'DG' };
+  const buttonFor = id => buttons.nth(bySection.get(badges[id] ?? id.slice(4)));
+  for (const id of ids) {
+    await buttonFor(id).click();
+    await expect.poll(() => titleBelowHeader(id), { message: id }).toBe(true);
+  }
+  expect(await page.locator('aside').evaluate(aside =>
+    aside.getBoundingClientRect().top + 1 >= document.querySelector('header').getBoundingClientRect().bottom
+  )).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 730 });
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  const menu = page.getByText('Utility & Esportazioni', { exact: true }).locator('..');
+  await expect.poll(() => menu.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  })).toBe(true);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Apri menu sezioni' }).click();
+  await buttonFor('sec-8').click();
+  await expect.poll(() => titleBelowHeader('sec-8')).toBe(true);
+  await page.getByText('Importa risultati dal laboratorio').click();
+  await expect(page.getByLabel('File CSV')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

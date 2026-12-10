@@ -1,7 +1,7 @@
 <div class="min-h-screen bg-slate-100 text-slate-800 flex flex-col font-sans antialiased selection:bg-brand-200 selection:text-brand-900 variation1-wrapper">
 
   <!-- TOP APP BAR: VRACU SUITE PRO VISUAL SHELL -->
-  <header class="print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
+  <header #appHeader class="print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
     <div class="flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
       <!-- Left: Mobile Sidebar Toggle + Water Emblem + Active Structure & Save Status -->
       <div class="flex items-center gap-2.5 min-w-0">
@@ -139,7 +139,7 @@
       </div>
 
       <!-- Right: Compact Action Controls -->
-      <div class="flex items-center gap-1.5 shrink-0 order-2 xl:order-3">
+      <div class="flex flex-wrap items-center gap-1.5 max-w-full order-2 xl:order-3">
         <!-- Diagnostica Button with Live Badge -->
         <button
           type="button"
@@ -188,7 +188,7 @@
         </button>
 
         <!-- Strumenti Dropdown Menu -->
-        <div class="relative">
+        <div class="sm:relative">
           <button
             type="button"
             (click)="toggleStrumenti()"
@@ -201,7 +201,7 @@
           </button>
 
           @if (isStrumentiOpen()) {
-            <div class="absolute right-0 mt-2 w-68 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
+            <div class="absolute right-3 top-full sm:right-0 sm:top-auto mt-2 w-68 max-w-[calc(100vw-1.5rem)] max-h-[min(65dvh,calc(100dvh-var(--vracu-header-height,0px)-1rem))] overflow-y-auto bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
               <div class="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 Utility &amp; Esportazioni
               </div>
@@ -329,7 +329,7 @@
             }
           </p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 max-w-full">
           <button
             type="button"
             (click)="vracuService.exportOfflinePackage()"
@@ -400,11 +400,11 @@
   }
 
   <!-- WORKSPACE 1: FULL-BLEED SIDEBAR + MAIN SURVEY CONTENT -->
-  <div class="flex flex-1 min-h-[calc(100vh-58px)] w-full relative">
+  <div class="flex flex-1 min-h-[calc(100dvh-var(--vracu-header-height,0px))] w-full relative">
 
     <!-- FULL-HEIGHT STICKY SIDEBAR (Desktop) / SLIDE-OVER DRAWER (Mobile) -->
     <aside
-      class="print:hidden fixed lg:sticky top-0 lg:top-[58px] left-0 z-50 lg:z-30 h-screen lg:h-[calc(100vh-58px)] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      class="print:hidden fixed lg:sticky top-0 lg:top-[var(--vracu-header-height,0px)] left-0 z-50 lg:z-30 h-dvh lg:h-[calc(100dvh-var(--vracu-header-height,0px))] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
       [class.translate-x-0]="isMobileNavOpen()"
       [class.-translate-x-full]="!isMobileNavOpen()"
       [class.lg:translate-x-0]="true"
@@ -3048,7 +3048,7 @@
                 <span class="text-stone-600 block">Numero e capacità:</span>
                 <div class="flex items-center gap-1.5 mt-1">
                   <input type="text" [value]="vracuService.data().coldWater.numeroSerbatoi" (input)="vracuService.updateColdWater('numeroSerbatoi', $any($event.target).value)" placeholder="n." class="w-12 px-2 py-1 bg-stone-50 border rounded text-center" />
-                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 px-2 py-1 bg-stone-50 border rounded" />
+                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded" />
                 </div>
               </div>
 
@@ -3543,7 +3543,7 @@
                          [value]="vracuService.data().hotWater.capacitaTotale"
                          (input)="vracuService.updateHotWater('capacitaTotale', $any($event.target).value)"
                          placeholder="Cap. tot (l)"
-                         class="flex-1 px-2 py-1 bg-stone-50 border rounded text-xs" />
+                         class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded text-xs" />
                 </div>
               </div>
 
@@ -7221,7 +7221,7 @@
     </section>
 
     <!-- SEZIONE 8-BIS: CALCOLATORE AUTOMATICO PUNTI DI CAMPIONAMENTO -->
-    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-indigo-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7265,7 +7265,7 @@
     </section>
 
     <!-- SEZIONE 8-TER: CHECK-LIST MANUTENZIONE VALVOLE TERMOSTATICHE (TMV) E MISCELATORI -->
-    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-teal-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7314,7 +7314,7 @@
               Confronto sistematico per tutti i 13 componenti impiantistici tra lo stato corretto prescritto e lo stato di fatto riscontrato in sito.
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <button
               type="button"
               (click)="vracuService.generateAllStatiDiFatto()"
@@ -8725,7 +8725,7 @@
             <p class="text-xs text-sky-100/85 mt-1">Crea e scarica il documento finale di Valutazione del Rischio Legionella basato sul modello master a 11 capitoli, completamente autopopolato dai dati del sopralluogo.</p>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-2.5 max-w-full">
           <button
             type="button"
             (click)="vracuService.isWordPreviewModalOpen.set(true)"
