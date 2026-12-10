@@ -4,6 +4,7 @@ import { createDemoChecklistData } from '../vracu.logic';
 import { VracuChecklistData } from '../vracu.types';
 import {
   appendNonConformityProgressNoteToStore,
+  extractNonConformitiesRegister,
   buildClientAndFacilityRegistry,
   buildClientSummaryReport,
   compareConsecutiveSurveys,
@@ -115,6 +116,12 @@ export class VracuManagementService {
   );
 
   constructor() {
+    this.vracuService.connectReportFindings(data => {
+      const store = this.store();
+      if (!data.surveyId || !Object.keys(store.nonConformityOverlays)
+        .some(key => key.startsWith(`${data.surveyId}::`) && store.nonConformityOverlays[key].prescribedAction)) return [];
+      return extractNonConformitiesRegister([data], store, this.vracuService.alertThresholds());
+    });
     if (typeof window !== 'undefined' && this.vracuService.offlineRepo.isSupported) {
       void this.hydrateStoreFromIndexedDb();
     }

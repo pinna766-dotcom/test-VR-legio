@@ -1,3 +1,5 @@
+import { withConfirmedPrescriptions } from './vracu-report-actions';
+import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
@@ -211,6 +213,15 @@ export class VracuService {
 
   // Form State Signal initialized with local storage or initial defaults
   readonly data = signal<VracuChecklistData>(this.loadInitialData());
+  private readonly reportFindingsReader = signal<(data: VracuChecklistData) => readonly NonConformityRecord[]>(() => []);
+  readonly reportData = computed(() => {
+    const current = this.data();
+    return withConfirmedPrescriptions(current, this.reportFindingsReader()(current));
+  });
+
+  connectReportFindings(reader: (data: VracuChecklistData) => readonly NonConformityRecord[]): void {
+    this.reportFindingsReader.set(reader);
+  }
 
   private autoSaveTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2463,7 +2474,7 @@ export class VracuService {
     }
     try {
       const htmlContent = generateStandaloneHtml(
-        this.data(),
+        this.reportData(),
         this.riskAf(),
         this.riskAc(),
         this.riskTc(),
@@ -2514,7 +2525,7 @@ export class VracuService {
       return;
     }
     try {
-      const data = this.data();
+      const data = this.reportData();
       const doc = await generateVracuPdf(data, this.alertThresholds());
       const filename = `VRACU_Bozza_${data.general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${data.general.dataSopralluogo || 'senza_data'}.pdf`;
       doc.save(filename);
@@ -2530,7 +2541,7 @@ export class VracuService {
   readonly lastIssuedRevision = computed(() => this.data().issuedRevisions?.at(-1));
   readonly surveyWorkflowState = computed(() => {
     const latest = this.lastIssuedRevision();
-    if (latest && sameSurveyRevision(latest, this.data(), this.alertThresholds())) return 'Emesso';
+    if (latest && sameSurveyRevision(latest, this.reportData(), this.alertThresholds())) return 'Emesso';
     return this.data().reviewRequestedAt ? 'In revisione' : 'Bozza';
   });
 
@@ -2546,7 +2557,8 @@ export class VracuService {
     if (this.issuingRevision() || this.surveyWorkflowState() !== 'In revisione' ||
         !this.guardDeliveryExport('Word (.docx)')) return;
     const current = this.data();
-    const snapshot = surveyRevisionSnapshot(current);
+    const reportData = this.reportData();
+    const snapshot = surveyRevisionSnapshot(reportData);
     const technician = (current.firme.tecnicoNome || current.general.tecnico || '').trim();
     if (!technician || !current.general.denominazione.trim() || !current.general.dataSopralluogo) {
       this.showSaveNotification('Per emettere la revisione compila struttura, data del sopralluogo e tecnico.', 'error');
@@ -2562,7 +2574,7 @@ export class VracuService {
       const pdf = await generateVracuPdf(snapshot, thresholds, metadata);
       const wordBase64 = this.revisionDocumentBase64(await word.arrayBuffer());
       const pdfBase64 = this.revisionDocumentBase64(pdf.output('arraybuffer'));
-      if (this.data() !== current || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
+      if (this.data() !== current || this.reportData() !== reportData || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
         throw new Error('Dati modificati durante la generazione. Ripeti l’emissione sulla versione aggiornata.');
       }
       const revision: IssuedSurveyRevision = {
@@ -2577,7 +2589,7 @@ export class VracuService {
       };
       if (!this.offlineRepo.isSupported) throw new Error('IndexedDB non è disponibile per conservare la revisione.');
       await this.idbWriteChain;
-      if (this.data() !== current) throw new Error('Il fascicolo è cambiato durante il salvataggio.');
+      if (this.data() !== current || this.reportData() !== reportData) throw new Error('Il fascicolo è cambiato durante il salvataggio.');
       const next = { ...current, issuedRevisions: [...revisions, revision], reviewRequestedAt: undefined };
       if (this.debounceTimer) {
         clearTimeout(this.debounceTimer);
@@ -2691,7 +2703,7 @@ export class VracuService {
       return;
     }
     try {
-      const blob = await generateVracuWordDoc(this.data(), this.alertThresholds());
+      const blob = await generateVracuWordDoc(this.reportData(), this.alertThresholds());
       const filename = `Valutazione_Rischio_Legionella_${(this.data().general.denominazione || 'Report').replace(/[^a-zA-Z0-9]/g, '_')}.docx`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

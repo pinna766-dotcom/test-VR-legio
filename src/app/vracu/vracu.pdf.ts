@@ -1,3 +1,4 @@
+import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
 import { jsPDF } from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
@@ -1238,7 +1239,7 @@ export async function generateVracuPdf(
   doc.addPage();
   currentY = 16;
 
-  const selectedActions = data.selectedCorrectiveActions || [];
+  const selectedActions = reportCorrectiveActions(data);
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...brand950);
@@ -1252,7 +1253,7 @@ export async function generateVracuPdf(
       selectedActions.length > 0
         ? selectedActions.map((act) => [
             act.id,
-            act.description && act.description !== act.title ? `${act.title}\n${act.description}` : act.title,
+            [act.title, act.description !== act.title ? act.description : '', reportActionFindingText(act)].filter(Boolean).join('\n'),
             act.priorita,
             act.responsabile || '—',
             act.scadenza || '—'

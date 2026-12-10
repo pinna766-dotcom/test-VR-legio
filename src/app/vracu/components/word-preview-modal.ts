@@ -1400,7 +1400,7 @@ import { EditableReportText } from './editable-report-text';
                     @for (c of m.cap9.misureCorrettive; track c.id; let odd = $odd) {
                       <tr [class]="odd ? 'bg-slate-50 border-t border-slate-200' : 'bg-white border-t border-slate-200'">
                         <td class="px-2.5 py-1.5 tabular-nums font-semibold text-slate-900 border-r border-slate-200">{{ c.id }}</td>
-                        <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200">{{ c.azioneMotivazione }}</td>
+                        <td class="px-2.5 py-1.5 text-slate-800 border-r border-slate-200 whitespace-pre-line">{{ c.azioneMotivazione }}</td>
                         <td class="px-2.5 py-1.5 font-medium text-slate-700 border-r border-slate-200">{{ c.priorita }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ c.responsabile }}</td>
                         <td class="px-2.5 py-1.5 text-slate-700 border-r border-slate-200">{{ c.scadenza }}</td>
@@ -1728,7 +1728,7 @@ export class WordPreviewModal {
   }
 
 
-  readonly model = computed<WordReportModel>(() => buildWordReportModel(this.vracuService.data(), this.vracuService.alertThresholds()));
+  readonly model = computed<WordReportModel>(() => buildWordReportModel(this.vracuService.reportData(), this.vracuService.alertThresholds()));
   readonly zoomLevel = signal<number>(1.0);
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
   readonly activeChapter = signal<string>('doc-cover');
