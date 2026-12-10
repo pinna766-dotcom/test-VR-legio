@@ -952,6 +952,7 @@ export interface UncompiledFieldItem {
 }
 
 export interface VracuChecklistData {
+  excludedReportSections?: string[];
   previousSurveyId?: string;
   reviewRequestedAt?: string;
   issuedRevisions?: IssuedSurveyRevision[];

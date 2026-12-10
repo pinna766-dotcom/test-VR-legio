@@ -1,3 +1,4 @@
+import type { ReportSectionId } from './vracu-report-sections';
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
   AlertThresholdsPreferences,
@@ -1999,6 +2000,28 @@ export class VracuService {
       if (addedPb > 0) parts.push(`${addedPb} punti Piombo (Pb)`);
       this.showSaveNotification(`Programmati in Sezione 8.8 (in attesa di prelievo): ${parts.join(' e ')}.`);
     }
+  }
+
+  readonly isReportSectionsOpen = signal(false);
+
+  setReportSectionIncluded(id: ReportSectionId, included: boolean): void {
+    this.setData(data => {
+      const excluded = new Set(Array.isArray(data.excludedReportSections) ? data.excludedReportSections : []);
+      if (included) excluded.delete(id);
+      else excluded.add(id);
+      const next = { ...data };
+      if (excluded.size) next.excludedReportSections = [...excluded].sort();
+      else delete next.excludedReportSections;
+      return next;
+    });
+  }
+
+  restoreDefaultReportSections(): void {
+    this.setData(data => {
+      const next = { ...data };
+      delete next.excludedReportSections;
+      return next;
+    });
   }
 
   setData(updater: (prev: VracuChecklistData) => VracuChecklistData): void {

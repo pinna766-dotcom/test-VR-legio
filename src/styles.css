@@ -305,3 +305,23 @@ app-report-preview-modal {
     page-break-inside: avoid;
   }
 }
+
+@media print {
+  app-root > div:has(.vracu-print-preview) > :not(app-word-preview-modal, app-report-preview-modal) {
+    display: none !important;
+  }
+
+  .vracu-print-preview.fixed {
+    display: block !important;
+    position: static !important;
+  }
+
+  .vracu-print-preview .vracu-print-container {
+    display: block;
+    overflow: visible;
+  }
+
+  .vracu-print-preview article {
+    transform: none !important;
+  }
+}

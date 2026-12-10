@@ -1,3 +1,5 @@
+import { includesReportSection, type ReportSectionId, WORD_REPORT_SECTIONS } from '../vracu-report-sections';
+import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
@@ -11,10 +13,10 @@ import { EditableReportText } from './editable-report-text';
 
 @Component({
   selector: 'app-word-preview-modal',
-  imports: [MatIconModule, EditableReportText],
+  imports: [MatIconModule, EditableReportText, CongruenceReportPreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
+    <div class="vracu-print-preview fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-sm print:static print:bg-white print:p-0">
       <!-- Top Action Bar (hidden when printing) -->
       <header class="shrink-0 bg-brand-950 border-b border-brand-800 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div class="flex items-center gap-3 min-w-0">
@@ -38,6 +40,8 @@ import { EditableReportText } from './editable-report-text';
 
         <!-- Controls & Export Actions -->
         <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" class="px-3 py-1.5 rounded-lg border border-brand-700 bg-brand-900 text-white text-xs font-semibold cursor-pointer"
+                  (click)="vracuService.isReportSectionsOpen.set(true)">Sezioni del report</button>
           <!-- Zoom Controls -->
           <div class="hidden md:flex items-center bg-brand-900 rounded-lg p-0.5 border border-brand-700 text-xs">
             <button
@@ -153,7 +157,7 @@ import { EditableReportText } from './editable-report-text';
       <!-- Chapter Quick-Navigation Strip (hidden on print) -->
       <nav class="shrink-0 bg-brand-900/95 border-b border-brand-800 px-4 py-2 flex items-center gap-1.5 overflow-x-auto print:hidden">
         <span class="text-[11px] font-semibold text-sky-200/80 uppercase tracking-wider mr-1 shrink-0">Capitoli:</span>
-        @for (nav of chapterLinks; track nav.id) {
+        @for (nav of chapterLinks(); track nav.id) {
           <button
             type="button"
             (click)="scrollToChapter(nav.id)"
@@ -192,7 +196,7 @@ import { EditableReportText } from './editable-report-text';
       }
 
       <!-- Scrollable A4 Document Canvas -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
+      <div class="vracu-print-container flex-1 overflow-y-auto p-4 sm:p-8 flex items-start justify-center bg-slate-900/60 print:p-0 print:overflow-visible print:bg-white">
         @let m = model();
         <article
           class="bg-white text-slate-800 w-full max-w-[210mm] h-fit shadow-xl rounded-sm p-6 sm:p-12 print:shadow-none print:p-6 print:max-w-none print:w-full transition-transform origin-top space-y-8"
@@ -290,17 +294,18 @@ import { EditableReportText } from './editable-report-text';
             </div>
           </section>
 
+          @if (indexEntries().length > 0) {
           <hr class="border-dashed border-slate-300 print:break-before-page" />
-
           <!-- INDICE -->
           <section id="doc-indice" class="space-y-4">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">Indice</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-              @for (item of indexEntries; track item.id) {
+              @for (item of indexEntries(); track item.id) {
+                <span class="hidden print:block">{{ item.title }}</span>
                 <button
                   type="button"
                   (click)="scrollToChapter(item.id)"
-                  class="text-left px-2.5 py-1.5 rounded hover:bg-slate-100 text-slate-800 font-medium flex items-center justify-between transition cursor-pointer"
+                  class="print:hidden text-left px-2.5 py-1.5 rounded hover:bg-slate-100 text-slate-800 font-medium flex items-center justify-between transition cursor-pointer"
                 >
                   <span>{{ item.title }}</span>
                   <mat-icon class="text-sm! w-4! h-4! text-slate-400 print:hidden">arrow_forward</mat-icon>
@@ -320,9 +325,10 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('word-1')) {
           <hr class="border-dashed border-slate-300 print:break-before-page" />
-
           <!-- CAPITOLO 1 -->
           <section id="doc-cap-1" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">1. Premessa e finalità</h2>
@@ -399,7 +405,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('word-2')) {
           <!-- CAPITOLO 2 -->
           <section id="doc-cap-2" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">2. Riferimenti normativi e documentali</h2>
@@ -487,7 +495,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('word-3')) {
           <!-- CAPITOLO 3 -->
           <section id="doc-cap-3" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">3. Identificazione e descrizione della struttura</h2>
@@ -575,7 +585,9 @@ import { EditableReportText } from './editable-report-text';
               </table>
             </div>
           </section>
+          }
 
+          @if (included('word-4')) {
           <!-- CAPITOLO 4 -->
           <section id="doc-cap-4" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">4. Descrizione degli impianti idrici e tecnologici</h2>
@@ -639,7 +651,9 @@ import { EditableReportText } from './editable-report-text';
               }
             </div>
           </section>
+          }
 
+          @if (included('word-5')) {
           <!-- CAPITOLO 5 -->
           <section id="doc-cap-5" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">5. Sopralluogo e acquisizione delle informazioni</h2>
@@ -796,7 +810,9 @@ import { EditableReportText } from './editable-report-text';
               />
             }
           </section>
+          }
 
+          @if (included('word-6')) {
           <!-- CAPITOLO 6 -->
           <section id="doc-cap-6" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">6. Identificazione dei pericoli e valutazione del rischio</h2>
@@ -1034,7 +1050,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('word-7')) {
           <!-- CAPITOLO 7 -->
           <section id="doc-cap-7" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ samplingChapterTitle }}</h2>
@@ -1199,7 +1217,9 @@ import { EditableReportText } from './editable-report-text';
               </div>
             }
           </section>
+          }
 
+          @if (included('word-8')) {
           <!-- CAPITOLO 8 -->
           <section id="doc-cap-8" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">8. Misure di prevenzione e controllo</h2>
@@ -1252,7 +1272,9 @@ import { EditableReportText } from './editable-report-text';
               }
             </div>
           </section>
+          }
 
+          @if (included('word-9')) {
           <!-- CAPITOLO 9 -->
           <section id="doc-cap-9" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">9. Piano di gestione e programma degli interventi</h2>
@@ -1361,7 +1383,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
 
+          @if (included('word-10')) {
           <!-- CAPITOLO 10 -->
           <section id="doc-cap-10" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">10. Conclusioni</h2>
@@ -1467,7 +1491,9 @@ import { EditableReportText } from './editable-report-text';
               </table>
             </div>
           </section>
+          }
 
+          @if (included('word-11')) {
           <!-- CAPITOLO 11 -->
           <section id="doc-cap-11" class="space-y-3">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">11. Allegati</h2>
@@ -1519,6 +1545,9 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
           </section>
+          }
+
+          <app-congruence-report-preview />
 
           <!-- Document Footer Simulation -->
           <footer class="pt-4 border-t border-slate-200 text-center text-[11px] text-slate-500">
@@ -1559,6 +1588,11 @@ export class WordPreviewModal {
   readonly vracuService = inject(VracuService);
   readonly closeModal = output<void>();
 
+  included(id: ReportSectionId): boolean {
+    return includesReportSection(this.vracuService.data(), id);
+  }
+
+
   readonly model = computed<WordReportModel>(() => buildWordReportModel(this.vracuService.data(), this.vracuService.alertThresholds()));
   readonly zoomLevel = signal<number>(1.0);
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
@@ -1570,35 +1604,15 @@ export class WordPreviewModal {
     countReportTextOverrides(this.vracuService.data().reportTextOverrides, 'word')
   );
 
-  readonly chapterLinks = [
-    { id: 'doc-cover', label: 'Copertina' },
-    { id: 'doc-indice', label: 'Indice' },
-    { id: 'doc-cap-1', label: '1. Premessa' },
-    { id: 'doc-cap-2', label: '2. Normativa' },
-    { id: 'doc-cap-3', label: '3. Struttura' },
-    { id: 'doc-cap-4', label: '4. Impianti' },
-    { id: 'doc-cap-5', label: '5. Sopralluogo' },
-    { id: 'doc-cap-6', label: '6. Rischi' },
-    { id: 'doc-cap-7', label: '7. Analisi' },
-    { id: 'doc-cap-8', label: '8. Misure' },
-    { id: 'doc-cap-9', label: '9. Piano' },
-    { id: 'doc-cap-10', label: '10. Conclusioni' },
-    { id: 'doc-cap-11', label: '11. Allegati' }
-  ];
+  readonly indexEntries = computed(() => WORD_REPORT_SECTIONS
+    .filter(section => this.included(section.id))
+    .map(section => ({ id: section.id.replace('word-', 'doc-cap-'), title: section.label })));
 
-  readonly indexEntries = [
-    { id: 'doc-cap-1', title: '1. Premessa e finalità' },
-    { id: 'doc-cap-2', title: '2. Riferimenti normativi e documentali' },
-    { id: 'doc-cap-3', title: '3. Identificazione e descrizione della struttura' },
-    { id: 'doc-cap-4', title: '4. Descrizione degli impianti idrici e tecnologici' },
-    { id: 'doc-cap-5', title: '5. Sopralluogo e acquisizione delle informazioni' },
-    { id: 'doc-cap-6', title: '6. Identificazione dei pericoli e valutazione del rischio' },
-    { id: 'doc-cap-7', title: WORD_SAMPLING_CHAPTER_TITLE },
-    { id: 'doc-cap-8', title: '8. Misure di prevenzione e controllo' },
-    { id: 'doc-cap-9', title: '9. Piano di gestione e programma degli interventi' },
-    { id: 'doc-cap-10', title: '10. Conclusioni' },
-    { id: 'doc-cap-11', title: '11. Allegati' }
-  ];
+  readonly chapterLinks = computed(() => [
+    { id: 'doc-cover', label: 'Copertina' },
+    ...(this.indexEntries().length ? [{ id: 'doc-indice', label: 'Indice' }] : []),
+    ...this.indexEntries().map(section => ({ id: section.id, label: section.title }))
+  ]);
 
   toggleEditMode(): void {
     this.editMode.update((v) => !v);
