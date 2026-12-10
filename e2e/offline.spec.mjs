@@ -374,6 +374,11 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   await panel.getByRole('checkbox', { name: 'Matrice di congruenza e controlli incrociati' }).uncheck();
   await panel.getByRole('checkbox', { name: /1\. Premessa e finalità/ }).uncheck();
   await panel.getByRole('checkbox', { name: /Identificazione della struttura e ReMaF/ }).uncheck();
+  await panel.getByLabel('Sottosezioni: 2. Riferimenti normativi e documentali').click();
+  await panel.getByRole('checkbox', { name: /Linee guida e documenti tecnici/ }).uncheck();
+  await expect(panel.getByRole('checkbox', { name: '1.2 Norme tecniche applicabili' })).toBeChecked();
+  await panel.getByLabel('Sottosezioni: Annotazioni finali e firme').click();
+  await panel.getByRole('checkbox', { name: 'Sottoscrizioni', exact: true }).uncheck();
   await panel.getByRole('button', { name: 'Fatto' }).click();
   await expect(matrixHeading).toBeVisible();
   await save(page).click();
@@ -385,19 +390,28 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   const report = page.locator('app-report-preview-modal');
   await expect(report.getByText('Anteprima Report Finale')).toBeVisible();
   await expect(report.getByTestId('report-congruence')).toHaveCount(0);
-  await expect(report.locator('article').getByText(/SEZIONE 2.*Identificazione/i)).toHaveCount(0);
+  await expect(report.getByRole('heading', { name: /^1\. Dati generali/ })).toBeVisible();
+  await expect(report.getByRole('heading', { name: /^2\. Sintesi Esiti/ })).toBeVisible();
+  await expect(report.locator('article').getByText('Il Tecnico Incaricato (Valutatore)', { exact: true })).toHaveCount(0);
+  await expect(report.locator('article').getByText(/\d+\. Identificazione della struttura/i)).toHaveCount(0);
   const htmlResult = page.waitForEvent('download');
   await report.getByTitle(/Esporta file HTML autonomo/).click();
   const finalHtml = await readFile(await (await htmlResult).path(), 'utf8');
   expect(finalHtml).not.toContain('report-congruence');
   expect(finalHtml).not.toContain('Dati Descrittivi della Struttura e ReMaF');
   expect(finalHtml).toContain('Chiusura, Firme e Presa d');
+  expect(finalHtml).not.toContain('Presa d\'Atto</div>\n          <div class="info-val">');
+  expect(finalHtml).toContain('2. Sintesi dei Livelli di Rischio');
   await report.getByTitle('Chiudi anteprima').click();
 
-  await page.getByTitle('Apri anteprima relazione Word (.docx) a 11 capitoli ed esportazione').click();
+  await page.getByTitle('Apri anteprima relazione Word (.docx) ed esportazione').click();
   const wordPreview = page.locator('app-word-preview-modal');
   await expect(wordPreview.locator('#doc-cap-1')).toHaveCount(0);
   await expect(wordPreview.locator('#doc-cap-3')).toBeVisible();
+  await expect(wordPreview.getByRole('heading', { name: '1. Riferimenti normativi e documentali' })).toBeVisible();
+  await expect(wordPreview.getByRole('heading', { name: '1.2 Norme tecniche applicabili' })).toBeVisible();
+  await expect(wordPreview.getByRole('heading', { name: /Linee guida e documenti tecnici/ })).toHaveCount(0);
+  await expect(wordPreview.locator('#doc-indice').getByText('1.2 Norme tecniche applicabili', { exact: true })).toBeVisible();
   await expect(wordPreview.getByTestId('report-congruence')).toHaveCount(0);
   await wordPreview.getByRole('button', { name: 'Chiudi', exact: true }).click();
 
@@ -410,7 +424,9 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   expect(xml).not.toContain('Premessa e finalità');
   expect(xml).not.toContain('Matrice di congruenza e controlli automatici incrociati');
   expect(xml).not.toContain('Matrice Sez. 11');
-  expect(xml).toContain('Identificazione e descrizione della struttura');
+  expect(xml).toContain('2. Identificazione e descrizione della struttura');
+  expect(xml).toContain('1.2 Norme tecniche applicabili');
+  expect(xml).not.toContain('Linee guida e documenti tecnici');
 
   await matrix.getByRole('button', { name: 'Sezioni del report' }).click();
   await panel.getByRole('button', { name: 'Seleziona tutte' }).click();

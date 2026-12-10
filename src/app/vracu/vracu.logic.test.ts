@@ -1250,7 +1250,7 @@ test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Sta
     calculatePlantRisk('FR_ALTRI', survey.frAnswers, 'assente'),
     diag
   );
-  assert.match(html, /SEZIONE 8-TER/);
+  assert.match(html, /\d+\. Check-list Manutenzione Valvole Termostatiche/);
   assert.match(html, /Docce Reparto 2/);
 });
 

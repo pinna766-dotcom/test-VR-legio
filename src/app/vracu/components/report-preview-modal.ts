@@ -1,4 +1,4 @@
-import { includesReportSection, type ReportSectionId } from '../vracu-report-sections';
+import { includesReportSection, technicalChapterNumbers, type ReportSectionId } from '../vracu-report-sections';
 import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
@@ -266,7 +266,7 @@ import { EditableReportText } from './editable-report-text';
           <!-- SEZIONE 1: Dati Generali, Committente, Sopralluogo & GIDI -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3 flex items-center gap-1.5">
-              <span>SEZIONE 1 · Dati generali, committente, sopralluogo e identificazione GIDI</span>
+              <span>{{ number('general') }}. Dati generali, committente, sopralluogo e identificazione GIDI</span>
             </h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
               <div>
@@ -295,6 +295,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             </div>
 
+            @if (included('general-gidi')) {
             <!-- GIDI Highlight Box -->
             <div class="mt-3 p-3 bg-brand-50 border border-brand-200 rounded text-xs">
               <div class="font-bold text-brand-950 flex items-center gap-1.5 mb-1">
@@ -308,9 +309,11 @@ import { EditableReportText } from './editable-report-text';
               </div>
             </div>
 
+            }
+            @if (included('general-note')) {
             <div class="mt-2.5" [class.print:hidden]="!getReportText('sez1.notaGenerale', '').trim()">
               <app-editable-report-text
-                label="Nota integrativa Sezione 1"
+                label="Nota integrativa sul sopralluogo"
                 [value]="getReportText('sez1.notaGenerale', '')"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('sez1.notaGenerale')"
@@ -322,6 +325,7 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetReportText('sez1.notaGenerale')"
               />
             </div>
+            }
           </section>
           }
 
@@ -330,7 +334,7 @@ import { EditableReportText } from './editable-report-text';
           @let pInfo = vracuService.priorityClassification();
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
-              SEZIONE 2 · Identificazione della struttura (rif. § 4.4 VRACU · All. VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
+              {{ number('structure') }}. Identificazione della struttura (rif. § 4.4 VRACU · All. VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025)
             </h2>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-3">
               <div class="p-2 bg-slate-50 border border-slate-200 rounded">
@@ -381,7 +385,9 @@ import { EditableReportText } from './editable-report-text';
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-700 bg-slate-50 p-2.5 rounded border border-slate-200">
               <div><strong>Locali prioritari:</strong> {{ formatState(vracuService.data().structure.localiPrioritari, 'localiPrioritari') }} ({{ vracuService.data().structure.localiPrioritariQuali || '—' }})</div>
               <div><strong>Utenza fragile:</strong> {{ formatState(vracuService.data().structure.utenzaFragile, 'utenzaFragile') }} ({{ vracuService.data().structure.utenzaFragileQuale || '—' }})</div>
+              @if (included('structure-remaf')) {
               <div><strong>ReMaF & DM 174/2004:</strong> {{ formatState(vracuService.data().structure.remfa?.conformitaDm174, 'conformitaDm174') }} (Archivio 5 anni: {{ formatState(vracuService.data().structure.remfa?.archiviazione5Anni, 'archiviazione5Anni') }})</div>
+              }
             </div>
           </section>
           }
@@ -390,7 +396,7 @@ import { EditableReportText } from './editable-report-text';
           <!-- SEZIONE 6 & 5: Esito Rischio Allegato 12 LG 7 Maggio 2015 -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-2">
-              SEZIONE 6 · Sintesi Esiti Fattori di Rischio (Allegato 12 LG 7 Maggio 2015)
+              {{ number('risk-summary') }}. Sintesi Esiti Fattori di Rischio (Allegato 12 LG 7 Maggio 2015)
             </h2>
             <div class="mb-3">
               <app-editable-report-text
@@ -451,7 +457,7 @@ import { EditableReportText } from './editable-report-text';
           <section class="mb-6 pb-5 border-b border-slate-200">
             <div class="flex items-center justify-between mb-2">
               <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
-                VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELLE ACQUE (PSA)
+                {{ number('psa') }}. VALUTAZIONE DEL RISCHIO A 3 STADI · PIANO DI SICUREZZA DELLE ACQUE (PSA)
               </h2>
               <span class="text-[11px] font-semibold text-slate-600">Rapporti ISTISAN 22/32 · D.Lgs. 18/2023 - 102/2025</span>
             </div>
@@ -468,6 +474,7 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
 
+            @if (included('psa-details')) {
             @if (realThreeStageNodes().length === 0) {
               <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600 italic">
                 <app-editable-report-text
@@ -548,6 +555,7 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             }
+            }
           </section>
           }
 
@@ -556,7 +564,7 @@ import { EditableReportText } from './editable-report-text';
           @if (vracuService.data().disinfectionKinetics?.includiNelReport) {
             <section class="mb-6 pb-5 border-b border-slate-200">
               <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-2">
-                RILIEVO CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI (Sez. 8.4)
+                {{ number('disinfection') }}. RILIEVO CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI (Sez. 8.4)
               </h2>
               <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2 tabular-nums text-[11px]">
@@ -599,13 +607,16 @@ import { EditableReportText } from './editable-report-text';
             @if (included('sampling')) {
             <div class="flex items-center justify-between mb-2">
               <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
-                SEZIONE 8.8 · PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
+                {{ number('sampling') }}. PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
               </h2>
+              @if (included('sampling-interpretation')) {
               <span class="text-[11px] font-bold" [class]="vracuService.lotPrevalence().sogliaSuperata ? 'text-red-600' : 'text-emerald-700'">
                 {{ vracuService.lotPrevalence().giudizioPrevalenza }}
               </span>
+              }
             </div>
 
+            @if (included('sampling-interpretation')) {
             <!-- Prevalenza Summary Badge -->
             <div class="p-2.5 bg-slate-100 rounded border border-slate-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
@@ -619,6 +630,8 @@ import { EditableReportText } from './editable-report-text';
               </div>
             </div>
 
+            }
+            @if (included('sampling-points')) {
             <!-- Sampling table -->
             <table class="w-full text-xs border border-slate-300 border-collapse mb-3">
               <thead>
@@ -647,6 +660,7 @@ import { EditableReportText } from './editable-report-text';
                 }
               </tbody>
             </table>
+            }
 
             }
 
@@ -657,7 +671,7 @@ import { EditableReportText } from './editable-report-text';
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-bold text-[11px] text-amber-950 uppercase flex items-center gap-1.5">
                     <mat-icon class="text-xs! text-amber-700">water_drop</mat-icon>
-                    <span>8.8.B · Campionamento Piombo (Pb) a primo getto ({{ leadEval.criterioNormativo.versione }})</span>
+                    <span>{{ number('lead') }}. Campionamento Piombo (Pb) a primo getto ({{ leadEval.criterioNormativo.versione }})</span>
                   </div>
                   <span class="text-[10px] font-bold tabular-nums px-2 py-0.5 rounded border"
                         [class]="leadEval.esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : leadEval.esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-600 border-slate-200'">
@@ -717,7 +731,7 @@ import { EditableReportText } from './editable-report-text';
           <!-- SEZIONE 9: Sintesi per componente (Stato Corretto vs Stato di Fatto) -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
-              SEZIONE 9 · Sintesi per componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)
+              {{ number('components') }}. Sintesi per componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)
             </h2>
             <div class="space-y-3">
               @for (comp of schema.section9; track comp.id) {
@@ -757,7 +771,7 @@ import { EditableReportText } from './editable-report-text';
           <!-- AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
-              PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ (vracuService.data().selectedCorrectiveActions || []).length }})
+              {{ number('actions') }}. PIANO D'INTERVENTO · Azioni Correttive Selezionate ({{ (vracuService.data().selectedCorrectiveActions || []).length }})
             </h2>
             @let selectedActions = vracuService.data().selectedCorrectiveActions || [];
             @if (selectedActions.length > 0) {
@@ -825,9 +839,10 @@ import { EditableReportText } from './editable-report-text';
           <!-- SEZIONE 10: Firme e Chiusura Sopralluogo -->
           <section class="mb-4">
             <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900 mb-3">
-              SEZIONE 10 · Chiusura, sottoscrizione e validazione formale del sopralluogo
+              {{ number('closure') }}. Chiusura, sottoscrizione e validazione formale del sopralluogo
             </h2>
 
+            @if (included('closure-notes')) {
             <div class="mb-4 p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1" [class.print:hidden]="!hasAnnotazioniToShow()">
               <strong>Annotazioni conclusive del valutatore:</strong>
               <app-editable-report-text
@@ -844,6 +859,8 @@ import { EditableReportText } from './editable-report-text';
               />
             </div>
 
+            }
+            @if (included('closure-signatures')) {
             <!-- Firme digitali -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4 pt-4 border-t border-slate-300">
               <!-- Firma Tecnico -->
@@ -870,10 +887,11 @@ import { EditableReportText } from './editable-report-text';
                 }
               </div>
             </div>
+            }
           </section>
           }
 
-          <app-congruence-report-preview />
+          <app-congruence-report-preview [chapterNumber]="number('congruence')" />
 
           <!-- Document Footer -->
           <footer class="mt-8 pt-4 border-t border-slate-300 text-center text-[10px] text-slate-500 tabular-nums">
@@ -911,6 +929,15 @@ export class ReportPreviewModal {
 
   included(id: ReportSectionId): boolean {
     return includesReportSection(this.vracuService.data(), id);
+  }
+
+  readonly numbers = computed(() => {
+    const data = this.vracuService.data();
+    return technicalChapterNumbers(data, 'print', Boolean(data.disinfectionKinetics?.includiNelReport));
+  });
+
+  number(id: ReportSectionId): number | undefined {
+    return this.numbers().get(id);
   }
 
   readonly legionellaSamples = computed(() => this.vracuService.data().legionellaRows.filter(isDocumentedLegionellaSample));

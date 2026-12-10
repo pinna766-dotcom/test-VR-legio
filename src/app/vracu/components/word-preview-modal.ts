@@ -1,4 +1,4 @@
-import { includesReportSection, type ReportSectionId, WORD_REPORT_SECTIONS } from '../vracu-report-sections';
+import { CONGRUENCE_TITLE, includesReportSection, numberedWordOutline, type ReportSectionId, wordSubId } from '../vracu-report-sections';
 import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,8 +6,7 @@ import { VracuService } from '../vracu.service';
 import { buildWordReportModel, WordReportModel } from '../vracu.word-model';
 import {
   countReportTextOverrides,
-  hasReportTextOverride,
-  WORD_SAMPLING_CHAPTER_TITLE
+  hasReportTextOverride
 } from '../vracu.report-text';
 import { EditableReportText } from './editable-report-text';
 
@@ -299,7 +298,7 @@ import { EditableReportText } from './editable-report-text';
           <!-- INDICE -->
           <section id="doc-indice" class="space-y-4">
             <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">Indice</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+            <div class="grid grid-cols-1 gap-1.5 text-xs">
               @for (item of indexEntries(); track item.id) {
                 <span class="hidden print:block">{{ item.title }}</span>
                 <button
@@ -310,6 +309,9 @@ import { EditableReportText } from './editable-report-text';
                   <span>{{ item.title }}</span>
                   <mat-icon class="text-sm! w-4! h-4! text-slate-400 print:hidden">arrow_forward</mat-icon>
                 </button>
+                @for (sub of item.children; track sub.id) {
+                  <span class="pl-5 text-slate-600">{{ sub.label }}</span>
+                }
               }
             </div>
             <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
@@ -331,12 +333,13 @@ import { EditableReportText } from './editable-report-text';
           <hr class="border-dashed border-slate-300 print:break-before-page" />
           <!-- CAPITOLO 1 -->
           <section id="doc-cap-1" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">1. Premessa e finalità</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-1') }}</h2>
 
+            @if (included('word-sub-1.1')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700">1.1 Premessa</h3>
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-1.1') }}</h3>
               <app-editable-report-text
-                label="1.1 Premessa"
+                label="Premessa"
                 [value]="m.cap1.premessa"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap1.premessa')"
@@ -344,10 +347,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap1.premessa', $event)"
                 (resetValue)="resetWordText('cap1.premessa')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">1.2 Scopo della valutazione</h3>
+            </div>
+            }
+            @if (included('word-sub-1.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-1.2') }}</h3>
               <app-editable-report-text
-                label="1.2 Scopo della valutazione"
+                label="Scopo della valutazione"
                 [value]="m.cap1.scopo"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap1.scopo')"
@@ -355,10 +361,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap1.scopo', $event)"
                 (resetValue)="resetWordText('cap1.scopo')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">1.3 Campo di applicazione</h3>
+            </div>
+            }
+            @if (included('word-sub-1.3')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-1.3') }}</h3>
               <app-editable-report-text
-                label="1.3 Campo di applicazione"
+                label="Campo di applicazione"
                 [value]="m.cap1.campoApplicazione"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -367,10 +376,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap1.campoApplicazione', $event)"
                 (resetValue)="resetWordText('cap1.campoApplicazione')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">1.4 Obiettivi</h3>
+            </div>
+            }
+            @if (included('word-sub-1.4')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-1.4') }}</h3>
               <app-editable-report-text
-                label="1.4 Obiettivi"
+                label="Obiettivi"
                 [value]="m.cap1.obiettivi"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap1.obiettivi')"
@@ -378,10 +390,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap1.obiettivi', $event)"
                 (resetValue)="resetWordText('cap1.obiettivi')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">1.5 Destinatari e responsabilità</h3>
+            </div>
+            }
+            @if (included('word-sub-1.5')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-1.5') }}</h3>
               <app-editable-report-text
-                label="1.5 Destinatari e responsabilità"
+                label="Destinatari e responsabilità"
                 [value]="m.cap1.destinatariResponsabilita"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -391,7 +406,7 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap1.destinatariResponsabilita')"
               />
             </div>
-
+            }
             <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
               <strong class="text-brand-700">Distinzione dal DVR:</strong>
               <app-editable-report-text
@@ -410,9 +425,9 @@ import { EditableReportText } from './editable-report-text';
           @if (included('word-2')) {
           <!-- CAPITOLO 2 -->
           <section id="doc-cap-2" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">2. Riferimenti normativi e documentali</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-2') }}</h2>
             <app-editable-report-text
-              label="Introduzione Capitolo 2"
+              label="Introduzione del capitolo"
               [value]="m.cap2.intro"
               [editMode]="editMode()"
               [isCustomized]="isOverridden('cap2.intro')"
@@ -421,10 +436,11 @@ import { EditableReportText } from './editable-report-text';
               (resetValue)="resetWordText('cap2.intro')"
             />
 
+            @if (included('word-sub-2.1')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700">2.1 Riferimenti normativi nazionali</h3>
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-2.1') }}</h3>
               <app-editable-report-text
-                label="2.1 Riferimenti normativi nazionali"
+                label="Riferimenti normativi nazionali"
                 [value]="m.cap2.riferimentiNazionali"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap2.riferimentiNazionali')"
@@ -433,10 +449,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap2.riferimentiNazionali', $event)"
                 (resetValue)="resetWordText('cap2.riferimentiNazionali')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">2.2 Linee guida e documenti tecnici</h3>
+            </div>
+            }
+            @if (included('word-sub-2.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-2.2') }}</h3>
               <app-editable-report-text
-                label="2.2 Linee guida e documenti tecnici"
+                label="Linee guida e documenti tecnici"
                 [value]="m.cap2.lineeGuidaTecniche"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap2.lineeGuidaTecniche')"
@@ -445,10 +464,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap2.lineeGuidaTecniche', $event)"
                 (resetValue)="resetWordText('cap2.lineeGuidaTecniche')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">2.3 Norme tecniche applicabili</h3>
+            </div>
+            }
+            @if (included('word-sub-2.3')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-2.3') }}</h3>
               <app-editable-report-text
-                label="2.3 Norme tecniche applicabili"
+                label="Norme tecniche applicabili"
                 [value]="m.cap2.normeTecnicheApplicabili"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -457,9 +479,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap2.normeTecnicheApplicabili', $event)"
                 (resetValue)="resetWordText('cap2.normeTecnicheApplicabili')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">2.4 Documentazione esaminata</h3>
             </div>
+            }
+            @if (included('word-sub-2.4')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-2.4') }}</h3>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
@@ -481,7 +505,8 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
+            </div>
+            }
             <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
               <strong class="text-brand-700">Applicabilità:</strong>
               <app-editable-report-text
@@ -500,9 +525,11 @@ import { EditableReportText } from './editable-report-text';
           @if (included('word-3')) {
           <!-- CAPITOLO 3 -->
           <section id="doc-cap-3" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">3. Identificazione e descrizione della struttura</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-3') }}</h2>
 
-            <h3 class="text-sm font-bold text-brand-700">3.1 Dati identificativi</h3>
+            @if (included('word-sub-3.1')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-3.1') }}</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
@@ -521,11 +548,13 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
+            </div>
+            }
+            @if (included('word-sub-3.2')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">3.2–3.3 Attività, destinazione d’uso e caratteristiche dell’edificio</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-3.2') }}</h3>
               <app-editable-report-text
-                label="3.2–3.3 Attività ed edificio"
+                label="Attività ed edificio"
                 [value]="m.cap3.attivitaEdificio"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -534,10 +563,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap3.attivitaEdificio', $event)"
                 (resetValue)="resetWordText('cap3.attivitaEdificio')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">3.4 Utenti e potenziale vulnerabilità</h3>
+            </div>
+            }
+            @if (included('word-sub-3.4')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-3.4') }}</h3>
               <app-editable-report-text
-                label="3.4 Utenti e vulnerabilità"
+                label="Utenti e vulnerabilità"
                 [value]="m.cap3.utentiVulnerabilita"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -546,10 +578,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap3.utentiVulnerabilita', $event)"
                 (resetValue)="resetWordText('cap3.utentiVulnerabilita')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">3.5 Modalità e periodo di utilizzo</h3>
+            </div>
+            }
+            @if (included('word-sub-3.5')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-3.5') }}</h3>
               <app-editable-report-text
-                label="3.5 Modalità e periodo di utilizzo"
+                label="Modalità e periodo di utilizzo"
                 [value]="m.cap3.modalitaUtilizzo"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -558,9 +593,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap3.modalitaUtilizzo', $event)"
                 (resetValue)="resetWordText('cap3.modalitaUtilizzo')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">3.6 Organizzazione e responsabilità</h3>
             </div>
+            }
+            @if (included('word-sub-3.6')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-3.6') }}</h3>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
@@ -584,15 +621,17 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
+            </div>
+            }
           </section>
           }
 
           @if (included('word-4')) {
           <!-- CAPITOLO 4 -->
           <section id="doc-cap-4" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">4. Descrizione degli impianti idrici e tecnologici</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-4') }}</h2>
             <app-editable-report-text
-              label="Introduzione Capitolo 4"
+              label="Introduzione del capitolo"
               [value]="m.cap4.intro"
               [editMode]="editMode()"
               [isCustomized]="isOverridden('cap4.intro')"
@@ -615,9 +654,10 @@ import { EditableReportText } from './editable-report-text';
 
             <div class="space-y-3">
               @for (sys of m.cap4.sistemi; track sys.code) {
+              @if (included(wordSubId(sys.code))) {
                 <div class="p-3 rounded border border-slate-200 bg-slate-50/50 space-y-1">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-bold text-brand-700">{{ sys.title }}</h3>
+                    <h3 class="text-sm font-bold text-brand-700">{{ title(wordSubId(sys.code)) }}</h3>
                     <span [class]="sys.status === 'presente'
                       ? 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800'
                       : sys.status === 'assente'
@@ -627,7 +667,7 @@ import { EditableReportText } from './editable-report-text';
                     </span>
                   </div>
                   <app-editable-report-text
-                    [label]="sys.title + ' — Inquadramento'"
+                    [label]="title(wordSubId(sys.code)) + ' — Inquadramento'"
                     [value]="sys.intro"
                     [editMode]="editMode()"
                     [isCustomized]="isOverridden('cap4.sysIntro.' + sys.code)"
@@ -638,7 +678,7 @@ import { EditableReportText } from './editable-report-text';
                     (resetValue)="resetWordText('cap4.sysIntro.' + sys.code)"
                   />
                   <app-editable-report-text
-                    [label]="sys.title"
+                    [label]="title(wordSubId(sys.code))"
                     [value]="sys.content"
                     [displayAsBullets]="true"
                     [editMode]="editMode()"
@@ -649,6 +689,7 @@ import { EditableReportText } from './editable-report-text';
                   />
                 </div>
               }
+              }
             </div>
           </section>
           }
@@ -656,9 +697,11 @@ import { EditableReportText } from './editable-report-text';
           @if (included('word-5')) {
           <!-- CAPITOLO 5 -->
           <section id="doc-cap-5" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">5. Sopralluogo e acquisizione delle informazioni</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-5') }}</h2>
 
-            <h3 class="text-sm font-bold text-brand-700">5.1 Data e modalità</h3>
+            @if (included('word-sub-5.1')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-5.1') }}</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
                 <thead>
@@ -677,11 +720,13 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
+            </div>
+            }
+            @if (included('word-sub-5.2')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.2 Documentazione acquisita</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.2') }}</h3>
               <app-editable-report-text
-                label="5.2 Documentazione acquisita"
+                label="Documentazione acquisita"
                 [value]="m.cap5.documentazioneAcquisita"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -690,10 +735,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap5.documentazioneAcquisita', $event)"
                 (resetValue)="resetWordText('cap5.documentazioneAcquisita')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.3 Verifiche visive e impiantistiche</h3>
+            </div>
+            }
+            @if (included('word-sub-5.3')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.3') }}</h3>
               <app-editable-report-text
-                label="5.3 Verifiche visive e impiantistiche"
+                label="Verifiche visive e impiantistiche"
                 [value]="m.cap5.verificheVisiveImpiantistiche"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -702,9 +750,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap5.verificheVisiveImpiantistiche', $event)"
                 (resetValue)="resetWordText('cap5.verificheVisiveImpiantistiche')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.4 Rilievi strumentali e misurazioni</h3>
             </div>
+            }
+            @if (included('word-sub-5.4')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.4') }}</h3>
 
             @if (m.cap5.rilieviStrumentali.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
@@ -735,7 +785,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             } @else {
               <app-editable-report-text
-                label="5.4 Nota assenza rilievi strumentali"
+                label="Nota assenza rilievi strumentali"
                 [value]="m.cap5.rilieviStrumentaliVuoto"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.rilieviStrumentaliVuoto')"
@@ -744,11 +794,13 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap5.rilieviStrumentaliVuoto')"
               />
             }
-
+            </div>
+            }
+            @if (included('word-sub-5.5')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.5 Condizioni di esercizio</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.5') }}</h3>
               <app-editable-report-text
-                label="5.5 Condizioni di esercizio"
+                label="Condizioni di esercizio"
                 [value]="m.cap5.condizioniEsercizio"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -757,10 +809,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap5.condizioniEsercizio', $event)"
                 (resetValue)="resetWordText('cap5.condizioniEsercizio')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.6 Evidenze fotografiche</h3>
+            </div>
+            }
+            @if (included('word-sub-5.6')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.6') }}</h3>
               <app-editable-report-text
-                label="5.6 Evidenze fotografiche"
+                label="Evidenze fotografiche"
                 [value]="m.cap5.evidenzeFotografiche"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -769,9 +824,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap5.evidenzeFotografiche', $event)"
                 (resetValue)="resetWordText('cap5.evidenzeFotografiche')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">5.7 Criticità riscontrate</h3>
             </div>
+            }
+            @if (included('word-sub-5.7')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-5.7') }}</h3>
 
             @if (m.cap5.criticitaRiscontrate.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
@@ -800,7 +857,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             } @else {
               <app-editable-report-text
-                label="5.7 Nota assenza criticità"
+                label="Nota assenza criticità"
                 [value]="m.cap5.criticitaVuoto"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap5.criticitaVuoto')"
@@ -809,18 +866,21 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap5.criticitaVuoto')"
               />
             }
+            </div>
+            }
           </section>
           }
 
           @if (included('word-6')) {
           <!-- CAPITOLO 6 -->
           <section id="doc-cap-6" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">6. Identificazione dei pericoli e valutazione del rischio</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-6') }}</h2>
 
+            @if (included('word-sub-6.1')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700">6.1 Inquadramento del pericolo</h3>
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-6.1') }}</h3>
               <app-editable-report-text
-                label="6.1 Inquadramento del pericolo"
+                label="Inquadramento del pericolo"
                 [value]="m.cap6.inquadramentoPericolo"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap6.inquadramentoPericolo')"
@@ -828,10 +888,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap6.inquadramentoPericolo', $event)"
                 (resetValue)="resetWordText('cap6.inquadramentoPericolo')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.2 Sistemi e punti potenzialmente a rischio</h3>
+            </div>
+            }
+            @if (included('word-sub-6.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.2') }}</h3>
               <app-editable-report-text
-                label="6.2 Sistemi e punti potenzialmente a rischio"
+                label="Sistemi e punti potenzialmente a rischio"
                 [value]="m.cap6.sistemiPuntiRischio"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -840,9 +903,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap6.sistemiPuntiRischio', $event)"
                 (resetValue)="resetWordText('cap6.sistemiPuntiRischio')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015)</h3>
             </div>
+            }
+            @if (included('word-sub-6.3')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.3') }}</h3>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse tabular-nums">
@@ -884,11 +949,13 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
+            </div>
+            }
+            @if (included('word-sub-6.4')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.4 Misure preventive esistenti</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.4') }}</h3>
               <app-editable-report-text
-                label="6.4 Misure preventive esistenti"
+                label="Misure preventive esistenti"
                 [value]="m.cap6.misurePreventiveEsistenti"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -897,10 +964,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap6.misurePreventiveEsistenti', $event)"
                 (resetValue)="resetWordText('cap6.misurePreventiveEsistenti')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.5 Metodo e risultato della valutazione</h3>
+            </div>
+            }
+            @if (included('word-sub-6.5')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.5') }}</h3>
               <app-editable-report-text
-                label="6.5 Metodo e risultato della valutazione"
+                label="Metodo e risultato della valutazione"
                 [value]="m.cap6.metodoRisultatoIntro"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -909,7 +979,6 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap6.metodoRisultatoIntro', $event)"
                 (resetValue)="resetWordText('cap6.metodoRisultatoIntro')"
               />
-            </div>
 
             <!-- Summary ISTISAN Box -->
             <div class="p-3.5 rounded border border-slate-300 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums">
@@ -1010,11 +1079,13 @@ import { EditableReportText } from './editable-report-text';
                 }
               }
             </div>
-
+            </div>
+            }
+            @if (included('word-sub-6.6')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.6 Criticità e priorità</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.6') }}</h3>
               <app-editable-report-text
-                label="6.6 Criticità e priorità"
+                label="Criticità e priorità"
                 [value]="m.cap6.criticitaPriorita"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1023,10 +1094,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap6.criticitaPriorita', $event)"
                 (resetValue)="resetWordText('cap6.criticitaPriorita')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">6.7 Rischio residuo e ruolo professionale</h3>
+            </div>
+            }
+            @if (included('word-sub-6.7')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-6.7') }}</h3>
               <app-editable-report-text
-                label="6.7 Rischio residuo e ruolo professionale"
+                label="Rischio residuo e ruolo professionale"
                 [value]="m.cap6.rischioResiduo"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1036,7 +1110,7 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap6.rischioResiduo')"
               />
             </div>
-
+            }
             <div class="p-3.5 bg-brand-50 border border-brand-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
               <strong class="text-brand-700">Supporto tecnico e responsabilità professionale:</strong>
               <app-editable-report-text
@@ -1055,12 +1129,13 @@ import { EditableReportText } from './editable-report-text';
           @if (included('word-7')) {
           <!-- CAPITOLO 7 -->
           <section id="doc-cap-7" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ samplingChapterTitle }}</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-7') }}</h2>
 
+            @if (included('word-sub-7.1')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700">7.1 Finalità</h3>
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-7.1') }}</h3>
               <app-editable-report-text
-                label="7.1 Finalità"
+                label="Finalità"
                 [value]="m.cap7.finalita"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.finalita')"
@@ -1068,11 +1143,14 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap7.finalita', $event)"
                 (resetValue)="resetWordText('cap7.finalita')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">7.2–7.4 Piano, punti e modalità di campionamento</h3>
+            </div>
+            }
+            @if (included('word-sub-7.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-7.2') }}</h3>
               <div class="p-2.5 bg-slate-50 border border-slate-200 rounded text-slate-800">
                 <app-editable-report-text
-                  label="7.2–7.4 Dimensionamento campionamento"
+                  label="Dimensionamento campionamento"
                   [value]="m.cap7.dimensionamentoCampionamento"
                   [displayAsBullets]="true"
                   [editMode]="editMode()"
@@ -1082,7 +1160,6 @@ import { EditableReportText } from './editable-report-text';
                   (resetValue)="resetWordText('cap7.dimensionamentoCampionamento')"
                 />
               </div>
-            </div>
 
             @if (m.cap7.pianoCampionamento.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
@@ -1113,7 +1190,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             } @else {
               <app-editable-report-text
-                label="7.2–7.4 Nota assenza punti campionamento"
+                label="Nota assenza punti campionamento"
                 [value]="m.cap7.pianoCampionamentoVuoto"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.pianoCampionamentoVuoto')"
@@ -1122,11 +1199,13 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap7.pianoCampionamentoVuoto')"
               />
             }
-
+            </div>
+            }
+            @if (included('word-sub-7.5')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">7.5 Metodo analitico</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-7.5') }}</h3>
               <app-editable-report-text
-                label="7.5 Metodo analitico"
+                label="Metodo analitico"
                 [value]="m.cap7.metodoAnalitico"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1135,9 +1214,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap7.metodoAnalitico', $event)"
                 (resetValue)="resetWordText('cap7.metodoAnalitico')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">7.6 Risultati</h3>
             </div>
+            }
+            @if (included('word-sub-7.6')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-7.6') }}</h3>
 
             @if (m.cap7.risultati.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
@@ -1166,7 +1247,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             } @else {
               <app-editable-report-text
-                label="7.6 Nota assenza rapporti di prova"
+                label="Nota assenza rapporti di prova"
                 [value]="m.cap7.risultatiVuoto"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.risultatiVuoto')"
@@ -1179,9 +1260,8 @@ import { EditableReportText } from './editable-report-text';
             @if (m.cap7.refertiAttesiEntro) {
               <p class="text-xs text-slate-700">Referti attesi entro: {{ m.cap7.refertiAttesiEntro }}</p>
             }
-            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
               <app-editable-report-text
-                label="7.6 Rapporti di prova da allegare"
+                label="Rapporti di prova da allegare"
                 [value]="m.cap7.rapportiProvaAllegati"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap7.rapportiProvaAllegati')"
@@ -1189,9 +1269,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap7.rapportiProvaAllegati', $event)"
                 (resetValue)="resetWordText('cap7.rapportiProvaAllegati')"
               />
-              <h3 class="text-sm font-bold text-brand-700 pt-1">7.7–7.8 Interpretazione ed esito del monitoraggio</h3>
+            </div>
+            }
+            @if (included('word-sub-7.7')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-7.7') }}</h3>
               <app-editable-report-text
-                label="7.7–7.8 Interpretazione ed esito"
+                label="Interpretazione ed esito"
                 [value]="m.cap7.interpretazioneEsito"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1200,7 +1284,6 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap7.interpretazioneEsito', $event)"
                 (resetValue)="resetWordText('cap7.interpretazioneEsito')"
               />
-            </div>
 
             @if (m.cap7.assenzaDatiAnalitici) {
               <div class="p-3.5 bg-amber-50 border border-amber-200 rounded text-xs leading-relaxed text-slate-800 space-y-1">
@@ -1216,15 +1299,17 @@ import { EditableReportText } from './editable-report-text';
                 />
               </div>
             }
+            </div>
+            }
           </section>
           }
 
           @if (included('word-8')) {
           <!-- CAPITOLO 8 -->
           <section id="doc-cap-8" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">8. Misure di prevenzione e controllo</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-8') }}</h2>
             <app-editable-report-text
-              label="Introduzione Capitolo 8"
+              label="Introduzione del capitolo"
               [value]="m.cap8.intro"
               [editMode]="editMode()"
               [isCustomized]="isOverridden('cap8.intro')"
@@ -1234,10 +1319,11 @@ import { EditableReportText } from './editable-report-text';
             />
             <div class="space-y-3">
               @for (mis of m.cap8.misure; track mis.code) {
+              @if (included(wordSubId(mis.code))) {
                 <div class="p-3 rounded border border-slate-200 bg-slate-50/40 space-y-1.5">
-                  <h3 class="text-sm font-bold text-brand-700">{{ mis.title }}</h3>
+                  <h3 class="text-sm font-bold text-brand-700">{{ title(wordSubId(mis.code)) }}</h3>
                   <app-editable-report-text
-                    [label]="mis.title + ' — Inquadramento'"
+                    [label]="title(wordSubId(mis.code)) + ' — Inquadramento'"
                     [value]="mis.intro"
                     [editMode]="editMode()"
                     [isCustomized]="isOverridden('cap8.misIntro.' + mis.code)"
@@ -1248,7 +1334,7 @@ import { EditableReportText } from './editable-report-text';
                     (resetValue)="resetWordText('cap8.misIntro.' + mis.code)"
                   />
                   <app-editable-report-text
-                    [label]="mis.title + ' — Descrizione'"
+                    [label]="title(wordSubId(mis.code)) + ' — Descrizione'"
                     [value]="mis.description"
                     [displayAsBullets]="true"
                     [editMode]="editMode()"
@@ -1258,7 +1344,7 @@ import { EditableReportText } from './editable-report-text';
                     (resetValue)="resetWordText('cap8.mis.' + mis.code)"
                   />
                   <app-editable-report-text
-                    [label]="mis.title + ' — Responsabilità / Frequenza'"
+                    [label]="title(wordSubId(mis.code)) + ' — Responsabilità / Frequenza'"
                     [value]="mis.applicabileText"
                     [displayAsBullets]="true"
                     [editMode]="editMode()"
@@ -1270,6 +1356,7 @@ import { EditableReportText } from './editable-report-text';
                   />
                 </div>
               }
+              }
             </div>
           </section>
           }
@@ -1277,9 +1364,11 @@ import { EditableReportText } from './editable-report-text';
           @if (included('word-9')) {
           <!-- CAPITOLO 9 -->
           <section id="doc-cap-9" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">9. Piano di gestione e programma degli interventi</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-9') }}</h2>
 
-            <h3 class="text-sm font-bold text-brand-700">9.1 Misure correttive e preventive</h3>
+            @if (included('word-sub-9.1')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-9.1') }}</h3>
             @if (m.cap9.misureCorrettive.length > 0) {
               <div class="overflow-x-auto border border-slate-300 rounded">
                 <table class="w-full text-[11px] border-collapse">
@@ -1309,7 +1398,7 @@ import { EditableReportText } from './editable-report-text';
               </div>
             } @else {
               <app-editable-report-text
-                label="9.1 Nota misure correttive"
+                label="Nota misure correttive"
                 [value]="m.cap9.nessunaAzioneCorrettivaNote"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('cap9.nessunaAzioneCorrettivaNote')"
@@ -1318,8 +1407,11 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap9.nessunaAzioneCorrettivaNote')"
               />
             }
-
-            <h3 class="text-sm font-bold text-brand-700 pt-1">9.2–9.4 Manutenzione, monitoraggio, frequenze</h3>
+            </div>
+            }
+            @if (included('word-sub-9.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-9.2') }}</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse">
                 <thead>
@@ -1344,11 +1436,13 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
+            </div>
+            }
+            @if (included('word-sub-9.5')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700 pt-1">9.5–9.6 Anomalie, non conformità e risultati analitici</h3>
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-9.5') }}</h3>
               <app-editable-report-text
-                label="9.5–9.6 Gestione anomalie"
+                label="Gestione anomalie"
                 [value]="m.cap9.gestioneAnomalie"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1357,10 +1451,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap9.gestioneAnomalie', $event)"
                 (resetValue)="resetWordText('cap9.gestioneAnomalie')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">9.7 Responsabilità</h3>
+            </div>
+            }
+            @if (included('word-sub-9.7')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-9.7') }}</h3>
               <app-editable-report-text
-                label="9.7 Responsabilità"
+                label="Responsabilità"
                 [value]="m.cap9.responsabilita"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1369,10 +1466,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap9.responsabilita', $event)"
                 (resetValue)="resetWordText('cap9.responsabilita')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">9.8 Registrazioni e conservazione</h3>
+            </div>
+            }
+            @if (included('word-sub-9.8')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-9.8') }}</h3>
               <app-editable-report-text
-                label="9.8 Registrazioni e conservazione"
+                label="Registrazioni e conservazione"
                 [value]="m.cap9.registrazioniConservazione"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1382,18 +1482,20 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap9.registrazioniConservazione')"
               />
             </div>
+            }
           </section>
           }
 
           @if (included('word-10')) {
           <!-- CAPITOLO 10 -->
           <section id="doc-cap-10" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">10. Conclusioni</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-10') }}</h2>
 
+            @if (included('word-sub-10.1')) {
             <div class="space-y-2 text-xs leading-relaxed text-slate-700">
-              <h3 class="text-sm font-bold text-brand-700">10.1 Sintesi delle evidenze</h3>
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-10.1') }}</h3>
               <app-editable-report-text
-                label="10.1 Sintesi delle evidenze"
+                label="Sintesi delle evidenze"
                 [value]="m.cap10.sintesiEvidenze"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1402,10 +1504,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap10.sintesiEvidenze', $event)"
                 (resetValue)="resetWordText('cap10.sintesiEvidenze')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">10.2 Esito della valutazione</h3>
+            </div>
+            }
+            @if (included('word-sub-10.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-10.2') }}</h3>
               <app-editable-report-text
-                label="10.2 Esito della valutazione"
+                label="Esito della valutazione"
                 [value]="m.cap10.esitoValutazione"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1414,10 +1519,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap10.esitoValutazione', $event)"
                 (resetValue)="resetWordText('cap10.esitoValutazione')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">10.3–10.4 Criticità e interventi prioritari</h3>
+            </div>
+            }
+            @if (included('word-sub-10.3')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-10.3') }}</h3>
               <app-editable-report-text
-                label="10.3–10.4 Criticità e interventi prioritari"
+                label="Criticità e interventi prioritari"
                 [value]="m.cap10.criticitaInterventiPrioritari"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1426,10 +1534,13 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap10.criticitaInterventiPrioritari', $event)"
                 (resetValue)="resetWordText('cap10.criticitaInterventiPrioritari')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">10.5 Aggiornamento della valutazione</h3>
+            </div>
+            }
+            @if (included('word-sub-10.5')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-10.5') }}</h3>
               <app-editable-report-text
-                label="10.5 Aggiornamento della valutazione"
+                label="Aggiornamento della valutazione"
                 [value]="m.cap10.aggiornamentoValutazione"
                 [displayAsBullets]="true"
                 [editMode]="editMode()"
@@ -1438,9 +1549,11 @@ import { EditableReportText } from './editable-report-text';
                 (valueChange)="updateWordText('cap10.aggiornamentoValutazione', $event)"
                 (resetValue)="resetWordText('cap10.aggiornamentoValutazione')"
               />
-
-              <h3 class="text-sm font-bold text-brand-700 pt-1">Approvazione e sottoscrizioni</h3>
             </div>
+            }
+            @if (included('word-sub-10.6')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700 pt-1">{{ title('word-sub-10.6') }}</h3>
 
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-xs border-collapse">
@@ -1490,15 +1603,17 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
+            </div>
+            }
           </section>
           }
 
           @if (included('word-11')) {
           <!-- CAPITOLO 11 -->
           <section id="doc-cap-11" class="space-y-3">
-            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">11. Allegati</h2>
+            <h2 class="text-lg font-bold text-brand-900 border-b border-brand-700 pb-1.5">{{ title('word-11') }}</h2>
             <app-editable-report-text
-              label="Introduzione Capitolo 11"
+              label="Introduzione del capitolo"
               [value]="m.cap11.intro"
               [editMode]="editMode()"
               [isCustomized]="isOverridden('cap11.intro')"
@@ -1508,6 +1623,9 @@ import { EditableReportText } from './editable-report-text';
               (resetValue)="resetWordText('cap11.intro')"
             />
 
+            @if (included('word-sub-11.1')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-11.1') }}</h3>
             <div class="overflow-x-auto border border-slate-300 rounded">
               <table class="w-full text-[11px] border-collapse">
                 <thead>
@@ -1530,9 +1648,11 @@ import { EditableReportText } from './editable-report-text';
                 </tbody>
               </table>
             </div>
-
-            <div class="space-y-1.5 text-xs text-slate-700 pt-1">
-              <h3 class="text-sm font-bold text-brand-700">Riferimenti consultati</h3>
+            </div>
+            }
+            @if (included('word-sub-11.2')) {
+            <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+              <h3 class="text-sm font-bold text-brand-700">{{ title('word-sub-11.2') }}</h3>
               <app-editable-report-text
                 label="Riferimenti consultati"
                 [value]="m.cap11.riferimentiConsultati"
@@ -1544,10 +1664,11 @@ import { EditableReportText } from './editable-report-text';
                 (resetValue)="resetWordText('cap11.riferimentiConsultati')"
               />
             </div>
+            }
           </section>
           }
 
-          <app-congruence-report-preview />
+          <app-congruence-report-preview id="doc-congruence" [chapterNumber]="outline().length + 1" />
 
           <!-- Document Footer Simulation -->
           <footer class="pt-4 border-t border-slate-200 text-center text-[11px] text-slate-500">
@@ -1598,15 +1719,28 @@ export class WordPreviewModal {
   readonly zoomPercent = computed(() => Math.round(this.zoomLevel() * 100));
   readonly activeChapter = signal<string>('doc-cover');
   readonly editMode = signal<boolean>(false);
-  readonly samplingChapterTitle = WORD_SAMPLING_CHAPTER_TITLE;
+  readonly wordSubId = wordSubId;
+  readonly outline = computed(() => numberedWordOutline(this.vracuService.data()));
+  readonly titles = computed(() => new Map(this.outline().flatMap(chapter =>
+    [chapter, ...chapter.children].map(entry => [entry.id, entry.label] as const)
+  )));
+
+  title(id: ReportSectionId): string {
+    return this.titles().get(id) || '';
+  }
 
   readonly customOverrideCount = computed<number>(() =>
     countReportTextOverrides(this.vracuService.data().reportTextOverrides, 'word')
   );
 
-  readonly indexEntries = computed(() => WORD_REPORT_SECTIONS
-    .filter(section => this.included(section.id))
-    .map(section => ({ id: section.id.replace('word-', 'doc-cap-'), title: section.label })));
+  readonly indexEntries = computed(() => [
+    ...this.outline().map(section => ({
+      id: section.id.replace('word-', 'doc-cap-'), title: section.label, children: section.children
+    })),
+    ...(this.included('congruence') ? [{
+      id: 'doc-congruence', title: `${this.outline().length + 1}. ${CONGRUENCE_TITLE}`, children: []
+    }] : [])
+  ]);
 
   readonly chapterLinks = computed(() => [
     { id: 'doc-cover', label: 'Copertina' },

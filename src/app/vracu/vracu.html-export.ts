@@ -1,4 +1,5 @@
-import { buildCongruenceReportSection, includesReportSection, type ReportSectionId } from './vracu-report-sections';
+import { isDocumentedLeadSample } from './vracu-report-samples';
+import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
 import { VracuChecklistData, RiskEvaluation, DiagnosticIssue } from './vracu.types';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
@@ -45,6 +46,7 @@ export function generateStandaloneHtml(
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
   const included = (id: ReportSectionId) => includesReportSection(data, id);
+  const numbers = technicalChapterNumbers(data, 'html', Boolean(data.disinfectionKinetics?.includiNelReport));
   const congruence = buildCongruenceReportSection(data, thresholds);
   const priorityInfo = evaluateStructurePriorityClassification(data);
   const rText = (key: string, fallback: string) =>
@@ -243,9 +245,11 @@ ${included('general') ? `
     <!-- Sezione 1 - GIDI (Gestore Distribuzione Idrica Interna) -->
     <div class="card" style="border-left: 4px solid var(--accent);">
       <div class="card-title">
-        <span>SOGGETTO RESPONSABILE: GIDI (D.Lgs. 18/2023 e D.Lgs. 102/2025)</span>
+        <span>${numbers.get('general')}. Dati generali del sopralluogo</span>
         <span style="font-size:11px;background:var(--brand-50);color:var(--accent);border:1px solid var(--brand-200);padding:2px 8px;border-radius:4px;font-weight:700;">Art. 9 D.Lgs. 18/2023</span>
       </div>
+      ${included('general-gidi') ? `
+      <h3>Soggetto responsabile: GIDI</h3>
       <div class="grid-3">
         <div class="info-item"><div class="info-label">Referente GIDI Designato</div><div class="info-val">${htmlText(data.general.gidi?.denominazioneReferente || 'Non formalizzato')}</div></div>
         <div class="info-item"><div class="info-label">Recapito Telefonico</div><div class="info-val">${htmlText(data.general.gidi?.recapito || '-')}</div></div>
@@ -254,7 +258,8 @@ ${included('general') ? `
         <div class="info-item"><div class="info-label">Ruolo Formale</div><div class="info-val">${htmlText(data.general.gidi?.ruoloNomina || '-')}</div></div>
         <div class="info-item"><div class="info-label">Estremi Atto di Nomina</div><div class="info-val">${htmlText(data.general.gidi?.attoNomina || '-')}</div></div>
       </div>
-      ${sez1Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Sezione 1</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez1Nota)}</div></div>` : ''}
+      ` : ''}
+      ${included('general-note') && sez1Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota integrativa sul sopralluogo</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez1Nota)}</div></div>` : ''}
     </div>
     ` : ''}
 
@@ -262,7 +267,7 @@ ${included('risk-summary') ? `
     <!-- Sezione 6 - Livelli di Rischio Sintesi -->
     <div class="card">
       <div class="card-title">
-        <span>SEZIONE 6 · Sintesi dei Livelli di Rischio Impiantistici (Allegato 12 LG 7/5/2015)</span>
+        <span>${numbers.get('risk-summary')}. Sintesi dei Livelli di Rischio Impiantistici (Allegato 12 LG 7/5/2015)</span>
       </div>
       <div style="background:var(--brand-50);border:1px solid var(--brand-200);padding:10px 14px;border-radius:8px;font-size:11px;color:var(--brand-900);margin-bottom:10px;">
         <strong>Scorporo Normativo:</strong> Il PSA Potabilità (D.Lgs. 18/2023 - 102/2025) si applica esclusivamente ad AFS e ACS. Gli impianti tecnici non potabili (Torri, UTA, Idromassaggi, Irrigazione, Fontane) sono scorporati dalla potabilità e valutati per la legionellosi (LG 2015 Tab. 6, 7, 8, 11).
@@ -320,7 +325,7 @@ ${included('congruence') ? `
 ${included('structure') ? `
     <!-- Sezione 1 & 2 Dati Generali e Struttura -->
     <div class="card">
-      <div class="card-title">SEZIONI 1 & 2 · Dati Descrittivi della Struttura e ReMaF</div>
+      <div class="card-title">${numbers.get('structure')}. Dati Descrittivi della Struttura e ReMaF</div>
       <div class="grid-3">
         <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${htmlText(priorityInfo.tipologiaStrutturaLabel)}</div></div>
         <div class="info-item"><div class="info-label">Classe Normativa (All. VIII)</div><div class="info-val">${htmlText(priorityInfo.classeLabel)} · ${priorityInfo.confermataDaTecnico ? 'Verificata' : 'Da confermare'}</div></div>
@@ -335,8 +340,10 @@ ${included('structure') ? `
         <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${htmlText(data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari']))}</div></div>
         <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${htmlText(data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile']))}</div></div>
         <div class="info-item"><div class="info-label">Sistema di Disinfezione</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione']))}${htmlText(data.structure.sistemaDisinfezione === 'SI' ? ` (Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : '')}</div></div>
+        ${included('structure-remaf') ? `
         <div class="info-item"><div class="info-label">ReMaF: D.M. 174/2004</div><div class="info-val">${htmlText(data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (Conforme DM 174/2004)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (Non conforme)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174']))}</div></div>
         <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${htmlText(data.structure.remfa?.tipoBiocida || '—')} · Archivio: ${htmlText(formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']))}</div></div>
+        ` : ''}
         <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${htmlText(formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo']))} · ACS: ${htmlText(formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo']))} (Epoca: ${htmlText(data.coldWater.epocaCostruzioneEdificio || 'Non verificata')})</div></div>
       </div>
       ${sez2Motivazione ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Motivazione Classificazione / Note Struttura</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez2Motivazione)}</div></div>` : ''}
@@ -346,7 +353,7 @@ ${included('structure') ? `
 ${included('factors') ? `
     <!-- Sezione 5 - Fattori di Rischio Completi -->
     <div class="card">
-      <div class="card-title">SEZIONE 5 · Lista di Controllo Fattori di Rischio (Allegato 12 LG 2015)</div>
+      <div class="card-title">${numbers.get('factors')}. Lista di Controllo Fattori di Rischio (Allegato 12 LG 2015)</div>
       <table>
         <thead>
           <tr>
@@ -378,8 +385,9 @@ ${included('factors') ? `
 ${included('psa') ? `
     <!-- Valutazione del Rischio per Evento Pericoloso (ISTISAN 22/32 Tabella 6) -->
     <div class="card">
-      <div class="card-title">VALUTAZIONE DEL RISCHIO PER EVENTO PERICOLOSO · ISTISAN 22/32 (TABELLA 6)</div>
+      <div class="card-title">${numbers.get('psa')}. VALUTAZIONE DEL RISCHIO PER EVENTO PERICOLOSO · ISTISAN 22/32 (TABELLA 6)</div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">${formatHtmlMultiline(psaIntro)}</div>
+      ${included('psa-details') ? `
       <table>
         <thead>
           <tr>
@@ -421,6 +429,7 @@ ${included('psa') ? `
           })()}
         </tbody>
       </table>
+      ` : ''}
     </div>
     ` : ''}
 
@@ -434,7 +443,7 @@ ${included('tmv') ? `
       return `
     <div class="card">
       <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>SEZIONE 8-TER · Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori</span>
+        <span>${numbers.get('tmv')}. Check-list Manutenzione Valvole Termostatiche (TMV) e Miscelatori</span>
         <span style="color:${tmvColor};font-size:12px;">${tmvEval.rischioTmvLivello} · ${tmvEval.noCount} NO · ${tmvEval.criticalDevices} crit.</span>
       </div>
       <div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
@@ -500,7 +509,7 @@ ${included('tmv') ? `
 ${included('temperatures') ? `
     <!-- Sezione 8.1 - Misure Temperature -->
     <div class="card">
-      <div class="card-title">SEZIONE 8.1 · Rilievi Termici ai Punti di Controllo</div>
+      <div class="card-title">${numbers.get('temperatures')}. Rilievi Termici ai Punti di Controllo</div>
       <table>
         <thead>
           <tr>
@@ -534,7 +543,7 @@ ${included('disinfection') ? `
     <!-- Sezione 8.4 Cinetica di Disinfezione (se inclusa) -->
     ${data.disinfectionKinetics?.includiNelReport ? `
     <div class="card">
-      <div class="card-title">SEZIONE 8.4 · CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI</div>
+      <div class="card-title">${numbers.get('disinfection')}. CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI</div>
       <div class="grid-3" style="margin-bottom:12px;">
         <div class="info-item"><div class="info-label">Agente Disinfettante</div><div class="info-val">${htmlText(data.disinfectionKinetics.agenteDisinfettante)}</div></div>
         <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${htmlText(data.disinfectionKinetics.concentrazioneResiduo)} mg/L</div></div>
@@ -557,7 +566,8 @@ ${included('disinfection') ? `
 ${included('sampling') ? `
     <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
     <div class="card">
-      <div class="card-title">SEZIONE 8.8 · Punti di Prelievo e Prevalenza del Lotto</div>
+      <div class="card-title">${numbers.get('sampling')}. Punti di Prelievo e Prevalenza del Lotto</div>
+      ${included('sampling-plan') ? `
       ${(() => {
         const sp = calculateSamplingPointsPlan(data, thresholds);
         if (sp.configurazioneIncompleta) {
@@ -569,6 +579,8 @@ ${included('sampling') ? `
           <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati in Sez. 8.8: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${htmlText(sp.frequenzaMonitoraggio)}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
         </div>`;
       })()}
+      ` : ''}
+      ${included('sampling-points') ? `
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">
         Laboratorio incaricato: <strong>${htmlText(data.legionellaHeader?.laboratorio || 'Non indicato')}</strong> · Data consegna: <strong>${htmlText(data.legionellaHeader?.dataConsegna || '-')}</strong> · Rapporti attesi: <strong>${htmlText(data.legionellaHeader?.rapportiAttesiEntro || '-')}</strong>
       </div>
@@ -623,6 +635,8 @@ ${included('sampling') ? `
           })()}
         </tbody>
       </table>
+      ` : ''}
+      ${included('sampling-interpretation') ? `
       ${(() => {
         const multiEval = evaluateAnalyticalResultsForSurvey(data, thresholds);
         const allEvals = [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie];
@@ -654,13 +668,14 @@ ${included('sampling') ? `
           </div>`;
         }).join('');
       })()}
+      ` : ''}
 
     </div>
     ` : ''}
 
 ${included('lead') ? `
       ${(() => {
-        const populatedLead = (data.leadRows || []).filter((r) => r.puntoPrelievo || r.valoreRilevatoUgL);
+        const populatedLead = (data.leadRows || []).filter(isDocumentedLeadSample);
         if (populatedLead.length === 0) return '';
         const leadAssessment = calculateLeadAssessment(populatedLead, {
           referenceDate: data.general?.dataSopralluogo
@@ -668,7 +683,7 @@ ${included('lead') ? `
         return `
       <div class="card">
         <div style="font-weight:700;font-size:12px;color:#78350f;margin-bottom:4px;text-transform:uppercase;">
-          8.8.B · Campionamento Piombo (Pb) a Primo Getto (${leadAssessment.criterioNormativo.versione})
+          ${numbers.get('lead')}. Campionamento Piombo (Pb) a Primo Getto (${leadAssessment.criterioNormativo.versione})
         </div>
         <div style="font-size:11px;color:#78350f;margin-bottom:8px;">
           Criterio normativo applicabile: <strong>${leadAssessment.criterioNormativo.etichettaLimite}</strong> (${leadAssessment.criterioNormativo.periodoApplicabilita} · ${leadAssessment.criterioNormativo.fonte})
@@ -720,7 +735,7 @@ ${included('lead') ? `
       })()}
     ` : ''}
 
-${(included('sampling') || included('lead')) && !!sez88Nota ? `
+${(numbers.has('sampling') || numbers.has('lead')) && !!sez88Nota ? `
       ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento (Sez. 8.8)</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
     ` : ''}
 
@@ -728,7 +743,7 @@ ${included('photos') ? `
     <!-- Documentazione Fotografica -->
     ${data.photos && data.photos.length > 0 ? `
     <div class="card">
-      <div class="card-title">DOCUMENTAZIONE FOTOGRAFICA DI SOPRALLUOGO (${data.photos.length} Scatti)</div>
+      <div class="card-title">${numbers.get('photos')}. DOCUMENTAZIONE FOTOGRAFICA DI SOPRALLUOGO (${data.photos.length} Scatti)</div>
       <div class="photo-grid">
         ${data.photos.map((p) => {
           const photoSrc = embeddedImage(p.dataUrl);
@@ -750,7 +765,7 @@ ${included('photos') ? `
 ${included('actions') ? `
     <!-- Azioni Correttive Selezionate -->
     <div class="card">
-      <div class="card-title">AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${(data.selectedCorrectiveActions || []).length})</div>
+      <div class="card-title">${numbers.get('actions')}. AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${(data.selectedCorrectiveActions || []).length})</div>
       ${(data.selectedCorrectiveActions && data.selectedCorrectiveActions.length > 0) ? `
       <table>
         <thead>
@@ -794,7 +809,7 @@ ${included('components') ? `
       if (visibleSez9.length === 0) return '';
       return `
     <div class="card">
-      <div class="card-title">SEZIONE 9 · Sintesi per Componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)</div>
+      <div class="card-title">${numbers.get('components')}. Sintesi per Componente (Stato di fatto vs Stato corretto — Cap. 8 VRACU)</div>
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${visibleSez9
           .map((comp) => {
@@ -824,15 +839,16 @@ ${included('components') ? `
 ${included('closure') ? `
     <!-- Sezione 10 - Firme -->
     <div class="card">
-      <div class="card-title">SEZIONE 10 · Chiusura, Firme e Presa d'Atto</div>
+      <div class="card-title">${numbers.get('closure')}. Chiusura, Firme e Presa d'Atto</div>
       ${
-        annotazioniFinali.trim()
+        included('closure-notes') && annotazioniFinali.trim()
           ? `<div class="info-item" style="margin-bottom:14px;">
               <div class="info-label">Annotazioni Conclusive del Valutatore</div>
               <div class="info-val" style="font-weight:500;margin-top:4px;">${formatHtmlMultiline(annotazioniFinali)}</div>
             </div>`
           : ''
       }
+      ${included('closure-signatures') ? `
       <div class="grid-2">
         <div class="info-item">
           <div class="info-label">Tecnico Incaricato</div>
@@ -847,19 +863,24 @@ ${included('closure') ? `
           ${contactSignature ? `<div style="margin-top:8px;"><img src="${contactSignature}" style="max-height:60px;border:1px solid #ccc;border-radius:4px;background:#fff;" alt="Firma Referente"></div>` : ''}
         </div>
       </div>
+      ` : ''}
     </div>
     ` : ''}
 
     ${congruence ? `
     <div class="card" id="report-congruence">
-      <div class="card-title">${htmlText(congruence.title)}</div>
+      <div class="card-title">${numbers.get('congruence')}. ${htmlText(congruence.title)}</div>
+      ${included('congruence-table') ? `
       <table>
         <thead><tr>${congruence.headers.map(text => `<th>${htmlText(text)}</th>`).join('')}</tr></thead>
         <tbody>${congruence.rows.map(row => `<tr>${row.map(text => `<td>${htmlText(text)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table>
+      ` : ''}
+      ${included('congruence-trace') ? `
       <h3>Tracciabilità dei controlli automatici</h3>
       <p>Regole ${htmlText(congruence.ruleset)}</p>
       <ul>${congruence.checks.map(text => `<li>${htmlText(text)}</li>`).join('')}</ul>
+      ` : ''}
     </div>` : ''}
 
     <div style="text-align:center;font-size:11px;color:var(--muted);padding:12px 0 24px;">
