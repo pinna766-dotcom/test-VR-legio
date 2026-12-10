@@ -375,6 +375,15 @@ export class App {
     (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)
   );
 
+  readonly hasPsaData = computed(() => {
+    const override = this.vracuService.data().istisanOverride;
+    return this.realThreeStageNodes().length > 0 || !!(
+      override?.attivaOverride || override?.probabilita || override?.gravita || override?.motivo?.trim()
+    );
+  });
+
+  readonly psaExpanded = computed(() => this.hasPsaData() || !this.isCollapsed('istisan-risk-box'));
+
   readonly allegato12SummaryRows = computed(() => [
     {
       id: 'FR_AF' as const,
