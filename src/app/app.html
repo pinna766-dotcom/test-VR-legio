@@ -139,7 +139,7 @@
           type="button"
           (click)="vracuService.isWordPreviewModalOpen.set(true)"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap text-sky-200 hover:bg-brand-800 hover:text-white"
-          title="Apri anteprima relazione Word (.docx) a 11 capitoli ed esportazione"
+          title="Anteprima e selezione dei 14 capitoli per Word e PDF"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none! shrink-0">description</mat-icon>
           <span class="sm:hidden">Relazione</span>
@@ -197,10 +197,10 @@
           type="button"
           (click)="exportPdf()"
           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
-          title="Genera documento PDF strutturato e professionale del DVR Legionella"
+          title="Scarica la relazione tecnica in 14 capitoli con il registro di autocontrollo"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">picture_as_pdf</mat-icon>
-          <span class="hidden sm:inline">Esporta DVR</span>
+          <span class="hidden sm:inline">Relazione PDF</span>
         </button>
 
         <!-- Strumenti Dropdown Menu -->
@@ -229,7 +229,7 @@
               </button>
               <button type="button" (click)="closeStrumenti(); exportPdf()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
                 <mat-icon class="text-sm! text-emerald-700">picture_as_pdf</mat-icon>
-                <span>Esporta DVR PDF</span>
+                <span>Relazione PDF</span>
               </button>
               <button type="button" (click)="openSettingsModal()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
                 <mat-icon class="text-sm! text-brand-700">settings</mat-icon>
@@ -253,7 +253,7 @@
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isWordPreviewModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-brand-100 text-left transition font-semibold text-brand-800 bg-brand-50 cursor-pointer">
                 <mat-icon class="text-sm! text-brand-600">pageview</mat-icon>
-                <span>Anteprima Relazione Word (.docx)</span>
+                <span>Relazione finale · Word e PDF</span>
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.exportWordDocx()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-sky-100 text-left transition font-semibold text-sky-800 bg-sky-50 cursor-pointer">
                 <mat-icon class="text-sm! text-sky-600">description</mat-icon>
@@ -298,10 +298,12 @@
                 <mat-icon class="text-sm! text-slate-600">file_upload</mat-icon>
                 <span>Importa JSON</span>
               </button>
-              <button type="button" (click)="closeStrumenti(); vracuService.promptPwaInstall()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
-                <mat-icon class="text-sm! text-brand-700">{{ vracuService.isPwaInstalled() ? 'install_desktop' : 'download_for_offline' }}</mat-icon>
-                <span>{{ vracuService.isPwaInstalled() ? 'App PWA Pronta' : 'Installa App Offline' }}</span>
-              </button>
+              @if (!vracuService.isStandaloneHtml) {
+                <button type="button" (click)="closeStrumenti(); vracuService.promptPwaInstall()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
+                  <mat-icon class="text-sm! text-brand-700">{{ vracuService.isPwaInstalled() ? 'install_desktop' : 'download_for_offline' }}</mat-icon>
+                  <span>{{ vracuService.isPwaInstalled() ? 'App PWA Pronta' : 'Installa App Offline' }}</span>
+                </button>
+              }
               <div class="pt-1 mt-1 border-t border-slate-100">
                 <button type="button" (click)="openResetConfirmModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-rose-50 text-rose-700 font-semibold text-left transition cursor-pointer">
                   <mat-icon class="text-sm! text-rose-600">restart_alt</mat-icon>
@@ -348,9 +350,14 @@
         <div class="flex items-center gap-2 min-w-0">
           <mat-icon class="text-base! w-4! h-4! leading-none! text-amber-700 shrink-0">cloud_off</mat-icon>
           <p class="font-medium truncate">
-            <strong class="font-bold">Modalità Offline attiva:</strong>
-            tutti i dati, foto e firme sono salvati localmente in IndexedDB
-            @if (vracuService.pendingSyncCount() > 0) {
+            @if (vracuService.isStandaloneHtml) {
+              <strong class="font-bold">Versione HTML.</strong>
+              I dati, le foto e le firme vengono salvati in questo browser.
+            } @else {
+              <strong class="font-bold">Modalità Offline attiva:</strong>
+              tutti i dati, foto e firme sono salvati localmente in IndexedDB
+            }
+            @if (!vracuService.isStandaloneHtml && vracuService.pendingSyncCount() > 0) {
               <span>· <strong class="tabular-nums">{{ vracuService.pendingSyncCount() }}</strong> in coda di sincronizzazione</span>
             }
           </p>
@@ -779,6 +786,8 @@
           </div>
         </div>
 
+        <app-report-sections id="survey-report" />
+
         <!-- ALERT CAMPI NON COMPILATI (Banner apribile in alto con lista cliccabile) -->
         @let uncompiledCounts = vracuService.uncompiledCategoryCounts();
         @if (uncompiledCounts.total > 0) {
@@ -939,13 +948,15 @@
                 Tutti i dati, foto, rilievi e livelli di rischio vengono salvati regolarmente in locale.
               </span>
             </div>
-            <button
-              type="button"
-              (click)="vracuService.isUniversalPcModalOpen.set(true)"
-              class="px-3 py-1.5 bg-amber-200/90 hover:bg-amber-300 rounded-xl font-bold text-amber-900 cursor-pointer text-[11px] shrink-0 self-start sm:self-auto transition"
-            >
-              Info Offline &amp; Guida PC
-            </button>
+            @if (!vracuService.isStandaloneHtml) {
+              <button
+                type="button"
+                (click)="vracuService.isUniversalPcModalOpen.set(true)"
+                class="px-3 py-1.5 bg-amber-200/90 hover:bg-amber-300 rounded-xl font-bold text-amber-900 cursor-pointer text-[11px] shrink-0 self-start sm:self-auto transition"
+              >
+                Info Offline &amp; Guida PC
+              </button>
+            }
           </div>
         }
 
@@ -8216,7 +8227,7 @@
         <div class="flex items-center gap-2.5 text-slate-800">
           <mat-icon class="text-emerald-700 shrink-0">fact_check</mat-icon>
           <span>
-            <strong>{{ vracuService.selectedCorrectiveActions().length }}</strong> azioni selezionate compariranno nel Capitolo 9 (Word / Anteprima), nel Report A4, in PDF e in HTML.
+            <strong>{{ vracuService.selectedCorrectiveActions().length }}</strong> azioni selezionate per il § 8.4 della relazione Word e PDF, il Report A4 e il file HTML.
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -8226,7 +8237,7 @@
             class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">article</mat-icon>
-            <span>Verifica in Anteprima Word</span>
+            <span>Verifica in Anteprima Word e PDF</span>
           </button>
           <button
             type="button"
@@ -8740,38 +8751,7 @@
         </div>
       }
 
-      <!-- Export Word (.docx) Master Report Card -->
-      <div class="mt-4 p-5 sm:p-6 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 rounded-2xl text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
-        <div class="flex items-center gap-4">
-          <div class="w-12 h-12 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-            <mat-icon class="text-sky-200 text-2xl!">description</mat-icon>
-          </div>
-          <div>
-            <h3 class="text-base font-extrabold text-white m-0">Genera Relazione Tecnica Word (.docx)</h3>
-            <p class="text-xs text-sky-100/85 mt-1">Crea e scarica il documento finale di Valutazione del Rischio Legionella basato sul modello master a 11 capitoli, completamente autopopolato dai dati del sopralluogo.</p>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            (click)="vracuService.isWordPreviewModalOpen.set(true)"
-            class="px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold rounded-xl transition flex items-center gap-2 cursor-pointer text-xs"
-            title="Visualizza l'anteprima interattiva degli 11 capitoli prima di esportare"
-          >
-            <mat-icon class="text-sm! w-4! h-4!">visibility</mat-icon>
-            <span>Anteprima Documento</span>
-          </button>
-          <button
-            type="button"
-            (click)="vracuService.exportWordDocx()"
-            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer text-xs"
-            title="Genera documento Word (.docx) ufficiale della relazione tecnica"
-          >
-            <mat-icon class="text-sm! w-4! h-4!">download</mat-icon>
-            <span>Scarica Relazione Word</span>
-          </button>
-        </div>
-      </div>
+      <app-report-sections />
       </div>
     </section>
 
@@ -8809,7 +8789,7 @@
               class="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200"
             >
               <mat-icon class="text-sm! w-4! h-4!">pageview</mat-icon>
-              <span>Anteprima Word</span>
+              <span>Anteprima Word e PDF</span>
             </button>
             <button
               type="button"

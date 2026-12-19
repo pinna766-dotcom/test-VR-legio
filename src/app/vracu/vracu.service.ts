@@ -88,8 +88,11 @@ import {
   PRIORITY_STRUCTURE_SUBTYPES,
   VRACU_SCHEMA
 } from './vracu.constants';
+import { included, toggleReportItem, PDF_TITLES } from './vracu.sections';
+import { reportOutline } from './vracu.final-report';
 import { generateVracuPdf } from './vracu.pdf';
 import { generateVracuWordDoc } from './vracu.docx';
+import { IS_STANDALONE_HTML } from '../standalone-html';
 import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
@@ -164,7 +167,8 @@ export class VracuService {
   readonly autoSaveIntervalSec = signal<number>(30); // 15, 30, 60 seconds
   readonly isAutoSaveActive = signal<boolean>(true);
   readonly snapshots = signal<VracuSnapshot[]>([]);
-  readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  readonly isStandaloneHtml = IS_STANDALONE_HTML;
+  readonly isOnline = signal<boolean>(!this.isStandaloneHtml && (typeof navigator === 'undefined' || navigator.onLine));
   readonly collapsedSections = signal<Record<string, boolean>>({});
   readonly generatingComponentId = signal<string | null>(null);
   readonly isGeneratingAllComponents = signal<boolean>(false);
@@ -490,6 +494,7 @@ export class VracuService {
     // 4. Online/offline event handlers with automatic sync queue flush on reconnect
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
+        if (this.isStandaloneHtml) return;
         this.isOnline.set(true);
         this.offlineBannerDismissed.set(false);
         void this.handleBackOnline();
@@ -1270,6 +1275,9 @@ export class VracuService {
 
   // --- CLOUD SYNC & OFFLINE QUEUE SYNCHRONIZATION (Express /api/surveys) ---
   private async cloudRequest(path: string, method = 'GET', body?: unknown, account = this.cloudAccount()): Promise<Response> {
+    if (this.isStandaloneHtml) {
+      throw new Error('La versione HTML salva i sopralluoghi nel browser. La sincronizzazione cloud richiede la web app.');
+    }
     const headers: Record<string, string> = { 'X-VRACU-Request': '1' };
     if (account) headers['X-VRACU-Account'] = account;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -2548,15 +2556,49 @@ export class VracuService {
     if (typeof window !== 'undefined' && this.guardDeliveryExport('PDF')) window.print();
   }
 
-  async exportPdf(): Promise<void> {
-    if (!this.guardDeliveryExport('PDF')) {
-      return;
+  readonly sectionItems = computed(() => reportOutline(this.data(), this.alertThresholds()));
+  readonly sectionExcluded = computed(() => this.data().pdfExcluded ?? []);
+  readonly chapterIds = Object.keys(PDF_TITLES).filter(id => !id.includes('.'));
+  readonly sectionCount = computed(() => this.chapterIds.filter(id => this.sectionChecked(id)).length);
+
+  sectionChecked(id: string): boolean {
+    return included(this.sectionExcluded(), id);
+  }
+
+  sectionPartial(id: string): boolean {
+    return this.sectionChecked(id) && this.sectionItems().some(item =>
+      item.id.startsWith(id + '.') && !this.sectionChecked(item.id));
+  }
+
+  setSections(excluded: string[]): void {
+    this.data.update(data => ({ ...data, pdfExcluded: excluded }));
+    this.flushAutoSave();
+  }
+
+  clearSections(): void { this.setSections(this.chapterIds); }
+
+  toggleReportSection(id: string): void {
+    this.setSections(toggleReportItem(this.sectionItems(), this.sectionExcluded(), id));
+  }
+
+  private canExportReport(format: 'Word (.docx)' | 'PDF'): boolean {
+    if (!this.sectionCount()) {
+      this.showSaveNotification('Seleziona almeno un capitolo in Relazione finale.', 'error');
+      return false;
     }
+    this.flushAutoSave();
+    return this.guardDeliveryExport(format);
+  }
+
+  async exportPdf(): Promise<void> {
+    if (!this.canExportReport('PDF')) return;
     try {
-      const doc = await generateVracuPdf(this.data());
-      const filename = `VRACU_Sopralluogo_${this.data().general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${this.data().general.dataSopralluogo || '2026'}.pdf`;
+      const survey = this.data();
+      const doc = await generateVracuPdf(survey, this.alertThresholds());
+      const name = survey.general.denominazione.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 90);
+      const filename = ['VRACU_Relazione', name, survey.general.dataSopralluogo].filter(Boolean).join('_') + '.pdf';
       doc.save(filename);
-      this.showSaveNotification(`Documento PDF ufficiale generato: ${filename}`);
+      this.showSaveNotification('Relazione PDF generata · ' + filename);
     } catch (e: unknown) {
       console.error('Error generating PDF:', e);
       const msg = e instanceof Error ? e.message : String(e);
@@ -2565,12 +2607,14 @@ export class VracuService {
   }
 
   async exportWordDocx(): Promise<void> {
-    if (!this.guardDeliveryExport('Word (.docx)')) {
+    if (!this.canExportReport('Word (.docx)')) {
       return;
     }
     try {
-      const blob = await generateVracuWordDoc(this.data());
-      const filename = `Valutazione_Rischio_Legionella_${(this.data().general.denominazione || 'Report').replace(/[^a-zA-Z0-9]/g, '_')}.docx`;
+      const survey = this.data();
+      const blob = await generateVracuWordDoc(survey, this.alertThresholds());
+      const name = survey.general.denominazione.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 90);
+      const filename = ['VRACU_Relazione', name, survey.general.dataSopralluogo].filter(Boolean).join('_') + '.docx';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { generateVracuPdf } from './vracu.pdf';
+import { reportFont, reportSize } from './vracu.report-style';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import {
@@ -314,3 +317,30 @@ test('generateStandaloneHtml includes escaped custom report overrides and newly 
     'Custom empty PSA note missing when threeStageRiskNodes is empty'
   );
 });
+
+test('Word e PDF incorporano Inter e mantengono lo stile tipografico della relazione', async () => {
+  const d = createDemoChecklistData();
+  d.pdfExcluded = ['4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync('public' + url)));
+  try {
+    const pdf = await generateVracuPdf(d);
+    const raw = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+    const pdfFonts = [...raw.matchAll(/\/BaseFont \/(\S+)/g)].map(m => m[1]);
+    assert.deepEqual([...new Set(pdfFonts)], [reportFont]);
+    const zip = Buffer.from(await (await generateVracuWordDoc(d)).arrayBuffer());
+    const fonts = extractZipEntryText(zip, 'word/fontTable.xml');
+    assert.ok(fonts.includes('w:name="' + reportFont + '"'));
+    assert.match(fonts, /w:embedRegular/);
+    assert.match(fonts, /w:embedBold/);
+    const xml = extractZipEntryText(zip, 'word/document.xml');
+    assert.match(xml, /PAGEREF VRACU_1/);
+    assert.ok(xml.includes('w:sz w:val="' + reportSize.body * 2 + '"'));
+    for (const match of xml.matchAll(/w:color w:val="([A-Fa-f0-9]{6})"/g)) {
+      const color = match[1];
+      assert.equal(color, color.slice(0, 2).repeat(3));
+    }
+    assert.doesNotMatch(xml, /Calibri/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 20000);

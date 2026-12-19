@@ -940,6 +940,10 @@ export interface UncompiledFieldItem {
 }
 
 export interface VracuChecklistData {
+  /** Shared by the preview, Word and PDF. Kept under its original key for saved surveys. */
+  pdfExcluded?: string[];
+  /** Legacy 11-chapter selections have unrelated numbering. Retained for backup compatibility only. */
+  wordExcluded?: string[];
   localSaveRevision?: number;
   general: GeneralData;
   structure: StructureIdentification;

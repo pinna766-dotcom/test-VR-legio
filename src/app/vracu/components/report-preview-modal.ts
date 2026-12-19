@@ -31,9 +31,9 @@ import { EditableReportText } from './editable-report-text';
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               <span class="text-[11px] uppercase tracking-wider font-semibold text-sky-300">
-                Anteprima Report Finale
+                Anteprima scheda di sopralluogo
               </span>
-              <span class="text-[11px] text-sky-200/75 hidden sm:inline">A4 · PDF · HTML</span>
+              <span class="text-[11px] text-sky-200/75 hidden sm:inline">A4 · HTML</span>
             </div>
             <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight truncate max-w-md">
               {{ vracuService.data().general.denominazione || 'Sopralluogo Tecnico VRACU' }}
@@ -107,10 +107,10 @@ import { EditableReportText } from './editable-report-text';
             type="button"
             (click)="printDocument()"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Stampa su carta o salva come PDF dal browser"
+            title="Stampa la scheda di sopralluogo"
           >
             <mat-icon class="text-base! w-4! h-4!">print</mat-icon>
-            <span>Stampa / PDF</span>
+            <span>Stampa scheda</span>
           </button>
 
           <!-- Scarica PDF Ufficiale JS -->
@@ -118,10 +118,10 @@ import { EditableReportText } from './editable-report-text';
             type="button"
             (click)="vracuService.exportPdf()"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-900 hover:bg-brand-800 border border-brand-700 text-sky-100 text-xs font-medium transition-all cursor-pointer"
-            title="Genera file PDF impaginato"
+            title="Scarica la relazione tecnica in 14 capitoli con il registro di autocontrollo"
           >
             <mat-icon class="text-base! w-4! h-4! text-rose-400">picture_as_pdf</mat-icon>
-            <span class="hidden sm:inline">Scarica PDF</span>
+            <span class="hidden sm:inline">Relazione PDF</span>
           </button>
 
           <!-- HTML Autonomo -->

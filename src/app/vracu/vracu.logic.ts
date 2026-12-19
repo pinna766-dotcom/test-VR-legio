@@ -8237,6 +8237,8 @@ export function applyTmvCorrelationToThreeStageNodes(
 // D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025
 // ============================================================================
 
+export const LEGACY_CLASS_MIGRATION = 'Valore storico CLASSE_E migrato automaticamente allo stato interno NON_CLASSIFICATO (la Classe E non è prevista dall\'Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025).';
+
 export function normalizePriorityClass(
   raw?: string | null
 ): NormativePriorityClass | InternalNonPriorityClass | '' {
@@ -8281,7 +8283,7 @@ export function migrateLegacyStructureData(
     classePrioritaMotivazione:
       s.classePrioritaMotivazione ||
       (isLegacyClasseE
-        ? 'Valore storico CLASSE_E migrato automaticamente allo stato interno NON_CLASSIFICATO (la Classe E non è prevista dall\'Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025).'
+        ? LEGACY_CLASS_MIGRATION
         : ''),
     classePrioritaDataVerifica: s.classePrioritaDataVerifica || '',
     classePrioritaStorica: storico,
@@ -8494,34 +8496,34 @@ export function evaluateStructurePriorityClassification(
     riferimentoNormativo = classDef.riferimentoNormativo;
   } else if (classeNormativa === 'NON_PRIORITARIO') {
     obblighiApplicabili = [
-      'Edificio non ricadente nelle classi prioritarie A–D dell\'Allegato VIII: non si applicano gli obblighi specifici di classe A–D, fermo restando il rispetto dei requisiti generali di qualità dell\'acqua al punto di consegna / conformità (D.Lgs. 18/2023) e gli obblighi di sicurezza sul lavoro (D.Lgs. 81/2008) ove pertinenti.'
+      'L’edificio non rientra nelle classi prioritarie da A a D dell’Allegato VIII. Restano applicabili i requisiti generali di qualità dell’acqua previsti dal D.Lgs. 18/2023 e, ove pertinenti, gli obblighi in materia di sicurezza sul lavoro previsti dal D.Lgs. 81/2008.'
     ];
     raccomandazioni = [
-      'Valutazione tecnica periodica dello stato manutentivo dell\'impianto idrico interno e registrazione degli interventi in coerenza con la valutazione del rischio del professionista.'
+      'Si raccomandano la verifica periodica dello stato di manutenzione della rete idrica interna e la registrazione degli interventi in funzione del rischio valutato.'
     ];
     riferimentoNormativo =
-      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Fuori campo Allegato VIII (stato interno NON_PRIORITARIO)';
+      'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Edificio non prioritario';
   } else if (classeNormativa === 'NON_CLASSIFICATO') {
     obblighiApplicabili = [];
     raccomandazioni = [
-      'Completare la verifica tipologica per stabilire se l\'edificio rientra nelle Classi A, B, C o D dell\'Allegato VIII o nello stato interno NON_PRIORITARIO.'
+      'La classificazione richiede la verifica della destinazione d’uso dell’edificio rispetto alle categorie dell’Allegato VIII.'
     ];
     riferimentoNormativo =
-      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Classificazione interna in attesa di verifica';
+      'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classificazione da verificare';
   }
 
   if (isPenitentiary) {
     condizioniParticolari.push(
-      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.'
+      'Gli istituti penitenziari rientrano nella Classe C. La nota dell’Allegato VIII prevede la possibilità di applicare almeno le azioni della Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.'
     );
     if (penitenziarioDerogaClasseD) {
       const classeDDef = PRIORITY_CLASSES_ALLEGATO_VIII.find((c) => c.id === 'CLASSE_D')!;
       obblighiApplicabili = [...classeDDef.obblighiApplicabili];
       raccomandazioni = [
-        'Piano di autocontrollo degli impianti idrici interni (raccomandazione tecnica; applicate le azioni minime previste per la Classe D ai sensi della nota Allegato VIII per istituti penitenziari in quanto le azioni di Classe C non risultano sostenibili con mezzi appropriati).'
+        'Si raccomanda l’adozione di un piano di autocontrollo degli impianti idrici interni.'
       ];
       condizioniParticolari.push(
-        'Applicazione selezionata dal tecnico: mantenuta classificazione normativa in Classe C con adozione delle azioni minime previste per la Classe D (richiede adeguata motivazione tecnica e documentale).'
+        'Il tecnico ha indicato l’applicazione delle azioni minime della Classe D, ferma restando la classificazione in Classe C. Tale scelta richiede una motivazione tecnica documentata.'
       );
     }
   } else if (classeNormativa === 'CLASSE_C' && classDef?.condizioniParticolari) {
@@ -8530,7 +8532,7 @@ export function evaluateStructurePriorityClassification(
 
   if (migrataDaStoricoClasseE) {
     condizioniParticolari.push(
-      'Compatibilità storico sopralluoghi: il precedente valore "CLASSE_E" non costituisce una classe prevista dall\'Allegato VIII ed è stato migrato automaticamente allo stato interno NON_CLASSIFICATO per verifica del professionista.'
+      'La Classe E indicata nella documentazione precedente non è prevista dall’Allegato VIII.'
     );
   }
 

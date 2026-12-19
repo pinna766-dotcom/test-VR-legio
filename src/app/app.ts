@@ -61,6 +61,7 @@ import { TemplateModal } from './vracu/components/template-modal';
 import { PhotoViewerModal } from './vracu/components/photo-viewer-modal';
 import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
+import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
 import { SettingsModal } from './vracu/components/settings-modal';
@@ -90,6 +91,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     UniversalPcModal,
     ReportPreviewModal,
     WordPreviewModal,
+    ReportSections,
     ResetConfirmModal,
     SettingsModal,
     SamplingCalculatorSection,

@@ -98,11 +98,11 @@ export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
       'Controllo minimo relativo a piombo, Legionella spp. e Legionella pneumophila.'
     ],
     raccomandazioni: [
-      'Per le strutture stagionali, pianificare le verifiche e i controlli prima della riapertura; coordinare il piano con gli adempimenti HACCP o DVR ove applicabili.'
+      'Per le strutture stagionali si raccomanda di programmare le verifiche prima della riapertura e di coordinare il piano con gli adempimenti HACCP o DVR applicabili.'
     ],
     riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe C',
     condizioniParticolari:
-      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.',
+      'Gli istituti penitenziari rientrano nella Classe C. La nota dell’Allegato VIII prevede la possibilità di applicare almeno le azioni della Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.',
     gidiObbligatorio: true,
     badgeClass: 'bg-sky-100 text-sky-900 border-sky-300'
   },

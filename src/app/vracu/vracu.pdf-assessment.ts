@@ -1,0 +1,283 @@
+import { PDF_TITLES } from './vracu.sections';
+import { VRACU_SCHEMA } from './vracu.constants';
+import {
+  calculateIstisanRisk, formatControlEffectivenessLabel, formatFourStateLabel, formatImprovementStatusLabel,
+  getIstisanLevelDisplayLabel, isUnverifiedState, recalculateThreeStageNode
+} from './vracu.logic';
+import { pdfPlants } from './vracu.pdf-intro';
+import { pdfDate, type PdfWriter } from './vracu.pdf-writer';
+import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
+import type {
+  AlertThresholdsPreferences, CorrectiveActionPriority, IstisanRiskLevel, SelectedCorrectiveAction, Sez9ComponentState,
+  ThreeStageRiskNode, VracuChecklistData
+} from './vracu.types';
+
+// Le azioni personalizzate non hanno un riferimento strutturato al componente.
+// Le riportiamo integralmente nel piano, senza dedurre il collegamento dal titolo.
+const links: Record<string, { checks: string[]; actions: string[] }> = {
+  consegna: { checks: ['A1', 'A11'], actions: ['AC-AFS-04'] },
+  distribuzione: { checks: ['A2', 'A3', 'A4', 'A5', 'A7'], actions: ['AC-AFS-03', 'AC-SPEC-01'] },
+  serbatoi_afs: { checks: ['A9', 'A10'], actions: ['AC-AFS-01'] },
+  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03'] },
+  ricircolo_acs: { checks: ['B7', 'B8'], actions: ['AC-ACS-04'] },
+  scambiatori: { checks: ['B9'], actions: [] },
+  temperature: { checks: ['B6', 'F4'], actions: ['AC-AFS-03', 'AC-ACS-03'] },
+  portata: { checks: ['A8'], actions: [] },
+  rami_morti: { checks: ['A6', 'B11'], actions: ['AC-AFS-02', 'AC-ACS-02'] },
+  filtri: { checks: ['C1', 'C2', 'C3'], actions: ['AC-DIS-01'] },
+  addolcitori: { checks: ['C4', 'C5', 'C6', 'C10'], actions: ['AC-DIS-01'] },
+  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02'] },
+  terminali: { checks: ['B10', 'D1', 'D2', 'D3', 'D4', 'D7', 'D8', 'D9'], actions: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02'] },
+  flussaggi: { checks: ['D5', 'D6'], actions: ['AC-TERM-02'] },
+  uta_umidificazione: { checks: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], actions: ['AC-SPEC-02'] },
+  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-02'] }
+};
+
+const shortCriteria: Record<string, string> = {
+  portata: 'Portata adeguata anche in caso di prelievi simultanei. L’intervallo di riferimento adottato per il sopralluogo è di 5–7 L/min.',
+  clorocopertura: 'La verifica riguarda la concentrazione residua del disinfettante ai punti distali e la sua compatibilità con i requisiti di potabilità. In assenza di residuo, la valutazione considera le altre misure di controllo disponibili.'
+};
+
+const observations = [
+  {
+    id: 'consegna', title: 'Punto di consegna', frCodes: [],
+    statoCorretto: 'Punto di consegna accessibile, contatore leggibile e protezione dal riflusso adeguata al tipo di allaccio.'
+  },
+  {
+    id: 'distribuzione', title: 'Tubazioni di distribuzione', frCodes: ['FR.AF.4', 'FR.AC.5'],
+    statoCorretto: 'Percorsi e materiali identificabili. Linee fredde protette dalle fonti di calore e circuiti tecnici separati dalla rete sanitaria.'
+  },
+  {
+    id: 'serbatoi_afs', title: 'Serbatoi di acqua fredda sanitaria', frCodes: ['FR.AF.1', 'FR.AF.6'],
+    statoCorretto: 'Coperture integre, sfiati protetti e assenza di depositi visibili. Svuotamenti e pulizie documentati.'
+  },
+  ...VRACU_SCHEMA.section9.map(component => ({
+    ...component,
+    title: component.title.toLocaleLowerCase('it').replace(/^./, c => c.toUpperCase())
+      .replace(/\b(acs|uta)\b/gi, acronym => acronym.toUpperCase()),
+    statoCorretto: component.statoCorretto.replace(/; (.)/g, (_, c: string) => '. ' + c.toUpperCase())
+  }))
+];
+
+const surveyLabels: Record<Sez9ComponentState['esito'], string> = {
+  '': 'Esito non indicato', non_verificato: 'Non verificato', rilevato: 'Rilevato',
+  rilevato_parte: 'Rilevato in parte', non_rilevabile: 'Non rilevabile', non_presente: 'Non presente'
+};
+
+function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[]) {
+  w.section('8.1', PDF_TITLES['8.1']);
+  const checks = VRACU_SCHEMA.section7.filter(({ cod }) => {
+    const ans = data.sez7Answers[cod];
+    return !isUnverifiedState(ans?.risposta) || ans?.rilievoStatoDiFatto?.trim();
+  });
+  const inspected = checks.filter(({ cod }) => ['SI', 'NO'].includes(data.sez7Answers[cod].risposta));
+  const negative = inspected.filter(({ cod }) => data.sez7Answers[cod].risposta === 'NO');
+  if (inspected.length) {
+    const count = inspected.length === 1 ? 'una verifica' : inspected.length + ' verifiche';
+    w.paragraph(`Il confronto tra condizioni di riferimento e stato di fatto si basa su ${count} con esito documentato. Il numero di risposte negative (${negative.length}) è distinto dal conteggio dei fattori di rischio riportato al capitolo 4.`);
+  } else {
+    w.paragraph('Non risultano documentati esiti positivi o negativi delle verifiche sui componenti. I dati disponibili non consentono un confronto completo con le condizioni di riferimento.');
+  }
+
+  const remaining = new Set(checks);
+  for (const component of observations) {
+    const { id, title, frCodes } = component;
+    const state = data.sez9Components[id];
+    const finding = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
+    const related = checks.filter(item => links[id]?.checks.includes(item.cod));
+    const present = related.some(({ cod }) => ['SI', 'NO'].includes(data.sez7Answers[cod].risposta));
+    if (state?.esito === 'non_presente') {
+      if (finding && w.include?.('8.1.' + id, title) !== false) w.note(`${title} · ${finding}`);
+      continue;
+    }
+    if (!present && !finding && isUnverifiedState(state?.esito)) continue;
+
+    const rows = [['Condizioni di riferimento', shortCriteria[id] || component.statoCorretto]];
+    if (finding || !isUnverifiedState(state?.esito)) {
+      rows.push(['Stato di fatto', [surveyLabels[state?.esito], finding].filter(Boolean).join('\n')]);
+    }
+    for (const item of related) {
+      const answer = data.sez7Answers[item.cod];
+      const note = answer.rilievoStatoDiFatto?.trim();
+      const text = answer.risposta === 'SI' && note ? note : [item.domanda, note].filter(Boolean).join('\n');
+      rows.push([`${item.cod} · ${item.metodo}\n${formatFourStateLabel(answer.risposta)}`, text]);
+      remaining.delete(item);
+    }
+    const no = frCodes.filter(code => data.frAnswers[code]?.risposta === 'NO');
+    if (no.length) rows.push(['Fattori con risposta negativa', no.join(' · ')]);
+    const selected = actions.filter(a => !a.isCustom && links[id]?.actions.includes(a.catalogId || a.id));
+    if (selected.length) {
+      rows.push(['Azioni correttive (§ 8.4)', selected.map(a => `${a.id} · ${a.title}`).join('\n')]);
+    }
+    if (w.include?.('8.1.' + id, title) !== false) w.table(['Componente', title], rows, [22, 78]);
+  }
+
+  if (remaining.size && w.include?.('8.1.altri', 'Ulteriori rilievi e verifiche documentali') !== false) {
+    w.label('Ulteriori rilievi e verifiche documentali');
+    w.table(['Rilievo', 'Verifica', 'Risposta', 'Osservazioni'], Array.from(remaining, ({ cod, domanda, metodo }) => {
+      const answer = data.sez7Answers[cod];
+      return [`${cod}\n${metodo}`, domanda, formatFourStateLabel(answer.risposta), answer.rilievoStatoDiFatto?.trim() || '—'];
+    }), [13, 42, 13, 32]);
+  }
+}
+
+function score(value: number | null, level: IstisanRiskLevel): string {
+  return value == null ? 'Non valutato' : `${value}/25\n${getIstisanLevelDisplayLabel(level)}`;
+}
+
+// Evidenziamo l'oggetto della verifica anche quando manca una nota del tecnico.
+const topics: Record<string, string> = {
+  'FR.AF.1': 'la pulizia dei serbatoi', 'FR.AF.2': 'i rami morti', 'FR.AF.3': 'i tratti a basso utilizzo',
+  'FR.AF.4': 'l’isolamento delle linee', 'FR.AF.5': 'la temperatura ai terminali', 'FR.AF.6': 'la temperatura di stoccaggio',
+  'FR.AC.1': 'lo spurgo degli accumuli', 'FR.AC.2': 'la disinfezione degli accumuli', 'FR.AC.3': 'i rami morti',
+  'FR.AC.4': 'i tratti a basso utilizzo', 'FR.AC.5': 'l’isolamento delle linee',
+  'FR.AC.6': 'la temperatura ai terminali', 'FR.AC.7': 'la temperatura di stoccaggio',
+  'FR.TC.1': 'il trattamento biocida', 'FR.TC.2': 'il controllo di corrosioni e incrostazioni',
+  'FR.TC.3': 'la pulizia e la disinfezione', 'FR.IA.1': 'l’igiene dell’acqua di umidificazione',
+  'FR.IA.2': 'il programma di ispezione e sanificazione', 'FR.RO': 'la manutenzione dei riuniti odontoiatrici',
+  'FR.PI': 'la manutenzione delle piscine', 'FR.VI': 'la manutenzione delle vasche idromassaggio',
+  'FR.IR': 'l’esposizione agli aerosol dell’irrigazione', 'FR.FO': 'la manutenzione delle fontane'
+};
+
+function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[], thresholds?: AlertThresholdsPreferences) {
+  w.section('8.2', PDF_TITLES['8.2']);
+  const plants = pdfPlants(data).filter(({ risk }) => risk.level !== 'NON_PRESENTE' && risk.answeredApplicableCount);
+  if (plants.length) {
+    const flagged = plants.filter(({ risk }) => risk.noCount);
+    if (flagged.length) {
+      const list = new Intl.ListFormat('it', { type: 'conjunction' });
+      w.bullets(flagged.map(({ plant, risk }) => {
+        const focus = list.format(risk.noCodes.map(code => topics[code] || code));
+        return `${plant.shortTitle} · Le verifiche da approfondire riguardano ${focus}.`;
+      }));
+    }
+    w.table(['Impianto', 'Livello', 'Fattori con risposta negativa'], plants.map(({ plant, risk }) => [
+      plant.shortTitle, risk.provisionalLevelLabel || risk.levelLabel, risk.noCodes.join(' · ') || 'Nessuno tra quelli verificati'
+    ]), [31, 39, 30]);
+    if (plants.some(({ risk }) => !risk.isDefinitive)) {
+      w.note('Per gli impianti con livello di rischio provvisorio, il giudizio definitivo è subordinato al completamento delle verifiche indicate al capitolo 4.');
+    }
+  } else {
+    w.paragraph('I dati della lista di controllo non consentono di attribuire un livello di rischio agli impianti.');
+  }
+
+  if (w.include?.('8.2.istisan', 'Sicurezza della rete idrica interna · ISTISAN 22/32') === false) return;
+  const assessment = calculateIstisanRisk(data, thresholds);
+  w.label('Sicurezza della rete idrica interna · Rapporti ISTISAN 22/32');
+  if (nodes.length) {
+    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.intro',
+      'Per ciascun evento pericoloso, la rivalutazione del rischio tiene conto delle misure di controllo documentate. Il rischio atteso è una stima riferita allo scenario successivo agli interventi. Il punteggio è espresso come prodotto della probabilità (P) per la gravità (G).'));
+    w.table(['Evento pericoloso', 'Iniziale', 'Misura e verifica', 'Rivalutato', 'Atteso'], nodes.map(n => [
+      [n.nomeNodo, n.eventoPericoloso].filter(Boolean).join('\n'),
+      score(n.rischioIniziale, n.livelloIniziale),
+      [n.misuraControllo, formatControlEffectivenessLabel(n.giudizioEfficaciaMisura), n.evidenzaDocumentaleMisura, n.evidenzaStrumentaleMisura, ...(n.misuraValidazioneAvvisi || [])].filter(Boolean).join('\n'),
+      score(n.rischioResiduo, n.livelloResiduo),
+      score(n.rischioPostIntervento, n.livelloPostIntervento)
+    ]), [26, 14, 30, 16, 14]);
+    if (assessment.eventiEvaluatiCount) {
+      // Preserve the calculated ranking and the technician’s original event description.
+      const summary = assessment.worstEventSummary.replace(
+        /^Evento più critico valutato: "([\s\S]+)" \((Rivalutazione post-verifiche|Rischio iniziale \(rivalutazione da completare\)): (P=.*) → (.*)\)\.$/,
+        'Evento con il rischio maggiore tra quelli valutati · «$1». $2 · $3, livello $4.'
+      );
+      w.paragraph(summary);
+    }
+  } else {
+    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.notaVuota', 'La documentazione disponibile non riporta eventi pericolosi da sottoporre a valutazione per la rete idrica interna.'));
+  }
+  if (assessment.hasOverride) {
+    w.label('Giudizio di sintesi del tecnico');
+    w.paragraph(assessment.motivoOverride.trim() || 'Motivazione non documentata.');
+  }
+  if (assessment.livelloRischio !== 'INCOMPLETO') {
+    w.paragraph(`${assessment.isIncompleta ? 'Esito provvisorio' : 'Esito della matrice'} · ${assessment.livelloLabel}`);
+  }
+  if (assessment.isIncompleta) {
+    w.note('Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo.');
+  }
+
+  // Gli indicatori segnalano ambiti da approfondire. Gli esiti sui singoli campioni
+  // e i relativi limiti compaiono solo nelle tabelle analitiche dei capitoli 6 e 7.
+  const hazards = assessment.pericoli.filter(h => h.score > 0);
+  if (hazards.length) {
+    const focus = {
+      microbiologico: 'Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione.',
+      fisico: 'Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata.',
+      chimico: 'Esame dei materiali della rete e dei trattamenti. Per il piombo, confronto con il limite applicabile alla data di ciascun prelievo.',
+      gestionale: 'Confronto tra incarichi assegnati, piano di controllo, registrazioni e attività effettivamente svolte.'
+    };
+    w.table(['Ambito di verifica', 'Segnalazioni', 'Livello indicativo', 'Approfondimento'], hazards.map(h => [
+      h.title, String(h.score), getIstisanLevelDisplayLabel(h.level), focus[h.id]
+    ]), [27, 15, 15, 43]);
+  }
+}
+
+function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[]) {
+  w.section('8.3', PDF_TITLES['8.3']);
+  const events: string[][] = [];
+  if (data.structure.valutazioneEffettuata === 'SI' && data.structure.dataUltimoDVRL) {
+    events.push([data.structure.dataUltimoDVRL, 'Precedente valutazione del rischio di legionellosi.']);
+  }
+  if (data.general.dataSopralluogo && data.general.denominazione.trim()) {
+    events.push([data.general.dataSopralluogo, `Sopralluogo tecnico presso ${data.general.denominazione.trim()}.`]);
+  }
+  if (data.legionellaHeader.dataConsegna) {
+    const lab = data.legionellaHeader.laboratorio?.trim();
+    events.push([data.legionellaHeader.dataConsegna, `Consegna dei campioni per la ricerca di Legionella${lab ? ' · ' + lab : ''}`]);
+  }
+  for (const row of data.leadRows || []) {
+    if (row.dataPrelievo && (row.puntoPrelievo || row.valoreRilevatoUgL)) {
+      events.push([row.dataPrelievo, ['Prelievo per la ricerca di piombo', row.puntoPrelievo, row.circuito].filter(Boolean).join(' · ')]);
+    }
+  }
+  for (const node of nodes) {
+    if (node.ultimaVerificaMisura) events.push([node.ultimaVerificaMisura, `Verifica · ${node.nomeNodo} · ${formatControlEffectivenessLabel(node.giudizioEfficaciaMisura)}`]);
+  }
+  if (events.length) {
+    events.sort(([a], [b]) => a.localeCompare(b));
+    w.table(['Data', 'Evento documentato'], events.map(([date, event]) => [pdfDate(date), event]), [20, 80]);
+  } else {
+    w.paragraph('Le informazioni disponibili non consentono di ricostruire la cronologia degli eventi.');
+  }
+}
+
+const priority: Record<CorrectiveActionPriority, number> = { 'Alta / Urgente': 0, 'Media': 1, 'Ordinaria': 2 };
+
+function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[]) {
+  w.section('8.4', PDF_TITLES['8.4']);
+  if (actions.length) {
+    const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
+    if (urgent.length) {
+      w.paragraph('Gli interventi ad alta priorità richiedono attenzione immediata. I termini indicati costituiscono il riferimento per la verifica della loro attuazione.');
+      w.bullets(urgent.map(a => `${a.title} · ${pdfDate(a.scadenza) || 'Termine non indicato'}`));
+    }
+    w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Evidenza da produrre'], actions.map(a => [
+      a.priorita || 'Non indicata',
+      [`${a.id} · ${a.title}`, a.description !== a.title && a.description].filter(Boolean).join('\n'),
+      a.responsabile || 'Non indicato', pdfDate(a.scadenza) || 'Non indicato', a.evidenzaChiusura || 'Non indicata'
+    ]), [13, 39, 16, 13, 19]);
+  } else {
+    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
+      'Il piano non riporta azioni correttive. La necessità di interventi resta da valutare in relazione agli esiti delle verifiche e alle eventuali criticità.'));
+  }
+  const improvements = nodes.filter(n => n.azioneMiglioramento);
+  if (improvements.length && w.include?.('8.4.miglioramenti', 'Interventi di miglioramento ISTISAN') !== false) {
+    w.label('Interventi di miglioramento indicati nella matrice ISTISAN');
+    w.table(['Evento', 'Intervento', 'Responsabile', 'Termine', 'Stato'], improvements.map(n => [
+      n.nomeNodo, n.azioneMiglioramento, n.responsabileMiglioramento || 'Non indicato',
+      pdfDate(n.scadenzaMiglioramento) || 'Non indicato', formatImprovementStatusLabel(n.statoAttuazioneMiglioramento)
+    ]), [21, 33, 17, 14, 15]);
+  }
+  const notes = splitReportBulletLines(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaPiano', ''));
+  if (notes.length && w.include?.('8.4.note', 'Note al piano di intervento') !== false) w.bullets(notes);
+}
+
+export function writeAssessment(w: PdfWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): void {
+  const actions = [...(data.selectedCorrectiveActions || [])].sort((a, b) => priority[a.priorita] - priority[b.priorita]);
+  const nodes = (data.threeStageRiskNodes || []).filter(n => !n.isExample).map(recalculateThreeStageNode);
+  w.chapter(8, PDF_TITLES['8']);
+  writeObservations(w, data, actions);
+  writeOutcome(w, data, nodes, thresholds);
+  writeHistory(w, data, nodes);
+  writeActions(w, data, actions, nodes);
+}

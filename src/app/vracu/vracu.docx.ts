@@ -1,748 +1,201 @@
 import {
-  AlignmentType,
-  BorderStyle,
-  Document,
-  Footer,
-  Header,
-  HeadingLevel,
-  ImageRun,
-  Packer,
-  PageBreak,
-  PageNumber,
-  Paragraph,
-  ShadingType,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType
+  AlignmentType, Bookmark, BorderStyle, Document, Footer, Header, HeadingLevel,
+  ImageRun, InternalHyperlink, Packer, PageNumber, PageReference, Paragraph, Table, TableCell,
+  TableLayoutType, TableRow, Tab, TabStopType, TextRun, WidthType
 } from 'docx';
-import { VracuChecklistData } from './vracu.types';
-import { buildWordReportModel } from './vracu.word-model';
-import { splitReportBulletLines } from './vracu.report-text';
+import { jsPDF } from 'jspdf';
+import { buildFinalReport, printableImage, type Signer } from './vracu.final-report';
+import { pdfDate } from './vracu.pdf-writer';
+import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
+import { loadReportFonts } from './vracu.pdf-fonts';
+import { emphasizedColumn, reportColor as c, reportFont, reportSize as pt, tableSize } from './vracu.report-style';
 
-const DOC_FONT = 'Inter';
-const COLOR_BRAND_950 = '051E30';
-const COLOR_BRAND_900 = '082F49';
-const COLOR_BRAND_700 = '075985';
-const COLOR_TEXT = '1E293B';
-const COLOR_MUTED = '64748B';
-const COLOR_CALLOUT_BG = 'F0F7FF';
-const COLOR_CALLOUT_BORDER = 'BAE0FD';
-const COLOR_ALT_ROW = 'F8FAFC';
-const COLOR_BORDER = 'CBD5E1';
+const page = { width: 11906, height: 16838 };
+const margin = { left: 965, right: 965, top: 1050, bottom: 1050, header: 500, footer: 500 };
+const width = page.width - margin.left - margin.right;
+const border = { style: BorderStyle.SINGLE, size: 4, color: c.rule };
+const headingBorder = { ...border, color: c.title, size: 8, space: 5 };
+const rightTab = { type: TabStopType.RIGHT, position: width };
+const language = { value: 'it-IT' };
+const font = reportFont;
 
-const TABLE_BORDERS = {
-  top: { style: BorderStyle.SINGLE, size: 6, color: COLOR_BORDER },
-  bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR_BORDER },
-  left: { style: BorderStyle.SINGLE, size: 6, color: COLOR_BORDER },
-  right: { style: BorderStyle.SINGLE, size: 6, color: COLOR_BORDER },
-  insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' },
-  insideVertical: { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' }
-};
+function runs(text: string, size = pt.body, color = c.ink, bold = false) {
+  return String(text ?? '').split(/\r?\n/).map((line, i) => new TextRun({
+    text: line, break: i ? 1 : undefined, font, size: size * 2, color, bold, language
+  }));
+}
 
-const CELL_MARGINS = {
-  top: 90,
-  bottom: 90,
-  left: 120,
-  right: 120
-};
+function para(text: string, size = pt.body, color = c.ink, bold = false, before = 60, keepNext = bold) {
+  return new Paragraph({
+    keepNext, keepLines: keepNext, widowControl: true, spacing: { before, after: 95 },
+    children: runs(text, size, color, bold)
+  });
+}
 
-function dataUrlToUint8Array(dataUrl: string): Uint8Array | null {
+function table(headers: string[], rows: string[][], weights = headers.map(() => 1)) {
+  // Keep the blank rows of each register form together with their heading.
+  const form = rows.every(row => row.every(value => !value.trim()));
+  const total = weights.reduce((sum, n) => sum + n, 0);
+  const columns = weights.map(n => Math.floor(width * n / total));
+  columns[columns.length - 1] += width - columns.reduce((sum, n) => sum + n, 0);
+  return new Table({
+    layout: TableLayoutType.FIXED, columnWidths: columns,
+    width: { size: width, type: WidthType.DXA },
+    margins: { top: 75, bottom: 75, left: 90, right: 90 },
+    borders: { top: border, bottom: border, left: border, right: border,
+      insideHorizontal: border, insideVertical: border },
+    rows: [headers, ...rows].map((row, i) => new TableRow({
+      tableHeader: !i, cantSplit: true,
+      children: row.map((value, j) => new TableCell({
+        width: { size: columns[j], type: WidthType.DXA },
+        shading: { fill: !i ? c.head : i % 2 ? c.paper : c.alternate },
+        children: [new Paragraph({
+          keepNext: !i || (form && i < rows.length), spacing: { before: 0, after: 0 },
+          children: runs(value, tableSize(headers.length), i ? c.ink : c.title, !i || emphasizedColumn(headers[j]))
+        })]
+      }))
+    }))
+  });
+}
+
+async function image(url: string, maxW: number, maxH: number, fallback: string) {
   try {
-    if (!dataUrl || !dataUrl.includes(',')) return null;
-    const base64 = dataUrl.split(',')[1];
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+    const src = await printableImage(url);
+    if (/^data:image\/(?:png|jpe?g);base64,/i.test(src)) {
+      const data = Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
+      const props = new jsPDF().getImageProperties(data);
+      const ratio = Math.min(maxW / props.width, maxH / props.height);
+      return new ImageRun({
+        type: props.fileType === 'PNG' ? 'png' : 'jpg', data,
+        transformation: { width: Math.round(props.width * ratio), height: Math.round(props.height * ratio) }
+      });
     }
-    return bytes;
-  } catch {
-    return null;
-  }
+  } catch { /* Keep the caption and flag the missing image in the document. */ }
+  return new TextRun({ text: url ? fallback : '', font, size: pt.running * 2, color: c.muted });
 }
 
-function pHeading1(text: string): Paragraph {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_1,
-    spacing: { before: 320, after: 140 },
-    border: {
-      bottom: { style: BorderStyle.SINGLE, size: 8, color: COLOR_BRAND_700, space: 4 }
-    },
+async function signatures(people: Signer[]) {
+  const cells = await Promise.all(people.map(async p => new TableCell({
     children: [
-      new TextRun({
-        text,
-        bold: true,
-        size: 30,
-        color: COLOR_BRAND_900,
-        font: DOC_FONT
-      })
+      para(p.role, pt.note, c.ink, true), para([p.name, pdfDate(p.date)].filter(Boolean).join(' · '), pt.note),
+      new Paragraph({ children: [await image(p.url, 280, 62, 'Firma non riproducibile. Verificare l’originale.')] })
     ]
-  });
-}
-
-function pHeading2(text: string): Paragraph {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_2,
-    spacing: { before: 220, after: 80 },
-    children: [
-      new TextRun({
-        text,
-        bold: true,
-        size: 24,
-        color: COLOR_BRAND_700,
-        font: DOC_FONT
-      })
-    ]
-  });
-}
-
-function pBody(text: string, options: { italic?: boolean; boldPrefix?: string; spaceAfter?: number } = {}): Paragraph {
-  const children: TextRun[] = [];
-  if (options.boldPrefix) {
-    children.push(
-      new TextRun({
-        text: options.boldPrefix,
-        bold: true,
-        size: 21,
-        color: COLOR_TEXT,
-        font: DOC_FONT
-      })
-    );
-  }
-  const lines = (text || '').split(/\r?\n/);
-  lines.forEach((line, idx) => {
-    children.push(
-      new TextRun({
-        text: line,
-        break: idx > 0 ? 1 : undefined,
-        italics: !!options.italic,
-        size: 21,
-        color: options.italic ? COLOR_MUTED : COLOR_TEXT,
-        font: DOC_FONT
-      })
-    );
-  });
-  return new Paragraph({
-    spacing: { after: options.spaceAfter ?? 100, line: 276 },
-    children
-  });
-}
-
-function pBullet(text: string): Paragraph {
-  return new Paragraph({
-    bullet: { level: 0 },
-    spacing: { after: 70, line: 264 },
-    children: [
-      new TextRun({
-        text,
-        size: 21,
-        color: COLOR_TEXT,
-        font: DOC_FONT
-      })
-    ]
-  });
-}
-
-function createCalloutBox(title: string, bodyText: string): Table {
-  const lines = (bodyText || '').split(/\r?\n/);
-  const runs: TextRun[] = [
-    new TextRun({ text: `${title} `, bold: true, size: 20, color: COLOR_BRAND_900, font: DOC_FONT }),
-    ...lines.map(
-      (line, idx) =>
-        new TextRun({
-          text: line,
-          break: idx > 0 ? 1 : undefined,
-          size: 20,
-          color: COLOR_TEXT,
-          font: DOC_FONT
-        })
-    )
-  ];
+  })));
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
-      bottom: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
-      left: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER },
-      right: { style: BorderStyle.SINGLE, size: 6, color: COLOR_CALLOUT_BORDER }
-    },
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            shading: { fill: COLOR_CALLOUT_BG, type: ShadingType.CLEAR, color: 'auto' },
-            margins: { top: 120, bottom: 120, left: 160, right: 160 },
-            children: [
-              new Paragraph({
-                spacing: { after: 40 },
-                children: runs
-              })
-            ]
-          })
-        ]
-      })
-    ]
+    width: { size: width, type: WidthType.DXA }, columnWidths: [width / 2, width / 2],
+    borders: { top: border, bottom: border, left: border, right: border,
+      insideHorizontal: border, insideVertical: border },
+    margins: { left: 100, bottom: 100, right: 100, top: 100 },
+    rows: [new TableRow({ cantSplit: true, children: cells })]
   });
 }
 
-function createStyledTable(headers: string[], rows: string[][], colWidthsPct?: number[]): Table {
-  const headerRow = new TableRow({
-    tableHeader: true,
-    children: headers.map((h, idx) =>
-      new TableCell({
-        shading: { fill: COLOR_BRAND_900, type: ShadingType.CLEAR, color: 'auto' },
-        margins: CELL_MARGINS,
-        width: colWidthsPct && colWidthsPct[idx] ? { size: colWidthsPct[idx], type: WidthType.PERCENTAGE } : undefined,
-        children: [
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: h,
-                bold: true,
-                size: 19,
-                color: 'FFFFFF',
-                font: DOC_FONT
-              })
-            ]
-          })
-        ]
-      })
-    )
-  });
-
-  const dataRows = rows.map((row, rIdx) =>
-    new TableRow({
-      children: row.map((cellVal, cIdx) =>
-        new TableCell({
-          shading: rIdx % 2 === 1 ? { fill: COLOR_ALT_ROW, type: ShadingType.CLEAR, color: 'auto' } : undefined,
-          margins: CELL_MARGINS,
-          width: colWidthsPct && colWidthsPct[cIdx] ? { size: colWidthsPct[cIdx], type: WidthType.PERCENTAGE } : undefined,
-          children: [
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: cellVal || '—',
-                  bold: cIdx === 0 && headers.length === 2,
-                  size: 19,
-                  color: COLOR_TEXT,
-                  font: DOC_FONT
-                })
-              ]
-            })
-          ]
-        })
-      )
-    })
-  );
-
-  return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: TABLE_BORDERS,
-    rows: [headerRow, ...dataRows]
-  });
-}
-
-export async function generateVracuWordDoc(data: VracuChecklistData): Promise<Blob> {
-  const m = buildWordReportModel(data);
-  const denominazione = data.general.denominazione || 'Struttura in esame';
-
-  const techSigBytes = dataUrlToUint8Array(m.cap10.approvazione.tecnicoFirmaDataUrl);
-  const respSigBytes = dataUrlToUint8Array(m.cap10.approvazione.responsabileFirmaDataUrl);
-
-  const signatureRows = [
-    new TableRow({
+export async function generateVracuWordDoc(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): Promise<Blob> {
+  const r = buildFinalReport(data, thresholds);
+  const anchor = (id: string) => 'VRACU_' + id.replaceAll('.', '_');
+  const body: (Paragraph | Table)[] = [
+    new Paragraph({ tabStops: [rightTab], border: { bottom: headingBorder }, spacing: { before: 160, after: 210 },
       children: [
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: 'Tecnico incaricato', bold: true, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoNominativo, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.tecnicoData, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [
-            techSigBytes
-              ? new Paragraph({
-                  children: [
-                    new ImageRun({
-                      data: techSigBytes,
-                      transformation: { width: 110, height: 42 },
-                      type: 'png'
-                    })
-                  ]
-                })
-              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: DOC_FONT })] })
-          ]
-        })
-      ]
-    }),
-    new TableRow({
-      children: [
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: 'Responsabile della struttura / gestore', bold: true, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileNominativo, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [new Paragraph({ children: [new TextRun({ text: m.cap10.approvazione.responsabileData, size: 20, color: COLOR_TEXT, font: DOC_FONT })] })]
-        }),
-        new TableCell({
-          margins: CELL_MARGINS,
-          children: [
-            respSigBytes
-              ? new Paragraph({
-                  children: [
-                    new ImageRun({
-                      data: respSigBytes,
-                      transformation: { width: 110, height: 42 },
-                      type: 'png'
-                    })
-                  ]
-                })
-              : new Paragraph({ children: [new TextRun({ text: '_________________________', size: 18, color: COLOR_MUTED, font: DOC_FONT })] })
-          ]
-        })
-      ]
-    })
+        ...runs('VRACU', pt.identity, c.title, true),
+        new TextRun({ font, children: [new Tab()] }), ...runs(r.draft ? 'BOZZA   /   DATI DA VERIFICARE' : 'RELAZIONE TECNICA', pt.note, c.muted, true)
+      ] }),
+    ...(r.organization ? [para(r.organization, pt.note, c.muted)] : []),
+    para(r.title, pt.title, c.title, true, 1120),
+    para(r.subtitle, pt.subtitle, c.ink, true), para(r.tagline, pt.note, c.muted),
+    new Paragraph({ border: { top: { ...border, space: 10 } }, spacing: { before: 880, after: 120 }, keepNext: true,
+      children: runs('STRUTTURA OGGETTO DI VALUTAZIONE', pt.note, c.muted, true) }),
+    para(r.structure, pt.structure, c.title, true), new Paragraph({ spacing: { before: 60, after: 440 }, children: runs(r.address, pt.body, c.muted) }),
+    table(['Sopralluogo', 'Dati di riferimento'], r.details, [32, 68]),
+    ...r.notices.map(text => para(text, pt.note, c.muted, false, 180)),
+    new Paragraph({ pageBreakBefore: true, tabStops: [rightTab], spacing: { after: 320 },
+      children: [...runs('Sommario', pt.contents, c.title, true), new TextRun({ font, children: [new Tab()] }),
+        ...runs('PAGINA', pt.running, c.muted)] })
   ];
-
-  const signatureTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: TABLE_BORDERS,
-    rows: [
-      new TableRow({
-        tableHeader: true,
-        children: ['Ruolo', 'Nominativo', 'Data', 'Firma'].map(
-          (h) =>
-            new TableCell({
-              shading: { fill: COLOR_BRAND_900, type: ShadingType.CLEAR, color: 'auto' },
-              margins: CELL_MARGINS,
-              children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 19, color: 'FFFFFF', font: DOC_FONT })] })]
-            })
-        )
-      }),
-      ...signatureRows
-    ]
-  });
-
+  for (const h of r.contents) {
+    body.push(new Paragraph({
+      tabStops: [rightTab], indent: { left: h.sub ? 450 : 0 }, spacing: { after: 160, line: 275 },
+      children: [new InternalHyperlink({ anchor: anchor(h.id),
+        children: runs(h.text, h.sub ? pt.subIndex : pt.index, h.sub ? c.muted : c.ink, !h.sub) }),
+        new TextRun({ font, children: [new Tab()] }), new PageReference(anchor(h.id))]
+    }));
+  }
+  for (const [index, b] of r.blocks.entries()) {
+    switch (b.kind) {
+      case 'heading':
+        body.push(new Paragraph({
+          heading: b.sub ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1,
+          pageBreakBefore: b.annex || b === r.contents[0], keepNext: true, keepLines: true,
+          spacing: { before: b.sub ? 180 : 260, after: b.sub ? 130 : 220 },
+          border: b.sub ? undefined : { bottom: headingBorder },
+          children: [new Bookmark({ id: anchor(b.id), children: runs(b.text, b.sub ? pt.section : pt.chapter, c.title, true) })]
+        }));
+        break;
+      case 'editorial':
+      case 'paragraph': if (b.text.trim()) body.push(para(b.text)); break;
+      case 'note':
+        body.push(para(b.text, pt.note, c.muted, false, 60, r.blocks[index + 1]?.kind === 'table'));
+        break;
+      case 'label': body.push(para(b.text, pt.label, c.title, true, 200)); break;
+      case 'bullets':
+        for (const item of b.items) body.push(new Paragraph({
+          bullet: { level: 0 }, spacing: { after: 90 }, children: runs(item, pt.body)
+        }));
+        break;
+      case 'table':
+        body.push(table(b.headers, b.rows, b.widths), new Paragraph({ spacing: { line: 80, after: 0 } }));
+        break;
+      case 'photo':
+        body.push(para('Foto ' + b.number + ' · ' + b.title, pt.label, c.title, true),
+          new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true,
+            children: [await image(b.url, 640, 305, 'Immagine non riproducibile. Verificare il file originale.')] }),
+          para(b.caption));
+        break;
+      case 'signatures': body.push(para('Firme del sopralluogo', pt.label, c.title, true), await signatures(b.people)); break;
+      case 'ensure': break; // Word paginates using keepNext, keepLines and repeating headers.
+    }
+  }
+  const files = await loadReportFonts();
+  // docx declares Buffer, but its browser packer reads Uint8Array directly.
+  const fonts = files ? [{ name: font, data: files.regular as Buffer,
+    bold: files.bold as Buffer, italic: files.italic as Buffer }] : [];
+  const heading = (size: number) => ({ run: { font, size: size * 2, bold: true, color: c.title } });
   const doc = new Document({
-    styles: {
-      default: {
-        document: {
-          run: {
-            font: DOC_FONT,
-            size: 21,
-            color: COLOR_TEXT
-          }
-        }
-      }
+    fonts,
+    theme: {
+      name: 'VRACU', fonts: { headings: font, body: font },
+      colors: { dark1: c.ink, dark2: c.title, light1: c.paper, light2: c.head,
+        accent1: c.title, accent2: c.ink, accent3: c.muted, accent4: c.rule,
+        accent5: c.head, accent6: c.alternate, hyperlink: c.ink, followedHyperlink: c.ink }
     },
-    sections: [
-      {
-        properties: {
-          page: {
-            margin: { top: 1100, bottom: 1100, left: 1100, right: 1100 }
-          }
-        },
-        headers: {
-          default: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    text: `VRACU  |  RELAZIONE TECNICA LEGIONELLA — ${denominazione}`,
-                    bold: true,
-                    size: 17,
-                    color: COLOR_BRAND_700,
-                    font: DOC_FONT
-                  })
-                ]
-              })
-            ]
-          })
-        },
-        footers: {
-          default: new Footer({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                children: [
-                  new TextRun({
-                    text: `${m.footerText}  |  Pagina `,
-                    size: 17,
-                    color: COLOR_MUTED,
-                    font: DOC_FONT
-                  }),
-                  new TextRun({ children: [PageNumber.CURRENT], size: 17, color: COLOR_MUTED, font: DOC_FONT }),
-                  new TextRun({ text: ' di ', size: 17, color: COLOR_MUTED, font: DOC_FONT }),
-                  new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 17, color: COLOR_MUTED, font: DOC_FONT })
-                ]
-              })
-            ]
-          })
-        },
-        children: [
-          // COVER / PAGE 1
-          new Paragraph({
-            spacing: { before: 200, after: 80 },
-            children: [
-              new TextRun({
-                text: m.cover.eyebrow,
-                bold: true,
-                size: 20,
-                color: COLOR_BRAND_700,
-                font: DOC_FONT
-              })
-            ]
-          }),
-          new Paragraph({
-            spacing: { after: 140 },
-            border: {
-              bottom: { style: BorderStyle.SINGLE, size: 12, color: COLOR_BRAND_700, space: 6 }
-            },
-            children: [
-              new TextRun({
-                text: m.cover.title,
-                bold: true,
-                size: 46,
-                color: COLOR_BRAND_950,
-                font: DOC_FONT
-              })
-            ]
-          }),
-          new Paragraph({
-            spacing: { before: 120, after: 40 },
-            children: [
-              new TextRun({
-                text: m.cover.subtitle,
-                size: 28,
-                color: COLOR_MUTED,
-                font: DOC_FONT
-              })
-            ]
-          }),
-          new Paragraph({
-            spacing: { after: 280 },
-            children: [
-              new TextRun({
-                text: m.cover.tagline,
-                italics: true,
-                size: 21,
-                color: COLOR_BRAND_700,
-                font: DOC_FONT
-              })
-            ]
-          }),
-
-          createStyledTable(
-            ['Dato Identificativo', 'Valore Rilevato'],
-            m.metadataRows.map((r) => [r.label, r.value]),
-            [35, 65]
-          ),
-
-          new Paragraph({ text: '', spacing: { after: 220 } }),
-          createCalloutBox('Natura del documento:', m.cover.naturaDocumento),
-
-          new Paragraph({ children: [new PageBreak()] }),
-
-          // PAGE 2: INDICE
-          pHeading1('Indice'),
-          pBody('1. Premessa e finalità', { spaceAfter: 60 }),
-          pBody('2. Riferimenti normativi e documentali', { spaceAfter: 60 }),
-          pBody('3. Identificazione e descrizione della struttura', { spaceAfter: 60 }),
-          pBody('4. Descrizione degli impianti idrici e tecnologici', { spaceAfter: 60 }),
-          pBody('5. Sopralluogo e acquisizione delle informazioni', { spaceAfter: 60 }),
-          pBody('6. Identificazione dei pericoli e valutazione del rischio', { spaceAfter: 60 }),
-          pBody('7. Indagini analitiche e monitoraggio microbiologico', { spaceAfter: 60 }),
-          pBody('8. Misure di prevenzione e controllo', { spaceAfter: 60 }),
-          pBody('9. Piano di gestione e programma degli interventi', { spaceAfter: 60 }),
-          pBody('10. Conclusioni', { spaceAfter: 60 }),
-          pBody('11. Allegati', { spaceAfter: 180 }),
-          createCalloutBox('Nota metodologica:', m.indice.notaMetodologica),
-
-          new Paragraph({ children: [new PageBreak()] }),
-
-          // CAPITOLO 1
-          pHeading1('1. Premessa e finalità'),
-          pHeading2('1.1 Premessa'),
-          pBody(m.cap1.premessa),
-          pHeading2('1.2 Scopo della valutazione'),
-          pBody(m.cap1.scopo),
-          pHeading2('1.3 Campo di applicazione'),
-          pBody(m.cap1.campoApplicazione),
-          pHeading2('1.4 Obiettivi'),
-          pBody(m.cap1.obiettivi),
-          pHeading2('1.5 Destinatari e responsabilità'),
-          pBody(m.cap1.destinatariResponsabilita, { spaceAfter: 160 }),
-          createCalloutBox('Distinzione dal DVR:', m.cap1.distinzioneDvr),
-
-          // CAPITOLO 2
-          pHeading1('2. Riferimenti normativi e documentali'),
-          pBody(m.cap2.intro),
-          pHeading2('2.1 Riferimenti normativi nazionali'),
-          ...splitReportBulletLines(m.cap2.riferimentiNazionali).map((line) => pBullet(line)),
-          pHeading2('2.2 Linee guida e documenti tecnici'),
-          ...splitReportBulletLines(m.cap2.lineeGuidaTecniche).map((line) => pBullet(line)),
-          pHeading2('2.3 Norme tecniche applicabili'),
-          pBody(m.cap2.normeTecnicheApplicabili),
-          pHeading2('2.4 Documentazione esaminata'),
-          createStyledTable(
-            ['Documento / fonte', 'Data o revisione', 'Esito / riferimento'],
-            m.cap2.documentazioneEsaminata.map((d) => [d.documento, d.dataRevisione, d.esitoRiferimento]),
-            [40, 25, 35]
-          ),
-          new Paragraph({ text: '', spacing: { after: 140 } }),
-          createCalloutBox('Applicabilità:', m.cap2.applicabilita),
-
-          // CAPITOLO 3
-          pHeading1('3. Identificazione e descrizione della struttura'),
-          pHeading2('3.1 Dati identificativi'),
-          createStyledTable(
-            ['Dato', 'Informazione'],
-            m.cap3.datiIdentificativi.map((d) => [d.label, d.value]),
-            [35, 65]
-          ),
-          pHeading2('3.2–3.3 Attività, destinazione d’uso e caratteristiche dell’edificio'),
-          pBody(m.cap3.attivitaEdificio),
-          pHeading2('3.4 Utenti e potenziale vulnerabilità'),
-          pBody(m.cap3.utentiVulnerabilita),
-          pHeading2('3.5 Modalità e periodo di utilizzo'),
-          pBody(m.cap3.modalitaUtilizzo),
-          pHeading2('3.6 Organizzazione e responsabilità'),
-          createStyledTable(
-            ['Funzione / ruolo', 'Responsabile', 'Compito / delega', 'Recapito o riferimento'],
-            m.cap3.organizzazioneResponsabilita.map((o) => [o.funzione, o.responsabile, o.compito, o.recapito]),
-            [25, 25, 30, 20]
-          ),
-
-          // CAPITOLO 4
-          pHeading1('4. Descrizione degli impianti idrici e tecnologici'),
-          pBody(m.cap4.intro),
-          createCalloutBox('Regola per sistemi assenti:', m.cap4.regolaSistemiAssentiNote),
-          ...m.cap4.sistemi.flatMap((sys) => [
-            pHeading2(sys.title),
-            pBody(sys.intro, { italic: true, spaceAfter: 40 }),
-            pBody(sys.content)
-          ]),
-
-          // CAPITOLO 5
-          pHeading1('5. Sopralluogo e acquisizione delle informazioni'),
-          pHeading2('5.1 Data e modalità'),
-          createStyledTable(
-            ['Aspetto', 'Dato'],
-            m.cap5.dataModalita.map((r) => [r.label, r.value]),
-            [32, 68]
-          ),
-          pHeading2('5.2 Documentazione acquisita'),
-          pBody(m.cap5.documentazioneAcquisita),
-          pHeading2('5.3 Verifiche visive e impiantistiche'),
-          pBody(m.cap5.verificheVisiveImpiantistiche),
-          pHeading2('5.4 Rilievi strumentali e misurazioni'),
-          m.cap5.rilieviStrumentali.length > 0
-            ? createStyledTable(
-                ['ID punto', 'Sistema / ubicazione', 'Parametro', 'Valore e unità', 'Data / ora', 'Strumento / note'],
-                m.cap5.rilieviStrumentali.map((r) => [r.idPunto, r.sistemaUbicazione, r.parametro, r.valoreUnita, r.dataOra, r.strumentoNote])
-              )
-            : pBody(m.cap5.rilieviStrumentaliVuoto),
-          pHeading2('5.5 Condizioni di esercizio'),
-          pBody(m.cap5.condizioniEsercizio),
-          pHeading2('5.6 Evidenze fotografiche'),
-          pBody(m.cap5.evidenzeFotografiche),
-          pHeading2('5.7 Criticità riscontrate'),
-          m.cap5.criticitaRiscontrate.length > 0
-            ? createStyledTable(
-                ['ID', 'Evidenza / criticità', 'Fonte', 'Possibile rilevanza', 'Approfondimento richiesto'],
-                m.cap5.criticitaRiscontrate.map((c) => [c.id, c.evidenza, c.fonte, c.rilevanza, c.approfondimento]),
-                [12, 34, 18, 18, 18]
-              )
-            : pBody(m.cap5.criticitaVuoto),
-
-          // CAPITOLO 6
-          pHeading1('6. Identificazione dei pericoli e valutazione del rischio'),
-          pHeading2('6.1 Inquadramento del pericolo'),
-          pBody(m.cap6.inquadramentoPericolo),
-          pHeading2('6.2 Sistemi e punti potenzialmente a rischio'),
-          pBody(m.cap6.sistemiPuntiRischio),
-          pHeading2('6.3 Fattori di rischio (Allegato 12 LG 7 maggio 2015 — sistema separato da ISTISAN 22/32)'),
-          createStyledTable(
-            ['Impianto', 'SI', 'NO (+1)', 'N.A.', 'Non verif.', 'Compl.', 'Codici NO', 'Esito / Livello'],
-            m.cap6.fattoriRischioAllegato12.map((f) => [
-              f.impianto,
-              String(f.si),
-              String(f.no),
-              String(f.na),
-              String(f.nonVerificato),
-              `${f.completamentoPercentuale}%`,
-              f.codiciNo,
-              f.esito
-            ]),
-            [22, 6, 8, 6, 9, 8, 17, 24]
-          ),
-          ...(m.cap6.fattoriRischioAllegato12.some((f) => f.livelloDefinitivoImpossibile)
-            ? [
-                createCalloutBox(
-                  'Checklist Allegato 12 incompleta:',
-                  'Uno o più impianti presentano risposte applicabili in stato «Non verificato». Le risposte mancanti non sono mai considerate Sì e non è attribuito alcun livello definitivo fino al completamento delle verifiche.'
-                )
-              ]
-            : []),
-          pHeading2('6.4 Misure preventive esistenti'),
-          pBody(m.cap6.misurePreventiveEsistenti),
-          pHeading2('6.5 Metodo e risultato della valutazione'),
-          pBody(m.cap6.metodoRisultatoIntro),
-          ...(m.cap6.istisanSummary.isIncompleta
-            ? [
-                createCalloutBox(
-                  'Completezza valutazione:',
-                  `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.motiviIncompletezza.join(' ')}`
-                )
-              ]
-            : []),
-          pBody(
-            m.cap6.istisanSummary.punteggio !== null
-              ? `P = ${m.cap6.istisanSummary.probabilita}/5 · G = ${m.cap6.istisanSummary.gravita}/5 · R = ${m.cap6.istisanSummary.punteggio}/25 (${m.cap6.istisanSummary.livelloLabel}). ${m.cap6.istisanSummary.worstEventSummary} ${m.cap6.istisanSummary.giudizioSintetico}`
-              : `${m.cap6.istisanSummary.livelloLabel}. ${m.cap6.istisanSummary.giudizioSintetico}`,
-            { boldPrefix: 'Sintesi ISTISAN 22/32: ' }
-          ),
-          ...(m.cap6.tabellaValutazione.length > 0
-            ? m.cap6.tabellaValutazione.flatMap((t, idx) => [
-                pBody(`${idx + 1}. ${t.sistemaComponente} — Stato: ${t.statoCompletezza}`, {
-                  boldPrefix: 'Evento pericoloso: ',
-                  spaceAfter: 40
-                }),
-                createStyledTable(
-                  ['Campo valutazione (ISTISAN 22/32)', 'Valore / Evidenza rilevata'],
-                  [
-                    ['Pericolo', t.pericolo],
-                    ['Evento pericoloso', t.eventoPericoloso],
-                    ['Evidenza', t.evidenza],
-                    ['P iniziale', t.pIniziale],
-                    ['G iniziale', t.gIniziale],
-                    ['R iniziale', t.rIniziale],
-                    ['Misure di controllo', t.misureControllo],
-                    ['Validazione', t.validazione],
-                    ['P rivalutata', t.pRivalutata],
-                    ['G rivalutata', t.gRivalutata],
-                    ['R rivalutato', t.rRivalutato],
-                    ['Azioni di miglioramento', t.azioniMiglioramento],
-                    ['Responsabile', t.responsabile],
-                    ['Scadenza', t.scadenza],
-                    ['Rischio atteso', t.rischioAtteso]
-                  ],
-                  [30, 70]
-                ),
-                new Paragraph({ text: '', spacing: { after: 120 } })
-              ])
-            : [
-                pBody(
-                  'Nessun evento pericoloso risulta ancora inserito dal professionista nella tabella di valutazione a tre stadi (ISTISAN 22/32). Gli eventuali esempi dimostrativi dell’applicativo sono esclusi dal presente documento.',
-                  { italic: true, spaceAfter: 120 }
-                )
-              ]),
-          pHeading2('6.6 Criticità e priorità'),
-          pBody(m.cap6.criticitaPriorita),
-          pHeading2('6.7 Rischio residuo e ruolo professionale'),
-          pBody(m.cap6.rischioResiduo, { spaceAfter: 120 }),
-          createCalloutBox('Supporto tecnico e responsabilità professionale:', m.cap6.supportoTecnicoNote),
-
-          // CAPITOLO 7
-          pHeading1('7. Indagini analitiche e monitoraggio microbiologico'),
-          pHeading2('7.1 Finalità'),
-          pBody(m.cap7.finalita),
-          pHeading2('7.2–7.4 Piano, punti e modalità di campionamento'),
-          pBody(m.cap7.dimensionamentoCampionamento),
-          m.cap7.pianoCampionamento.length > 0
-            ? createStyledTable(
-                ['ID campione', 'Punto / sistema', 'Data e modalità', 'Analisi richiesta', 'Laboratorio', 'Note'],
-                m.cap7.pianoCampionamento.map((p) => [p.idCampione, p.puntoSistema, p.dataModalita, p.analisiRichiesta, p.laboratorio, p.note])
-              )
-            : pBody(m.cap7.pianoCampionamentoVuoto),
-          pHeading2('7.5 Metodo analitico'),
-          pBody(m.cap7.metodoAnalitico),
-          pHeading2('7.6 Risultati'),
-          m.cap7.risultati.length > 0
-            ? createStyledTable(
-                ['ID campione', 'Parametro / metodo', 'Risultato e unità', 'Data rapporto', 'Rapporto / Esito'],
-                m.cap7.risultati.map((r) => [r.idCampione, r.parametroMetodo, r.risultatoUnita, r.dataRapporto, r.rapportoProva])
-              )
-            : pBody(m.cap7.risultatiVuoto),
-          pHeading2('7.7–7.8 Interpretazione ed esito del monitoraggio'),
-          pBody(m.cap7.interpretazioneEsito),
-          ...(m.cap7.assenzaDatiAnalitici
-            ? [createCalloutBox('Assenza di dati analitici:', m.cap7.assenzaDatiAnaliticiNote)]
-            : []),
-
-          // CAPITOLO 8
-          pHeading1('8. Misure di prevenzione e controllo'),
-          pBody(m.cap8.intro),
-          ...m.cap8.misure.flatMap((mis) => [
-            pHeading2(mis.title),
-            pBody(mis.intro, { italic: true, spaceAfter: 40 }),
-            pBody(mis.description),
-            pBody(mis.applicabileText, { italic: true })
-          ]),
-
-          // CAPITOLO 9
-          pHeading1('9. Piano di gestione e programma degli interventi'),
-          pHeading2('9.1 Misure correttive e preventive'),
-          m.cap9.misureCorrettive.length > 0
-            ? createStyledTable(
-                ['ID', 'Azione / motivazione', 'Priorità', 'Responsabile', 'Scadenza', 'Evidenza di chiusura'],
-                m.cap9.misureCorrettive.map((c) => [c.id, c.azioneMotivazione, c.priorita, c.responsabile, c.scadenza, c.evidenzaChiusura])
-              )
-            : pBody(m.cap9.nessunaAzioneCorrettivaNote),
-          pHeading2('9.2–9.4 Manutenzione, monitoraggio, frequenze'),
-          createStyledTable(
-            ['Attività / parametro', 'Punto / sistema', 'Frequenza e criterio', 'Responsabile', 'Registrazione'],
-            m.cap9.manutenzioneFrequenze.map((mf) => [mf.attivitaParametro, mf.puntoSistema, mf.frequenzaCriterio, mf.responsabile, mf.registrazione])
-          ),
-          pHeading2('9.5–9.6 Anomalie, non conformità e risultati analitici'),
-          pBody(m.cap9.gestioneAnomalie),
-          pHeading2('9.7 Responsabilità'),
-          pBody(m.cap9.responsabilita),
-          pHeading2('9.8 Registrazioni e conservazione'),
-          pBody(m.cap9.registrazioniConservazione),
-
-          // CAPITOLO 10
-          pHeading1('10. Conclusioni'),
-          pHeading2('10.1 Sintesi delle evidenze'),
-          pBody(m.cap10.sintesiEvidenze),
-          pHeading2('10.2 Esito della valutazione'),
-          pBody(m.cap10.esitoValutazione),
-          pHeading2('10.3–10.4 Criticità e interventi prioritari'),
-          pBody(m.cap10.criticitaInterventiPrioritari),
-          pHeading2('10.5 Aggiornamento della valutazione'),
-          pBody(m.cap10.aggiornamentoValutazione),
-          pHeading2('Approvazione e sottoscrizioni'),
-          signatureTable,
-
-          // CAPITOLO 11
-          pHeading1('11. Allegati'),
-          pBody(m.cap11.intro),
-          createStyledTable(
-            ['Lettera / ID', 'Allegato', 'Riferimento / data', 'Stato'],
-            m.cap11.allegati.map((a) => [a.lettera, a.allegato, a.riferimentoData, a.stato]),
-            [14, 34, 28, 24]
-          ),
-          pHeading2('Riferimenti consultati'),
-          ...splitReportBulletLines(m.cap11.riferimentiConsultati).map((line) => pBullet(line))
-        ]
-      }
-    ]
+    styles: { default: {
+      document: { run: { font, size: pt.body * 2, color: c.ink, language },
+        paragraph: { spacing: { line: 275, after: 95 } } },
+      title: heading(pt.title), heading1: heading(pt.chapter), heading2: heading(pt.section),
+      heading3: heading(pt.label), heading4: heading(pt.label), heading5: heading(pt.label), heading6: heading(pt.label),
+      hyperlink: { run: { font, color: c.ink } }
+    } },
+    creator: 'VR Legio', title: 'VRACU · ' + r.structure, subject: r.title,
+    sections: [{
+      properties: { page: { size: page, margin }, titlePage: true },
+      headers: { default: new Header({ children: [new Paragraph({
+        border: { bottom: { ...border, space: 4 } }, tabStops: [rightTab],
+        children: [...runs(['VRACU', r.structure, pdfDate(r.date)].filter(Boolean).join('   /   '), pt.running, c.muted),
+          new TextRun({ font, children: [new Tab()] }), ...runs('RELAZIONE TECNICA', pt.running, c.title, true)]
+      })] }) },
+      footers: { default: pageFooter(r.footer, r.draft), first: pageFooter(r.footer, r.draft) },
+      children: body
+    }]
   });
+  return Packer.toBlob(doc);
+}
 
-  return await Packer.toBlob(doc);
+function pageFooter(text: string, draft: boolean) {
+  return new Footer({ children: [new Paragraph({
+    border: { top: { ...border, space: 4 } }, tabStops: [rightTab],
+    children: [
+      ...runs((draft ? 'BOZZA   /   ' : '') + text, pt.running, c.muted),
+      new TextRun({ font, size: pt.running * 2, color: c.muted,
+        children: [new Tab(), 'Pagina ', PageNumber.CURRENT, ' di ', PageNumber.TOTAL_PAGES] })
+    ]
+  })] });
 }
