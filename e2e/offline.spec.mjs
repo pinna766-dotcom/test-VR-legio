@@ -496,6 +496,20 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
 
   const workflow = page.locator('app-survey-workflow-section');
   await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
+  // The register prescription has no closure evidence yet: the report is a draft and cannot be issued.
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const check = page.locator('app-final-report-check');
+  await expect(check.getByText('Bozza · Dati da completare o verificare')).toBeVisible();
+  await expect(workflow.getByRole('button', { name: 'Scarica Word della revisione 1' })).toHaveCount(0);
+  const pending = check.locator('details').filter({ hasText: shared });
+  await expect(pending).toHaveCount(1);
+  await expect(pending).toContainText('evidenza di chiusura');
+  for (const [name, value] of [['Termine', '2027-01-31'], ['Evidenza da produrre per la chiusura', 'Verbale di verifica del ramo cieco']]) {
+    await pending.getByRole('textbox', { name }).fill(value);
+    await pending.getByRole('textbox', { name }).press('Tab');
+  }
+  await expect(check.getByText('Bozza · Dati da completare o verificare')).toHaveCount(0);
+  await check.locator('header').getByRole('button', { name: 'Chiudi' }).click();
   const pendingWord = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const bytes = await readFile(await (await pendingWord).path());
