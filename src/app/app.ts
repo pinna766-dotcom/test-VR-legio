@@ -61,6 +61,7 @@ import { SnapshotModal } from './vracu/components/snapshot-modal';
 import { CloudSyncModal } from './vracu/components/cloud-sync-modal';
 import { ExcelExportModal } from './vracu/components/excel-modal';
 import { SurveyArchiveModal } from './vracu/components/survey-archive-modal';
+import { BackupReminder } from './vracu/components/backup-panel';
 import { TemplateModal } from './vracu/components/template-modal';
 import { PhotoViewerModal } from './vracu/components/photo-viewer-modal';
 import { UniversalPcModal } from './vracu/components/universal-pc-modal';
@@ -96,6 +97,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     CloudSyncModal,
     ExcelExportModal,
     SurveyArchiveModal,
+    BackupReminder,
     TemplateModal,
     PhotoViewerModal,
     UniversalPcModal,

@@ -132,6 +132,9 @@ import {
   VracuOfflineRepository
 } from './vracu.indexeddb';
 import { validateArchive, verifyArchiveIndex } from './vracu.archive';
+import {
+  loadBackupRecord, loadManagementChangedAt, markManagementChanged, saveBackupRecord, type VracuBackupRecord
+} from './vracu.backup-record';
 import type { ManagementOverlayStore } from './management/vracu-management.types';
 
 const CLOUD_ACCOUNT_KEY = 'vracu_cloud_account_v1';
@@ -176,6 +179,10 @@ export class VracuService {
   readonly activePhoto = signal<VracuPhoto | null>(null);
   readonly archivedSurveys = signal<ArchivedSurveySummary[]>([]);
   readonly archiveRevision = signal<number>(0);
+  /** Last complete archive backup (manual or automatic). */
+  readonly lastBackup = signal<VracuBackupRecord | null>(loadBackupRecord());
+  /** Last change to the management data (clients, NC, register), for the backup reminder. */
+  readonly managementChangedAt = signal<string | null>(loadManagementChangedAt());
   readonly isPristineEmptyDraft = signal<boolean>(false);
   readonly isTableView81 = signal<'table' | 'cards'>(
     typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches ? 'cards' : 'table'
@@ -3601,45 +3608,71 @@ export class VracuService {
     return this.downloadArchive('VRACU_ARCHIVIO_COMPLETO', managementStore);
   }
 
+  /**
+   * Builds the complete archive backup (all surveys, media, management data) without downloading it.
+   * Throws when the archive is inconsistent or changes while being read.
+   */
+  async buildArchiveBackup(prefix = 'VRACU_ARCHIVIO_COMPLETO', managementStore?: ManagementOverlayStore):
+    Promise<{ filename: string; json: string; stats: { surveysCount: number; photosCount: number; signaturesCount: number } }> {
+    if (typeof window === 'undefined') throw new Error('Backup disponibile solo nel browser.');
+    this.flushAutoSave();
+    await this.idbWriteChain;
+    const persistent = typeof indexedDB !== 'undefined' && this.offlineRepo.isSupported;
+    if (persistent && this.saveStatus() === 'error') throw new Error('Salvataggio del fascicolo corrente non riuscito.');
+    const current = this.data();
+    const revision = this.archiveRevision();
+    const surveys = persistent ? await this.offlineRepo.loadAllAssessments(true) : this.getAllStoredSurveys();
+    const byId = new Map<string, VracuChecklistData>();
+    for (const survey of surveys) {
+      if (!survey.surveyId || byId.has(survey.surveyId)) throw new Error('Codice fascicolo mancante o duplicato.');
+      byId.set(survey.surveyId, survey);
+    }
+    verifyArchiveIndex(this.archivedSurveys(), byId);
+    if (persistent) {
+      verifyArchiveIndex((await this.offlineRepo.loadArchiveIndex()) ?? [], byId);
+      managementStore ??= (await this.offlineRepo.loadManagementStore()) ?? undefined;
+    }
+    if (!managementStore) {
+      const raw = window.localStorage.getItem('vracu_management_store_v1');
+      if (raw) managementStore = JSON.parse(raw);
+    }
+    const pendingSyncQueue = persistent ? await this.offlineRepo.getSyncQueue() : this.pendingSyncQueue();
+    if (current !== this.data() || revision !== this.archiveRevision() || (persistent && this.saveStatus() === 'saving')) {
+      throw new Error('Archivio modificato durante l’esportazione. Ripetere il backup.');
+    }
+    const activeSurveyId = this.isPristineEmptyDraft() ? null : current.surveyId || null;
+    const archiveIndex = surveys.map((survey) => this.buildArchivedSummary({
+      ...survey, lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString()
+    }));
+    const bundle = buildOfflineExportBundle({
+      activeSurveyId, archiveIndex, surveys, managementStore, pendingSyncQueue,
+      alertThresholds: this.alertThresholds(), originOnline: this.isOnline()
+    });
+    validateArchive(bundle);
+    return {
+      filename: `${prefix}_${bundle.exportedAt.slice(0, 10)}.json`,
+      json: JSON.stringify(bundle, null, 2),
+      stats: bundle.stats
+    };
+  }
+
+  /** Records a completed backup so the reminder and the automatic backup know when the last copy was made. */
+  noteManagementChanged(): void {
+    const now = new Date();
+    markManagementChanged(now);
+    this.managementChangedAt.set(now.toISOString());
+  }
+
+  recordBackup(record: VracuBackupRecord): void {
+    this.lastBackup.set(record);
+    saveBackupRecord(record);
+  }
+
   private async downloadArchive(prefix: string, managementStore?: ManagementOverlayStore): Promise<string | null> {
     if (typeof window === 'undefined') return null;
     try {
-      this.flushAutoSave();
-      await this.idbWriteChain;
-      const persistent = typeof indexedDB !== 'undefined' && this.offlineRepo.isSupported;
-      if (persistent && this.saveStatus() === 'error') throw new Error('Salvataggio del fascicolo corrente non riuscito.');
-      const current = this.data();
-      const revision = this.archiveRevision();
-      const surveys = persistent ? await this.offlineRepo.loadAllAssessments(true) : this.getAllStoredSurveys();
-      const byId = new Map<string, VracuChecklistData>();
-      for (const survey of surveys) {
-        if (!survey.surveyId || byId.has(survey.surveyId)) throw new Error('Codice fascicolo mancante o duplicato.');
-        byId.set(survey.surveyId, survey);
-      }
-      verifyArchiveIndex(this.archivedSurveys(), byId);
-      if (persistent) {
-        verifyArchiveIndex((await this.offlineRepo.loadArchiveIndex()) ?? [], byId);
-        managementStore ??= (await this.offlineRepo.loadManagementStore()) ?? undefined;
-      }
-      if (!managementStore) {
-        const raw = window.localStorage.getItem('vracu_management_store_v1');
-        if (raw) managementStore = JSON.parse(raw);
-      }
-      const pendingSyncQueue = persistent ? await this.offlineRepo.getSyncQueue() : this.pendingSyncQueue();
-      if (current !== this.data() || revision !== this.archiveRevision() || (persistent && this.saveStatus() === 'saving')) {
-        throw new Error('Archivio modificato durante l’esportazione. Ripetere il backup.');
-      }
-      const activeSurveyId = this.isPristineEmptyDraft() ? null : current.surveyId || null;
-      const archiveIndex = surveys.map((survey) => this.buildArchivedSummary({
-        ...survey, lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString()
-      }));
-      const bundle = buildOfflineExportBundle({
-        activeSurveyId, archiveIndex, surveys, managementStore, pendingSyncQueue,
-        alertThresholds: this.alertThresholds(), originOnline: this.isOnline()
-      });
-      validateArchive(bundle);
-      const filename = `${prefix}_${bundle.exportedAt.slice(0, 10)}.json`;
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const { filename, json, stats } = await this.buildArchiveBackup(prefix, managementStore);
+      const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       try {
         const link = document.createElement('a');
@@ -3649,7 +3682,8 @@ export class VracuService {
       } finally {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-      const { surveysCount, photosCount, signaturesCount } = bundle.stats;
+      const { surveysCount, photosCount, signaturesCount } = stats;
+      this.recordBackup({ at: new Date().toISOString(), filename, method: 'download' });
       this.showSaveNotification(`Backup preparato (${surveysCount} fascicoli, ${photosCount} foto, ${signaturesCount} firme).`);
       return filename;
     } catch (error) {

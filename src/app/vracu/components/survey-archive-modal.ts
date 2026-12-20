@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, output, signal } 
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
 import { VracuManagementService } from '../management/vracu-management.service';
+import { BackupPanel } from './backup-panel';
 
 @Component({
   selector: 'app-survey-archive-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
+  imports: [MatIconModule, BackupPanel],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
@@ -72,7 +73,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none! text-amber-600">upload_file</mat-icon>
               <span>Importa Archivio</span>
-              <input type="file" accept=".json" (change)="onImportFile($event)" class="hidden" />
+              <input type="file" accept=".json,.txt,application/json,text/plain" (change)="onImportFile($event)" class="hidden" />
             </label>
 
             <button
@@ -87,6 +88,8 @@ import { VracuManagementService } from '../management/vracu-management.service';
             </button>
           </div>
         </div>
+
+        <app-backup-panel />
 
         <!-- Multi-select Bar -->
         @if (vracuService.archivedSurveys().length > 0) {
