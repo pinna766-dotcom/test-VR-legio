@@ -98,7 +98,8 @@ import { reportOutline } from './vracu.final-report';
 import { IS_STANDALONE_HTML } from '../standalone-html';
 import type { ExcelExportOptions } from './vracu.excel';
 import {
-  createFollowUpSurvey, CROSS_CHECK_RULESET, IssuedSurveyRevision, sameSurveyRevision, surveyRevisionSnapshot
+  createFollowUpSurvey, CROSS_CHECK_RULESET, IssuedSurveyRevision, findRevisionByFileHash, sameSurveyRevision, sha256Hex,
+  surveyRevisionSnapshot
 } from './vracu-workflow';
 import { previewLabImport } from './vracu-lab-import';
 import { generateStandaloneHtml } from './vracu.html-export';
@@ -2598,8 +2599,11 @@ export class VracuService {
       const [{ generateVracuWordDoc }, { generateVracuPdf }] = await Promise.all([import('./vracu.docx'), import('./vracu.pdf')]);
       const word = await generateVracuWordDoc(snapshot, thresholds, checks, metadata);
       const pdf = await generateVracuPdf(snapshot, thresholds, metadata);
-      const wordBase64 = this.revisionDocumentBase64(await word.arrayBuffer());
-      const pdfBase64 = this.revisionDocumentBase64(pdf.output('arraybuffer'));
+      const wordBuffer = await word.arrayBuffer();
+      const pdfBuffer = pdf.output('arraybuffer');
+      const wordBase64 = this.revisionDocumentBase64(wordBuffer);
+      const pdfBase64 = this.revisionDocumentBase64(pdfBuffer);
+      const [wordSha256, pdfSha256] = await Promise.all([sha256Hex(wordBuffer), sha256Hex(pdfBuffer)]);
       if (this.data() !== current || this.reportData() !== reportData || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
         throw new Error('Dati modificati durante la generazione. Ripeti l’emissione sulla versione aggiornata.');
       }
@@ -2611,7 +2615,9 @@ export class VracuService {
         checks,
         snapshot,
         wordBase64,
-        pdfBase64
+        pdfBase64,
+        wordSha256,
+        pdfSha256
       };
       if (!this.offlineRepo.isSupported) throw new Error('IndexedDB non è disponibile per conservare la revisione.');
       await this.idbWriteChain;
@@ -2662,6 +2668,27 @@ export class VracuService {
     } catch (error) {
       this.showSaveNotification(error instanceof Error ? error.message : 'PDF della revisione non disponibile.', 'error');
     }
+  }
+
+  /**
+   * Verifica se un file ricevuto (Word o PDF) è identico a una revisione emessa di questo fascicolo,
+   * confrontando l'impronta SHA-256. Restituisce un messaggio per l'utente.
+   */
+  async verifyIssuedFile(file: File): Promise<{ ok: boolean; message: string; hash: string }> {
+    const hash = await sha256Hex(await file.arrayBuffer());
+    const match = await findRevisionByFileHash(this.data().issuedRevisions ?? [], hash);
+    if (match) {
+      return {
+        ok: true,
+        hash,
+        message: `«${file.name}» è identico al ${match.kind} della revisione ${match.revision.number} emessa il ${match.revision.issuedAt.slice(0, 10)}.`
+      };
+    }
+    return {
+      ok: false,
+      hash,
+      message: `«${file.name}» non corrisponde a nessuna revisione emessa di questo fascicolo: è stato modificato o appartiene a un altro fascicolo.`
+    };
   }
 
   private revisionFilename(revision: IssuedSurveyRevision): string {
