@@ -26,6 +26,7 @@ export async function generateVracuPdf(
       case 'table': w.table(b.headers, b.rows, b.widths); break;
       case 'ensure': w.ensure(b.height); break;
       case 'photo': w.photo(b.number, b.title, await printableImage(b.url), b.caption); break;
+      case 'figure': w.figure(b.title, await printableImage(b.url, 2000, 4000), b.caption, b.aspect); break;
       case 'signatures':
         w.signatures(await Promise.all(b.people.map(async p => ({ ...p, url: await printableImage(p.url) }))));
         break;

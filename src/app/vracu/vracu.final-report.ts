@@ -24,24 +24,27 @@ export type ReportBlock =
   | { kind: 'table'; headers: string[]; rows: string[][]; widths?: number[] }
   | { kind: 'ensure'; height: number }
   | { kind: 'signatures'; people: Signer[] }
-  | { kind: 'photo'; title: string; number: number; url: string; caption: string };
+  | { kind: 'photo'; title: string; number: number; url: string; caption: string }
+  | { kind: 'figure'; title: string; url: string; caption: string; aspect: number };
 
 interface ReportWriter extends PdfWriter {
   include(id: string, title?: string): boolean;
   signatures(people: Signer[]): void;
   annex(id: string, title: string): void;
   photo(number: number, title: string, url: string, caption: string): void;
+  figure(title: string, url: string, caption: string, aspect: number): void;
 }
 
-export async function printableImage(url: string): Promise<string> {
+export async function printableImage(url: string, width = 700, maxHeight = 700): Promise<string> {
   if (!/^data:image\/(svg\+xml|webp)/i.test(url) || typeof Image === 'undefined') return url;
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = 700;
-    canvas.height = Math.min(700, Math.max(1, Math.round(700 * img.height / img.width)));
+    const scale = Math.min(width / img.width, maxHeight / img.height);
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return url;
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -143,7 +146,7 @@ export function reportOutline(data: VracuChecklistData, thresholds?: AlertThresh
   writeBody({ chapter: heading, section: heading, include: (id, title) => !title || add(id, title),
     annex: add,
     label: skip, note: skip, paragraph: skip, bullets: skip, table: skip, ensure: skip,
-    signatures: skip, photo: skip }, { ...data, pdfExcluded: [] }, thresholds);
+    signatures: skip, photo: skip, figure: skip }, { ...data, pdfExcluded: [] }, thresholds);
   return [...items.values()];
 }
 
@@ -204,7 +207,8 @@ export function buildFinalReport(
     table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers, rows, widths }); },
     ensure: height => push({ kind: 'ensure', height }),
     signatures: people => push({ kind: 'signatures', people }),
-    photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption })
+    photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption }),
+    figure: (title, url, caption, aspect) => push({ kind: 'figure', title, url, caption, aspect })
   }, data, thresholds);
   const contents = blocks.filter((b): b is Heading => b.kind === 'heading');
   const g = data.general;

@@ -14,6 +14,8 @@ export interface PdfWriter {
   table(headers: string[], rows: string[][], widths?: number[]): void;
   note(text: string): void;
   ensure(height: number): void;
+  /** Figura generata (es. schema funzionale): url SVG o PNG, aspect = altezza / larghezza. */
+  figure?(title: string, url: string, caption: string, aspect: number): void;
 }
 
 const left = 17;
@@ -170,6 +172,18 @@ export class ReportLayout {
       this.doc.addImage(url, props.fileType, x + (width - w) / 2, y + (height - h) / 2, w, h);
       return true;
     } catch { return false; }
+  }
+
+  figure(title: string, url: string, caption: string, aspect: number): void {
+    const h = Math.min(this.width * aspect, 215);
+    const w = h / aspect;
+    this.ensure(h + 18);
+    this.label(title);
+    this.ensure(h + 4);
+    if (this.image(url, left + (this.width - w) / 2, this.y, w, h)) this.y += h + 3;
+    else this.note('Immagine non riproducibile.');
+    this.note(caption);
+    this.y += 2;
   }
 
   photo(number: number, title: string, url: string, caption: string): void {

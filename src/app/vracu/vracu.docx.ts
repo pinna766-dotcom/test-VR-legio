@@ -58,9 +58,9 @@ function table(headers: string[], rows: string[][], weights = headers.map(() => 
   });
 }
 
-async function image(url: string, maxW: number, maxH: number, fallback: string) {
+async function image(url: string, maxW: number, maxH: number, fallback: string, pixels = 700) {
   try {
-    const src = await printableImage(url);
+    const src = await printableImage(url, pixels, pixels * 2);
     if (/^data:image\/(?:png|jpe?g);base64,/i.test(src)) {
       const data = Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
       const props = new jsPDF().getImageProperties(data);
@@ -152,6 +152,12 @@ export async function generateVracuWordDoc(
           new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true,
             children: [await image(b.url, 640, 305, 'Immagine non riproducibile. Verificare il file originale.')] }),
           para(b.caption));
+        break;
+      case 'figure':
+        body.push(para(b.title, pt.label, c.title, true),
+          new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true,
+            children: [await image(b.url, 640, Math.min(820, Math.round(640 * b.aspect)), 'Immagine non riproducibile.', 2000)] }),
+          para(b.caption, pt.note, c.muted));
         break;
       case 'signatures': body.push(para('Firme del sopralluogo', pt.label, c.title, true), await signatures(b.people)); break;
       case 'ensure': break; // Word paginates using keepNext, keepLines and repeating headers.
