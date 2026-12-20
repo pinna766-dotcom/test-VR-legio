@@ -2429,6 +2429,22 @@ export class VracuService {
   }
 
   updateSelectedCorrectiveAction(id: string, patch: Partial<SelectedCorrectiveAction>): void {
+    const selected = this.data().selectedCorrectiveActions || [];
+    if (!selected.some((item) => item.id === id)) {
+      // A prescription confirmed only in the non-conformity register lives in reportData():
+      // save it as a selected action with the same text, so the register keeps merging into it.
+      const fromRegister = this.reportData().reportCorrectiveActions?.find((item) => item.id === id);
+      if (!fromRegister) return;
+      const action = { ...fromRegister };
+      delete action.findingRefs;
+      // The description keeps the register text, the key the register merges on, even if the title changes.
+      const description = action.description || action.title;
+      this.data.update((d) => ({
+        ...d,
+        selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, description, ...patch }]
+      }));
+      return;
+    }
     this.data.update((d) => ({
       ...d,
       selectedCorrectiveActions: (d.selectedCorrectiveActions || []).map((item) =>
@@ -2601,6 +2617,12 @@ export class VracuService {
       this.showSaveNotification('Per emettere la revisione compila struttura, data del sopralluogo e tecnico.', 'error');
       return;
     }
+    if (this.finalReview().draft) {
+      // An issued revision is final: it must not carry the draft marking.
+      this.showSaveNotification('La relazione è ancora in bozza: completa i punti della verifica finale prima di emettere la revisione.', 'error');
+      this.reviewRequest.set('review');
+      return;
+    }
     const thresholds = { ...this.alertThresholds() };
     const checks = this.crossConsistencyReport().checks;
     this.issuingRevision.set(true);
@@ -2765,7 +2787,8 @@ export class VracuService {
   readonly sectionExcluded = computed(() => effectiveExclusions(this.sectionItems(), this.data().pdfExcluded));
   readonly isReportExtract = computed(() => isExtract(this.sectionItems(), this.sectionExcluded()));
   readonly reviewRequest = signal<'PDF' | 'Word' | 'review' | null>(null);
-  readonly finalReview = computed(() => reviewFinalReport(this.data(), this.alertThresholds()));
+  // Same data as the exported report: it includes the prescriptions confirmed in the non-conformity register.
+  readonly finalReview = computed(() => reviewFinalReport(this.reportData(), this.alertThresholds()));
 
   setFinalReason(id: string, reason: string): void {
     this.data.update(data => updateNaReason(data, id, reason));

@@ -84,4 +84,29 @@ describe('Verifica prima della consegna', () => {
     fixture.detectChanges();
     expect(service.reviewRequest()).toBeNull();
   }, 30000);
+
+  it('la verifica finale vede le prescrizioni del registro NC che rendono la relazione una bozza', async () => {
+    await TestBed.configureTestingModule({ imports: [App] }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    const service = fixture.componentInstance.vracuService;
+    service.loadDemo();
+    service.data.update(d => ({ ...d, surveyId: 'qa-bozza', selectedCorrectiveActions: [] }));
+    const text = 'Sostituire il miscelatore del bagno 208';
+    service.connectReportFindings(() => [{
+      ncKey: 'qa-nc', surveyId: 'qa-bozza', code: 'QA-1', title: 'Miscelatore guasto', sourceLabel: 'Sopralluogo',
+      severity: 'ALTA', assignedTo: 'Manutentore', targetDate: '2027-01-31', prescribedAction: text
+    } as never]);
+    const id = 'NC-QA-1';
+    // The report becomes a draft, and the final check must say why.
+    expect(service.finalReview().draft).toBe(true);
+    expect(service.finalReview().actions.find(a => a.action.id === id)?.missing).toEqual(['evidenza di chiusura']);
+    service.updateSelectedCorrectiveAction(id, { evidenzaChiusura: 'Rapporto di intervento' });
+    expect(service.finalReview().incompleteActions).toBe(0);
+    const actions = service.reportData().reportCorrectiveActions!;
+    expect(actions.length).toBe(1);
+    expect(actions[0].findingRefs?.map(ref => ref.code)).toEqual(['QA-1']);
+    // A new title must not split the register prescription from the edited one.
+    service.updateSelectedCorrectiveAction(id, { title: 'Miscelatore bagno 208' });
+    expect(service.reportData().reportCorrectiveActions!.length).toBe(1);
+  }, 30000);
 });

@@ -367,3 +367,10 @@ test('Cap. 7 omette righe precompilate ma mantiene punti in attesa ed esiti senz
   assert.deepEqual(m.cap7.risultati.map(r => r.dataRapporto), ['Non registrata', 'Non registrata', '2026-11-04']);
   assert.equal(m.cap7.refertiAttesiEntro, '2026-11-06');
 });
+
+test('Word dichiara l’interlinea proporzionale: il titolo di copertina non si sovrappone in LibreOffice', async () => {
+  const blob = await generateVracuWordDoc(createDemoChecklistData());
+  const zip = Buffer.from(await blob.arrayBuffer());
+  const styles = extractZipEntryText(zip, 'word/styles.xml');
+  assert.match(styles, /<w:pPrDefault><w:pPr><w:spacing [^>]*w:line="275" w:lineRule="auto"/);
+});

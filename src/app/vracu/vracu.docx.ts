@@ -1,6 +1,6 @@
 import {
   AlignmentType, Bookmark, BorderStyle, Document, Footer, Header, HeadingLevel,
-  ImageRun, InternalHyperlink, Packer, PageNumber, PageReference, Paragraph, Table, TableCell,
+  ImageRun, InternalHyperlink, LineRuleType, Packer, PageNumber, PageReference, Paragraph, Table, TableCell,
   TableLayoutType, TableRow, Tab, TabStopType, TextRun, WidthType
 } from 'docx';
 import { jsPDF } from 'jspdf';
@@ -116,7 +116,7 @@ export async function generateVracuWordDoc(
   ];
   for (const h of r.contents) {
     body.push(new Paragraph({
-      tabStops: [rightTab], indent: { left: h.sub ? 450 : 0 }, spacing: { after: 160, line: 275 },
+      tabStops: [rightTab], indent: { left: h.sub ? 450 : 0 }, spacing: { after: 160, line: 275, lineRule: LineRuleType.AUTO },
       children: [new InternalHyperlink({ anchor: anchor(h.id),
         children: runs(h.text, h.sub ? pt.subIndex : pt.index, h.sub ? c.muted : c.ink, !h.sub) }),
         new TextRun({ font, children: [new Tab()] }), new PageReference(anchor(h.id))]
@@ -172,7 +172,7 @@ export async function generateVracuWordDoc(
     },
     styles: { default: {
       document: { run: { font, size: pt.body * 2, color: c.ink, language },
-        paragraph: { spacing: { line: 275, after: 95 } } },
+        paragraph: { spacing: { line: 275, lineRule: LineRuleType.AUTO, after: 95 } } },
       title: heading(pt.title), heading1: heading(pt.chapter), heading2: heading(pt.section),
       heading3: heading(pt.label), heading4: heading(pt.label), heading5: heading(pt.label), heading6: heading(pt.label),
       hyperlink: { run: { font, color: c.ink } }
