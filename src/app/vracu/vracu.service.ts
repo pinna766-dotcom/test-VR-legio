@@ -111,6 +111,7 @@ import {
   surveyRevisionSnapshot
 } from './vracu-workflow';
 import { previewLabImport } from './vracu-lab-import';
+import { applyIstisanAutoProposals, confirmIstisanNode } from './vracu.istisan-auto';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
   resetScopeReportTextOverrides,
@@ -2389,6 +2390,59 @@ export class VracuService {
       threeStageRiskNodes: [...(d.threeStageRiskNodes || []).filter((n) => !n.isExample), blankNode]
     }));
     this.showSaveNotification('Nuovo evento pericoloso vuoto aggiunto alla valutazione ISTISAN 22/32.');
+  }
+
+  /** Propone eventi pericolosi e punteggi P e G dai dati raccolti; il tecnico conferma ogni evento. */
+  proposeIstisanFromData(): void {
+    let created = 0;
+    let updated = 0;
+    this.data.update((d) => {
+      const r = applyIstisanAutoProposals(d);
+      created = r.created;
+      updated = r.updated;
+      const examples = (d.threeStageRiskNodes || []).filter((n) => n.isExample);
+      return { ...d, threeStageRiskNodes: [...examples, ...r.nodes] };
+    });
+    this.showSaveNotification(
+      `Proposta ISTISAN dai dati raccolti: ${created} eventi nuovi, ${updated} aggiornati. Verifica e conferma i punteggi di ciascun evento.`
+    );
+  }
+
+  confirmThreeStageNode(nodoId: string, motivazioneScostamento?: string): void {
+    this.data.update((d) => {
+      const tecnico = d.general?.tecnico || d.firme?.tecnicoNome || 'Tecnico';
+      const nodes = (d.threeStageRiskNodes || []).map((n) =>
+        n.nodoId === nodoId ? confirmIstisanNode(n, tecnico, motivazioneScostamento) : n
+      );
+      return { ...d, threeStageRiskNodes: nodes };
+    });
+  }
+
+  setThreeStageDeviationReason(nodoId: string, motivazione: string): void {
+    this.data.update((d) => {
+      const nodes = (d.threeStageRiskNodes || []).map((n) =>
+        n.nodoId === nodoId
+          ? recalculateThreeStageNode({
+              ...n,
+              // Senza conferma precedente la motivazione viene solo memorizzata: i valori nulli
+              // non coincidono con quelli dell'evento, quindi la conferma resta da dare.
+              confermaTecnico: {
+                ...(n.confermaTecnico || {
+                  p0: null,
+                  g0: null,
+                  giudizioEfficaciaMisura: 'NON_VERIFICATA',
+                  pRiv: null,
+                  gRiv: null,
+                  confermataIl: '',
+                  confermataDa: ''
+                }),
+                motivazioneScostamento: motivazione
+              }
+            })
+          : n
+      );
+      return { ...d, threeStageRiskNodes: nodes };
+    });
   }
 
   removeThreeStageRiskNode(nodoId: string): void {
