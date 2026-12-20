@@ -11,6 +11,8 @@
     "test": "ng test --watch=false --include=src/app/app.spec.ts && vitest run src/app/vracu",
     "lint": "ng lint",
     "serve:ssr:app": "node --env-file-if-exists=.env dist/app/server/server.mjs",
+    "cloud:backup": "node --env-file-if-exists=.env scripts/cloud-backup.mjs",
+    "test:cloud": "node --test scripts/cloud.integration.test.mjs",
     "test:e2e": "playwright test",
     "package:offline:windows": "node scripts/package-offline-windows.mjs"
   },
@@ -34,8 +36,7 @@
     "jspdf-autotable": "^5.0.9",
     "motion": "^12.23.24",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0",
-    "xlsx": "^0.18.5"
+    "tslib": "^2.3.0"
   },
   "devDependencies": {
     "@angular/build": "^21.0.0",
@@ -45,7 +46,7 @@
     "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "^4.1.12",
     "@types/express": "^5.0.1",
-    "@types/node": "^20.17.19",
+    "@types/node": "^24",
     "angular-eslint": "21.1.0",
     "cross-env": "^10.1.0",
     "eslint": "^9.39.1",
@@ -55,5 +56,8 @@
     "typescript": "~5.9.2",
     "typescript-eslint": "8.47.0",
     "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

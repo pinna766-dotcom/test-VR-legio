@@ -51,6 +51,8 @@ test('ricarica senza rete, persistenza e ripristino del backup in un profilo pul
     await restored.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
       name: backup.suggestedFilename(), mimeType: 'application/json', buffer: bytes
     });
+    // The backup also carries thresholds and register: the restore asks before replacing them.
+    await restored.getByRole('button', { name: 'Ripristina', exact: true }).click();
     await expect(den(restored)).toHaveValue(name);
   } finally {
     await first.close();
@@ -110,11 +112,10 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   const bytes = await readFile(await original.path());
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-  expect(xml).toContain('I rapporti di prova relativi ai campionamenti effettuati');
-  expect(xml).toContain('<w:numPr>');
+  expect(xml).toContain('Campionamento e riscontri analitici');
+  expect(xml).toContain('Rev. 1');
   expect(xml).not.toContain('LEG-04');
-  expect(xml).toContain('Referti attesi entro:');
-  expect(xml).toContain('Non registrata');
+  expect(xml).toContain('Data prevista per i referti del laboratorio');
   const getPdf = async (label) => {
     const pending = page.waitForEvent('download');
     await workflow.getByRole('button', { name: label }).click();
@@ -133,9 +134,10 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   await den(page).fill('Nome bozza QA modificato');
   await save(page).click();
   expect(await getPdf('Scarica PDF della revisione 1')).toEqual(pdf);
+  await page.getByTitle('Verifica la relazione e scarica le sezioni selezionate in PDF').click();
   const draftReady = page.waitForEvent('download');
-  await page.getByTitle('Scarica bozza PDF dai dati correnti').click();
-  expect((await draftReady).suggestedFilename()).toMatch(/Bozza_Nome_bozza_QA_modificato/);
+  await page.locator('app-final-report-check').getByRole('button', { name: /^Scarica (bozza )?PDF$/ }).click();
+  expect((await draftReady).suggestedFilename()).toMatch(/VRACU_Relazione_Nome_bozza_QA_modificato/);
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
   const backupReady = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Esporta JSON', exact: false }).click();
@@ -144,6 +146,8 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
     name: 'revisione-legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))
   });
+  // Importing over an existing survey now asks for confirmation.
+  await page.getByRole('button', { name: 'Ripristina', exact: true }).click();
   const reconstructed = await getPdf('Rigenera PDF della revisione 1');
   expect(reconstructed.filename).toBe(pdf.filename.replace('.pdf', '_rigenerato.pdf'));
   expect(reconstructed.bytes.subarray(0, 5).toString()).toBe('%PDF-');
@@ -183,9 +187,342 @@ test('lo ZIP HTML si apre, salva e ripristina il backup senza rete', async ({ br
     await restored.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
       name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup
     });
+    await restored.getByRole('button', { name: 'Ripristina', exact: true }).click();
     await expect(den(restored)).toHaveValue(name);
   } finally {
     await clean.close();
   }
   expect(network).toEqual([]);
+});
+
+test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1100, height: 820 });
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await expect(den(page)).toBeVisible();
+
+  const icon = page.locator('header mat-icon').filter({ hasText: /^water_drop$/ });
+  await expect(icon).toHaveCSS('font-family', /Material Icons/);
+  expect(await icon.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('20px "Material Icons"');
+  })).toBe(true);
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const index = page.locator('aside nav');
+  const sections = page.locator('main > section[id^="sec-"]');
+  const ids = await sections.evaluateAll(nodes => nodes.map(node => node.id));
+  expect(ids.length).toBeGreaterThan(10);
+  const titleBelowHeader = (id) => page.locator(`#${id}`).evaluate(section => {
+    const heading = section.querySelector('h2') ?? section;
+    const rect = heading.getBoundingClientRect();
+    const header = document.querySelector('app-root > div > header').getBoundingClientRect();
+    return rect.top >= header.bottom && rect.bottom <= innerHeight;
+  });
+
+  // Exercise the real section navigation for every section after scrolling.
+  const buttons = index.locator('button.text-left');
+  await expect(buttons).toHaveCount(ids.length);
+  const bySection = new Map((await buttons.allTextContents()).map((label, i) => [label.trim().split(/\s+/)[0], i]));
+  const badges = { 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'NC', 'sec-azioni': 'AC', 'sec-diag': 'DG' };
+  const buttonFor = id => buttons.nth(bySection.get(badges[id] ?? id.slice(4)));
+  for (const id of ids) {
+    await buttonFor(id).click();
+    await expect.poll(() => titleBelowHeader(id), { message: id }).toBe(true);
+  }
+  expect(await page.locator('aside').evaluate(aside =>
+    aside.getBoundingClientRect().top + 1 >= document.querySelector('header').getBoundingClientRect().bottom
+  )).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 730 });
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  const menu = page.getByText('Utility & Esportazioni', { exact: true }).locator('..');
+  await expect.poll(() => menu.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  })).toBe(true);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Apri menu sezioni' }).click();
+  await buttonFor('sec-8').click();
+  await expect.poll(() => titleBelowHeader('sec-8')).toBe(true);
+  await page.getByText('Importa risultati dal laboratorio').click();
+  await expect(page.getByLabel('File CSV')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('HTML offline: il PSA si nasconde solo finché non è iniziata la compilazione', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const psa = page.locator('#istisan-risk-box');
+  const body = psa.locator('#psa-content');
+  const addEvent = psa.getByRole('button', { name: 'Aggiungi il Primo Evento Pericoloso' });
+  const hide = psa.getByRole('button', { name: 'Nascondi PSA' });
+  const show = psa.getByRole('button', { name: 'Mostra PSA' });
+
+  await expect(addEvent).toBeVisible();
+  await hide.click();
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(body).toBeHidden();
+  await expect(page.locator('#sec-6')).toBeVisible();
+  await show.click();
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(addEvent).toBeVisible();
+
+  const override = psa.getByRole('checkbox', { name: /Abilita Giudizio Tecnico/ });
+  await override.check();
+  await expect(hide).toHaveCount(0);
+  await override.uncheck();
+  await expect(hide).toBeVisible();
+
+  await addEvent.click();
+  await expect(psa.getByTitle('Rimuovi questo evento pericoloso')).toBeVisible();
+  await expect(body).toBeVisible();
+  await expect(hide).toHaveCount(0);
+});
+
+test('HTML offline: piombo, materiali e punti di prelievo vuoti si possono nascondere separatamente', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const panels = [
+    ['ReMaF', 'field-structure-remfa', 'input[name="remfaDm174"][value="NA"]', 'radio'],
+    ['materiali AFS', 'materiali-afs', 'input[type="checkbox"]', 'check'],
+    ['materiali ACS', 'materiali-acs', 'input[type="checkbox"]', 'check'],
+    ['punti di prelievo', 'sec-8-legionella', 'input[placeholder="es. Laboratorio Analisi Accreditato"]', 'text'],
+    ['campionamento piombo', 'sec-8-piombo', 'input[placeholder^="es. Nessuna azione"]', 'text']
+  ];
+  for (const [label, id] of panels) {
+    await page.getByRole('button', { name: `Nascondi ${label}`, exact: true }).click();
+    await expect(page.locator(`#${id}-content`)).toBeHidden();
+  }
+  // Following the calculator shortcut reopens only the linked panel.
+  await page.getByRole('button', { name: 'Vai a Sez. 8.8', exact: true }).click();
+  await expect(page.locator('#sec-8-legionella-content')).toBeVisible();
+  await expect(page.locator('#sec-8-piombo-content')).toBeHidden();
+
+  for (const [label, id, selector, kind] of panels) {
+    const body = page.locator(`#${id}-content`);
+    if (id !== 'sec-8-legionella') {
+      const show = page.getByRole('button', { name: `Mostra ${label}`, exact: true });
+      await expect(show).toHaveAttribute('aria-expanded', 'false');
+      await show.click();
+    }
+    await expect(body).toBeVisible();
+    const field = body.locator(selector).first();
+    if (kind === 'text') await field.fill('Dato sintetico');
+    else await field.check();
+    await expect(page.getByRole('button', { name: `Nascondi ${label}`, exact: true })).toHaveCount(0);
+    await expect(body).toBeVisible();
+  }
+});
+
+test('HTML offline: la matrice apre le domande e le misure esatte anche in sezioni compresse', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await expect(den(page)).toBeVisible();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  const exported = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Esporta JSON/ }).click();
+  const survey = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
+  const grandezza = 'Temperatura al fondo dell’accumulo ACS';
+  survey.altreMisureRows = [
+    { grandezza, valoreRilevato: '55', puntoNote: 'Bollitore A' },
+    { grandezza, valoreRilevato: '64', puntoNote: 'Bollitore B' },
+    { grandezza, valoreRilevato: '57', puntoNote: 'Bollitore C' }
+  ];
+  survey.frAnswers['FR.AC.7'] = { risposta: 'SI', note: '' };
+  survey.sez7Answers['B5'] = { ...survey.sez7Answers.B5, risposta: 'SI' };
+  await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
+    name: 'congruenza.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(survey))
+  });
+  const matrix = page.locator('#sec-11');
+  const openMatrix = () => page.locator('aside nav').getByRole('button', { name: /11 Matrice Congruenza/ }).click();
+  await openMatrix();
+  const check = matrix.locator('[data-cross-check="COERENZA-ACCUMULO-FRAC7"]');
+  await expect(check.getByRole('button', { name: /Bollitore B/ })).toHaveCount(0);
+  await check.getByRole('button', { name: /Vai a 8.7 · Bollitore C/ }).click();
+  const measured = page.locator('#cross-accumulo-2');
+  await expect(measured).toBeFocused();
+  await expect(measured).toHaveValue('57');
+
+  await page.locator('#sec-8').getByRole('button', { name: 'Comprimi', exact: true }).click();
+  await openMatrix();
+  const matrixRow = matrix.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Accumuli ACS', exact: true }) });
+  await matrixRow.getByRole('button', { name: /Vai a 8.7 · Bollitore A/ }).click();
+  await expect(page.locator('#cross-accumulo-0')).toBeFocused();
+  await openMatrix();
+  await check.getByRole('button', { name: 'Vai a Rilievo B5', exact: true }).click();
+  await expect(page.locator('#sez7-B5')).toBeFocused();
+  await openMatrix();
+  await check.getByRole('button', { name: 'Vai a FR.AC.7', exact: true }).click();
+  await expect(page.locator('[id="fr-FR.AC.7"]')).toBeFocused();
+});
+
+test('HTML offline: la dashboard filtra anteprima e report, e la revisione conserva la selezione', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const matrix = page.locator('#sec-11');
+  const matrixHeading = matrix.getByRole('heading', { name: /Matrice di congruenza/ });
+  const panel = page.getByRole('dialog', { name: 'Sezioni del report HTML e della stampa' });
+  await matrix.getByRole('button', { name: 'Sezioni HTML e stampa' }).click();
+  await panel.getByRole('checkbox', { name: 'Matrice di congruenza e controlli incrociati' }).uncheck();
+  await panel.getByRole('checkbox', { name: /Identificazione della struttura, materiali e ReMaF/ }).uncheck();
+  await panel.getByLabel('Sottosezioni: Annotazioni finali e firme').click();
+  await panel.getByRole('checkbox', { name: 'Sottoscrizioni', exact: true }).uncheck();
+  await panel.getByRole('button', { name: 'Fatto' }).click();
+  await expect(matrixHeading).toBeVisible();
+  await save(page).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Scheda integrale del sopralluogo · A4', exact: true }).click();
+  const report = page.locator('app-report-preview-modal');
+  await expect(report.getByText('Anteprima scheda di sopralluogo')).toBeVisible();
+  await expect(report.getByTestId('report-congruence')).toHaveCount(0);
+  await expect(report.getByRole('heading', { name: /^1\. Dati generali/ })).toBeVisible();
+  await expect(report.getByRole('heading', { name: /^2\. Sintesi Esiti/ })).toBeVisible();
+  await expect(report.locator('article').getByText('Il Tecnico Incaricato (Valutatore)', { exact: true })).toHaveCount(0);
+  await expect(report.locator('article').getByText(/\d+\. Identificazione della struttura/i)).toHaveCount(0);
+  const htmlResult = page.waitForEvent('download');
+  await report.getByTitle(/Esporta file HTML autonomo/).click();
+  const finalHtml = await readFile(await (await htmlResult).path(), 'utf8');
+  expect(finalHtml).not.toContain('report-congruence');
+  expect(finalHtml).not.toContain('Dati Descrittivi della Struttura, Materiali e ReMaF');
+  expect(finalHtml).toContain('Chiusura, Firme e Presa d');
+  expect(finalHtml).not.toContain('Presa d\'Atto</div>\n          <div class="info-val">');
+  expect(finalHtml).toContain('2. Sintesi dei Livelli di Rischio');
+  await report.getByTitle('Chiudi anteprima').click();
+
+  const workflow = page.locator('app-survey-workflow-section');
+  await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
+  const issued = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const bytes = await readFile(await (await issued).path());
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  // The HTML selection does not cut the issued 14-chapter report.
+  expect(xml).toContain('Premessa');
+
+  await matrix.getByRole('button', { name: 'Sezioni HTML e stampa' }).click();
+  await panel.getByRole('button', { name: 'Seleziona tutte' }).click();
+  await panel.getByRole('button', { name: 'Fatto' }).click();
+  const archived = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
+  expect(await readFile(await (await archived).path())).toEqual(bytes);
+});
+
+test('HTML offline: il registro propone, salva e conserva una prescrizione per la non conformità', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+  await save(page).click();
+
+  const register = page.locator('#sec-nc app-non-conformities-register');
+  const first = register.locator('article').first();
+  const proposal = first.getByText('Azione correttiva proposta · da validare', { exact: true });
+  await expect(proposal).toBeVisible();
+  const suggested = (await proposal.locator('..').locator('p').textContent()).trim();
+  expect(suggested.length).toBeGreaterThan(20);
+
+  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  const action = first.getByRole('textbox', { name: 'Azione correttiva da prescrivere' });
+  await expect(action).toHaveValue(suggested);
+  // Saving only the existing details does not validate the suggested action.
+  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
+  await expect(proposal).toBeVisible();
+
+  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  const prescribed = 'Verifica QA del componente con esito documentato.';
+  await action.fill(prescribed);
+  await first.getByRole('checkbox', { name: /Conferma come prescrizione/ }).check();
+  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
+  const card = register.locator('article').filter({ hasText: prescribed });
+  await expect(card.getByText('Azione correttiva prescritta', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+  await expect(card.getByText(prescribed, { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+  await expect(card.getByRole('checkbox', { name: /Conferma come prescrizione/ })).toBeChecked();
+  await expect(card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' })).toHaveValue(prescribed);
+});
+
+test('HTML offline: report e revisioni archiviano una sola prescrizione con tutti i rilievi', async ({ context, page }) => {
+  await context.setOffline(true);
+  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+
+  const register = page.locator('#sec-nc app-non-conformities-register');
+  const confirm = async (code, text) => {
+    const card = register.locator('article').filter({ has: page.getByText(code, { exact: true }) });
+    await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
+    await card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' }).fill(text);
+    const flag = card.getByRole('checkbox', { name: /Conferma come prescrizione/ });
+    await flag.check();
+    await card.getByRole('button', { name: 'Salva Dettagli' }).click();
+  };
+  const shared = 'Prescrizione QA: verifica del ramo cieco';
+  await confirm('FR.AC.3', shared);
+  await confirm('SEZ7-B11', shared + '.');
+  await save(page).click();
+
+  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+  await page.getByRole('button', { name: 'Scheda integrale del sopralluogo · A4', exact: true }).click();
+  const preview = page.locator('app-report-preview-modal');
+  const action = preview.locator('tr').filter({ hasText: shared });
+  await expect(action).toHaveCount(1);
+  await expect(action).toContainText('FR.AC.3');
+  await expect(action).toContainText('SEZ7-B11');
+  const pendingHtml = page.waitForEvent('download');
+  await preview.getByTitle(/Esporta file HTML autonomo/).click();
+  const html = await readFile(await (await pendingHtml).path(), 'utf8');
+  expect(html.split(shared)).toHaveLength(2);
+  expect(html).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  await preview.getByTitle('Chiudi anteprima').click();
+
+  const workflow = page.locator('app-survey-workflow-section');
+  await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
+  // The register prescription has no closure evidence yet: the report is a draft and cannot be issued.
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const check = page.locator('app-final-report-check');
+  await expect(check.getByText('Bozza · Dati da completare o verificare')).toBeVisible();
+  await expect(workflow.getByRole('button', { name: 'Scarica Word della revisione 1' })).toHaveCount(0);
+  const pending = check.locator('details').filter({ hasText: shared });
+  await expect(pending).toHaveCount(1);
+  await expect(pending).toContainText('evidenza di chiusura');
+  for (const [name, value] of [['Termine', '2027-01-31'], ['Evidenza da produrre per la chiusura', 'Verbale di verifica del ramo cieco']]) {
+    await pending.getByRole('textbox', { name }).fill(value);
+    await pending.getByRole('textbox', { name }).press('Tab');
+  }
+  await expect(check.getByText('Bozza · Dati da completare o verificare')).toHaveCount(0);
+  await check.locator('header').getByRole('button', { name: 'Chiudi' }).click();
+  const pendingWord = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
+  const bytes = await readFile(await (await pendingWord).path());
+  const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+  // One action row; the 14-chapter report also names it among the high-priority interventions.
+  expect(xml.split('Rilievi collegati:')).toHaveLength(2);
+  expect(xml.split(shared).length).toBeLessThanOrEqual(3);
+  expect(xml).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
+
+  await confirm('FR.AC.3', 'Prescrizione modificata dopo emissione');
+  await expect(workflow.getByText('Bozza', { exact: true })).toBeVisible();
+  const archived = page.waitForEvent('download');
+  await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
+  expect(await readFile(await (await archived).path())).toEqual(bytes);
 });

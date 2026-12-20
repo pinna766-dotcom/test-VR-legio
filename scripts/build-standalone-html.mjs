@@ -60,9 +60,11 @@ const bundle = await build({
 });
 
 let script = bundle.outputFiles[0].text;
-for (const face of ['Regular', 'Bold', 'Italic']) {
-  const path = `/assets/fonts/Inter-${face}.ttf`;
-  script = script.replaceAll(path, await inlineAsset(path, 'font/ttf'));
+for (const family of ['Inter', 'SourceSerif4']) {
+  for (const face of ['Regular', 'Bold', 'Italic']) {
+    const path = `/assets/fonts/${family}-${face}.ttf`;
+    script = script.replaceAll(path, await inlineAsset(path, 'font/ttf'));
+  }
 }
 if (/<\/script/i.test(script) || /<\/style/i.test(styles)) {
   throw new Error('Il bundle contiene un tag di chiusura incompatibile con HTML incorporato.');

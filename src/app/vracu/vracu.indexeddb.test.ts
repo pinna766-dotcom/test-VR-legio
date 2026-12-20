@@ -1,14 +1,20 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
+  buildLightLocalStorageMirror,
   buildOfflineExportBundle,
   coalesceSyncQueueEntry,
   extractMediaAssetsFromSurvey,
   IDB_ASSET_PREFIX,
   InMemoryVracuBackend,
   rehydrateSurveyWithMedia,
+  stripHeavyMediaForLocalStorageFallback,
+  restoreStrippedContent,
   VracuOfflineRepository
 } from './vracu.indexeddb';
+import { validateArchive } from './vracu.archive';
+import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import { createEmptyManagementStore } from './management/vracu-management.logic';
 import { createDemoChecklistData } from './vracu.logic';
 import { VracuChecklistData } from './vracu.types';
 
@@ -107,12 +113,13 @@ test('VracuOfflineRepository persists full assessment state, photos, signatures,
   assert.equal(loaded.firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
   assert.equal(loaded.firme.referenteFirmaDataUrl, SAMPLE_PNG_DATA_URL);
 
-  // Remove one photo and clear referent signature -> media store prunes removed blobs
+  // Edits can start from the quota fallback, which stores only references to media.
+  const mirror = stripHeavyMediaForLocalStorageFallback(loaded);
   const updated: VracuChecklistData = {
-    ...loaded,
-    photos: [loaded.photos![0]],
+    ...mirror,
+    photos: mirror.photos?.slice(0, 1),
     firme: {
-      ...loaded.firme,
+      ...mirror.firme,
       referenteFirmaDataUrl: ''
     }
   };
@@ -120,6 +127,9 @@ test('VracuOfflineRepository persists full assessment state, photos, signatures,
 
   const mediaAfter = await backend.getMediaBySurvey('survey-persist-1');
   assert.equal(mediaAfter.length, 2); // 1 photo + 1 tecnico signature
+  const reloaded = await repo.loadAssessment('survey-persist-1');
+  assert.equal(reloaded?.photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
+  assert.equal(reloaded?.firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
   const stats = await repo.computeStorageStats();
   assert.equal(stats.assessmentsCount, 1);
   assert.equal(stats.photosCount, 1);
@@ -255,4 +265,162 @@ test('coalesceSyncQueueEntry & buildOfflineExportBundle preserve complete offlin
   assert.equal(bundle.pendingSyncQueue.length, 1);
   assert.equal(bundle.surveys['survey-bundle-1'].photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
   assert.equal(bundle.surveys['survey-bundle-1'].firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+});
+
+test('An acknowledged upload preserves a newer edit from another tab and advances its cloud base', async () => {
+  const backend = new InMemoryVracuBackend();
+  const first = new VracuOfflineRepository(backend);
+  const second = new VracuOfflineRepository(backend);
+  const initial = createSurveyWithMedia('survey-concurrent');
+  await first.saveAssessment(initial, { enqueueSync: true, cloudRevision: 4 });
+
+  const sending = Promise.withResolvers<void>();
+  const uploaded = Promise.withResolvers<void>();
+  const run = first.processSyncQueue({
+    upsertSurvey: async (_survey, request) => {
+      assert.equal(request.baseRevision, 4);
+      sending.resolve();
+      await uploaded.promise;
+      return { ok: true, revision: 5 };
+    },
+    deleteSurvey: async () => ({ ok: false })
+  });
+
+  await sending.promise;
+  const newer = { ...initial, general: { ...initial.general, denominazione: 'Modifica nella seconda scheda' } };
+  await second.saveAssessment(newer, { enqueueSync: true });
+  uploaded.resolve();
+  await run;
+
+  assert.equal((await second.getSyncQueue()).length, 1);
+  assert.equal((await backend.getAssessment(initial.surveyId!))?.cloudRevision, 5);
+  assert.equal((await backend.getAssessment(initial.surveyId!))?.syncStatus, 'pending');
+
+  const result = await second.processSyncQueue({
+    upsertSurvey: async (survey, request) => {
+      assert.equal(request.baseRevision, 5);
+      assert.equal(survey.general.denominazione, newer.general.denominazione);
+      return { ok: false, conflict: true, error: 'Revisione cloud più recente' };
+    },
+    deleteSurvey: async () => ({ ok: false })
+  });
+  assert.deepEqual(result.failedIds, [initial.surveyId]);
+  assert.equal((await second.getSyncQueue())[0].status, 'conflict');
+  assert.equal((await second.loadAssessment(initial.surveyId!))?.general.denominazione, newer.general.denominazione);
+});
+
+test('Backup v2 e v3 conservano selezioni, dati, allegati e soglie senza accettare pacchetti incompleti', () => {
+  const survey = createSurveyWithMedia('nuovo');
+  survey.pdfExcluded = ['14.2', '8.3'];
+  const bundle = buildOfflineExportBundle({
+    activeSurveyId: 'nuovo', archiveIndex: [], surveys: [survey], pendingSyncQueue: [], originOnline: false,
+    alertThresholds: DEFAULT_ALERT_THRESHOLDS, managementStore: createEmptyManagementStore()
+  });
+  const result = validateArchive(JSON.parse(JSON.stringify(bundle)));
+  assert.deepEqual(result.surveys.get('nuovo')?.pdfExcluded, survey.pdfExcluded);
+  assert.deepEqual(result.alertThresholds, DEFAULT_ALERT_THRESHOLDS);
+  assert.equal(result.activeSurveyId, 'nuovo');
+  assert.equal(validateArchive({ formatVersion: 2, surveys: bundle.surveys }).surveys.size, 1);
+  assert.throws(() => validateArchive({ ...bundle, activeSurveyId: 'assente' }), /attivo/);
+  assert.throws(() => validateArchive({ ...bundle, archiveIndex: [{ id: 'mancante' }] }), /mancante/);
+  assert.throws(() => validateArchive({ ...bundle, stats: { ...bundle.stats, photosCount: 0 } }), /Conteggi/);
+  assert.throws(() => validateArchive({ ...bundle, alertThresholds: {} }), /Soglie/);
+  assert.throws(() => validateArchive({ ...bundle, managementStore: { version: 1 } }), /gestionali/);
+  assert.throws(() => validateArchive({ ...bundle, surveys: { nuovo: stripHeavyMediaForLocalStorageFallback(survey) } }), /illeggibile/);
+  assert.throws(() => validateArchive({ ...bundle, surveys: { nuovo: { ...survey, temperatureRows: null } } }), /non validi/);
+});
+
+test('Il ripristino attende la conferma e salva fascicoli, coda e metadati insieme', async () => {
+  const backend = new InMemoryVracuBackend();
+  const repo = new VracuOfflineRepository(backend);
+  const old = createSurveyWithMedia('esistente');
+  await repo.saveAssessment(old, { markActive: true, enqueueSync: true });
+  const replacement = { ...old, annotazioniLibere: 'Importazione', photos: old.photos?.slice(1) };
+  const incoming = createSurveyWithMedia('nuovo');
+  const staged = await repo.prepareArchiveRestore([replacement, incoming], {
+    archiveIndex: [], activeSurveyId: 'nuovo', alertThresholds: DEFAULT_ALERT_THRESHOLDS,
+    managementStore: createEmptyManagementStore()
+  });
+  assert.deepEqual(staged.conflicts, ['esistente']);
+  assert.equal(await repo.loadAssessment('nuovo'), null);
+  assert.equal((await repo.loadAssessment('esistente'))?.photos?.length, 2);
+  assert.equal(await repo.getActiveSurveyId(), 'esistente');
+  await staged.commit();
+  assert.equal(await repo.getActiveSurveyId(), 'nuovo');
+  assert.equal((await repo.loadAllAssessments(true)).length, 2);
+  assert.equal((await repo.loadAssessment('esistente'))?.photos?.length, 1);
+  assert.equal((await repo.getSyncQueue()).length, 2);
+  assert.deepEqual(await repo.loadAlertThresholds(), DEFAULT_ALERT_THRESHOLDS);
+  assert.deepEqual(await repo.loadManagementStore(), createEmptyManagementStore());
+  await backend.deleteMediaForSurvey('nuovo');
+  await assert.rejects(repo.loadAllAssessments(true), /Allegati mancanti/);
+});
+
+test('Una modifica durante la conferma annulla il ripristino prima di scrivere qualsiasi dato', async () => {
+  const backend = new InMemoryVracuBackend();
+  const repo = new VracuOfflineRepository(backend);
+  const old = createSurveyWithMedia('esistente');
+  await repo.saveAssessment(old, { markActive: true, nowIso: '2026-03-01T10:00:00Z' });
+  const staged = await repo.prepareArchiveRestore([createSurveyWithMedia('nuovo'), old], {
+    archiveIndex: [], activeSurveyId: 'nuovo', alertThresholds: DEFAULT_ALERT_THRESHOLDS
+  });
+  await repo.saveAssessment({ ...old, annotazioniLibere: 'Nuova nota' }, { nowIso: '2026-03-01T10:01:00Z' });
+  await assert.rejects(staged.commit(), /cambiato/);
+  assert.equal(await repo.getActiveSurveyId(), 'esistente');
+  assert.equal((await repo.loadAssessment('esistente'))?.annotazioniLibere, 'Nuova nota');
+  assert.equal(await repo.loadAssessment('nuovo'), null);
+  assert.equal(await repo.loadAlertThresholds(), null);
+  assert.equal((await repo.getSyncQueue()).length, 0);
+});
+
+test('la copia leggera in localStorage non contiene foto, firme né documenti emessi', () => {
+  const survey = {
+    ...createSurveyWithMedia('survey-light-1'),
+    issuedRevisions: [{
+      id: 'rev-1', number: 1, issuedAt: '2026-12-02T10:00:00.000Z', technician: 'Tecnico', ruleset: 'r',
+      thresholds: {} as never, checks: [], snapshot: {} as never, wordBase64: 'V09SRA==', pdfBase64: 'UERG', pdfSha256: 'abc'
+    }]
+  } as VracuChecklistData;
+  const light = buildLightLocalStorageMirror(survey);
+  const json = JSON.stringify(light);
+  assert.ok(!json.includes('data:image'));
+  assert.equal(light.issuedRevisions?.[0].wordBase64, '');
+  assert.equal(light.issuedRevisions?.[0].pdfBase64, undefined);
+  assert.equal(light.issuedRevisions?.[0].pdfSha256, 'abc');
+  assert.equal(survey.issuedRevisions?.[0].wordBase64, 'V09SRA==', 'l’originale non viene modificato');
+});
+
+test('salvare la copia leggera non cancella foto, firme e documenti emessi già in IndexedDB', async () => {
+  const repo = new VracuOfflineRepository(new InMemoryVracuBackend());
+  const full = {
+    ...createSurveyWithMedia('survey-light-2'),
+    issuedRevisions: [{
+      id: 'rev-1', number: 1, issuedAt: '2026-12-02T10:00:00.000Z', technician: 'Tecnico', ruleset: 'r',
+      thresholds: {} as never, checks: [], snapshot: {} as never, wordBase64: 'V09SRA==', pdfBase64: 'UERG'
+    }]
+  } as VracuChecklistData;
+  await repo.saveAssessment(full, { nowIso: '2026-12-02T10:00:00.000Z' });
+
+  // L'utente modifica la copia leggera prima che IndexedDB sia caricato, e viene salvata.
+  const light = buildLightLocalStorageMirror(full);
+  light.general = { ...light.general, note: 'modifica fatta subito' } as VracuChecklistData['general'];
+  await repo.saveAssessment(light, { nowIso: '2026-12-02T10:05:00.000Z' });
+
+  const loaded = await repo.loadAssessment('survey-light-2');
+  assert.ok(loaded);
+  assert.equal(loaded.photos?.length, 2);
+  assert.equal(loaded.photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
+  assert.equal(loaded.firme?.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(loaded.issuedRevisions?.[0].wordBase64, 'V09SRA==');
+  assert.equal(loaded.issuedRevisions?.[0].pdfBase64, 'UERG');
+});
+
+test('restoreStrippedContent recupera i contenuti completi in memoria', () => {
+  const full = createSurveyWithMedia('survey-light-3');
+  const light = buildLightLocalStorageMirror(full);
+  const restored = restoreStrippedContent(light, full);
+  assert.equal(restored.photos?.[1].dataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(restored.firme?.referenteFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(restoreStrippedContent(full, full), full);
+  assert.equal(restoreStrippedContent(light, { ...full, surveyId: 'altro' }), light);
 });

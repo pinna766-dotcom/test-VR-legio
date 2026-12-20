@@ -7,24 +7,24 @@ import { VracuService } from '../vracu.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule],
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
 
         <!-- Header -->
-        <div class="bg-brand-950 text-white px-6 py-4 flex items-center justify-between border-b border-brand-800">
+        <div class="bg-brand-950 text-white px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between border-b border-brand-800">
           <div class="flex items-center gap-3">
             <span class="p-2 bg-sky-500/20 text-sky-300 rounded-xl">
               <mat-icon class="leading-none!">{{ vracuService.isOnline() ? 'cloud_sync' : 'cloud_off' }}</mat-icon>
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight">Persistenza Offline (IndexedDB) &amp; Sincronizzazione Cloud</h2>
-              <p class="text-xs text-sky-200/80">Salvataggio locale affidabile di schede, fotografie e firme canvas con coda di sincronizzazione automatica</p>
+              <p class="hidden sm:block text-xs text-sky-200/80">Salvataggio locale affidabile di schede, fotografie e firme canvas con coda di sincronizzazione automatica</p>
             </div>
           </div>
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+            class="min-w-11 min-h-11 shrink-0 text-slate-300 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Chiudi finestra sincronizzazione offline e cloud"
           >
             <mat-icon>close</mat-icon>
@@ -32,7 +32,7 @@ import { VracuService } from '../vracu.service';
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="bg-slate-100 border-b border-slate-200 px-6 flex items-center gap-4 text-xs font-semibold overflow-x-auto">
+        <div class="bg-slate-100 border-b border-slate-200 px-3 sm:px-6 flex items-center gap-4 shrink-0 text-xs font-semibold overflow-x-auto">
           <button
             type="button"
             (click)="activeTab.set('offline_cache')"
@@ -92,7 +92,7 @@ import { VracuService } from '../vracu.service';
         </div>
 
         <!-- Tab Body -->
-        <div class="p-6 overflow-y-auto flex-1 space-y-5 text-sm text-slate-700 bg-slate-50/70">
+        <div class="p-3 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-5 text-sm text-slate-700 bg-slate-50/70">
 
           <!-- TAB 0: OFFLINE INDEXEDDB STORAGE & SYNC QUEUE -->
           @if (activeTab() === 'offline_cache') {
@@ -280,7 +280,7 @@ import { VracuService } from '../vracu.service';
                             [class.text-rose-800]="item.status === 'error'"
                             [class.border-rose-200]="item.status === 'error'"
                           >
-                            {{ item.status === 'error' ? 'Errore (ritenta)' : item.status === 'syncing' ? 'Invio...' : 'In attesa' }}
+                            {{ item.status === 'conflict' ? 'Conflitto di revisione' : item.status === 'error' ? 'Errore (ritenta)' : item.status === 'syncing' ? 'Invio...' : 'In attesa' }}
                           </span>
                         </div>
                         <div class="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap tabular-nums">
@@ -291,6 +291,14 @@ import { VracuService } from '../vracu.service';
                             <span>· Tentativi: {{ item.attempts }}</span>
                           }
                         </div>
+                        @if (item.status === 'conflict') {
+                          <button type="button"
+                            (click)="vracuService.resolveCloudConflict(item.surveyId)"
+                            [disabled]="vracuService.isCloudSyncing() || !vracuService.isOnline()"
+                            class="min-h-11 rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-bold text-amber-900 disabled:opacity-50">
+                            Conserva entrambe le versioni
+                          </button>
+                        }
                         @if (item.lastError) {
                           <div class="text-[11px] text-rose-700 font-medium">
                             Dettaglio errore: {{ item.lastError }}
@@ -310,6 +318,30 @@ import { VracuService } from '../vracu.service';
 
           <!-- TAB 1: CLOUD SERVER (Express REST multi-device) -->
           @if (activeTab() === 'cloud_server') {
+            @if (vracuService.cloudSyncError()) {
+              <p role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+                {{ vracuService.cloudSyncError() }}
+              </p>
+            }
+            @if (!vracuService.cloudAccount()) {
+              <form class="space-y-3 rounded-xl border border-slate-200 bg-white p-4" (submit)="signIn($event, cloudUser.value, cloudPassword)">
+                <h3 class="font-bold text-slate-900">Accedi all’archivio cloud</h3>
+                <p class="text-sm text-slate-600">Usa lo stesso account sul telefono e sul computer. Questo profilo del browser verrà associato a quell’account.</p>
+                <label class="block text-xs font-semibold" for="vracu-cloud-user">Account</label>
+                <input #cloudUser id="vracu-cloud-user" autocomplete="username" maxlength="100" required
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                <label class="block text-xs font-semibold" for="vracu-cloud-password">Password</label>
+                <input #cloudPassword id="vracu-cloud-password" type="password" autocomplete="current-password" maxlength="256" required
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+                <button type="submit" [disabled]="vracuService.isCloudSyncing() || !vracuService.isOnline()"
+                  class="min-h-11 rounded-xl bg-brand-700 px-4 font-bold text-white disabled:opacity-50">Accedi</button>
+              </form>
+            } @else {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-semibold">Account {{ vracuService.cloudAccount() }}</span>
+              <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-3 text-sm" [disabled]="vracuService.isCloudSyncing()"
+                (click)="vracuService.signOutOfCloud()">Esci dal cloud</button>
+            </div>
             <!-- Status Card -->
             <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div class="space-y-1">
@@ -424,6 +456,7 @@ import { VracuService } from '../vracu.service';
                 </div>
               }
             </div>
+            }
           }
 
           <!-- TAB 2: GOOGLE DRIVE & CLOUD STORAGE -->
@@ -604,6 +637,13 @@ export class CloudSyncModal implements OnInit {
     if (this.vracuService.isOnline()) {
       void this.vracuService.fetchCloudSurveys();
     }
+  }
+
+  async signIn(event: Event, account: string, passwordInput: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    const password = passwordInput.value;
+    passwordInput.value = '';
+    await this.vracuService.signInToCloud(account.trim(), password);
   }
 
   async onSyncCurrent(): Promise<void> {

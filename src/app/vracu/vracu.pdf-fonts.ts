@@ -1,82 +1,67 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
+import { reportFont } from './vracu.report-style';
 
-interface CachedInterFonts {
-  regular: string;
-  bold: string;
-  italic: string;
+interface ReportFontFiles {
+  regular: Uint8Array;
+  bold: Uint8Array;
+  italic: Uint8Array;
 }
 
-let cachedFonts: CachedInterFonts | null = null;
-let loadPromise: Promise<CachedInterFonts | null> | null = null;
+const loading = new Map<string, Promise<ReportFontFiles | null>>();
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
+async function fontFile(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  // A server returning the application shell for an unknown URL is not a font.
+  if (bytes.length < 32 || new DataView(bytes.buffer).getUint32(0) !== 0x00010000) {
+    throw new Error('Formato del carattere non valido');
+  }
+  return bytes;
+}
+
+/**
+ * `files` is the file prefix in /assets/fonts (Inter, SourceSerif4).
+ * The standalone HTML build inlines the same URLs, written literally below.
+ */
+export function loadReportFonts(files = 'Inter') {
+  const urls: Record<string, [string, string, string]> = {
+    Inter: ['/assets/fonts/Inter-Regular.ttf', '/assets/fonts/Inter-Bold.ttf', '/assets/fonts/Inter-Italic.ttf'],
+    SourceSerif4: ['/assets/fonts/SourceSerif4-Regular.ttf', '/assets/fonts/SourceSerif4-Bold.ttf',
+      '/assets/fonts/SourceSerif4-Italic.ttf']
+  };
+  const set = urls[files] ?? urls['Inter'];
+  const key = set[0];
+  let pending = loading.get(key);
+  if (!pending) {
+    pending = Promise.all(set.map(fontFile)).then(([regular, bold, italic]) => ({ regular, bold, italic })).catch(() => {
+      loading.delete(key); // Retry after a temporarily unavailable asset.
+      return null;
+    });
+    loading.set(key, pending);
+  }
+  return pending;
+}
+
+function base64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
   let binary = '';
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-    binary += String.fromCharCode(...chunk);
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
 }
 
-async function fetchFontBase64(url: string): Promise<string> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} loading font ${url}`);
+/** Returns the registered family, or Helvetica when the files cannot be loaded. */
+export async function registerReportPdfFont(doc: jsPDF, family = reportFont, files = 'Inter'): Promise<string> {
+  const fonts = await loadReportFonts(files);
+  if (!fonts) return 'helvetica';
+  for (const [style, bytes] of Object.entries(fonts)) {
+    const file = files + '-' + style + '.ttf';
+    doc.addFileToVFS(file, base64(bytes));
+    doc.addFont(file, family, style === 'regular' ? 'normal' : style);
   }
-  const buffer = await res.arrayBuffer();
-  return arrayBufferToBase64(buffer);
+  doc.setFont(family, 'normal');
+  return family;
 }
 
-async function loadInterFonts(): Promise<CachedInterFonts | null> {
-  if (cachedFonts) return cachedFonts;
-  if (typeof fetch !== 'function' || typeof btoa !== 'function') {
-    return null;
-  }
-  if (!loadPromise) {
-    loadPromise = Promise.all([
-      fetchFontBase64('/assets/fonts/Inter-Regular.ttf'),
-      fetchFontBase64('/assets/fonts/Inter-Bold.ttf'),
-      fetchFontBase64('/assets/fonts/Inter-Italic.ttf')
-    ])
-      .then(([regular, bold, italic]) => {
-        cachedFonts = { regular, bold, italic };
-        return cachedFonts;
-      })
-      .catch((err) => {
-        console.warn('Fallback PDF font to helvetica (Inter TTF unavailable):', err);
-        loadPromise = null;
-        return null;
-      });
-  }
-  return loadPromise;
-}
-
-/**
- * Registers the local Inter TrueType font family (normal, bold, italic)
- * into a jsPDF instance and returns the active font name ('Inter' or fallback 'helvetica').
- */
-export async function registerInterPdfFont(doc: jsPDF): Promise<string> {
-  const fonts = await loadInterFonts();
-  if (!fonts) {
-    return 'helvetica';
-  }
-  try {
-    doc.addFileToVFS('Inter-Regular.ttf', fonts.regular);
-    doc.addFont('Inter-Regular.ttf', 'Inter', 'normal');
-
-    doc.addFileToVFS('Inter-Bold.ttf', fonts.bold);
-    doc.addFont('Inter-Bold.ttf', 'Inter', 'bold');
-
-    doc.addFileToVFS('Inter-Italic.ttf', fonts.italic);
-    doc.addFont('Inter-Italic.ttf', 'Inter', 'italic');
-
-    doc.addFont('Inter-Bold.ttf', 'Inter', 'bolditalic');
-    doc.setFont('Inter', 'normal');
-    return 'Inter';
-  } catch (err) {
-    console.warn('Unable to register Inter font in jsPDF, falling back to helvetica:', err);
-    return 'helvetica';
-  }
-}

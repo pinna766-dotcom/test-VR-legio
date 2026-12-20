@@ -8,6 +8,24 @@
   font-display: block;
 }
 
+/* The local font declaration alone does not style Angular Material ligatures. */
+.material-icons.mat-ligature-font {
+  font-family: 'Material Icons';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+}
+
+@media screen {
+  html {
+    scroll-padding-top: calc(var(--vracu-header-height, 0px) + 0.75rem);
+  }
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('/assets/fonts/Inter-Regular.ttf') format('truetype');
@@ -18,6 +36,21 @@
 @font-face {
   font-family: 'Inter';
   src: url('/assets/fonts/Inter-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-display: swap;
+}
+
+/* Report font chosen in "Grafica": also embedded in the Word and PDF files. */
+@font-face {
+  font-family: 'Source Serif 4';
+  src: url('/assets/fonts/SourceSerif4-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Source Serif 4';
+  src: url('/assets/fonts/SourceSerif4-Bold.ttf') format('truetype');
   font-weight: 700 900;
   font-display: swap;
 }
@@ -210,9 +243,19 @@ app-report-preview-modal {
   .no-print,
   button,
   input[type="file"],
-  .fixed,
+  .fixed:not(.print-report),
   aside {
     display: none !important;
+  }
+
+  .variation1-wrapper:has(.print-report) > :not(app-report-preview-modal, app-word-preview-modal) {
+    display: none !important;
+  }
+
+  .print-report {
+    display: block !important;
+    position: static !important;
+    background: white !important;
   }
 
   /* Container expand to full A4 page width */
@@ -285,5 +328,25 @@ app-report-preview-modal {
   .page-break-inside-avoid {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+}
+
+@media print {
+  app-root > div:has(.vracu-print-preview) > :not(app-word-preview-modal, app-report-preview-modal) {
+    display: none !important;
+  }
+
+  .vracu-print-preview.fixed {
+    display: block !important;
+    position: static !important;
+  }
+
+  .vracu-print-preview .vracu-print-container {
+    display: block;
+    overflow: visible;
+  }
+
+  .vracu-print-preview article {
+    transform: none !important;
   }
 }

@@ -1,0 +1,379 @@
+{
+  "istisan": {
+    "probabilitaCalcolata": 4,
+    "gravitaCalcolata": 5,
+    "probabilitaEffettiva": 4,
+    "gravitaEffettiva": 5,
+    "hasOverride": false,
+    "motivoOverride": "",
+    "punteggioRischio": 20,
+    "livelloRischio": "ELEVATO",
+    "livelloLabel": "Rischio Elevato (E) · P=4×G=5=20/25",
+    "badgeClass": "bg-red-100 text-red-900 border-2 border-red-600 font-bold",
+    "azioniPrescritte": [
+      "Attivazione immediata delle misure straordinarie di contenimento e isolamento/filtrazione terminale (0,2 µm) ove applicabile su utenze vulnerabili.",
+      "Verifica urgente delle non conformità termiche/analitiche e revisione immediata del Piano di Sicurezza dell'Acqua / autocontrollo.",
+      "Bonifica tempestiva dei rami morti censiti e verifica dell'efficacia tramite campionamento di controllo.",
+      "Affidamento degli interventi correttivi straordinari a personale tecnico qualificato con registrazione documentale."
+    ],
+    "giudizioSintetico": "Rischio ELEVATO (E) rilevato nella matrice ISTISAN 22/32 Tabella 6 su almeno un evento pericoloso. Richieste misure immediate di mitigazione e controllo straordinario prima di qualsiasi ulteriore esposizione critica.",
+    "pericoli": [
+      {
+        "id": "microbiologico",
+        "title": "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
+        "description": "Proliferazione batterica legata a temperature critiche (25–45 °C), biofilm, aerosol o esiti analitici.",
+        "score": 1,
+        "level": "MEDIO",
+        "criticalPoints": [
+          "Presenza di rami morti o linee a flusso rallentato non eliminate"
+        ]
+      },
+      {
+        "id": "chimico",
+        "title": "Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parti B e D)",
+        "description": "Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.",
+        "score": 0,
+        "level": "BASSO",
+        "criticalPoints": [
+          "Nessuna criticità chimica o presenza piombo rilevata sulle voci verificate"
+        ]
+      },
+      {
+        "id": "fisico",
+        "title": "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
+        "description": "Ristagno idrico, rami morti, depositi/sedimenti in serbatoi e accumuli o cali di portata.",
+        "score": 1,
+        "level": "MEDIO",
+        "criticalPoints": [
+          "Tratti di conduttura con ristagno e assenza di ricircolo attivo"
+        ]
+      },
+      {
+        "id": "gestionale",
+        "title": "Pericolo Gestionale e Manutenzione (D.Lgs. 18/2023)",
+        "description": "Tenuta registro igiene, piano di autocontrollo/PSA, GIDI, formazione e controlli periodici.",
+        "score": 0,
+        "level": "BASSO",
+        "criticalPoints": [
+          "Documentazione gestionale verificata senza criticità rilevate"
+        ]
+      }
+    ],
+    "isPreliminare": false,
+    "isIncompleta": false,
+    "completezzaLabel": "Valutazione eventi pericolosi completa (da confermare a cura del professionista)",
+    "motiviIncompletezza": [],
+    "eventiEvaluatiCount": 6,
+    "eventiTotaliCount": 6,
+    "eventiIncompletiCount": 0,
+    "worstEventSummary": "Evento più critico valutato: \"Rete di Distribuzione e Ricircolo ACS — Colonne montanti Ala Est/Ovest e valvole di bilanciamento\" (Rivalutazione post-verifiche: P=4 × G=5 = 20/25 → Elevato (E)).",
+    "notaMetodologicaIstisan": "Supporto tecnico alla valutazione secondo la matrice semi-quantitativa P×G (Tabella 6, Rapporti ISTISAN 22/32: B=Basso, M=Medio, A=Alto, E=Elevato). Non applica riduzioni automatiche della probabilità né somme globali ponderate e non sostituisce il giudizio del professionista.",
+    "tmvEvaluation": {
+      "presente": "SI",
+      "totalChecklistItems": 8,
+      "siCount": 8,
+      "noCount": 0,
+      "naCount": 0,
+      "unverifiedCount": 0,
+      "noCodes": [],
+      "deviceCount": 2,
+      "conformingDevices": 2,
+      "attentionDevices": 0,
+      "criticalDevices": 0,
+      "deviceEvaluations": [
+        {
+          "id": "tmv-demo-1",
+          "ubicazione": "Piano 1 - Blocco Docce Ala Est (TMV3 centralizzata)",
+          "esito": "CONFORME",
+          "anomalie": []
+        },
+        {
+          "id": "tmv-demo-2",
+          "ubicazione": "Piano Terra - Bagni Assistiti Degenza 04 (Sotto-lavabo)",
+          "esito": "CONFORME",
+          "anomalie": []
+        }
+      ],
+      "rischioTmvLivello": "BASSO",
+      "rischioTmvLabel": "Rischio TMV Basso (Manutenzione Conforme)",
+      "deltaProbPoints": 0,
+      "bumpGravityToFive": false,
+      "bioImpacts": [],
+      "fisImpacts": [],
+      "gestImpacts": [],
+      "recommendedActionIds": [],
+      "correlationSummary": "Manutenzione TMV conforme (8/8 check Sì, 2 dispositivi regolari): nessuna non conformità TMV rilevata."
+    }
+  },
+  "plant": [
+    {
+      "siCount": 6,
+      "noCount": 0,
+      "naCount": 0,
+      "nonVerificatoCount": 0,
+      "unansweredCount": 0,
+      "applicableCount": 6,
+      "answeredApplicableCount": 6,
+      "totalItems": 6,
+      "completionPercentage": 100,
+      "noCodes": [],
+      "level": "VERDE",
+      "levelLabel": "1 / 3 verde",
+      "isDefinitive": true,
+      "provisionalLevel": null,
+      "provisionalLevelLabel": null,
+      "definitiveLevelImpossible": false,
+      "definitiveLevelImpossibleReason": null,
+      "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
+    },
+    {
+      "siCount": 6,
+      "noCount": 1,
+      "naCount": 0,
+      "nonVerificatoCount": 0,
+      "unansweredCount": 0,
+      "applicableCount": 7,
+      "answeredApplicableCount": 7,
+      "totalItems": 7,
+      "completionPercentage": 100,
+      "noCodes": [
+        "FR.AC.3"
+      ],
+      "level": "VERDE",
+      "levelLabel": "1 / 3 verde",
+      "isDefinitive": true,
+      "provisionalLevel": null,
+      "provisionalLevelLabel": null,
+      "definitiveLevelImpossible": false,
+      "definitiveLevelImpossibleReason": null,
+      "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
+    },
+    {
+      "siCount": 0,
+      "noCount": 0,
+      "naCount": 3,
+      "nonVerificatoCount": 0,
+      "unansweredCount": 0,
+      "applicableCount": 0,
+      "answeredApplicableCount": 0,
+      "totalItems": 3,
+      "completionPercentage": 100,
+      "noCodes": [],
+      "level": "NON_PRESENTE",
+      "levelLabel": "Non applicabile (N.A.)",
+      "isDefinitive": true,
+      "provisionalLevel": null,
+      "provisionalLevelLabel": null,
+      "definitiveLevelImpossible": false,
+      "definitiveLevelImpossibleReason": null,
+      "badgeClass": "bg-stone-100 text-stone-600 border border-stone-300"
+    },
+    {
+      "siCount": 1,
+      "noCount": 0,
+      "naCount": 1,
+      "nonVerificatoCount": 0,
+      "unansweredCount": 0,
+      "applicableCount": 1,
+      "answeredApplicableCount": 1,
+      "totalItems": 2,
+      "completionPercentage": 100,
+      "noCodes": [],
+      "level": "VERDE",
+      "levelLabel": "1 / 3 verde",
+      "isDefinitive": true,
+      "provisionalLevel": null,
+      "provisionalLevelLabel": null,
+      "definitiveLevelImpossible": false,
+      "definitiveLevelImpossibleReason": null,
+      "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
+    },
+    {
+      "siCount": 2,
+      "noCount": 0,
+      "naCount": 3,
+      "nonVerificatoCount": 0,
+      "unansweredCount": 0,
+      "applicableCount": 2,
+      "answeredApplicableCount": 2,
+      "totalItems": 5,
+      "completionPercentage": 100,
+      "noCodes": [],
+      "level": "VERDE",
+      "levelLabel": "1 / 3 verde",
+      "isDefinitive": true,
+      "provisionalLevel": null,
+      "provisionalLevelLabel": null,
+      "definitiveLevelImpossible": false,
+      "definitiveLevelImpossibleReason": null,
+      "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
+    }
+  ],
+  "checks": {
+    "checks": [
+      {
+        "id": "cross-classe-a-gidi",
+        "code": "GIDI-PRIORITARIO",
+        "title": "Referente GIDI identificato per struttura in Classe A",
+        "category": "Governance / GIDI",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Struttura in Classe A coerente: referente GIDI registrato (Ing. Marco Rossi).",
+        "sectionsInvolved": "Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)",
+        "matrixComponents": [
+          "Gestione e documentazione"
+        ],
+        "sectionId": "sec-1",
+        "targetId": "sec-1-gidi"
+      },
+      {
+        "id": "cross-acs-frac3",
+        "code": "COERENZA-ACS-FRAC3",
+        "title": "Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.3",
+        "category": "Temperature / FR",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Tutte le temperature ACS misurate risultano ≥ 50 °C, coerenti con FR.AC.3.",
+        "sectionsInvolved": "Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)",
+        "matrixComponents": [
+          "Temperature",
+          "Rami morti e linee a limitato utilizzo"
+        ],
+        "sectionId": "sec-5",
+        "targetId": "fr-FR.AC.3"
+      },
+      {
+        "id": "cross-acs-frac6",
+        "code": "COERENZA-ACS-FRAC6",
+        "title": "Coerenza temperatura ACS (< 50 °C) ↔ FR.AC.6",
+        "category": "Temperature / FR",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Tutte le temperature ACS rilevate sono ≥ 50 °C, coerenti con FR.AC.6.",
+        "sectionsInvolved": "Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)",
+        "matrixComponents": [
+          "Temperature",
+          "Rete di ricircolo ACS"
+        ],
+        "sectionId": "sec-5",
+        "targetId": "fr-FR.AC.6"
+      },
+      {
+        "id": "cross-acs-sez7",
+        "code": "COERENZA-ACS-SEZ7",
+        "title": "Coerenza misure ACS (8.1/8.6) ↔ Rilievi Sez. 7 (B6 / B8)",
+        "category": "Temperature / FR",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Rilievi ispettivi B6/B8 coerenti con le temperature ACS registrate in Sez. 8.1 e 8.6.",
+        "sectionsInvolved": "Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)",
+        "matrixComponents": [
+          "Temperature",
+          "Rete di ricircolo ACS"
+        ],
+        "sectionId": "sec-7",
+        "targetId": "sez7-B6"
+      },
+      {
+        "id": "cross-afs-fraf5",
+        "code": "COERENZA-AFS-FRAF5",
+        "title": "Coerenza temperatura AFS (> 20 °C) ↔ FR.AF.5",
+        "category": "Temperature / FR",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Tutte le temperature AFS rilevate risultano ≤ 20 °C, coerenti con FR.AF.5.",
+        "sectionsInvolved": "Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)",
+        "matrixComponents": [
+          "Temperature"
+        ],
+        "sectionId": "sec-5",
+        "targetId": "fr-FR.AF.5"
+      },
+      {
+        "id": "cross-accumulo-frac7",
+        "code": "COERENZA-ACCUMULO-FRAC7",
+        "title": "Coerenza fondo accumulo ACS (≥ 60 °C) ↔ FR.AC.7 / B5",
+        "category": "Temperature / FR",
+        "status": "NON_APPLICABILE",
+        "blocking": false,
+        "message": "Nessuna temperatura di fondo accumulo registrata in Sezione 8.7.",
+        "sectionsInvolved": "Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)",
+        "matrixComponents": [
+          "Accumuli ACS",
+          "Temperature"
+        ],
+        "sectionId": "sec-8",
+        "targetId": "sec-8-altre"
+      },
+      {
+        "id": "cross-rami-morti-fr",
+        "code": "COERENZA-RAMI-MORTI",
+        "title": "Coerenza rami morti / limitato utilizzo (Sez. 8.5) ↔ Sez. 5 FR",
+        "category": "Rami Morti / Reti",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "1 tratto/i censito/i in Sez. 8.5 coerente/i con i fattori FR in Sezione 5.",
+        "sectionsInvolved": "Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)",
+        "matrixComponents": [
+          "Rami morti e linee a limitato utilizzo",
+          "Flussaggi"
+        ],
+        "sectionId": "sec-8",
+        "targetId": "sec-8-ramimorti"
+      },
+      {
+        "id": "cross-impianti-assenti-fr",
+        "code": "COERENZA-IMPIANTI-ASSENTI",
+        "title": "Coerenza presenza impianti (Sez. 3) ↔ Sez. 5 FR (Torri / UTA)",
+        "category": "Impianti / Presenza",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Presenza/assenza di Torri evaporative e impianti UTA coerente tra Sezione 3 e Sezione 5.",
+        "sectionsInvolved": "Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)",
+        "matrixComponents": [
+          "Torri evaporative",
+          "UTA e umidificazione"
+        ],
+        "sectionId": "sec-3",
+        "targetId": "sec-3"
+      },
+      {
+        "id": "cross-classe-tabella",
+        "code": "COERENZA-CLASSE-TABELLA",
+        "title": "Coerenza ambito struttura ↔ Tabella analitica LG 2015",
+        "category": "Normativa / Analisi",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "Tabella LG 2015 selezionata (TABELLA_11) coerente con la tipologia di struttura dichiarata.",
+        "sectionsInvolved": "Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)",
+        "matrixComponents": [
+          "Gestione e documentazione"
+        ],
+        "sectionId": "sec-2",
+        "targetId": "field-structure-tabella"
+      },
+      {
+        "id": "cross-campionamenti-azioni",
+        "code": "COERENZA-CAMPIONAMENTI-SEZ2",
+        "title": "Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni",
+        "category": "Normativa / Analisi",
+        "status": "CONFORME",
+        "blocking": false,
+        "message": "3 punto/i analitico/i in Sez. 8.8 coerente/i con Sez. 2 e Piano d’Intervento.",
+        "sectionsInvolved": "Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)",
+        "matrixComponents": [
+          "Gestione e documentazione"
+        ],
+        "sectionId": "sec-8",
+        "targetId": "sec-8-legionella"
+      }
+    ],
+    "blockingCount": 0,
+    "warningCount": 0,
+    "passedCount": 9,
+    "notApplicableCount": 1,
+    "canDeliver": true,
+    "blockingReasons": [],
+    "inconsistencies": []
+  }
+}

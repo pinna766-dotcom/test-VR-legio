@@ -1,3 +1,7 @@
+import { normalizePlantSurvey } from './vracu.plant-survey';
+import { withConfirmedPrescriptions } from './vracu-report-actions';
+import type { NonConformityRecord } from './management/vracu-management.types';
+import type { ReportSectionId } from './vracu-report-sections';
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
   AlertThresholdsPreferences,
@@ -88,14 +92,26 @@ import {
   PRIORITY_STRUCTURE_SUBTYPES,
   VRACU_SCHEMA
 } from './vracu.constants';
+import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
+import { reviewFinalReport } from './vracu.final-check';
+import { updateNaReason } from './vracu.na-review';
+import { reportOutline } from './vracu.final-report';
+import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
 import {
-  createFollowUpSurvey, CROSS_CHECK_RULESET, IssuedSurveyRevision, sameSurveyRevision, surveyRevisionSnapshot
+  canonicalReferences, isDefaultReportOrder, moveInOrder, orderedOutline, reportNumbering
+} from './vracu.report-order';
+import {
+  BUILT_IN_REPORT_PROFILES, parseReportProfiles, profileFromSurvey, REPORT_PROFILES_STORAGE_KEY, type ReportProfile
+} from './vracu.report-profiles';
+import { applyQualityFix, qualityFixes, undoQualityFix, type QualityFix } from './vracu.quality-fixes';
+import { IS_STANDALONE_HTML } from '../standalone-html';
+import type { ExcelExportOptions } from './vracu.excel';
+import {
+  createFollowUpSurvey, CROSS_CHECK_RULESET, IssuedSurveyRevision, findRevisionByFileHash, sameSurveyRevision, sha256Hex,
+  surveyRevisionSnapshot
 } from './vracu-workflow';
 import { previewLabImport } from './vracu-lab-import';
-import { generateVracuPdf } from './vracu.pdf';
-import { generateVracuWordDoc } from './vracu.docx';
-import { IS_STANDALONE_HTML } from '../standalone-html';
-import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
+import { applyIstisanAutoProposals, confirmIstisanNode } from './vracu.istisan-auto';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
   resetScopeReportTextOverrides,
@@ -106,18 +122,33 @@ import {
   buildOfflineExportBundle,
   createBrowserOfflineRepository,
   OfflineStorageStats,
+  isIdbAssetRef,
   stripHeavyMediaForLocalStorageFallback,
+  buildLightLocalStorageMirror,
   SyncQueueEntry,
   SyncQueueRunResult,
   VracuOfflineRepository
 } from './vracu.indexeddb';
+import { validateArchive, verifyArchiveIndex } from './vracu.archive';
+import type { ManagementOverlayStore } from './management/vracu-management.types';
 
+const CLOUD_ACCOUNT_KEY = 'vracu_cloud_account_v1';
 const LOCAL_STORAGE_KEY = 'vracu_checklist_current_v1';
 const SNAPSHOTS_STORAGE_KEY = 'vracu_history_snapshots_v1';
 const ARCHIVE_STORAGE_KEY = 'vracu_surveys_archive_v1';
 const ALERT_THRESHOLDS_STORAGE_KEY = 'vracu_alert_thresholds_v1';
 const SURVEY_PREFIX = 'vracu_survey_';
 const MAX_SNAPSHOTS = 15;
+
+/**
+ * Issued Word/PDF files are already in IndexedDB and never change: keep them out of the
+ * synchronous localStorage copy, which is rewritten at every pause while typing.
+ * The repository takes them back from the stored record when this copy is saved again.
+ */
+function withoutIssuedDocuments<T extends VracuChecklistData>(survey: T): T {
+  if (!survey.issuedRevisions?.length) return survey;
+  return { ...survey, issuedRevisions: survey.issuedRevisions.map(revision => ({ ...revision, wordBase64: '', pdfBase64: undefined })) };
+}
 
 @Injectable({
   providedIn: 'root'
@@ -144,13 +175,15 @@ export class VracuService {
   readonly archivedSurveys = signal<ArchivedSurveySummary[]>([]);
   readonly archiveRevision = signal<number>(0);
   readonly isPristineEmptyDraft = signal<boolean>(false);
-  private suppressNextAutoSaveEffect = false;
-  readonly isTableView81 = signal<'table' | 'cards'>('table');
+  readonly isTableView81 = signal<'table' | 'cards'>(
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches ? 'cards' : 'table'
+  );
   readonly isTableView86 = signal<'table' | 'cards'>('table');
   readonly isCloudSyncing = signal<boolean>(false);
-  readonly serverCloudAvailable = false;
-  private readonly cloudDisabledMessage = 'Sincronizzazione cloud disattivata: usa il salvataggio locale o il backup.';
+  /** Cloud needs the Node server; the HTML and Windows offline editions never reach it. */
+  get serverCloudAvailable(): boolean { return !this.localMode; }
   readonly cloudSurveys = signal<CloudSurveySummary[]>([]);
+  readonly cloudAccount = signal<string | null>(null);
   readonly cloudSyncError = signal<string>('');
   readonly saveMessage = signal<string>('');
   readonly toastType = signal<'success' | 'error' | 'warning'>('success');
@@ -161,6 +194,7 @@ export class VracuService {
     cancelLabel?: string;
     isDanger?: boolean;
     onConfirm: () => void | Promise<void>;
+    onCancel?: () => void;
   } | null>(null);
   readonly saveStatus = signal<'saved' | 'saving' | 'error' | 'idle'>('idle');
   readonly lastSavedTimestamp = signal<string>('');
@@ -174,6 +208,8 @@ export class VracuService {
   readonly generatingComponentId = signal<string | null>(null);
   readonly isGeneratingAllComponents = signal<boolean>(false);
   readonly isGeneratingCap5 = signal<boolean>(false);
+  /** Testo generato in attesa di conferma, quando il campo contiene già un testo diverso. */
+  readonly generatedProposal = signal<{ target: string; text: string } | null>(null);
 
   // IndexedDB Offline Persistence & Sync Queue State
   readonly offlineRepo: VracuOfflineRepository = createBrowserOfflineRepository();
@@ -202,7 +238,6 @@ export class VracuService {
   // In-memory hydrated mirror of IndexedDB surveys so synchronous computed signals stay instant
   private readonly hydratedSurveysMap = new Map<string, VracuChecklistData>();
   private idbWriteChain: Promise<void> = Promise.resolve();
-  private userEditedBeforeIdbHydration = false;
 
   // Persisted Custom Alert Threshold Preferences (Temperature & Legionella concentrations)
   readonly alertThresholds = signal<AlertThresholdsPreferences>(this.loadAlertThresholds());
@@ -210,10 +245,21 @@ export class VracuService {
 
   // Form State Signal initialized with local storage or initial defaults
   readonly data = signal<VracuChecklistData>(this.loadInitialData());
+  private readonly reportFindingsReader = signal<(data: VracuChecklistData) => readonly NonConformityRecord[]>(() => []);
+  readonly reportData = computed(() => {
+    const current = this.data();
+    return withConfirmedPrescriptions(current, this.reportFindingsReader()(current));
+  });
+
+  connectReportFindings(reader: (data: VracuChecklistData) => readonly NonConformityRecord[]): void {
+    this.reportFindingsReader.set(reader);
+  }
 
   private autoSaveTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastSavedJsonHash = '';
+  private lastLocalSaveRevision = 0;
+  private lastAutosavedData: VracuChecklistData | null = null;
+  private lastPeriodicSnapshotJson = '';
 
   toggleSection(sectionId: string): void {
     this.collapsedSections.update((prev) => ({
@@ -478,6 +524,9 @@ export class VracuService {
   constructor() {
     // 1. Synchronous client hydration fallback from localStorage (instant first paint)
     this.hydrateFromLocalStorage();
+    this.lastAutosavedData = this.data();
+    this.lastLocalSaveRevision = this.data().localSaveRevision ?? 0;
+    this.isPristineEmptyDraft.set(!this.lastSavedTimestamp());
 
     // 2. Load recovery snapshots and local archive synchronously
     this.loadSnapshots();
@@ -485,7 +534,7 @@ export class VracuService {
 
     // 3. Asynchronous primary hydration from IndexedDB (restores full assessments, photo Blobs, signature Blobs & sync queue)
     if (typeof window !== 'undefined') {
-      void this.hydrateFromIndexedDb();
+      this.idbWriteChain = this.hydrateFromIndexedDb(this.data());
     }
 
     // 4. Online/offline event handlers with automatic sync queue flush on reconnect
@@ -525,22 +574,7 @@ export class VracuService {
           }
         }
         if (event.key === LOCAL_STORAGE_KEY && event.newValue) {
-          try {
-            const remoteData = JSON.parse(event.newValue);
-            if (remoteData && typeof remoteData === 'object' && remoteData.general && remoteData.frAnswers) {
-              const remoteTs = remoteData.lastSavedTimestamp || '';
-              if (remoteTs && remoteTs !== this.lastSavedTimestamp()) {
-                this.sanitizeLoadedData(remoteData);
-                this.suppressNextAutoSaveEffect = true;
-                this.data.set(remoteData);
-                this.lastSavedTimestamp.set(remoteTs);
-                this.saveStatus.set('saved');
-                this.showSaveNotification('Dati sincronizzati da un\'altra finestra del browser.');
-              }
-            }
-          } catch (e) {
-            console.warn('Cross-tab sync error:', e);
-          }
+          void this.refreshFromOtherTab(event.newValue);
         }
       });
 
@@ -552,7 +586,7 @@ export class VracuService {
       window.addEventListener('appinstalled', () => {
         this.isPwaInstalled.set(true);
         this.deferredInstallPrompt.set(null);
-        this.showSaveNotification('VRACU installata con successo come applicazione su questo PC!');
+        this.showSaveNotification('VRACU installata su questo dispositivo.');
       });
       const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches ||
         (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -564,14 +598,12 @@ export class VracuService {
       const current = this.data();
       if (typeof window === 'undefined') return;
 
-      if (this.suppressNextAutoSaveEffect) {
-        this.suppressNextAutoSaveEffect = false;
-        return;
+      if (this.debounceTimer) {
+        clearTimeout(this.debounceTimer);
+        this.debounceTimer = null;
       }
 
-      if (!this.idbReady()) {
-        this.userEditedBeforeIdbHydration = true;
-      }
+      if (current === this.lastAutosavedData) return;
 
       if (this.isPristineEmptyDraft()) {
         this.isPristineEmptyDraft.set(false);
@@ -582,13 +614,13 @@ export class VracuService {
       }
 
       this.saveStatus.set('saving');
-      if (this.debounceTimer) {
-        clearTimeout(this.debounceTimer);
-      }
 
       // Fast responsive debounce (350ms) to persist keystrokes, photos & signatures promptly
       this.debounceTimer = setTimeout(() => {
-        this.executeSaveToLocalStorage(current);
+        this.debounceTimer = null;
+        if (this.data() === current) {
+          this.executeSaveToLocalStorage(current);
+        }
       }, 350);
     });
 
@@ -597,15 +629,44 @@ export class VracuService {
   }
 
   private queueIdbTask(task: () => Promise<void>): Promise<void> {
-    this.idbWriteChain = this.idbWriteChain
-      .then(task)
-      .catch((err) => {
-        console.warn('IndexedDB background persistence error:', err);
-      });
-    return this.idbWriteChain;
+    return this.enqueueIdbTask(task).catch(() => undefined);
   }
 
-  private async hydrateFromIndexedDb(): Promise<void> {
+  private enqueueIdbTask<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.idbWriteChain.then(task);
+    this.idbWriteChain = result.then(() => undefined, (err) => {
+      console.warn('IndexedDB operation failed:', err);
+    });
+    return result;
+  }
+
+  private async refreshFromOtherTab(value: string): Promise<void> {
+    const current = this.data();
+    if (current !== this.lastAutosavedData || this.saveStatus() === 'saving') return;
+    try {
+      const incoming = JSON.parse(value) as VracuChecklistData;
+      if (!incoming.general || !incoming.frAnswers || !incoming.surveyId ||
+          incoming.surveyId !== current.surveyId ||
+          (incoming.localSaveRevision ?? Date.parse(incoming.lastSavedTimestamp ?? '')) <=
+            (this.lastLocalSaveRevision || Date.parse(this.lastSavedTimestamp()))) return;
+
+      const containsReferences = incoming.photos?.some((photo) => isIdbAssetRef(photo.dataUrl)) ||
+        isIdbAssetRef(incoming.firme?.tecnicoFirmaDataUrl) || isIdbAssetRef(incoming.firme?.referenteFirmaDataUrl);
+      const saved = containsReferences ? await this.offlineRepo.loadAssessment(incoming.surveyId) : incoming;
+      if (!saved || saved.lastSavedTimestamp !== incoming.lastSavedTimestamp || this.data() !== current) return;
+
+      this.sanitizeLoadedData(saved);
+      this.lastAutosavedData = saved;
+      this.lastLocalSaveRevision = saved.localSaveRevision ?? this.lastLocalSaveRevision;
+      this.data.set(saved);
+      this.lastSavedTimestamp.set(saved.lastSavedTimestamp ?? '');
+      // The sending tab can still be writing to IndexedDB.
+    } catch (error) {
+      console.warn('Aggiornamento da un’altra scheda non riuscito:', error);
+    }
+  }
+
+  private async hydrateFromIndexedDb(initialData: VracuChecklistData): Promise<void> {
     if (typeof window === 'undefined' || !this.offlineRepo.isSupported) {
       this.idbReady.set(true);
       return;
@@ -619,14 +680,13 @@ export class VracuService {
       await this.offlineRepo.migrateFromLegacyLocalStorage(legacySeed);
 
       // Load preferences & sync metadata
-      const [storedThresholds, autoSyncPref, lastSyncAt, storedSnapshots, storedArchiveIndex, storedQueue, allAssessments, activeSurveyId] =
+      const [storedThresholds, autoSyncPref, lastSyncAt, storedSnapshots, storedArchiveIndex, allAssessments, activeSurveyId] =
         await Promise.all([
           this.offlineRepo.loadAlertThresholds(),
           this.offlineRepo.getAutoSyncOnReconnect(),
           this.offlineRepo.getLastCloudSyncTimestamp(),
           this.offlineRepo.loadSnapshots(),
           this.offlineRepo.loadArchiveIndex(),
-          this.offlineRepo.getSyncQueue(),
           this.offlineRepo.loadAllAssessments(),
           this.offlineRepo.getActiveSurveyId()
         ]);
@@ -636,7 +696,7 @@ export class VracuService {
       }
       this.autoSyncOnReconnect.set(autoSyncPref);
       this.lastCloudSyncTimestamp.set(lastSyncAt);
-      this.pendingSyncQueue.set(storedQueue);
+
 
       if (storedSnapshots.length > 0) {
         this.snapshots.set(storedSnapshots);
@@ -664,29 +724,44 @@ export class VracuService {
         this.rebuildArchiveIndexFromHydrated();
       }
 
-      // Hydrate active survey (including binary photo Blobs and signature canvas PNGs)
-      // unless user already started typing before hydration finished
-      if (!this.userEditedBeforeIdbHydration && allAssessments.length > 0) {
-        const target =
-          (activeSurveyId ? this.hydratedSurveysMap.get(activeSurveyId) : null) ||
-          allAssessments[0];
-        if (target) {
-          this.suppressNextAutoSaveEffect = true;
-          this.isPristineEmptyDraft.set(false);
-          this.data.set(target);
-          const ts = target.lastSavedTimestamp || new Date().toISOString();
-          this.lastSavedTimestamp.set(ts);
-          this.lastSavedJsonHash = JSON.stringify(target);
-          this.saveStatus.set('saved');
+      const active = (activeSurveyId ? this.hydratedSurveysMap.get(activeSurveyId) : null) || allAssessments[0];
+      const mirror = legacySeed.currentSurvey;
+      let target = active;
+      if (mirror?.surveyId && mirror.lastSavedTimestamp) {
+        const stored = this.hydratedSurveysMap.get(mirror.surveyId);
+        const isNewer = (left: VracuChecklistData, right?: VracuChecklistData) =>
+          left.localSaveRevision !== undefined && right?.localSaveRevision !== undefined
+            ? left.localSaveRevision > right.localSaveRevision
+            : Date.parse(left.lastSavedTimestamp ?? '') > (Date.parse(right?.lastSavedTimestamp ?? '') || 0);
+        if (isNewer(mirror, stored)) {
+          await this.offlineRepo.saveAssessment(mirror, { markActive: true, enqueueSync: true });
+          const restored = await this.offlineRepo.loadAssessment(mirror.surveyId);
+          if (restored) {
+            this.sanitizeLoadedData(restored);
+            this.syncToArchiveList({ ...restored, lastSavedTimestamp: mirror.lastSavedTimestamp }, true);
+            target = restored;
+          }
         }
       }
+
+      if (this.data() === initialData && target) {
+        this.lastAutosavedData = target;
+        this.lastLocalSaveRevision = Math.max(this.lastLocalSaveRevision, target.localSaveRevision ?? 0);
+        this.isPristineEmptyDraft.set(false);
+        this.data.set(target);
+        this.lastSavedTimestamp.set(target.lastSavedTimestamp || new Date().toISOString());
+        this.lastPeriodicSnapshotJson = JSON.stringify(target);
+        this.saveStatus.set('saved');
+      }
+      this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
 
       this.archiveRevision.update((v) => v + 1);
       this.idbReady.set(true);
       await this.refreshOfflineStorageStats(true);
 
       // If the app starts online after an offline session, automatically flush queued edits
-      if (this.serverCloudAvailable && this.isOnline() && this.autoSyncOnReconnect() && this.pendingSyncCount() > 0) {
+      if (this.isOnline() && this.autoSyncOnReconnect() && this.pendingSyncCount() > 0 &&
+          window.localStorage.getItem(CLOUD_ACCOUNT_KEY)) {
         void this.syncPendingQueueNow(true);
       }
     } catch (err) {
@@ -765,9 +840,11 @@ export class VracuService {
     return { currentSurvey, archivedSurveys, surveysById, snapshots, alertThresholds };
   }
 
-  private buildArchivedSummary(payload: VracuChecklistData & { lastSavedTimestamp: string }): ArchivedSurveySummary {
+  private buildArchivedSummary(
+    payload: VracuChecklistData & { lastSavedTimestamp: string },
+    thresholds = this.alertThresholds()
+  ): ArchivedSurveySummary {
     const surveyId = payload.surveyId || `survey-${Date.now()}`;
-    const thresholds = this.alertThresholds();
     const errors = validateSurveyState(payload, thresholds);
     const af = calculatePlantRisk('FR_AF', payload.frAnswers, true);
     const ac = calculatePlantRisk('FR_AC', payload.frAnswers, true);
@@ -835,10 +912,10 @@ export class VracuService {
   }
 
   private async handleBackOnline(): Promise<void> {
-    if (!this.serverCloudAvailable) {
-      this.showSaveNotification('Connessione ripristinata. I fascicoli restano salvati in locale.');
-      return;
-    }
+    this.flushAutoSave();
+    await this.idbWriteChain;
+    if (!this.isOnline()) return;
+
     const pending = this.pendingSyncCount();
     if (pending > 0 && this.autoSyncOnReconnect()) {
       this.showSaveNotification(
@@ -856,86 +933,69 @@ export class VracuService {
 
   flushAutoSave(): void {
     if (typeof window === 'undefined') return;
-    if (this.isPristineEmptyDraft()) return;
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
     const current = this.data();
-    this.executeSaveToLocalStorage(current);
+    if (current !== this.lastAutosavedData) {
+      this.executeSaveToLocalStorage(current);
+    }
   }
 
-  private executeSaveToLocalStorage(
-    currentData: VracuChecklistData,
-    options: { enqueueSync?: boolean } = { enqueueSync: true }
-  ): boolean {
-    if (typeof window === 'undefined') return false;
+  private executeSaveToLocalStorage(currentData: VracuChecklistData): Promise<boolean> {
+    if (typeof window === 'undefined') return Promise.resolve(false);
     const timestamp = new Date().toISOString();
     const surveyId = currentData.surveyId || `survey-${Date.now()}`;
-    const payload: VracuChecklistData & { lastSavedTimestamp: string } = {
-      ...currentData,
-      surveyId,
-      lastSavedTimestamp: timestamp
+    this.lastLocalSaveRevision = Math.max(Date.now(), this.lastLocalSaveRevision + 1, (currentData.localSaveRevision ?? 0) + 1);
+    const payload = {
+      ...currentData, surveyId, lastSavedTimestamp: timestamp, localSaveRevision: this.lastLocalSaveRevision
     };
 
-    // Keep in-memory hydrated survey mirror up-to-date immediately (with all photos & signatures intact)
-    this.hydratedSurveysMap.set(surveyId, payload);
-    this.lastSavedTimestamp.set(timestamp);
+    this.lastAutosavedData = currentData;
     this.isPristineEmptyDraft.set(false);
+    this.saveStatus.set('saving');
 
-    // 1. Primary durable persistence in IndexedDB (stores full state + binary photo Blobs + canvas signature Blobs + sync queue)
-    const shouldEnqueueSync = !this.localMode && options.enqueueSync !== false;
-    if (this.offlineRepo.isSupported) {
-      this.saveStatus.set('saving');
-      void this.queueIdbTask(async () => {
-        try {
-          await this.offlineRepo.saveAssessment(payload, {
-            markActive: true,
-            enqueueSync: shouldEnqueueSync,
-            syncStatus: this.localMode ? 'offline_only' : shouldEnqueueSync ? 'pending' : 'synced',
-            nowIso: timestamp
-          });
-          if (this.lastSavedTimestamp() === timestamp) this.saveStatus.set('saved');
-          const queue = await this.offlineRepo.getSyncQueue();
-          this.pendingSyncQueue.set(queue);
-          await this.refreshOfflineStorageStats(false);
-        } catch (idbErr) {
-          console.warn('IndexedDB save failed:', idbErr);
-          if (this.lastSavedTimestamp() === timestamp) this.saveStatus.set('error');
-        }
-      });
+    // Keep a synchronous recovery copy where space permits. References to new media
+    // are written only after IndexedDB has committed the actual media.
+    let recoverySaved = false;
+    try {
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(withoutIssuedDocuments(payload)));
+      recoverySaved = true;
+    } catch (error) {
+      if (this.isQuotaExceeded(error)) this.pruneOldSnapshots(5);
     }
+    this.syncToArchiveList(payload);
 
-    // 2. Secondary synchronous localStorage mirror (falls back to media-stripped mirror if 5MB quota is exceeded)
-    const jsonStr = JSON.stringify(payload);
-    this.lastSavedJsonHash = jsonStr;
-    let localStorageOk = false;
-    if (window.localStorage) {
-      try {
-        window.localStorage.setItem(LOCAL_STORAGE_KEY, jsonStr);
-        localStorageOk = true;
-      } catch (err: unknown) {
-        if (this.isQuotaExceeded(err)) {
-          this.pruneOldSnapshots(5);
+    return this.enqueueIdbTask(async () => {
+      if (typeof indexedDB === 'undefined' || !this.offlineRepo.isSupported) {
+        throw new Error('IndexedDB non disponibile');
+      }
+      await this.offlineRepo.saveAssessment(payload, { markActive: true, enqueueSync: !this.localMode });
+      if (this.lastAutosavedData === currentData && this.data() === currentData) {
+        this.lastSavedTimestamp.set(timestamp);
+        this.saveStatus.set('saved');
+        if (!recoverySaved) {
           try {
-            // IndexedDB already holds all full binary photos & signatures; write lightweight mirror to localStorage
-            const lightPayload = stripHeavyMediaForLocalStorageFallback(payload);
-            window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(lightPayload));
-            localStorageOk = true;
+            const previous = JSON.parse(window.localStorage.getItem(LOCAL_STORAGE_KEY) || 'null');
+            if (!(previous?.localSaveRevision > payload.localSaveRevision)) {
+              window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildLightLocalStorageMirror(payload)));
+            }
           } catch {
-            // IndexedDB remains the primary durable store
-            localStorageOk = this.offlineRepo.isSupported;
+            // The committed assessment is already complete in IndexedDB.
           }
-        } else {
-          console.warn('LocalStorage mirror save failed (IndexedDB active):', err);
-          localStorageOk = this.offlineRepo.isSupported;
         }
       }
-    }
-
-    this.syncToArchiveList(payload);
-    if (!this.offlineRepo.isSupported) this.saveStatus.set(localStorageOk ? 'saved' : 'error');
-    return localStorageOk || this.offlineRepo.isSupported;
+      this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
+      await this.refreshOfflineStorageStats(false);
+      return true;
+    }).catch(() => {
+      if (this.lastAutosavedData === currentData) {
+        this.lastAutosavedData = null;
+        this.saveStatus.set('error');
+      }
+      return false;
+    });
   }
 
   private isQuotaExceeded(err: unknown): boolean {
@@ -978,7 +1038,7 @@ export class VracuService {
           const ts = parsed.lastSavedTimestamp || new Date().toISOString();
           this.lastSavedTimestamp.set(ts);
           this.saveStatus.set('saved');
-          this.lastSavedJsonHash = JSON.stringify(parsed);
+          this.lastPeriodicSnapshotJson = JSON.stringify(parsed);
         }
       }
     } catch (e) {
@@ -1104,12 +1164,12 @@ export class VracuService {
       );
       if (!hasContent) return;
 
-      this.executeSaveToLocalStorage(current);
+      this.flushAutoSave();
 
       // Create snapshot if data changed since last snapshot
-      if (currentJson !== this.lastSavedJsonHash) {
+      if (currentJson !== this.lastPeriodicSnapshotJson) {
         this.createSnapshot('auto_periodico', current);
-        this.lastSavedJsonHash = currentJson;
+        this.lastPeriodicSnapshotJson = currentJson;
       }
     } catch (e) {
       console.warn('Periodic auto-save snapshot error:', e);
@@ -1120,13 +1180,14 @@ export class VracuService {
     if (typeof window === 'undefined' || !window.localStorage) return;
     this.saveStatus.set('saving');
     const current = this.data();
-    const success = this.executeSaveToLocalStorage(current);
-    if (success) {
-      this.createSnapshot(trigger, current);
-      this.showSaveNotification(`Check list salvata in locale (${new Date().toLocaleTimeString('it-IT')})`);
-    } else {
-      this.showSaveNotification('Errore nel salvataggio locale (memoria esaurita o restrizioni browser).');
-    }
+    void this.executeSaveToLocalStorage(current).then((success) => {
+      if (success) {
+        this.createSnapshot(trigger, current);
+        this.showSaveNotification(`Check list salvata in locale (${new Date().toLocaleTimeString('it-IT')})`);
+      } else {
+        this.showSaveNotification('Salvataggio in IndexedDB non completato. Verifica lo spazio o esporta un backup.', 'error');
+      }
+    });
   }
 
   createSnapshot(trigger: VracuSnapshot['trigger'], currentData?: VracuChecklistData): void {
@@ -1191,12 +1252,16 @@ export class VracuService {
     cancelLabel?: string;
     isDanger?: boolean;
     onConfirm: () => void | Promise<void>;
+    onCancel?: () => void;
   }): void {
+    this.pendingConfirm()?.onCancel?.();
     this.pendingConfirm.set(config);
   }
 
   cancelConfirmModal(): void {
+    const current = this.pendingConfirm();
     this.pendingConfirm.set(null);
+    current?.onCancel?.();
   }
 
   async confirmPendingAction(): Promise<void> {
@@ -1261,133 +1326,143 @@ export class VracuService {
   }
 
   // --- CLOUD SYNC & OFFLINE QUEUE SYNCHRONIZATION (Express /api/surveys) ---
-  async syncToCloud(): Promise<boolean> {
-    if (!this.serverCloudAvailable) { this.cloudSyncError.set(this.cloudDisabledMessage); return false; }
-    if (!this.isOnline()) {
-      this.cloudSyncError.set('Dispositivo offline: impossibile sincronizzare con il server cloud. I dati restano al sicuro in IndexedDB locale.');
-      this.flushAutoSave();
-      return false;
+  private async cloudRequest(path: string, method = 'GET', body?: unknown, account = this.cloudAccount()): Promise<Response> {
+    if (this.isStandaloneHtml) {
+      throw new Error('La versione HTML salva i sopralluoghi nel browser. La sincronizzazione cloud richiede la web app.');
     }
+    const headers: Record<string, string> = { 'X-VRACU-Request': '1' };
+    if (account) headers['X-VRACU-Account'] = account;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(`/api/${path}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000), cache: 'no-store'
+    });
+  }
 
-    this.isCloudSyncing.set(true);
-    this.cloudSyncError.set('');
-
+  private boundCloudAccount(): string | null {
+    if (typeof window === 'undefined') return null;
     try {
-      const current = this.data();
-      const surveyId = current.surveyId || `survey-${Date.now()}`;
-      const payloadToSync = { ...current, surveyId, issuedRevisions: undefined, reviewRequestedAt: undefined };
-      const res = await fetch('/api/surveys', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payloadToSync)
-      });
+      return window.localStorage.getItem(CLOUD_ACCOUNT_KEY);
+    } catch {
+      return null;
+    }
+  }
 
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || `Errore HTTP ${res.status}`);
-      }
+  private async verifyCloudSession(): Promise<string | null> {
+    const expected = this.boundCloudAccount();
+    if (!expected || !this.isOnline()) return null;
+    const response = await this.cloudRequest('session');
+    const result = response.ok ? await response.json() : null;
+    const account = result?.account === expected ? expected : null;
+    this.cloudAccount.set(account);
+    if (!account) this.cloudSurveys.set([]);
+    return account;
+  }
 
-      const result = await res.json();
-      const syncedAt = result.timestamp || new Date().toISOString();
-      await this.queueIdbTask(async () => {
-        await this.offlineRepo.markAssessmentSynced(surveyId, syncedAt);
-        this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
-        this.lastCloudSyncTimestamp.set(syncedAt);
-        await this.refreshOfflineStorageStats(false);
-      });
-
-      this.showSaveNotification(result.message || 'Sopralluogo sincronizzato con il cloud!');
+  async signInToCloud(account: string, password: string): Promise<void> {
+    this.cloudSyncError.set('');
+    const bound = this.boundCloudAccount();
+    if (bound && account !== bound) {
+      this.cloudSyncError.set('Questo archivio locale è associato a un altro account. Usa un profilo del browser separato.');
+      return;
+    }
+    this.isCloudSyncing.set(true);
+    try {
+      const response = await this.cloudRequest('session', 'POST', { account, password }, null);
+      const result = await response.json();
+      if (!response.ok || result.account !== account) throw new Error(result.error || 'Accesso cloud non riuscito');
+      const currentBinding = this.boundCloudAccount();
+      if (currentBinding && currentBinding !== account) throw new Error('L’archivio locale è già associato a un altro account.');
+      window.localStorage.setItem(CLOUD_ACCOUNT_KEY, account);
+      this.cloudAccount.set(account);
       await this.fetchCloudSurveys();
-      return true;
-    } catch (err: unknown) {
-      console.error('Cloud sync failed:', err);
-      const message = err instanceof Error ? err.message : String(err);
-      this.cloudSyncError.set(message || 'Errore di connessione al server cloud');
-      this.showSaveNotification(`Sincronizzazione cloud fallita: ${message}`, 'error');
-      return false;
+    } catch (error) {
+      this.cloudSyncError.set(error instanceof Error ? error.message : String(error));
     } finally {
       this.isCloudSyncing.set(false);
     }
   }
 
-  async syncPendingQueueNow(silentIfEmpty = false): Promise<SyncQueueRunResult> {
-    if (!this.serverCloudAvailable) {
-      if (!silentIfEmpty) this.showSaveNotification(this.cloudDisabledMessage, 'warning');
-      return { syncedIds: [], failedIds: [], remainingCount: this.pendingSyncCount(), lastSyncedAt: null };
+  async signOutOfCloud(): Promise<void> {
+    try {
+      const response = await this.cloudRequest('session', 'DELETE');
+      if (!response.ok) throw new Error('Impossibile terminare la sessione cloud');
+      this.cloudAccount.set(null);
+      this.cloudSurveys.set([]);
+      this.cloudSyncError.set('');
+    } catch (error) {
+      this.cloudSyncError.set(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  async syncToCloud(): Promise<boolean> {
+    const id = this.data().surveyId;
+    if (!id || this.isPristineEmptyDraft()) return false;
+    const result = await this.syncPendingQueueNow(false, id);
+    return result.syncedIds.includes(id);
+  }
+
+  async syncPendingQueueNow(silentIfEmpty = false, surveyId?: string): Promise<SyncQueueRunResult> {
+    const emptyResult = (): SyncQueueRunResult => ({
+      syncedIds: [], failedIds: [], remainingCount: this.pendingSyncCount(), lastSyncedAt: null
+    });
+    if (this.isCloudSyncing()) return emptyResult();
     if (!this.isOnline()) {
-      const remaining = this.pendingSyncQueue().length;
-      if (!silentIfEmpty) {
-        this.showSaveNotification(
-          'Dispositivo offline: la coda verrà sincronizzata automaticamente appena torna la connessione.',
-          'warning'
-        );
-      }
-      return { syncedIds: [], failedIds: [], remainingCount: remaining, lastSyncedAt: null };
-    }
-
-    this.flushAutoSave();
-    await this.idbWriteChain;
-
-    const currentQueue = await this.offlineRepo.getSyncQueue();
-    if (currentQueue.length === 0) {
-      if (!silentIfEmpty) {
-        this.showSaveNotification('Tutte le valutazioni locali sono già sincronizzate.');
-      }
-      return { syncedIds: [], failedIds: [], remainingCount: 0, lastSyncedAt: null };
+      if (!silentIfEmpty) this.showSaveNotification('Dispositivo offline. Le modifiche restano in attesa di sincronizzazione.', 'warning');
+      return emptyResult();
     }
 
     this.isCloudSyncing.set(true);
     this.cloudSyncError.set('');
-
     try {
-      const result = await this.offlineRepo.processSyncQueue({
-        upsertSurvey: async (survey) => {
-          const res = await fetch('/api/surveys', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...survey, issuedRevisions: undefined, reviewRequestedAt: undefined })
-          });
-          if (!res.ok) {
-            const errJson = await res.json().catch(() => ({}));
-            return { ok: false, error: errJson.error || `Errore HTTP ${res.status}` };
+      this.flushAutoSave();
+      const account = await this.verifyCloudSession();
+      if (!account) {
+        if (!silentIfEmpty) this.cloudSyncError.set('Accedi nella scheda Cloud Server VRACU per sincronizzare.');
+        return emptyResult();
+      }
+      await this.enqueueIdbTask(async () => {
+        if (surveyId && !(await this.offlineRepo.getSyncQueue()).some((item) => item.surveyId === surveyId)) {
+          const saved = await this.offlineRepo.loadAssessment(surveyId);
+          if (saved) {
+            await this.offlineRepo.saveAssessment(saved, { enqueueSync: true, expectedEntry: null });
           }
-          return { ok: true };
-        },
-        deleteSurvey: async (surveyId) => {
-          const res = await fetch(`/api/surveys/${encodeURIComponent(surveyId)}`, {
-            method: 'DELETE'
-          });
-          if (!res.ok && res.status !== 404) {
-            return { ok: false, error: `Errore HTTP ${res.status}` };
-          }
-          return { ok: true };
         }
       });
-
-      this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
-      if (result.lastSyncedAt) {
-        this.lastCloudSyncTimestamp.set(result.lastSyncedAt);
-      }
+      const send = async (id: string, method: 'PUT' | 'DELETE', body: unknown) => {
+        const response = await this.cloudRequest(`surveys/${encodeURIComponent(id)}`, method, body, account);
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 401) this.cloudAccount.set(null);
+        return {
+          ok: response.ok && data.success === true && Number.isSafeInteger(data.revision),
+          error: data.error || `Errore HTTP ${response.status}`,
+          conflict: response.status === 409,
+          revision: data.revision,
+          timestamp: data.timestamp
+        };
+      };
+      const result = await this.offlineRepo.processSyncQueue({
+        upsertSurvey: (survey, request) => send(survey.surveyId!, 'PUT', { ...request, survey }),
+        deleteSurvey: (id, request) => send(id, 'DELETE', request)
+      }, surveyId);
+      const remaining = await this.offlineRepo.getSyncQueue();
+      this.pendingSyncQueue.set(remaining);
+      if (result.lastSyncedAt) this.lastCloudSyncTimestamp.set(result.lastSyncedAt);
       await this.refreshOfflineStorageStats(false);
-      await this.fetchCloudSurveys();
-
-      if (result.syncedIds.length > 0 && result.failedIds.length === 0) {
-        this.showSaveNotification(
-          `Sincronizzazione completata: ${result.syncedIds.length} ${result.syncedIds.length === 1 ? 'valutazione caricata' : 'valutazioni caricate'} (inclusi allegati e firme).`
-        );
-      } else if (result.failedIds.length > 0) {
-        this.cloudSyncError.set(
-          `${result.failedIds.length} elementi non sincronizzati: verranno ritentati al prossimo avvio o click manuale.`
-        );
-        this.showSaveNotification(
-          `Sincronizzazione parziale: ${result.syncedIds.length} riuscite, ${result.failedIds.length} in errore.`,
-          'warning'
-        );
+      if (result.syncedIds.length || result.failedIds.length) await this.fetchCloudSurveys();
+      if (remaining.some((item) => item.status === 'conflict' && result.failedIds.includes(item.surveyId))) {
+        this.cloudSyncError.set('Conflitto di revisione. Entrambe le versioni sono conservate. Usa «Conserva entrambe le versioni» nella coda.');
+      } else if (result.failedIds.length) {
+        this.cloudSyncError.set(`Sincronizzazione incompleta. ${result.failedIds.length} elementi restano in coda.`);
+      } else if (result.syncedIds.length) {
+        this.showSaveNotification(`Sincronizzazione completata. Elementi inviati: ${result.syncedIds.length}.`);
+      } else if (!silentIfEmpty) {
+        this.showSaveNotification('Nessuna modifica in attesa di sincronizzazione.');
       }
       return result;
+    } catch (error) {
+      this.cloudSyncError.set(error instanceof Error ? error.message : String(error));
+      return emptyResult();
     } finally {
       this.isCloudSyncing.set(false);
     }
@@ -1398,122 +1473,128 @@ export class VracuService {
    * le immagini fotografiche e le firme canvas reidratate, utilizzabile anche offline.
    */
   async exportOfflinePackage(): Promise<string | null> {
-    if (typeof window === 'undefined') return null;
-    try {
-      this.flushAutoSave();
-      await this.idbWriteChain;
-
-      const surveys = this.offlineRepo.isSupported
-        ? await this.offlineRepo.loadAllAssessments()
-        : this.getAllStoredSurveys();
-      const surveysToExport = surveys.length > 0 ? surveys : [this.data()];
-      const managementStore = this.offlineRepo.isSupported
-        ? (await this.offlineRepo.loadManagementStore()) ?? undefined
-        : undefined;
-
-      const bundle = buildOfflineExportBundle({
-        activeSurveyId: this.data().surveyId || null,
-        archiveIndex: this.archivedSurveys(),
-        surveys: surveysToExport,
-        alertThresholds: this.alertThresholds(),
-        managementStore,
-        pendingSyncQueue: this.pendingSyncQueue(),
-        originOnline: this.isOnline()
-      });
-
-      const jsonStr = JSON.stringify(bundle, null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const safeName = (this.data().general.denominazione || 'Archivio').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `VRACU_PACCHETTO_OFFLINE_${safeName}_${new Date().toISOString().slice(0, 10)}.json`;
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      this.showSaveNotification(
-        `Pacchetto offline esportato (${bundle.stats.surveysCount} fascicoli, ${bundle.stats.photosCount} foto, ${bundle.stats.signaturesCount} firme): ${filename}`
-      );
-      return filename;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.showSaveNotification(`Errore esportazione pacchetto offline: ${msg}`, 'error');
-      return null;
-    }
+    const name = (this.data().general.denominazione || 'Archivio').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return this.downloadArchive(`VRACU_PACCHETTO_OFFLINE_${name}`);
   }
 
   async fetchCloudSurveys(): Promise<void> {
     if (!this.serverCloudAvailable || !this.isOnline()) return;
     try {
-      const res = await fetch('/api/surveys');
-      if (res.ok) {
-        const result = await res.json();
-        if (result && Array.isArray(result.surveys)) {
-          this.cloudSurveys.set(result.surveys);
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to load surveys list from cloud:', err);
+      const account = await this.verifyCloudSession();
+      if (!account) return;
+      const response = await this.cloudRequest('surveys', 'GET', undefined, account);
+      if (!response.ok) throw new Error(`Errore HTTP ${response.status}`);
+      const result = await response.json();
+      if (this.cloudAccount() === account && Array.isArray(result.surveys)) this.cloudSurveys.set(result.surveys);
+    } catch (error) {
+      console.warn('Caricamento archivio cloud non riuscito:', error);
     }
   }
 
   loadFromCloud(id: string): void {
     this.openConfirmModal({
-      title: 'Carica Sopralluogo dal Cloud',
-      message: 'Vuoi caricare questo sopralluogo dal Cloud? I dati attuali non salvati verranno sovrascritti (verrà comunque creato uno snapshot di sicurezza).',
+      title: 'Carica sopralluogo dal cloud',
+      message: 'Apri la versione cloud. Se sono presenti modifiche locali in attesa, verranno conservate in un fascicolo separato.',
       confirmLabel: 'Carica dal Cloud',
-      onConfirm: async () => {
-        this.isCloudSyncing.set(true);
-        try {
-          this.createSnapshot('manuale', this.data());
-          const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`);
-          if (!res.ok) throw new Error(`Errore HTTP ${res.status}`);
-          const result = await res.json();
-          if (result.success && result.survey) {
-            this.sanitizeLoadedData(result.survey);
-            const local = this.getSurveyById(id);
-            this.data.set({
-              ...result.survey,
-              issuedRevisions: local?.issuedRevisions,
-              reviewRequestedAt: local?.reviewRequestedAt
-            });
-            this.showSaveNotification(`Sopralluogo "${result.survey.general?.denominazione || id}" caricato dal cloud!`);
-            this.isCloudModalOpen.set(false);
-            return;
-          }
-          throw new Error(result.error || 'Dati non validi ricevuti dal cloud');
-        } catch (err: unknown) {
-          console.error('Load from cloud failed:', err);
-          const msg = err instanceof Error ? err.message : String(err);
-          this.showSaveNotification(`Errore nel caricamento dal cloud: ${msg}`, 'error');
-        } finally {
-          this.isCloudSyncing.set(false);
-        }
-      }
+      onConfirm: () => this.openCloudSurvey(id)
     });
   }
 
+  async resolveCloudConflict(id: string): Promise<void> {
+    await this.openCloudSurvey(id, true);
+  }
+
+  private async openCloudSurvey(id: string, resolveConflict = false): Promise<void> {
+    if (this.isCloudSyncing()) return;
+    this.isCloudSyncing.set(true);
+    try {
+      this.flushAutoSave();
+      const account = await this.verifyCloudSession();
+      if (!account) throw new Error('Accedi all’archivio cloud');
+      const response = await this.cloudRequest(`surveys/${encodeURIComponent(id)}`, 'GET', undefined, account);
+      const result = await response.json();
+      const deleted = response.status === 404 && result.deleted === true && resolveConflict;
+      if (!deleted && (!response.ok || !result?.survey || !Number.isSafeInteger(result.revision))) {
+        throw new Error(result?.error || 'Fascicolo cloud non disponibile');
+      }
+      await this.enqueueIdbTask(async () => {
+        const pending = (await this.offlineRepo.getSyncQueue()).find((item) => item.surveyId === id) ?? null;
+        if (pending) {
+          const local = await this.offlineRepo.loadAssessment(id);
+          if (local) {
+            const copy = { ...local, surveyId: `survey-${crypto.randomUUID()}`,
+              general: { ...local.general, denominazione: `${local.general.denominazione || 'Sopralluogo'} (copia locale)` },
+              lastSavedTimestamp: new Date().toISOString() };
+            // Keep the conflict backup local until the user explicitly sends it.
+            await this.offlineRepo.saveAssessment(copy, { markActive: deleted });
+            this.syncToArchiveList(copy, true);
+            if (deleted) {
+              await this.offlineRepo.discardSyncEntry(pending);
+              // Leave the original in the archive and open its independent copy.
+              this.setCommittedCloudSurvey(copy);
+              return;
+            }
+          } else if (deleted) {
+            throw new Error('Il fascicolo cloud è stato eliminato e non esiste una copia locale.');
+          }
+        }
+        const remote = result.survey as VracuChecklistData;
+        this.sanitizeLoadedData(remote);
+        const payload = { ...remote, surveyId: id, lastSavedTimestamp: new Date().toISOString(),
+          localSaveRevision: this.lastLocalSaveRevision = Math.max(Date.now(), this.lastLocalSaveRevision + 1) };
+        await this.offlineRepo.saveAssessment(payload, {
+          markActive: true, syncStatus: 'synced', cloudRevision: result.revision, expectedEntry: pending
+        });
+        this.syncToArchiveList(payload, true);
+        this.setCommittedCloudSurvey(payload);
+      });
+      this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
+      this.isCloudModalOpen.set(false);
+      this.cloudSyncError.set('');
+      this.showSaveNotification(deleted ? 'Il cloud non contiene più il fascicolo. Ho aperto una copia locale.' : 'Versione cloud aperta. Le eventuali modifiche locali sono conservate nell’archivio.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.cloudSyncError.set(message);
+      this.showSaveNotification(message, 'error');
+    } finally {
+      this.isCloudSyncing.set(false);
+    }
+  }
+
+  private setCommittedCloudSurvey(payload: VracuChecklistData & { lastSavedTimestamp: string }): void {
+    this.lastAutosavedData = payload;
+    this.data.set(payload);
+    this.isPristineEmptyDraft.set(false);
+    this.lastSavedTimestamp.set(payload.lastSavedTimestamp);
+    this.saveStatus.set('saved');
+    try {
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildLightLocalStorageMirror(payload)));
+    } catch {
+      // The active fascicle and its media are already committed.
+    }
+  }
+
   deleteFromCloud(id: string): void {
+    const listed = this.cloudSurveys().find((item) => item.id === id);
+    if (!listed) return;
     this.openConfirmModal({
       title: 'Elimina dal Server Cloud',
-      message: 'Sei sicuro di voler eliminare definitivamente questo sopralluogo dal server cloud?',
+      message: 'Vuoi eliminare questo sopralluogo dal server cloud?',
       confirmLabel: 'Elimina dal Cloud',
       isDanger: true,
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/surveys/${encodeURIComponent(id)}`, {
-            method: 'DELETE'
-          });
-          if (res.ok) {
-            this.showSaveNotification('Sopralluogo rimosso dal cloud.', 'warning');
-            await this.fetchCloudSurveys();
-          } else {
-            this.showSaveNotification(`Errore eliminazione dal cloud (HTTP ${res.status}).`, 'error');
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          this.showSaveNotification(`Errore eliminazione: ${msg}`, 'error');
+          const account = await this.verifyCloudSession();
+          if (!account) throw new Error('Accedi all’archivio cloud');
+          const response = await this.cloudRequest(`surveys/${encodeURIComponent(id)}`, 'DELETE', {
+            baseRevision: listed.revision, operationId: crypto.randomUUID()
+          }, account);
+          if (!response.ok) throw new Error((await response.json()).error || `Errore HTTP ${response.status}`);
+          this.showSaveNotification('Sopralluogo rimosso dal cloud.', 'warning');
+          await this.fetchCloudSurveys();
+        } catch (error) {
+          this.showSaveNotification(error instanceof Error ? error.message : String(error), 'error');
+          await this.fetchCloudSurveys();
         }
       }
     });
@@ -1703,6 +1784,7 @@ export class VracuService {
         ? { ...data.samplingCalculator.overridePuntiTecnico }
         : {}
     };
+    data.rilievoImpianto = normalizePlantSurvey(data.rilievoImpianto);
     const defaultTmv = createDefaultTmvAuditData();
     const rawTmv = data.tmvAudit;
     if (!rawTmv) {
@@ -2001,6 +2083,28 @@ export class VracuService {
     }
   }
 
+  readonly isReportSectionsOpen = signal(false);
+
+  setReportSectionIncluded(id: ReportSectionId, included: boolean): void {
+    this.setData(data => {
+      const excluded = new Set(Array.isArray(data.excludedReportSections) ? data.excludedReportSections : []);
+      if (included) excluded.delete(id);
+      else excluded.add(id);
+      const next = { ...data };
+      if (excluded.size) next.excludedReportSections = [...excluded].sort();
+      else delete next.excludedReportSections;
+      return next;
+    });
+  }
+
+  restoreDefaultReportSections(): void {
+    this.setData(data => {
+      const next = { ...data };
+      delete next.excludedReportSections;
+      return next;
+    });
+  }
+
   setData(updater: (prev: VracuChecklistData) => VracuChecklistData): void {
     this.data.update((prev) => updater(prev));
   }
@@ -2288,6 +2392,59 @@ export class VracuService {
     this.showSaveNotification('Nuovo evento pericoloso vuoto aggiunto alla valutazione ISTISAN 22/32.');
   }
 
+  /** Propone eventi pericolosi e punteggi P e G dai dati raccolti; il tecnico conferma ogni evento. */
+  proposeIstisanFromData(): void {
+    let created = 0;
+    let updated = 0;
+    this.data.update((d) => {
+      const r = applyIstisanAutoProposals(d);
+      created = r.created;
+      updated = r.updated;
+      const examples = (d.threeStageRiskNodes || []).filter((n) => n.isExample);
+      return { ...d, threeStageRiskNodes: [...examples, ...r.nodes] };
+    });
+    this.showSaveNotification(
+      `Proposta ISTISAN dai dati raccolti: ${created} eventi nuovi, ${updated} aggiornati. Verifica e conferma i punteggi di ciascun evento.`
+    );
+  }
+
+  confirmThreeStageNode(nodoId: string, motivazioneScostamento?: string): void {
+    this.data.update((d) => {
+      const tecnico = d.general?.tecnico || d.firme?.tecnicoNome || 'Tecnico';
+      const nodes = (d.threeStageRiskNodes || []).map((n) =>
+        n.nodoId === nodoId ? confirmIstisanNode(n, tecnico, motivazioneScostamento) : n
+      );
+      return { ...d, threeStageRiskNodes: nodes };
+    });
+  }
+
+  setThreeStageDeviationReason(nodoId: string, motivazione: string): void {
+    this.data.update((d) => {
+      const nodes = (d.threeStageRiskNodes || []).map((n) =>
+        n.nodoId === nodoId
+          ? recalculateThreeStageNode({
+              ...n,
+              // Senza conferma precedente la motivazione viene solo memorizzata: i valori nulli
+              // non coincidono con quelli dell'evento, quindi la conferma resta da dare.
+              confermaTecnico: {
+                ...(n.confermaTecnico || {
+                  p0: null,
+                  g0: null,
+                  giudizioEfficaciaMisura: 'NON_VERIFICATA',
+                  pRiv: null,
+                  gRiv: null,
+                  confermataIl: '',
+                  confermataDa: ''
+                }),
+                motivazioneScostamento: motivazione
+              }
+            })
+          : n
+      );
+      return { ...d, threeStageRiskNodes: nodes };
+    });
+  }
+
   removeThreeStageRiskNode(nodoId: string): void {
     this.data.update((d) => ({
       ...d,
@@ -2338,6 +2495,22 @@ export class VracuService {
   }
 
   updateSelectedCorrectiveAction(id: string, patch: Partial<SelectedCorrectiveAction>): void {
+    const selected = this.data().selectedCorrectiveActions || [];
+    if (!selected.some((item) => item.id === id)) {
+      // A prescription confirmed only in the non-conformity register lives in reportData():
+      // save it as a selected action with the same text, so the register keeps merging into it.
+      const fromRegister = this.reportData().reportCorrectiveActions?.find((item) => item.id === id);
+      if (!fromRegister) return;
+      const action = { ...fromRegister };
+      delete action.findingRefs;
+      // The description keeps the register text, the key the register merges on, even if the title changes.
+      const description = action.description || action.title;
+      this.data.update((d) => ({
+        ...d,
+        selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, description, ...patch }]
+      }));
+      return;
+    }
     this.data.update((d) => ({
       ...d,
       selectedCorrectiveActions: (d.selectedCorrectiveActions || []).map((item) =>
@@ -2440,7 +2613,7 @@ export class VracuService {
     }
     try {
       const htmlContent = generateStandaloneHtml(
-        this.data(),
+        this.reportData(),
         this.riskAf(),
         this.riskAc(),
         this.riskTc(),
@@ -2470,13 +2643,10 @@ export class VracuService {
     const promptEvent = this.deferredInstallPrompt();
     if (promptEvent) {
       try {
-        promptEvent.prompt();
+        await promptEvent.prompt();
+        this.deferredInstallPrompt.set(null);
         const { outcome } = await promptEvent.userChoice;
-        if (outcome === 'accepted') {
-          this.isPwaInstalled.set(true);
-          this.deferredInstallPrompt.set(null);
-          this.showSaveNotification('VRACU installata con successo sul tuo PC!');
-        }
+        if (outcome === 'accepted') this.isPwaInstalled.set(true);
       } catch (err) {
         console.warn('PWA prompt error:', err);
         this.isUniversalPcModalOpen.set(true);
@@ -2486,28 +2656,11 @@ export class VracuService {
     }
   }
 
-  async exportPdf(): Promise<void> {
-    if (!this.guardDeliveryExport('PDF')) {
-      return;
-    }
-    try {
-      const data = this.data();
-      const doc = await generateVracuPdf(data, this.alertThresholds());
-      const filename = `VRACU_Bozza_${data.general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${data.general.dataSopralluogo || 'senza_data'}.pdf`;
-      doc.save(filename);
-      this.showSaveNotification(`Bozza PDF dei dati correnti generata: ${filename}`);
-    } catch (e: unknown) {
-      console.error('Error generating PDF:', e);
-      const msg = e instanceof Error ? e.message : String(e);
-      this.showSaveNotification(`Errore durante la generazione del PDF: ${msg}`, 'error');
-    }
-  }
-
   readonly issuingRevision = signal(false);
   readonly lastIssuedRevision = computed(() => this.data().issuedRevisions?.at(-1));
   readonly surveyWorkflowState = computed(() => {
     const latest = this.lastIssuedRevision();
-    if (latest && sameSurveyRevision(latest, this.data(), this.alertThresholds())) return 'Emesso';
+    if (latest && sameSurveyRevision(latest, this.reportData(), this.alertThresholds())) return 'Emesso';
     return this.data().reviewRequestedAt ? 'In revisione' : 'Bozza';
   });
 
@@ -2523,10 +2676,17 @@ export class VracuService {
     if (this.issuingRevision() || this.surveyWorkflowState() !== 'In revisione' ||
         !this.guardDeliveryExport('Word (.docx)')) return;
     const current = this.data();
-    const snapshot = surveyRevisionSnapshot(current);
+    const reportData = this.reportData();
+    const snapshot = surveyRevisionSnapshot(reportData);
     const technician = (current.firme.tecnicoNome || current.general.tecnico || '').trim();
     if (!technician || !current.general.denominazione.trim() || !current.general.dataSopralluogo) {
       this.showSaveNotification('Per emettere la revisione compila struttura, data del sopralluogo e tecnico.', 'error');
+      return;
+    }
+    if (this.finalReview().draft) {
+      // An issued revision is final: it must not carry the draft marking.
+      this.showSaveNotification('La relazione è ancora in bozza: completa i punti della verifica finale prima di emettere la revisione.', 'error');
+      this.reviewRequest.set('review');
       return;
     }
     const thresholds = { ...this.alertThresholds() };
@@ -2535,11 +2695,15 @@ export class VracuService {
     try {
       const revisions = current.issuedRevisions ?? [];
       const metadata = { number: (revisions.at(-1)?.number ?? 0) + 1, technician, issuedAt: new Date().toISOString() };
+      const [{ generateVracuWordDoc }, { generateVracuPdf }] = await Promise.all([import('./vracu.docx'), import('./vracu.pdf')]);
       const word = await generateVracuWordDoc(snapshot, thresholds, checks, metadata);
       const pdf = await generateVracuPdf(snapshot, thresholds, metadata);
-      const wordBase64 = this.revisionDocumentBase64(await word.arrayBuffer());
-      const pdfBase64 = this.revisionDocumentBase64(pdf.output('arraybuffer'));
-      if (this.data() !== current || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
+      const wordBuffer = await word.arrayBuffer();
+      const pdfBuffer = pdf.output('arraybuffer');
+      const wordBase64 = this.revisionDocumentBase64(wordBuffer);
+      const pdfBase64 = this.revisionDocumentBase64(pdfBuffer);
+      const [wordSha256, pdfSha256] = await Promise.all([sha256Hex(wordBuffer), sha256Hex(pdfBuffer)]);
+      if (this.data() !== current || this.reportData() !== reportData || JSON.stringify(this.alertThresholds()) !== JSON.stringify(thresholds)) {
         throw new Error('Dati modificati durante la generazione. Ripeti l’emissione sulla versione aggiornata.');
       }
       const revision: IssuedSurveyRevision = {
@@ -2550,25 +2714,22 @@ export class VracuService {
         checks,
         snapshot,
         wordBase64,
-        pdfBase64
+        pdfBase64,
+        wordSha256,
+        pdfSha256
       };
       if (!this.offlineRepo.isSupported) throw new Error('IndexedDB non è disponibile per conservare la revisione.');
       await this.idbWriteChain;
-      if (this.data() !== current) throw new Error('Il fascicolo è cambiato durante il salvataggio.');
+      if (this.data() !== current || this.reportData() !== reportData) throw new Error('Il fascicolo è cambiato durante il salvataggio.');
       const next = { ...current, issuedRevisions: [...revisions, revision], reviewRequestedAt: undefined };
       if (this.debounceTimer) {
         clearTimeout(this.debounceTimer);
         this.debounceTimer = null;
       }
-      this.suppressNextAutoSaveEffect = true;
+      // Mark the new state as handled so the autosave effect does not write it twice.
+      this.lastAutosavedData = next;
       this.data.set(next);
-      const persist = this.idbWriteChain.then(async () => {
-        await this.offlineRepo.saveAssessment(next, { markActive: true, enqueueSync: !this.localMode });
-      });
-      this.idbWriteChain = persist.catch(() => undefined);
-      try {
-        await persist;
-      } catch (error) {
+      if (!(await this.executeSaveToLocalStorage(next))) {
         if (this.data().surveyId === next.surveyId) {
           this.data.update(active => ({
             ...active,
@@ -2576,9 +2737,8 @@ export class VracuService {
             reviewRequestedAt: current.reviewRequestedAt
           }));
         }
-        throw error;
+        throw new Error('Salvataggio della revisione non riuscito: la revisione non è stata emessa.');
       }
-      if (this.data() === next) this.syncToArchiveList({ ...next, lastSavedTimestamp: revision.issuedAt });
       this.downloadIssuedWord(revision);
       this.showSaveNotification(`Revisione ${revision.number} emessa e archiviata.`);
     } catch (error) {
@@ -2600,12 +2760,34 @@ export class VracuService {
         this.downloadArchivedDocument(revision.pdfBase64, filename + '.pdf', 'application/pdf');
       } else {
         // Old revisions have an archived snapshot but no original PDF.
+        const { generateVracuPdf } = await import('./vracu.pdf');
         const pdf = await generateVracuPdf(revision.snapshot, revision.thresholds, revision, true);
         pdf.save(filename + '_rigenerato.pdf');
       }
     } catch (error) {
       this.showSaveNotification(error instanceof Error ? error.message : 'PDF della revisione non disponibile.', 'error');
     }
+  }
+
+  /**
+   * Verifica se un file ricevuto (Word o PDF) è identico a una revisione emessa di questo fascicolo,
+   * confrontando l'impronta SHA-256. Restituisce un messaggio per l'utente.
+   */
+  async verifyIssuedFile(file: File): Promise<{ ok: boolean; message: string; hash: string }> {
+    const hash = await sha256Hex(await file.arrayBuffer());
+    const match = await findRevisionByFileHash(this.data().issuedRevisions ?? [], hash);
+    if (match) {
+      return {
+        ok: true,
+        hash,
+        message: `«${file.name}» è identico al ${match.kind} della revisione ${match.revision.number} emessa il ${match.revision.issuedAt.slice(0, 10)}.`
+      };
+    }
+    return {
+      ok: false,
+      hash,
+      message: `«${file.name}» non corrisponde a nessuna revisione emessa di questo fascicolo: è stato modificato o appartiene a un altro fascicolo.`
+    };
   }
 
   private revisionFilename(revision: IssuedSurveyRevision): string {
@@ -2663,32 +2845,196 @@ export class VracuService {
     this.showSaveNotification('Nuovo sopralluogo creato con l’anagrafica e i punti precedenti da verificare.');
   }
 
-  async exportWordDocx(): Promise<void> {
-    if (!this.guardDeliveryExport('Word (.docx)')) {
-      return;
-    }
+  printReport(): void {
+    if (typeof window !== 'undefined' && this.guardDeliveryExport('PDF')) window.print();
+  }
+
+  readonly sectionItems = computed(() => reportOutline(this.data(), this.alertThresholds()));
+  readonly sectionExcluded = computed(() => effectiveExclusions(this.sectionItems(), this.data().pdfExcluded));
+  readonly isReportExtract = computed(() => isExtract(this.sectionItems(), this.sectionExcluded()));
+  readonly reviewRequest = signal<'PDF' | 'Word' | 'review' | null>(null);
+  // Same data as the exported report: it includes the prescriptions confirmed in the non-conformity register.
+  readonly finalReview = computed(() => reviewFinalReport(this.reportData(), this.alertThresholds()));
+
+  setFinalReason(id: string, reason: string): void {
+    this.data.update(data => updateNaReason(data, id, reason));
+  }
+  readonly chapterIds = Object.keys(PDF_TITLES).filter(id => !id.includes('.'));
+  readonly sectionCount = computed(() => this.chapterIds.filter(id => this.sectionChecked(id)).length);
+
+  sectionChecked(id: string): boolean {
+    return included(this.sectionExcluded(), id);
+  }
+
+  sectionPartial(id: string): boolean {
+    return this.sectionChecked(id) && this.sectionItems().some(item =>
+      item.id.startsWith(id + '.') && !this.sectionChecked(item.id));
+  }
+
+  setSections(excluded: string[]): void {
+    this.data.update(data => ({ ...data, pdfExcluded: excluded }));
+    this.flushAutoSave();
+  }
+
+  clearSections(): void { this.setSections(this.chapterIds); }
+
+  toggleReportSection(id: string): void {
+    this.setSections(toggleReportItem(this.sectionItems(), this.sectionExcluded(), id));
+  }
+
+  // ── Stile, ordine e profili della relazione finale (anteprima, Word e PDF) ──
+  readonly reportStyle = computed(() => normalizeReportStyle(this.data().reportStyle));
+  readonly hasCustomReportStyle = computed(() => !isDefaultReportStyle(this.data().reportStyle));
+  readonly hasCustomReportOrder = computed(() => !isDefaultReportOrder(this.sectionItems(), this.data().reportOrder));
+  /** Sections in printed order with printed numbers. */
+  readonly orderedSectionItems = computed(() => orderedOutline(this.sectionItems(), this.data().reportOrder));
+
+  setReportStyle(patch: Partial<ReportStyle>): void {
+    this.data.update(data => {
+      const next = normalizeReportStyle({ ...normalizeReportStyle(data.reportStyle), ...patch });
+      if ('logo' in patch && !patch.logo) delete next.logo;
+      return { ...data, reportStyle: next };
+    });
+    this.flushAutoSave();
+  }
+
+  moveReportItem(parent: string, id: string, delta: number): void {
+    this.data.update(data => ({ ...data, reportOrder: moveInOrder(this.sectionItems(), data.reportOrder, parent, id, delta) }));
+    this.flushAutoSave();
+  }
+
+  resetReportOrder(): void {
+    this.data.update(data => {
+      const next = { ...data };
+      delete next.reportOrder;
+      return next;
+    });
+    this.flushAutoSave();
+  }
+
+  readonly userReportProfiles = signal<ReportProfile[]>(
+    typeof window !== 'undefined' && window.localStorage
+      ? parseReportProfiles(window.localStorage.getItem(REPORT_PROFILES_STORAGE_KEY)) : []);
+  readonly reportProfiles = computed(() => [...BUILT_IN_REPORT_PROFILES, ...this.userReportProfiles()]);
+
+  applyReportProfile(id: string): void {
+    const profile = this.reportProfiles().find(p => p.id === id);
+    if (!profile) return;
+    this.data.update(data => {
+      const logo = normalizeReportStyle(data.reportStyle).logo;
+      const next: VracuChecklistData = {
+        ...data, reportStyle: normalizeReportStyle({ ...profile.style, ...(logo ? { logo } : {}) }),
+        pdfExcluded: [...profile.excluded]
+      };
+      if (profile.order) next.reportOrder = profile.order;
+      else delete next.reportOrder;
+      return next;
+    });
+    this.flushAutoSave();
+    this.showSaveNotification('Profilo applicato: ' + profile.name + '. Stile, capitoli e ordine aggiornati.');
+  }
+
+  saveReportProfile(name: string): void {
+    const data = this.data();
+    const profile = profileFromSurvey(name, this.reportStyle(), this.sectionExcluded(),
+      this.hasCustomReportOrder() ? data.reportOrder : undefined);
+    this.persistReportProfiles([...this.userReportProfiles(), profile]);
+    this.showSaveNotification('Profilo salvato: ' + profile.name + '.');
+  }
+
+  deleteReportProfile(id: string): void {
+    this.persistReportProfiles(this.userReportProfiles().filter(p => p.id !== id));
+  }
+
+  private persistReportProfiles(list: ReportProfile[]): void {
+    this.userReportProfiles.set(list);
     try {
-      const blob = await generateVracuWordDoc(this.data(), this.alertThresholds());
-      const filename = `Valutazione_Rischio_Legionella_${(this.data().general.denominazione || 'Report').replace(/[^a-zA-Z0-9]/g, '_')}.docx`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      this.showSaveNotification(`File Word (.docx) generato con successo: ${filename}`);
+      window.localStorage?.setItem(REPORT_PROFILES_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      this.showSaveNotification('Profilo non salvato: spazio del browser esaurito.', 'error');
+    }
+  }
+
+  // ── Correzioni guidate prima della consegna ──
+  readonly qualityFixes = computed<QualityFix[]>(() => qualityFixes(this.data(), this.alertThresholds()));
+
+  /** Applies one proposal confirmed by the technician. The last one can be undone field by field. */
+  applyQualityFix(id: string): void {
+    const fix = this.qualityFixes().find(f => f.id === id);
+    if (!fix) return;
+    const before = this.data();
+    const next = applyQualityFix(before, fix);
+    if (next === before) return;
+    this.lastQualityFix.set(fix);
+    this.data.set(next);
+    this.flushAutoSave();
+    this.showSaveNotification('Correzione applicata: ' + fix.title + '.');
+  }
+
+  readonly lastQualityFix = signal<QualityFix | null>(null);
+
+  /** Restores the previous values, but only for fields the technician has not changed since. */
+  undoQualityFix(): void {
+    const fix = this.lastQualityFix();
+    if (!fix) return;
+    this.data.update(data => undoQualityFix(data, fix));
+    this.lastQualityFix.set(null);
+    this.flushAutoSave();
+    this.showSaveNotification('Correzione annullata: ' + fix.title + '.');
+  }
+
+
+  private canExportReport(format: 'Word (.docx)' | 'PDF'): boolean {
+    if (!this.sectionCount()) {
+      this.showSaveNotification('Seleziona almeno un capitolo in Relazione finale.', 'error');
+      return false;
+    }
+    this.flushAutoSave();
+    return this.guardDeliveryExport(format);
+  }
+
+  exportPdf(): void { this.reviewRequest.set('PDF'); }
+  exportWordDocx(): void { this.reviewRequest.set('Word'); }
+
+  async confirmReportDownload(format: 'PDF' | 'Word'): Promise<void> {
+    if (!this.reviewRequest() || !this.canExportReport(format === 'PDF' ? 'PDF' : 'Word (.docx)')) return;
+    // reportData() adds the prescriptions confirmed in the non-conformity register.
+    const survey = this.reportData();
+    const thresholds = this.alertThresholds();
+    const name = survey.general.denominazione.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 90);
+    const base = ['VRACU_Relazione', name, survey.general.dataSopralluogo,
+      this.isReportExtract() && 'Estratto', this.finalReview().draft && 'Bozza'].filter(Boolean).join('_');
+    const filename = base + (format === 'PDF' ? '.pdf' : '.docx');
+    this.reviewRequest.set(null);
+    try {
+      if (format === 'PDF') {
+        const { generateVracuPdf } = await import('./vracu.pdf');
+        const doc = await generateVracuPdf(survey, thresholds);
+        doc.save(filename);
+      } else {
+        const { generateVracuWordDoc } = await import('./vracu.docx');
+        const blob = await generateVracuWordDoc(survey, thresholds);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      this.showSaveNotification('Relazione ' + format + ' generata · ' + filename);
     } catch (e: unknown) {
-      console.error('Error generating Word document:', e);
       const msg = e instanceof Error ? e.message : String(e);
-      this.showSaveNotification(`Errore durante la generazione del file Word: ${msg}`, 'error');
+      this.showSaveNotification(`Errore durante la generazione del file ${format}: ${msg}`, 'error');
     }
   }
 
   async exportExcel(options: ExcelExportOptions = {}): Promise<void> {
     try {
-      const filename = await downloadVracuExcel(this.data(), options);
+      const survey = this.data();
+      const { downloadVracuExcel } = await import('./vracu.excel');
+      const filename = await downloadVracuExcel(survey, options);
       const tipo = options.asTemplate ? 'Modello vuoto' : 'Sopralluogo';
       const formato = options.format === 'ods' ? 'OpenDocument (.ods)' : 'Excel (.xlsx)';
       this.showSaveNotification(`${tipo} esportato con successo per ${formato}: ${filename}`);
@@ -2724,23 +3070,22 @@ export class VracuService {
     this.showSaveNotification(`${labelMap[plant]} impostati come: ${statusLabel}`);
   }
 
-  importJson(jsonString: string): boolean {
+  async importJson(
+    jsonString: string,
+    importArchive = (archive: string) => this.importArchiveJson(archive)
+  ): Promise<boolean> {
     try {
       const parsed = JSON.parse(jsonString);
       // Support VRACU_OFFLINE_PACKAGE (v3) / Archive packages automatically
       if (parsed && parsed.surveys && typeof parsed.surveys === 'object' && !parsed.general) {
-        return this.importArchiveJson(jsonString);
+        return await importArchive(jsonString);
       }
       // Support standard VRACU json or Google Drive manifest wrapped json
       const surveyPayload = parsed.surveyData ? parsed.surveyData : parsed;
       if (surveyPayload && typeof surveyPayload === 'object' && surveyPayload.general && surveyPayload.frAnswers) {
-        // Save current as safety snapshot
-        this.createSnapshot('manuale', this.data());
-        this.sanitizeLoadedData(surveyPayload);
-        this.data.set(surveyPayload);
-        this.createSnapshot('import', surveyPayload);
-        this.showSaveNotification('File di sopralluogo importato con successo.');
-        return true;
+        const id = surveyPayload.surveyId || `survey-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const archive = validateArchive({ activeSurveyId: id, surveys: { [id]: surveyPayload } });
+        return await this.restoreValidatedArchive(archive, undefined, true);
       }
       throw new Error('Formato JSON non compatibile con lo schema VRACU.');
     } catch (e: unknown) {
@@ -2794,7 +3139,7 @@ export class VracuService {
   }
 
   // --- MULTI-SURVEY ARCHIVE MANAGEMENT (IndexedDB-backed + localStorage mirror) ---
-  syncToArchiveList(payload: VracuChecklistData & { lastSavedTimestamp: string }): void {
+  syncToArchiveList(payload: VracuChecklistData & { lastSavedTimestamp: string }, committed = false): void {
     if (typeof window === 'undefined') return;
     try {
       const surveyId = payload.surveyId || `survey-${Date.now()}`;
@@ -2808,7 +3153,7 @@ export class VracuService {
         try {
           window.localStorage.setItem(SURVEY_PREFIX + surveyId, JSON.stringify(payload));
         } catch (err) {
-          if (this.isQuotaExceeded(err)) {
+          if (committed && this.isQuotaExceeded(err)) {
             try {
               const light = stripHeavyMediaForLocalStorageFallback(payload);
               window.localStorage.setItem(SURVEY_PREFIX + surveyId, JSON.stringify(light));
@@ -2962,7 +3307,6 @@ export class VracuService {
         if (Array.isArray(parsed)) {
           this.archivedSurveys.set(parsed);
           if (parsed.length === 0 && !window.localStorage.getItem(LOCAL_STORAGE_KEY)) {
-            this.suppressNextAutoSaveEffect = true;
             this.isPristineEmptyDraft.set(true);
           }
           return;
@@ -3001,7 +3345,8 @@ export class VracuService {
         return false;
       }
       this.sanitizeLoadedData(parsed);
-      this.suppressNextAutoSaveEffect = true;
+      this.lastAutosavedData = parsed;
+      this.lastPeriodicSnapshotJson = JSON.stringify(parsed);
       this.isPristineEmptyDraft.set(false);
       this.data.set(parsed);
       this.hydratedSurveysMap.set(surveyId, parsed);
@@ -3177,12 +3522,12 @@ export class VracuService {
 
       if (clearAll || (activeWasDeleted && updatedArchive.length === 0)) {
         window.localStorage?.removeItem(LOCAL_STORAGE_KEY);
-        this.suppressNextAutoSaveEffect = true;
         this.isPristineEmptyDraft.set(true);
         const blank = createInitialChecklistData();
+        this.lastAutosavedData = blank;
         this.data.set(blank);
         this.lastSavedTimestamp.set('');
-        this.lastSavedJsonHash = '';
+        this.lastPeriodicSnapshotJson = '';
         this.saveStatus.set('idle');
       } else if (activeWasDeleted && updatedArchive.length > 0) {
         const nextId = updatedArchive[0].id;
@@ -3195,7 +3540,7 @@ export class VracuService {
         if (candidate) {
           try {
             this.sanitizeLoadedData(candidate);
-            this.suppressNextAutoSaveEffect = true;
+            this.lastAutosavedData = candidate;
             this.isPristineEmptyDraft.set(false);
             this.data.set(candidate);
             try {
@@ -3204,14 +3549,15 @@ export class VracuService {
               // ignore
             }
             this.lastSavedTimestamp.set(candidate.lastSavedTimestamp || new Date().toISOString());
-            this.lastSavedJsonHash = JSON.stringify(candidate);
+            this.lastPeriodicSnapshotJson = JSON.stringify(candidate);
             this.saveStatus.set('saved');
             switchedToSurveyId = nextId;
           } catch {
             window.localStorage?.removeItem(LOCAL_STORAGE_KEY);
-            this.suppressNextAutoSaveEffect = true;
             this.isPristineEmptyDraft.set(true);
-            this.data.set(createInitialChecklistData());
+            const blank = createInitialChecklistData();
+            this.lastAutosavedData = blank;
+            this.data.set(blank);
           }
         }
       }
@@ -3249,117 +3595,166 @@ export class VracuService {
     });
   }
 
-  exportArchiveJson(managementStorePayload?: unknown): string | null {
-    if (typeof window === 'undefined') return null;
-    const archiveData: Record<string, VracuChecklistData> = {};
-    for (const item of this.archivedSurveys()) {
-      const hydrated = this.hydratedSurveysMap.get(item.id);
-      if (hydrated) {
-        archiveData[item.id] = hydrated;
-        continue;
-      }
-      const raw = window.localStorage?.getItem(SURVEY_PREFIX + item.id);
-      if (raw) {
-        try {
-          archiveData[item.id] = JSON.parse(raw);
-        } catch {
-          // ignore invalid
-        }
-      }
-    }
-    let mgmtStore = managementStorePayload;
-    if (mgmtStore === undefined) {
-      const rawMgmt = window.localStorage.getItem('vracu_management_store_v1');
-      if (rawMgmt) {
-        try {
-          mgmtStore = JSON.parse(rawMgmt);
-        } catch {
-          mgmtStore = undefined;
-        }
-      }
-    }
-    const exportPayload = {
-      formatVersion: 2,
-      archiveIndex: this.archivedSurveys(),
-      surveys: archiveData,
-      ...(mgmtStore !== undefined ? { managementStore: mgmtStore } : {}),
-      exportedAt: new Date().toISOString()
-    };
-    const jsonStr = JSON.stringify(exportPayload, null, 2);
-    const filename = `VRACU_ARCHIVIO_COMPLETO_${new Date().toISOString().split('T')[0]}.json`;
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    this.showSaveNotification(`Backup archivio completo esportato (${filename}).`);
-    return filename;
+  async exportArchiveJson(managementStore?: ManagementOverlayStore): Promise<string | null> {
+    return this.downloadArchive('VRACU_ARCHIVIO_COMPLETO', managementStore);
   }
 
-  importArchiveJson(
-    jsonString: string,
-    onManagementStoreImported?: (rawManagementStore: unknown) => void
-  ): boolean {
-    if (typeof window === 'undefined') return false;
+  private async downloadArchive(prefix: string, managementStore?: ManagementOverlayStore): Promise<string | null> {
+    if (typeof window === 'undefined') return null;
     try {
-      const parsed = JSON.parse(jsonString);
-      if (parsed && parsed.surveys && typeof parsed.surveys === 'object') {
-        const surveysMap = parsed.surveys as Record<string, VracuChecklistData>;
-        const importedPayloads: (VracuChecklistData & { lastSavedTimestamp: string })[] = [];
-        for (const [id, survey] of Object.entries(surveysMap)) {
-          if (!id || !survey || typeof survey !== 'object' || !survey.general || !survey.frAnswers) {
-            throw new Error('L’archivio contiene un fascicolo non valido.');
-          }
-          if (this.getSurveyById(id) && !(this.isPristineEmptyDraft() && this.data().surveyId === id)) {
-            throw new Error(`Il fascicolo ${id} esiste già. L’importazione non sovrascrive i fascicoli locali.`);
-          }
-          this.sanitizeLoadedData(survey);
-          this.buildArchivedSummary({ ...survey, surveyId: id, lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString() });
-          importedPayloads.push({
-            ...survey,
-            surveyId: id,
-            lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString()
-          });
-        }
-        const firstImportedId = importedPayloads[0]?.surveyId;
-        if (!firstImportedId) throw new Error('L’archivio non contiene fascicoli.');
-        for (const item of importedPayloads) this.syncToArchiveList(item);
-        if (parsed.alertThresholds) {
-          const sanitizedPrefs = sanitizeAlertThresholds(parsed.alertThresholds);
-          this.alertThresholds.set(sanitizedPrefs);
-          this.persistAlertThresholds(sanitizedPrefs);
-        }
-        if (parsed.managementStore && onManagementStoreImported) {
-          onManagementStoreImported(parsed.managementStore);
-        }
-        if (firstImportedId && (this.isPristineEmptyDraft() || parsed.activeSurveyId)) {
-          const targetId =
-            parsed.activeSurveyId && surveysMap[parsed.activeSurveyId]
-              ? parsed.activeSurveyId
-              : firstImportedId;
-          this.switchArchivedSurvey(targetId);
-        }
-        void this.queueIdbTask(async () => {
-          for (const item of importedPayloads) {
-            await this.offlineRepo.saveAssessment(item, {
-              markActive: item.surveyId === this.data().surveyId,
-              enqueueSync: !this.localMode
-            });
-          }
-          this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue());
-          await this.refreshOfflineStorageStats(false);
-        });
-        this.showSaveNotification(`Importati ${importedPayloads.length} fascicoli nell’archivio locale.`);
-        return true;
+      this.flushAutoSave();
+      await this.idbWriteChain;
+      const persistent = typeof indexedDB !== 'undefined' && this.offlineRepo.isSupported;
+      if (persistent && this.saveStatus() === 'error') throw new Error('Salvataggio del fascicolo corrente non riuscito.');
+      const current = this.data();
+      const revision = this.archiveRevision();
+      const surveys = persistent ? await this.offlineRepo.loadAllAssessments(true) : this.getAllStoredSurveys();
+      const byId = new Map<string, VracuChecklistData>();
+      for (const survey of surveys) {
+        if (!survey.surveyId || byId.has(survey.surveyId)) throw new Error('Codice fascicolo mancante o duplicato.');
+        byId.set(survey.surveyId, survey);
       }
-      throw new Error('File non riconosciuto come archivio VRACU valido.');
-    } catch (e) {
-      console.error('importArchiveJson error:', e);
-      this.showSaveNotification(e instanceof Error ? e.message : 'Errore durante l’importazione dell’archivio.', 'error');
+      verifyArchiveIndex(this.archivedSurveys(), byId);
+      if (persistent) {
+        verifyArchiveIndex((await this.offlineRepo.loadArchiveIndex()) ?? [], byId);
+        managementStore ??= (await this.offlineRepo.loadManagementStore()) ?? undefined;
+      }
+      if (!managementStore) {
+        const raw = window.localStorage.getItem('vracu_management_store_v1');
+        if (raw) managementStore = JSON.parse(raw);
+      }
+      const pendingSyncQueue = persistent ? await this.offlineRepo.getSyncQueue() : this.pendingSyncQueue();
+      if (current !== this.data() || revision !== this.archiveRevision() || (persistent && this.saveStatus() === 'saving')) {
+        throw new Error('Archivio modificato durante l’esportazione. Ripetere il backup.');
+      }
+      const activeSurveyId = this.isPristineEmptyDraft() ? null : current.surveyId || null;
+      const archiveIndex = surveys.map((survey) => this.buildArchivedSummary({
+        ...survey, lastSavedTimestamp: survey.lastSavedTimestamp || new Date().toISOString()
+      }));
+      const bundle = buildOfflineExportBundle({
+        activeSurveyId, archiveIndex, surveys, managementStore, pendingSyncQueue,
+        alertThresholds: this.alertThresholds(), originOnline: this.isOnline()
+      });
+      validateArchive(bundle);
+      const filename = `${prefix}_${bundle.exportedAt.slice(0, 10)}.json`;
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      const { surveysCount, photosCount, signaturesCount } = bundle.stats;
+      this.showSaveNotification(`Backup preparato (${surveysCount} fascicoli, ${photosCount} foto, ${signaturesCount} firme).`);
+      return filename;
+    } catch (error) {
+      this.showSaveNotification(`Backup interrotto. ${error instanceof Error ? error.message : String(error)}`, 'error');
+      return null;
+    }
+  }
+
+  async importArchiveJson(
+    jsonString: string,
+    onManagementStoreImported?: (store: ManagementOverlayStore) => void
+  ): Promise<boolean> {
+    try {
+      return await this.restoreValidatedArchive(validateArchive(JSON.parse(jsonString)), onManagementStoreImported);
+    } catch (error) {
+      this.showSaveNotification(`Ripristino interrotto. ${error instanceof Error ? error.message : String(error)}`, 'error');
       return false;
     }
+  }
+
+  private async restoreValidatedArchive(
+    { surveys, activeSurveyId, alertThresholds, managementStore }: ReturnType<typeof validateArchive>,
+    onManagementStoreImported?: (store: ManagementOverlayStore) => void,
+    single = false
+  ): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof indexedDB === 'undefined' || !this.offlineRepo.isSupported) {
+      throw new Error('IndexedDB non disponibile.');
+    }
+    this.flushAutoSave();
+    await this.idbWriteChain;
+    if (this.saveStatus() === 'error') throw new Error('Salvare prima le modifiche locali.');
+    const current = this.data();
+    const revision = this.archiveRevision();
+    const now = new Date().toISOString();
+    const localSaveRevision = Math.max(Date.now(), this.lastLocalSaveRevision + 1);
+    const imported = [...surveys].map(([surveyId, survey]) => {
+      this.sanitizeLoadedData(survey);
+      return { ...survey, surveyId, lastSavedTimestamp: now, localSaveRevision };
+    });
+    const active = imported.find((item) => item.surveyId === (activeSurveyId ?? current.surveyId))
+      ?? (this.isPristineEmptyDraft() ? imported[0] : undefined);
+    const archiveIndex = [
+      ...imported.map((item) => this.buildArchivedSummary(item, alertThresholds)),
+      ...this.archivedSurveys().filter((item) => !surveys.has(item.id))
+    ];
+    const restore = await this.offlineRepo.prepareArchiveRestore(
+      imported, { archiveIndex, activeSurveyId: active?.surveyId, alertThresholds, managementStore }
+    );
+    const replacements: string[] = [];
+    if (restore.conflicts.length) replacements.push('fascicoli locali o operazioni in coda (' + restore.conflicts.length + ')');
+    if (alertThresholds) replacements.push('le soglie di allerta');
+    if (managementStore) replacements.push('l’intero archivio gestionale locale');
+    if (replacements.length) {
+      const accepted = await new Promise<boolean>((resolve) => this.openConfirmModal({
+        title: 'Conferma ripristino',
+        message: `Il ripristino sostituirà ${replacements.join(', ')}. I fascicoli importati saranno in coda per la sincronizzazione.`,
+        confirmLabel: 'Ripristina',
+        isDanger: true,
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false)
+      }));
+      if (!accepted) return false;
+    }
+    await this.enqueueIdbTask(async () => {
+      if (current !== this.data() || revision !== this.archiveRevision() || this.isCloudSyncing() || this.saveStatus() === 'saving') {
+        throw new Error('Archivio in aggiornamento. Ripetere l’importazione.');
+      }
+      await restore.commit();
+    });
+
+    // Update the UI and fallback copies only after the IndexedDB transaction completes.
+    const mirror = (key: string, value: unknown) => {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        // The complete archive is already committed to IndexedDB.
+      }
+    };
+    for (const survey of imported) {
+      this.hydratedSurveysMap.set(survey.surveyId, survey);
+      mirror(SURVEY_PREFIX + survey.surveyId, stripHeavyMediaForLocalStorageFallback(survey));
+    }
+    this.archivedSurveys.set(archiveIndex);
+    this.archiveRevision.update((v) => v + 1);
+    mirror(ARCHIVE_STORAGE_KEY, archiveIndex);
+    if (alertThresholds) {
+      this.alertThresholds.set(alertThresholds);
+      mirror(ALERT_THRESHOLDS_STORAGE_KEY, alertThresholds);
+    }
+    if (managementStore) {
+      mirror('vracu_management_store_v1', managementStore);
+      onManagementStoreImported?.(managementStore);
+    }
+    if (active && current === this.data()) {
+      this.lastLocalSaveRevision = localSaveRevision;
+      this.setCommittedCloudSurvey(active);
+      this.lastPeriodicSnapshotJson = JSON.stringify(active);
+    }
+    if (single && active) {
+      this.createSnapshot('manuale', current);
+      this.createSnapshot('import', active);
+    }
+    this.pendingSyncQueue.set(await this.offlineRepo.getSyncQueue().catch(() => this.pendingSyncQueue()));
+    await this.refreshOfflineStorageStats(false);
+    this.showSaveNotification(single ? 'File di sopralluogo importato e salvato.' :
+      `Ripristino completato. Fascicoli importati nell’archivio locale: ${imported.length}.`);
+    return true;
   }
 
   // --- PHOTOGRAPHIC DOCUMENTATION ---
@@ -3530,8 +3925,10 @@ export class VracuService {
   }
 
   // --- AI & DETERMINISTIC GENERATOR FOR § 8.1 ("STATO DI FATTO") IN SECTION 9 ---
-  async generateStatoDiFattoForComponent(componentId: string): Promise<void> {
+  async generateStatoDiFattoForComponent(componentId: string, onlyIfEmpty = false): Promise<'written' | 'proposed' | 'kept'> {
     const current = this.data();
+    const existing = current.sez9Components[componentId]?.statoDiFatto?.trim() || '';
+    if (onlyIfEmpty && existing) return 'kept';
     const ctx = buildComponentStatoDiFattoContext(current, componentId);
     this.generatingComponentId.set(componentId);
 
@@ -3562,12 +3959,18 @@ export class VracuService {
         }
       }
 
-      const currentComp = current.sez9Components[componentId];
+      const currentComp = this.data().sez9Components[componentId];
       const nextEsito = currentComp?.esito || ctx.suggestedEsito;
+      const latest = currentComp?.statoDiFatto?.trim() || '';
+      if (latest && latest !== finalParagraph.trim()) {
+        if (onlyIfEmpty) return 'kept';
+        this.generatedProposal.set({ target: componentId, text: finalParagraph });
+        this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.`);
+        return 'proposed';
+      }
       this.updateSez9Component(componentId, nextEsito, finalParagraph);
-      this.showSaveNotification(
-        `Stato di fatto per "${ctx.componentTitle}" generato (${usedAi ? 'AI + Rilievi Sez. 7/8' : 'Sintesi Deterministica Sez. 7/8'})!`
-      );
+      if (!onlyIfEmpty) this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.`);
+      return 'written';
     } finally {
       this.generatingComponentId.set(null);
     }
@@ -3576,10 +3979,18 @@ export class VracuService {
   async generateAllStatiDiFatto(): Promise<void> {
     this.isGeneratingAllComponents.set(true);
     try {
+      let written = 0;
+      let kept = 0;
       for (const comp of VRACU_SCHEMA.section9) {
-        await this.generateStatoDiFattoForComponent(comp.id);
+        const outcome = await this.generateStatoDiFattoForComponent(comp.id, true);
+        if (outcome === 'written') written++;
+        else kept++;
       }
-      this.showSaveNotification('Generati tutti i 13 paragrafi "Stato di Fatto" per il § 8.1 del VRACU!');
+      this.showSaveNotification(
+        kept
+          ? `Stato di fatto generato per ${written} componenti. ${kept} testi già scritti sono rimasti invariati: per rigenerarli usa il pulsante del singolo componente.`
+          : `Stato di fatto generato per tutti i ${written} componenti.`
+      );
     } finally {
       this.isGeneratingAllComponents.set(false);
     }
@@ -3619,16 +4030,39 @@ export class VracuService {
         }
       }
 
+      const existing = this.data().descrizioneLiberaImpianto?.trim() || '';
+      if (existing && existing !== finalText.trim()) {
+        this.generatedProposal.set({ target: 'cap5', text: finalText });
+        this.showSaveNotification('Il testo che hai scritto è stato conservato. La descrizione generata è sotto, da confermare.');
+        return;
+      }
       this.data.update((d) => ({
         ...d,
         descrizioneLiberaImpianto: finalText
       }));
-      this.showSaveNotification(
-        `Capitolo 5 generato con successo dai dati impianto (${usedAi ? 'Redazione AI @google/genai' : 'Compilazione Deterministica'})!`
-      );
+      this.showSaveNotification(`Descrizione della rete generata dai dati del sopralluogo${usedAi ? ' e riformulata con IA' : ''}. Rileggila prima di emettere la relazione.`);
     } finally {
       this.isGeneratingCap5.set(false);
     }
+  }
+
+  /** Applica il testo generato in attesa: lo sostituisce a quello esistente o lo aggiunge in coda. */
+  applyGeneratedProposal(mode: 'replace' | 'append'): void {
+    const proposal = this.generatedProposal();
+    if (!proposal) return;
+    const merge = (existing: string) => (mode === 'append' && existing.trim() ? `${existing.trimEnd()}\n\n${proposal.text}` : proposal.text);
+    if (proposal.target === 'cap5') {
+      this.data.update((d) => ({ ...d, descrizioneLiberaImpianto: merge(d.descrizioneLiberaImpianto || '') }));
+    } else {
+      const comp = this.data().sez9Components[proposal.target];
+      const suggested = buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
+      this.updateSez9Component(proposal.target, comp?.esito || suggested, merge(comp?.statoDiFatto || ''));
+    }
+    this.generatedProposal.set(null);
+  }
+
+  discardGeneratedProposal(): void {
+    this.generatedProposal.set(null);
   }
 
   // --- CHECK-LIST MANUTENZIONE TMV E MISCELATORI (SEZ. 8-TER) ---
@@ -3774,6 +4208,15 @@ export class VracuService {
       ...d,
       reportTextOverrides: setReportTextOverrideValue(d.reportTextOverrides, scope, key, value, defaultText)
     }));
+  }
+
+  /**
+   * A text edited in the final report preview shows the printed numbering: it is stored with the default numbering,
+   * so its § and chapter references stay right after any later change of order.
+   */
+  setFinalReportText(scope: ReportTextScope, key: string, value: string): void {
+    const numbering = reportNumbering(this.sectionItems(), this.data().reportOrder);
+    this.setReportTextOverride(scope, key, canonicalReferences(value, numbering));
   }
 
   resetReportTextOverride(scope: ReportTextScope, key: string): void {

@@ -1,8 +1,29 @@
 <div class="min-h-screen bg-slate-100 text-slate-800 flex flex-col font-sans antialiased selection:bg-brand-200 selection:text-brand-900 variation1-wrapper">
 
+  <ng-template #emptyPanelToggle let-id="id" let-label="label" let-hasData="hasData">
+    @if (!hasData) {
+      <button type="button" class="btn-pro-secondary" (click)="toggleSection(id)"
+              [attr.aria-expanded]="!isCollapsed(id)" [attr.aria-controls]="id + '-content'">
+        <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed(id) ? 'expand_more' : 'expand_less' }}</mat-icon>
+        <span>{{ isCollapsed(id) ? 'Mostra ' + label : 'Nascondi ' + label }}</span>
+      </button>
+    }
+  </ng-template>
+
+  <ng-template #reviewLinks let-targets>
+    @for (target of targets; track target.targetId) {
+      <button type="button" (click)="navigateToReviewTarget(target)"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-brand-800 bg-white border border-brand-200 hover:bg-brand-50 cursor-pointer text-left"
+              [attr.aria-label]="'Vai a ' + target.label">
+        <mat-icon class="text-xs! w-3.5! h-3.5! leading-none! shrink-0">near_me</mat-icon>
+        <span>{{ target.label }}</span>
+      </button>
+    }
+  </ng-template>
+
   <!-- TOP APP BAR: VRACU SUITE PRO VISUAL SHELL -->
-  <header class="print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
-    <div class="flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
+  <header #appHeader class="app-toolbar print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
+    <div class="app-toolbar-inner flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
       <!-- Left: Mobile Sidebar Toggle + Water Emblem + Active Structure & Save Status -->
       <div class="flex items-center gap-2.5 min-w-0">
         @if (appViewMode() === 'survey') {
@@ -10,12 +31,15 @@
             type="button"
             (click)="toggleMobileNav()"
             aria-label="Apri menu sezioni"
-            class="lg:hidden p-2 rounded-xl hover:bg-brand-800 active:bg-brand-700 transition cursor-pointer"
+            [attr.aria-expanded]="isMobileNavOpen()"
+            aria-controls="survey-sections"
+            id="survey-menu-toggle"
+            class="touch-action-button lg:hidden p-2 rounded-xl hover:bg-brand-800 active:bg-brand-700 transition cursor-pointer"
           >
             <mat-icon class="text-xl! w-5! h-5! leading-none!">menu</mat-icon>
           </button>
         }
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 flex items-center justify-center shadow-inner shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 hidden min-[360px]:flex items-center justify-center shadow-inner shrink-0">
           <mat-icon class="text-white text-xl! w-5! h-5! leading-none!">water_drop</mat-icon>
         </div>
         <div class="min-w-0">
@@ -44,7 +68,11 @@
                 [class.bg-amber-400]="vracuService.saveStatus() === 'saving'"
                 [class.bg-rose-400]="vracuService.saveStatus() === 'error'"
               ></span>
-              <span>{{ vracuService.saveStatus() === 'saving' ? 'Salvataggio...' : 'Salvato' }}</span>
+              @switch (vracuService.saveStatus()) {
+                @case ('saving') { <span>Salvataggio...</span> }
+                @case ('saved') { <span>Salvato</span> }
+                @case ('error') { <span>Errore di salvataggio</span> }
+              }
             </span>
             @if (!vracuService.isOnline()) {
               <button
@@ -82,13 +110,14 @@
 
       <!-- Center: Segmented Workspace Switcher -->
       <div
-        class="flex items-center bg-brand-900/90 p-1 rounded-xl border border-brand-800 order-3 xl:order-2 w-full xl:w-auto max-w-full min-w-0 justify-center"
+        class="workspace-switcher flex items-center bg-brand-900/90 p-1 rounded-xl border border-brand-800 order-3 xl:order-2 w-full xl:w-auto max-w-full min-w-0 justify-center"
         role="group"
         aria-label="Modalità di lavoro VRACU"
       >
         <button
           type="button"
           (click)="setAppViewMode('survey')"
+          [attr.aria-pressed]="appViewMode() === 'survey'"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
           [class.bg-sky-500]="appViewMode() === 'survey'"
           [class.text-white]="appViewMode() === 'survey'"
@@ -104,6 +133,7 @@
         <button
           type="button"
           (click)="setAppViewMode('management')"
+          [attr.aria-pressed]="appViewMode() === 'management'"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
           [class.bg-sky-500]="appViewMode() === 'management'"
           [class.text-white]="appViewMode() === 'management'"
@@ -130,7 +160,7 @@
           type="button"
           (click)="vracuService.isWordPreviewModalOpen.set(true)"
           class="flex-1 xl:flex-none min-w-0 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap text-sky-200 hover:bg-brand-800 hover:text-white"
-          title="Apri anteprima relazione Word (.docx) a 11 capitoli ed esportazione"
+          title="Anteprima e selezione dei 14 capitoli per Word e PDF"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none! shrink-0">description</mat-icon>
           <span class="sm:hidden">Relazione</span>
@@ -139,12 +169,12 @@
       </div>
 
       <!-- Right: Compact Action Controls -->
-      <div class="flex items-center gap-1.5 shrink-0 order-2 xl:order-3">
+      <div class="toolbar-actions flex items-center gap-1.5 shrink-0 order-2 xl:order-3">
         <!-- Diagnostica Button with Live Badge -->
         <button
           type="button"
           (click)="vracuService.isDiagnosticPanelOpen.set(true)"
-          class="relative inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="relative hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Diagnostica congruenza sopralluogo"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none! text-amber-300">verified_user</mat-icon>
@@ -164,15 +194,22 @@
         <button
           type="button"
           (click)="vracuService.saveNow()"
-          class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer whitespace-nowrap"
+          aria-label="Salva sopralluogo"
+          class="touch-action-button inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer whitespace-nowrap"
           [title]="'Salva ora · Ultimo salvataggio: ' + vracuService.lastSavedFormatted()"
         >
           <span
-            class="w-2 h-2 rounded-full shrink-0"
+            class="hidden sm:inline-block w-2 h-2 rounded-full shrink-0"
             [class.bg-emerald-400]="vracuService.saveStatus() === 'saved'"
             [class.bg-amber-400]="vracuService.saveStatus() === 'saving'"
             [class.bg-rose-400]="vracuService.saveStatus() === 'error'"
           ></span>
+          <mat-icon
+            class="sm:hidden! text-lg! w-[18px]! h-[18px]! leading-none!"
+            [class.text-emerald-300]="vracuService.saveStatus() === 'saved'"
+            [class.text-amber-300]="vracuService.saveStatus() === 'saving'"
+            [class.text-rose-300]="vracuService.saveStatus() === 'error'"
+          >save</mat-icon>
           <span class="hidden sm:inline">Salva</span>
         </button>
 
@@ -180,31 +217,49 @@
         <button
           type="button"
           (click)="exportPdf()"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
-          title="Scarica bozza PDF dai dati correnti"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
+          title="Verifica la relazione e scarica le sezioni selezionate in PDF"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">picture_as_pdf</mat-icon>
-          <span class="hidden sm:inline">Bozza PDF</span>
+          <span class="hidden sm:inline">Relazione PDF</span>
         </button>
 
         <!-- Strumenti Dropdown Menu -->
-        <div class="relative">
+        <div class="sm:relative">
           <button
             type="button"
             (click)="toggleStrumenti()"
-            class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-800 hover:bg-brand-700 border border-brand-700 text-white transition cursor-pointer"
+            aria-label="Strumenti"
+            [attr.aria-expanded]="isStrumentiOpen()"
+            class="touch-action-button inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-800 hover:bg-brand-700 border border-brand-700 text-white transition cursor-pointer"
             title="Menu Strumenti, Esportazioni e Utility"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">build</mat-icon>
             <span class="hidden sm:inline">Strumenti</span>
-            <mat-icon class="text-sm! w-4! h-4! leading-none!">expand_more</mat-icon>
+            <mat-icon class="hidden! sm:inline-block! text-sm! w-4! h-4! leading-none!">expand_more</mat-icon>
           </button>
 
           @if (isStrumentiOpen()) {
-            <div class="absolute right-0 mt-2 w-68 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
+            <div class="tools-panel absolute right-0 mt-2 w-68 max-w-[calc(100vw-1.5rem)] max-h-[min(65dvh,calc(100dvh-var(--vracu-header-height,0px)-1rem))] overflow-y-auto bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
               <div class="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 Utility &amp; Esportazioni
               </div>
+              <button type="button" (click)="closeStrumenti(); vracuService.isDiagnosticPanelOpen.set(true)" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">verified_user</mat-icon>
+                <span>Diagnostica ({{ vracuService.errorCount() }})</span>
+              </button>
+              <button type="button" (click)="closeStrumenti(); exportPdf()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-emerald-700">picture_as_pdf</mat-icon>
+                <span>Relazione PDF</span>
+              </button>
+              <button type="button" (click)="openSettingsModal()" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">settings</mat-icon>
+                <span>Impostazioni</span>
+              </button>
+              <button type="button" (click)="closeStrumenti(); vracuService.isGuideModalOpen.set(true)" class="sm:hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left cursor-pointer">
+                <mat-icon class="text-sm! text-brand-700">help_outline</mat-icon>
+                <span>Guida</span>
+              </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isArchiveModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-brand-700">folder_shared</mat-icon>
                 <span>Archivio Sopralluoghi ({{ vracuService.archivedSurveys().length }})</span>
@@ -219,7 +274,7 @@
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isWordPreviewModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-brand-100 text-left transition font-semibold text-brand-800 bg-brand-50 cursor-pointer">
                 <mat-icon class="text-sm! text-brand-600">pageview</mat-icon>
-                <span>Anteprima Relazione Word (.docx)</span>
+                <span>Relazione finale · Word e PDF</span>
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.exportWordDocx()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-sky-100 text-left transition font-semibold text-sky-800 bg-sky-50 cursor-pointer">
                 <mat-icon class="text-sm! text-sky-600">description</mat-icon>
@@ -231,11 +286,11 @@
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isReportPreviewModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-sky-600">visibility</mat-icon>
-                <span>Anteprima Report A4</span>
+                <span>Scheda integrale del sopralluogo · A4</span>
               </button>
               <button type="button" (click)="closeStrumenti(); printReport()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-slate-600">print</mat-icon>
-                <span>Stampa Diretta A4</span>
+                <span>Stampa scheda integrale · A4</span>
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isCloudModalOpen.set(true)" class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <span class="flex items-center gap-2.5">
@@ -284,7 +339,7 @@
         <button
           type="button"
           (click)="openSettingsModal()"
-          class="relative inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="relative hidden sm:inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Impostazioni: personalizza soglie di allerta temperature (ACS/AFS) e concentrazioni di Legionella"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">settings</mat-icon>
@@ -297,7 +352,7 @@
         <button
           type="button"
           (click)="vracuService.isGuideModalOpen.set(true)"
-          class="inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
+          class="hidden sm:inline-flex items-center p-2 rounded-xl text-xs font-semibold bg-brand-900 hover:bg-brand-800 border border-brand-700 transition cursor-pointer"
           title="Guida normativa e metodologica"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">help_outline</mat-icon>
@@ -329,7 +384,7 @@
             }
           </p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 max-w-full">
           <button
             type="button"
             (click)="vracuService.exportOfflinePackage()"
@@ -365,7 +420,8 @@
   <!-- SAVE / ALERT NOTIFICATION TOAST -->
   @if (vracuService.saveMessage()) {
     <div
-      class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] bg-brand-950 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border animate-slide-up text-xs font-medium print:hidden"
+      role="status"
+      class="save-toast fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] bg-brand-950 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border animate-slide-up text-xs font-medium print:hidden"
       [class.border-emerald-500/60]="vracuService.toastType() === 'success'"
       [class.border-amber-400/70]="vracuService.toastType() === 'warning'"
       [class.border-rose-500/70]="vracuService.toastType() === 'error'"
@@ -400,11 +456,13 @@
   }
 
   <!-- WORKSPACE 1: FULL-BLEED SIDEBAR + MAIN SURVEY CONTENT -->
-  <div class="flex flex-1 min-h-[calc(100vh-58px)] w-full relative">
+  <div class="flex flex-1 min-h-[calc(100dvh-var(--vracu-header-height,0px))] w-full relative">
 
     <!-- FULL-HEIGHT STICKY SIDEBAR (Desktop) / SLIDE-OVER DRAWER (Mobile) -->
     <aside
-      class="print:hidden fixed lg:sticky top-0 lg:top-[58px] left-0 z-50 lg:z-30 h-screen lg:h-[calc(100vh-58px)] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      id="survey-sections"
+      class="survey-drawer print:hidden fixed lg:sticky top-0 lg:top-[var(--vracu-header-height,0px)] left-0 z-50 lg:z-30 h-dvh lg:h-[calc(100dvh-var(--vracu-header-height,0px))] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      [class.drawer-open]="isMobileNavOpen()"
       [class.translate-x-0]="isMobileNavOpen()"
       [class.-translate-x-full]="!isMobileNavOpen()"
       [class.lg:translate-x-0]="true"
@@ -425,7 +483,8 @@
             <button
               type="button"
               (click)="toggleMobileNav()"
-              class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              id="survey-menu-close"
+              class="touch-action-button lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
               aria-label="Chiudi menu sezioni"
             >
               <mat-icon class="text-lg! w-5! h-5! leading-none!">close</mat-icon>
@@ -446,7 +505,7 @@
       </div>
 
       <!-- Scrollable Section Index -->
-      <nav class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1">
+      <nav aria-label="Sezioni sopralluogo" class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scroll p-2 space-y-1">
         @for (st of stepsConfig; track st.step) {
           <div class="space-y-0.5">
             <button
@@ -649,7 +708,7 @@
       </div>
 
       <!-- MAIN CONTENT CONTAINER -->
-      <main class="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-5 space-y-5">
+      <main class="survey-content flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-5 space-y-5">
 
         <!-- 5-STEP HORIZONTAL PROGRESS BAR (TOP OF WORKSPACE) -->
         <div id="workspace-step-bar" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm print:hidden">
@@ -658,7 +717,7 @@
               <span class="text-xs font-extrabold uppercase tracking-wider text-brand-800 bg-brand-50 px-2.5 py-1 rounded-xl border border-brand-200 shrink-0">
                 Step {{ activeStep() }} di 5
               </span>
-              <span class="text-sm font-extrabold text-brand-950 truncate">
+              <span class="text-sm font-extrabold text-brand-950 sm:truncate">
                 @if (activeStep() === 1) { 1. Struttura, Intestazione e GIDI }
                 @else if (activeStep() === 2) { 2. Dati Impianti e Rilievi per Componente }
                 @else if (activeStep() === 3) { 3. Fattori di Rischio e Livelli di Rischio }
@@ -698,30 +757,34 @@
               <button
                 type="button"
                 (click)="prevStep()"
+                aria-label="Step precedente"
                 [disabled]="activeStep() === 1"
-                class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white hover:bg-slate-50 text-slate-700 border-slate-300"
+                class="touch-action-button px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white hover:bg-slate-50 text-slate-700 border-slate-300"
               >
                 <mat-icon class="text-sm! w-4! h-4!">chevron_left</mat-icon>
-                <span>Indietro</span>
+                <span class="hidden sm:inline">Indietro</span>
               </button>
               <button
                 type="button"
                 (click)="nextStep()"
+                aria-label="Step successivo"
                 [disabled]="activeStep() === 5"
-                class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-brand-700 hover:bg-brand-600 text-white shadow-sm"
+                class="touch-action-button px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-brand-700 hover:bg-brand-600 text-white shadow-sm"
               >
-                <span>Avanti</span>
+                <span class="hidden sm:inline">Avanti</span>
                 <mat-icon class="text-sm! w-4! h-4!">chevron_right</mat-icon>
               </button>
             </div>
           </div>
 
           <!-- Stepper indicator buttons -->
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div class="survey-stepper grid grid-cols-5 gap-2">
             @for (st of stepsConfig; track st.step) {
               <button
                 type="button"
                 (click)="setStep(st.step)"
+                [attr.aria-current]="activeStep() === st.step ? 'step' : null"
+                [attr.aria-label]="'Step ' + st.step + ': ' + st.title"
                 class="flex flex-col items-center p-2 rounded-xl border transition text-center cursor-pointer"
                 [class.bg-brand-800]="activeStep() === st.step"
                 [class.text-white]="activeStep() === st.step"
@@ -733,16 +796,22 @@
                 [class.border-slate-200]="activeStep() !== st.step"
               >
                 <div class="flex items-center gap-1 mb-0.5">
-                  <mat-icon class="text-xs! w-3.5! h-3.5!">{{ st.icon }}</mat-icon>
-                  <span class="text-[11px] font-bold">Step {{ st.step }}</span>
+                  <mat-icon class="hidden! sm:inline-block! text-xs! w-3.5! h-3.5!">{{ st.icon }}</mat-icon>
+                  <span class="sm:hidden text-sm font-bold">{{ st.step }}</span>
+                  <span class="hidden sm:inline text-[11px] font-bold">Step {{ st.step }}</span>
                 </div>
-                <span class="text-[10px] truncate w-full" [class.text-sky-200]="activeStep() === st.step" [class.text-slate-500]="activeStep() !== st.step">
+                <span class="hidden sm:inline text-[10px] truncate w-full" [class.text-sky-200]="activeStep() === st.step" [class.text-slate-500]="activeStep() !== st.step">
                   {{ st.title }}
                 </span>
               </button>
             }
           </div>
         </div>
+
+        <app-report-sections id="survey-report" />
+
+        <app-field-quick-mode-bar [active]="fieldQuickMode()" (toggleMode)="fieldQuickMode.set(!fieldQuickMode())"
+          (next)="navigateToUncompiledField($event)" />
 
         <!-- ALERT CAMPI NON COMPILATI (Banner apribile in alto con lista cliccabile) -->
         @let uncompiledCounts = vracuService.uncompiledCategoryCounts();
@@ -1497,10 +1566,15 @@
         <div id="field-general-foto" class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div class="font-bold uppercase tracking-wider text-stone-700">Documentazione fotografica eseguita</div>
-            <label class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg text-xs cursor-pointer flex items-center gap-1 shadow-xs transition-colors">
+            <label class="camera-action px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg text-xs cursor-pointer flex items-center gap-1 shadow-xs transition-colors">
               <mat-icon class="text-xs! w-3.5! h-3.5!">add_a_photo</mat-icon>
-              <span>Scatta / Allega</span>
-              <input type="file" accept="image/*" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="hidden" />
+              <span>Allega foto</span>
+              <input type="file" accept="image/*" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="sr-only" />
+            </label>
+            <label class="camera-action sm:hidden inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+              <mat-icon class="text-xs! w-3.5! h-3.5!">photo_camera</mat-icon>
+              <span>Scatta foto</span>
+              <input type="file" accept="image/*" capture="environment" (change)="onPhotoSelected($event, 'sez1', 'Dati Generali')" class="sr-only" />
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-4">
@@ -1703,6 +1777,7 @@
               <label class="font-semibold text-slate-800">Nominativo referente / GIDI incaricato *</label>
               <input
                 type="text"
+                id="cross-gidi-nome"
                 [value]="vracuService.data().general.gidi.denominazioneReferente"
                 (input)="updateGidi('denominazioneReferente', $any($event.target).value)"
                 placeholder="es. Ing. Mario Rossi"
@@ -2671,23 +2746,26 @@
 
         <!-- REQUISITI ReMaF E CONFORMITÀ MATERIALI (D.M. 174/2004, PT4/PT5, CONSERVAZIONE 5 ANNI) -->
         <div id="field-structure-remfa" class="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-3 text-xs md:col-span-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
               <mat-icon class="text-sm! w-4! h-4! text-emerald-700">verified</mat-icon>
-              Requisiti ReMaF e Idoneità dei Materiali a Contatto (D.M. 174/2004 & D.Lgs. 18/2023 - 102/2025)
+              Materiali a contatto (art. 10) e ReMaF (art. 11) · D.Lgs. 18/2023 mod. 102/2025
             </div>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900">
               Conservazione digitale 5 anni
             </span>
+            <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'field-structure-remfa', label: 'ReMaF', hasData: hasRemafData() }" />
           </div>
+          <div id="field-structure-remfa-content" [hidden]="!hasRemafData() && isCollapsed('field-structure-remfa')" class="space-y-3">
           <p class="text-emerald-950/80 text-[11px] leading-relaxed">
-            Verifica della conformità igienico-sanitaria dei materiali (D.M. 174/2004 fino al 2026), tipologia dei prodotti chimici/biocidi dosati (PT4/PT5) e tenuta dell'archivio delle dichiarazioni di conformità per almeno 5 anni.
+            Verifica della conformità dei materiali a contatto (D.M. 174/2004 fino al 31/12/2026, poi art. 10 D.Lgs. 18/2023 e Reg. delegati UE 2024/367–371), tipologia dei prodotti chimici/biocidi dosati (PT4/PT5) e tenuta dell'archivio delle dichiarazioni di conformità per almeno 5 anni.
           </p>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
             <!-- Conformità DM 174/2004 -->
             <div class="p-3 bg-white rounded-lg border border-emerald-200 space-y-2">
-              <span class="font-semibold text-slate-800 block">Conformità materiali a contatto al D.M. 174/2004:</span>
+              <span class="font-semibold text-slate-800 block">Conformità dei materiali a contatto (D.M. 174/2004 · art. 10 D.Lgs. 18/2023):</span>
               <div class="flex flex-wrap items-center gap-3">
                 <label class="inline-flex items-center gap-1 cursor-pointer">
                   <input type="radio" name="remfaDm174" value="SI"
@@ -2735,7 +2813,7 @@
 
             <!-- Archiviazione 5 anni -->
             <div class="p-3 bg-white rounded-lg border border-emerald-200 space-y-2">
-              <span class="font-semibold text-slate-800 block">Conservazione digitale fatture e ReMaF per 5 anni:</span>
+              <span class="font-semibold text-slate-800 block">Conservazione per 5 anni di fatture e dichiarazioni di conformità (materiali e ReMaF):</span>
               <div class="flex flex-wrap items-center gap-3">
                 <label class="inline-flex items-center gap-1 cursor-pointer">
                   <input type="radio" name="remfaArchivio" value="SI"
@@ -2778,6 +2856,7 @@
               placeholder="Note aggiuntive su fornitore ReMaF, dichiarazioni di conformità o registro materiali..."
               class="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded text-slate-900 text-xs"
             />
+          </div>
           </div>
         </div>
       </div>
@@ -2842,7 +2921,12 @@
 
           <!-- Materiale condutture -->
           <div class="space-y-1.5">
-            <label class="font-semibold text-stone-700">Materiale delle condutture (selezione multipla):</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-stone-700">Materiale delle condutture (selezione multipla):</span>
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'materiali-afs', label: 'materiali AFS', hasData: hasPipeMaterialData('coldWater') }" />
+            </div>
+            <div id="materiali-afs-content" [hidden]="!hasPipeMaterialData('coldWater') && isCollapsed('materiali-afs')" class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-3">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox"
@@ -2888,6 +2972,7 @@
                 />
               </div>
             }
+            </div>
           </div>
 
           <!-- Verifica del Piombo ed Epoca di Costruzione AFS (D.Lgs. 18/2023 & D.Lgs. 102/2025) -->
@@ -3048,7 +3133,7 @@
                 <span class="text-stone-600 block">Numero e capacità:</span>
                 <div class="flex items-center gap-1.5 mt-1">
                   <input type="text" [value]="vracuService.data().coldWater.numeroSerbatoi" (input)="vracuService.updateColdWater('numeroSerbatoi', $any($event.target).value)" placeholder="n." class="w-12 px-2 py-1 bg-stone-50 border rounded text-center" />
-                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 px-2 py-1 bg-stone-50 border rounded" />
+                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded" />
                 </div>
               </div>
 
@@ -3179,7 +3264,12 @@
 
           <!-- Materiale condutture ACS -->
           <div class="space-y-1.5">
-            <label class="font-semibold text-stone-700">Materiale condutture ACS:</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-stone-700">Materiale condutture ACS:</span>
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'materiali-acs', label: 'materiali ACS', hasData: hasPipeMaterialData('hotWater') }" />
+            </div>
+            <div id="materiali-acs-content" [hidden]="!hasPipeMaterialData('hotWater') && isCollapsed('materiali-acs')" class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-3">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox"
@@ -3205,6 +3295,7 @@
                        (change)="updateHotWaterMateriale('pePpr', $any($event.target).checked)" />
                 <span>PE / PP-R</span>
               </label>
+            </div>
             </div>
           </div>
 
@@ -3543,7 +3634,7 @@
                          [value]="vracuService.data().hotWater.capacitaTotale"
                          (input)="vracuService.updateHotWater('capacitaTotale', $any($event.target).value)"
                          placeholder="Cap. tot (l)"
-                         class="flex-1 px-2 py-1 bg-stone-50 border rounded text-xs" />
+                         class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded text-xs" />
                 </div>
               </div>
 
@@ -3778,14 +3869,17 @@
         </div>
       </div>
 
-      <!-- 3.5 Descrizione libera dell'impianto -->
+      <!-- 3.5 Rilievo della rete -->
+      <app-plant-survey-section />
+
+      <!-- 3.6 Descrizione libera dell'impianto -->
       <div class="space-y-2 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <label class="font-bold text-slate-900 block text-sm">
-              3.5 · Descrizione libera dell'impianto (per il cap. 5 del VRACU)
+              3.6 · Descrizione della rete e osservazioni (cap. 5 della relazione)
             </label>
-            <span class="text-stone-500 block">Sviluppo della rete, ubicazione dei componenti, disconnessioni, utenze servite, locali prioritari, anomalie riscontrate.</span>
+            <span class="text-stone-500 block">Va nel capitolo 5 della relazione (§ 5.2, «Osservazioni del tecnico sugli impianti»). Il pulsante scrive lo sviluppo della rete dai dati raccolti (consegna, centrali, colonne, tratti a ristagno, miscelatori) senza ripetere la tabella.</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button
@@ -3797,7 +3891,7 @@
               <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isGeneratingCap5()">
                 {{ vracuService.isGeneratingCap5() ? 'autorenew' : 'auto_awesome' }}
               </mat-icon>
-              <span>{{ vracuService.isGeneratingCap5() ? 'Generazione Capitolo 5 in corso...' : 'Genera Capitolo 5 da Dati Impianto (AI)' }}</span>
+              <span>{{ vracuService.isGeneratingCap5() ? 'Generazione in corso...' : 'Genera descrizione della rete' }}</span>
             </button>
             <button
               type="button"
@@ -3814,9 +3908,20 @@
           rows="5"
           [value]="vracuService.data().descrizioneLiberaImpianto"
           (input)="updateDescrizioneLibera($any($event.target).value)"
-          placeholder="Inserisci la descrizione tecnica dettagliata per il capitolo 5 del VRACU oppure clicca su 'Genera Capitolo 5 da Dati Impianto (AI)'..."
+          placeholder="Sviluppo della rete, ubicazione dei componenti e osservazioni. Puoi partire da 'Genera descrizione della rete'..."
           class="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
         ></textarea>
+              @if (vracuService.generatedProposal()?.target === 'cap5') {
+                <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 space-y-2">
+                  <p class="font-semibold text-amber-900">Testo generato dai rilievi: il tuo testo sopra non è stato toccato.</p>
+                  <p class="whitespace-pre-line text-stone-800 leading-relaxed">{{ vracuService.generatedProposal()?.text }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('replace')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold cursor-pointer">Sostituisci il mio testo</button>
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('append')" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Aggiungi in coda</button>
+                    <button type="button" (click)="vracuService.discardGeneratedProposal()" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Scarta</button>
+                  </div>
+                </div>
+              }
       </div>
       }
     </section>
@@ -4007,10 +4112,13 @@
 
             <!-- Table of Factors -->
             <div class="divide-y divide-stone-200 text-xs">
+              @if (fieldQuickMode() && !plantHasOpenFactors(plant.factors)) {
+                <p class="px-4 py-3 bg-emerald-50 text-emerald-900">Modalità rapida: le voci di questo impianto sono già verificate e motivate.</p>
+              }
               @for (factor of plant.factors; track factor.code) {
                 @let ansState = vracuService.data().frAnswers[factor.code];
                 <div class="p-4 hover:bg-stone-50/70 transition-colors"
-                     [id]="'fr-' + factor.code"
+                     [id]="'fr-' + factor.code" [class.hidden]="!showFrFactor(factor.code)"
                      [class.bg-red-50/30]="ansState?.risposta === 'NO'"
                      [class.bg-amber-50/30]="ansState?.risposta === 'NA'"
                      [class.bg-white]="ansState?.risposta === 'SI' || isUnverified(ansState?.risposta)">
@@ -4325,14 +4433,28 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
-            <span class="font-medium text-stone-600">Matrice:</span>
-            <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
-              ISTISAN 22/32 P × G (B · M · A · E)
-            </span>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            @if (psaExpanded()) {
+              <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
+                Matrice ISTISAN 22/32 P × G (B · M · A · E)
+              </span>
+            }
+            @if (!hasPsaData()) {
+              <button
+                type="button"
+                (click)="toggleSection('istisan-risk-box')"
+                class="btn-pro-secondary"
+                [attr.aria-expanded]="psaExpanded()"
+                aria-controls="psa-content"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ psaExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                <span>{{ psaExpanded() ? 'Nascondi PSA' : 'Mostra PSA' }}</span>
+              </button>
+            }
           </div>
         </div>
 
+        <div id="psa-content" [hidden]="!psaExpanded()" class="space-y-5 sm:space-y-6">
         <!-- COMPLETENESS SAFEGUARD BANNER -->
         @if (vracuService.istisanRisk().isIncompleta) {
           <div class="p-3 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
@@ -4681,6 +4803,15 @@
               </span>
               <button
                 type="button"
+                (click)="vracuService.proposeIstisanFromData()"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-700 text-white hover:bg-indigo-800 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                title="Crea gli eventi pericolosi dei componenti presenti e propone P e G secondo i criteri dichiarati (ISTISAN 22/32 Tab. 6). Ogni evento va confermato dal tecnico."
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">auto_fix_high</mat-icon>
+                <span>Proponi dai dati raccolti</span>
+              </button>
+              <button
+                type="button"
                 (click)="vracuService.addThreeStageRiskNode()"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
               >
@@ -4764,6 +4895,53 @@
                 </div>
 
                 <div class="p-2.5 sm:p-4 space-y-3 sm:space-y-4 text-xs">
+                  @if (node.propostaAutomatica; as prop) {
+                    <div
+                      class="p-2.5 sm:p-3.5 rounded-lg border space-y-2"
+                      [class]="node.statoConfermaProposta === 'CONFERMATA' ? 'bg-emerald-50/60 border-emerald-300' : 'bg-indigo-50/60 border-indigo-300'"
+                    >
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] font-black uppercase tracking-wider text-indigo-950">
+                          Proposta dai dati raccolti · P0 {{ prop.p0 }} × G0 {{ prop.g0 }} · misura {{ prop.giudizioEfficaciaMisura }} · P riv {{ prop.pRiv }} × G riv {{ prop.gRiv }}
+                        </span>
+                        @if (node.statoConfermaProposta === 'CONFERMATA') {
+                          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-900 border-emerald-300">
+                            Confermata da {{ node.confermaTecnico?.confermataDa }}
+                          </span>
+                        } @else {
+                          <button
+                            type="button"
+                            (click)="vracuService.confirmThreeStageNode(node.nodoId)"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer inline-flex items-center gap-1.5"
+                            title="Conferma i valori attualmente impostati per questo evento (ISTISAN 22/32 pag. 66: la valutazione non è affidata al solo software)."
+                          >
+                            <mat-icon class="text-sm! w-4! h-4! leading-none!">verified</mat-icon>
+                            <span>Confermo i punteggi di questo evento</span>
+                          </button>
+                        }
+                      </div>
+                      <ul class="list-disc pl-5 text-[11px] text-stone-700 space-y-0.5">
+                        @for (r of prop.regole; track $index) {
+                          <li>{{ r }}</li>
+                        }
+                      </ul>
+                      @if ((node.scostamentiProposta || []).length > 0) {
+                        <div class="space-y-1">
+                          <label class="font-semibold text-amber-900 block text-[11px]">
+                            Valori diversi dalla proposta ({{ (node.scostamentiProposta || []).join(', ') }}): motivazione obbligatoria
+                          </label>
+                          <input
+                            type="text"
+                            [value]="node.confermaTecnico?.motivazioneScostamento || ''"
+                            (change)="vracuService.setThreeStageDeviationReason(node.nodoId, $any($event.target).value)"
+                            placeholder="Perché il valore scelto differisce dalla proposta..."
+                            class="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-md text-xs"
+                          />
+                        </div>
+                      }
+                    </div>
+                  }
+
                   <!-- FASE 1: VALUTAZIONE DEL RISCHIO INIZIALE -->
                   <div class="p-2.5 sm:p-3.5 bg-white rounded-lg border border-stone-200 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
@@ -5339,6 +5517,7 @@
             </div>
           }
         </div>
+        </div>
       </div>
       }
     </section>
@@ -5391,10 +5570,13 @@
           </div>
 
           <div class="divide-y divide-stone-200 text-xs">
+            @if (fieldQuickMode() && !groupHasOpenItems(group.items)) {
+              <p class="px-4 py-3 bg-emerald-50 text-emerald-900">Modalità rapida: le voci di questo gruppo sono già verificate.</p>
+            }
             @for (item of group.items; track item.cod) {
               @let state = vracuService.data().sez7Answers[item.cod];
               <div class="p-3.5 hover:bg-stone-50 transition-colors"
-                   [id]="'sez7-' + item.cod"
+                   [id]="'sez7-' + item.cod" [class.hidden]="!showSez7Item(item.cod)"
                    [class.bg-red-50/30]="state?.risposta === 'NO'"
                    [class.bg-amber-50/30]="state?.risposta === 'NA'">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
@@ -5553,7 +5735,7 @@
             <span class="text-xs text-stone-500">Compilare almeno: distale ACS, prossimale ACS, base colonne ricircolo, fondo accumulo, AFS più caldo, docce, locali prioritari.</span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <!-- View Mode Switch: Table vs Touch Cards -->
             <div class="inline-flex items-center bg-stone-100 p-0.5 rounded-lg border border-stone-200 text-xs">
               <button
@@ -5642,6 +5824,8 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        inputmode="decimal"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5665,6 +5849,8 @@
                     <div class="flex items-center gap-1">
                       <input
                         type="text"
+                        inputmode="decimal"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5740,6 +5926,8 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        inputmode="decimal"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5749,6 +5937,8 @@
                     <td class="p-2">
                       <input
                         type="text"
+                        inputmode="decimal"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -6264,7 +6454,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <select [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
+                    <select [id]="'cross-ramo-' + row.id" [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
                             [class.text-red-700]="row.condizione === 'ramo_morto'"
                             [class.text-amber-800]="row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale'">
                       <option value="">-- Condizione --</option>
@@ -6390,7 +6580,8 @@
                   <td class="p-2">
                     <input
                       type="text"
-                      [value]="row.tempRitorno"
+                      [id]="'cross-ritorno-' + row.id"
+                        [value]="row.tempRitorno"
                       (input)="row.tempRitorno = $any($event.target).value; onRecirculationTempChange(row)"
                       placeholder="°C"
                       class="w-full px-2 py-1 bg-stone-50 border rounded text-xs text-center font-bold"
@@ -6558,12 +6749,13 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-200 bg-white">
-                @for (row of vracuService.data().altreMisureRows; track row.grandezza) {
+                @for (row of vracuService.data().altreMisureRows; track $index; let measurementIndex = $index) {
                   <tr class="hover:bg-stone-50">
                     <td class="p-2 font-medium text-slate-900">{{ row.grandezza }}</td>
                     <td class="p-2">
                       <input
                         type="text"
+                        [id]="'cross-accumulo-' + measurementIndex"
                         [value]="row.valoreRilevato"
                         (input)="row.valoreRilevato = $any($event.target).value"
                         placeholder="Valore..."
@@ -6589,7 +6781,7 @@
 
       <!-- 8.8 Punti di prelievo per la ricerca di Legionella -->
       <div id="sec-8-legionella" class="space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
               <mat-icon class="text-purple-600">science</mat-icon>
@@ -6597,6 +6789,10 @@
             </h3>
             <span class="text-xs text-stone-500">Identificare ogni punto in modo univoco (edificio – piano – locale – terminale).</span>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'sec-8-legionella', label: 'punti di prelievo', hasData: hasLegionellaSamplingData() }" />
+          @if (hasLegionellaSamplingData() || !isCollapsed('sec-8-legionella')) {
           <button
             type="button"
             (click)="addLegionellaRow()"
@@ -6605,8 +6801,11 @@
             <mat-icon class="text-sm! w-4! h-4! leading-none!">add</mat-icon>
             + Aggiungi Punto di Prelievo
           </button>
+          }
+          </div>
         </div>
 
+        <div id="sec-8-legionella-content" [hidden]="!hasLegionellaSamplingData() && isCollapsed('sec-8-legionella')" class="space-y-3">
         <app-lab-import-section />
 
         <!-- Header campioni -->
@@ -6797,7 +6996,7 @@
               @for (row of vracuService.data().legionellaRows; track row.id; let idx = $index) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
-                    <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    <input type="text" [id]="'cross-punto-' + row.id" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
                     @if (row.puntoPrelievo) {
                       <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
                     }
@@ -6846,7 +7045,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <input type="text" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
+                    <input type="text" [id]="'cross-risultato-' + row.id" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
                            [class.border-red-400]="row.esitoConformita === 'superamento'"
                            [class.bg-red-50]="row.esitoConformita === 'superamento'"
                            [class.text-red-700]="row.esitoConformita === 'superamento'" />
@@ -7103,9 +7302,12 @@
           </div>
         </div>
 
-        <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
+        </div>
+      </div>
+
+      <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
         @let leadEval = vracuService.leadAssessment();
-        <div class="p-4 bg-amber-50/60 border border-amber-300 rounded-xl space-y-4 mt-6">
+        <div id="sec-8-piombo" class="p-4 bg-amber-50/60 border border-amber-300 rounded-xl space-y-4 mt-6">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 pb-3">
             <div class="flex items-center gap-2">
               <div class="w-8 h-8 rounded-lg bg-amber-700 text-white flex items-center justify-center font-bold text-xs">
@@ -7120,7 +7322,10 @@
                 </p>
               </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'sec-8-piombo', label: 'campionamento piombo', hasData: hasLeadSamplingData() }" />
+            @if (hasLeadSamplingData() || !isCollapsed('sec-8-piombo')) {
               <span class="px-2.5 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase border"
                     [class.bg-emerald-100]="leadEval.esitoGlobale === 'CONFORME'"
                     [class.text-emerald-800]="leadEval.esitoGlobale === 'CONFORME'"
@@ -7140,9 +7345,11 @@
                 <mat-icon class="text-xs! w-3.5! h-3.5!">add</mat-icon>
                 <span>Aggiungi punto Piombo</span>
               </button>
+            }
             </div>
           </div>
 
+          <div id="sec-8-piombo-content" [hidden]="!hasLeadSamplingData() && isCollapsed('sec-8-piombo')" class="space-y-4">
           @if (leadEval.avvertenze.length > 0) {
             <div class="p-2.5 bg-amber-100/70 border border-amber-300 rounded-lg text-[11px] text-amber-950 space-y-0.5">
               @for (avv of leadEval.avvertenze; track $index) {
@@ -7216,12 +7423,12 @@
             </table>
           </div>
         </div>
-      </div>
+        </div>
       }
     </section>
 
     <!-- SEZIONE 8-BIS: CALCOLATORE AUTOMATICO PUNTI DI CAMPIONAMENTO -->
-    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-indigo-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7265,7 +7472,7 @@
     </section>
 
     <!-- SEZIONE 8-TER: CHECK-LIST MANUTENZIONE VALVOLE TERMOSTATICHE (TMV) E MISCELATORI -->
-    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-teal-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7314,7 +7521,7 @@
               Confronto sistematico per tutti i 13 componenti impiantistici tra lo stato corretto prescritto e lo stato di fatto riscontrato in sito.
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <button
               type="button"
               (click)="vracuService.generateAllStatiDiFatto()"
@@ -7324,7 +7531,7 @@
               <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isGeneratingAllComponents()">
                 {{ vracuService.isGeneratingAllComponents() ? 'autorenew' : 'auto_awesome' }}
               </mat-icon>
-              <span>{{ vracuService.isGeneratingAllComponents() ? 'Compilazione 13 schede in corso...' : 'Genera Tutti i 13 Stati di Fatto da Rilievi' }}</span>
+              <span>{{ vracuService.isGeneratingAllComponents() ? 'Compilazione in corso...' : 'Genera gli stati di fatto mancanti' }}</span>
             </button>
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200">
               13 Componenti
@@ -7463,6 +7670,7 @@
               </div>
               <textarea
                 rows="3"
+                [id]="'cross-stato-' + comp.id"
                 [value]="cState?.statoDiFatto || ''"
                 (input)="vracuService.updateSez9Component(comp.id, cState?.esito || '', $any($event.target).value)"
                 placeholder="Descrivere lo stato di fatto riscontrato in sito oppure cliccare su 'Genera Stato di Fatto da Rilievi'..."
@@ -7470,6 +7678,17 @@
                 [class.border-red-400]="isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5)"
                 [class.border-stone-300]="!(isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5))"
               ></textarea>
+              @if (vracuService.generatedProposal()?.target === comp.id) {
+                <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 space-y-2">
+                  <p class="font-semibold text-amber-900">Testo generato dai rilievi: il tuo testo sopra non è stato toccato.</p>
+                  <p class="whitespace-pre-line text-stone-800 leading-relaxed">{{ vracuService.generatedProposal()?.text }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('replace')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold cursor-pointer">Sostituisci il mio testo</button>
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('append')" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Aggiungi in coda</button>
+                    <button type="button" (click)="vracuService.discardGeneratedProposal()" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Scarta</button>
+                  </div>
+                </div>
+              }
               @if (isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5)) {
                 <span class="text-[10px] text-red-600 font-medium block">
                   Attenzione: Sezione con FR a «NO». È bloccante per la vigilanza compilare lo stato di fatto!
@@ -7738,7 +7957,7 @@
             </span>
           </div>
           <p class="text-xs text-sky-100/90 mt-1">
-            Spunta le azioni correttive e preventive da includere nel report finale: solo le voci selezionate compariranno in Word (.docx), Anteprima Report, HTML e PDF.
+            Seleziona le azioni correttive e preventive da prescrivere. Per riportarle in Word e PDF, includi il paragrafo 8.4 nella relazione finale.
           </p>
         </div>
         <button
@@ -7754,7 +7973,7 @@
 
       @if (!isCollapsed('sec-azioni')) {
       <!-- Toolbar azioni rapide & ricerca -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+      <div id="cross-scelta-azioni" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -8182,7 +8401,7 @@
         <div class="flex items-center gap-2.5 text-slate-800">
           <mat-icon class="text-emerald-700 shrink-0">fact_check</mat-icon>
           <span>
-            <strong>{{ vracuService.selectedCorrectiveActions().length }}</strong> azioni selezionate compariranno nel Capitolo 9 (Word / Anteprima), nel Report A4, in PDF e in HTML.
+            <strong>{{ vracuService.selectedCorrectiveActions().length }}</strong> azioni selezionate per il § 8.4 della relazione Word e PDF, il Report A4 e il file HTML.
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -8192,7 +8411,7 @@
             class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">article</mat-icon>
-            <span>Verifica in Anteprima Word</span>
+            <span>Verifica in Anteprima Word e PDF</span>
           </button>
           <button
             type="button"
@@ -8200,7 +8419,7 @@
             class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">visibility</mat-icon>
-            <span>Verifica in Report A4</span>
+            <span>Verifica nella scheda integrale A4</span>
           </button>
         </div>
       </div>
@@ -8250,6 +8469,11 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <div class="flex flex-wrap items-center gap-2"><button type="button" (click)="vracuService.isReportSectionsOpen.set(true)"
+                  class="btn-pro-secondary print:hidden">
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">checklist</mat-icon>
+            <span>Sezioni HTML e stampa</span>
+          </button></div>
       <app-survey-workflow-section />
       <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
       <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
@@ -8405,6 +8629,7 @@
           } @else {
             @for (check of filteredCrossConsistencyChecks(); track check.id) {
               <div class="p-3.5 rounded-xl border bg-white flex flex-col justify-between gap-2.5 transition"
+                   [attr.data-cross-check]="check.code"
                    [class.border-rose-300]="check.status === 'BLOCCO'"
                    [class.bg-rose-50/40]="check.status === 'BLOCCO'"
                    [class.border-amber-300]="check.status === 'INCOERENZA'"
@@ -8460,24 +8685,12 @@
                   }
                 </div>
 
-                @if (check.status === 'BLOCCO' || check.status === 'INCOERENZA') {
-                  <div class="pt-1 flex justify-end border-t border-slate-200/70">
-                    <button
-                      type="button"
-                      (click)="navigateToCrossCheck(check)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer"
-                      [class.bg-rose-600]="check.status === 'BLOCCO'"
-                      [class.hover:bg-rose-700]="check.status === 'BLOCCO'"
-                      [class.text-white]="check.status === 'BLOCCO'"
-                      [class.border-rose-700]="check.status === 'BLOCCO'"
-                      [class.bg-white]="check.status === 'INCOERENZA'"
-                      [class.hover:bg-amber-50]="check.status === 'INCOERENZA'"
-                      [class.text-amber-900]="check.status === 'INCOERENZA'"
-                      [class.border-amber-300]="check.status === 'INCOERENZA'"
-                    >
-                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">near_me</mat-icon>
-                      <span>Vai alla voce</span>
-                    </button>
+                @if (check.reviewTargets?.length) {
+                  <div class="pt-2 border-t border-slate-200/70">
+                    <p class="mb-1 text-[10px] font-semibold text-slate-600">Vai alla domanda o al rilievo</p>
+                    <div class="flex flex-wrap gap-1.5">
+                      <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: check.reviewTargets }" />
+                    </div>
                   </div>
                 }
               </div>
@@ -8541,14 +8754,10 @@
                         {{ statusInfo.details[0] }}
                       </span>
                     }
-                    @if (statusInfo.primaryIssue) {
-                      <button
-                        type="button"
-                        (click)="navigateToCrossCheck(statusInfo.primaryIssue)"
-                        class="text-[10px] font-bold text-brand-700 hover:text-brand-900 underline cursor-pointer"
-                      >
-                        Apri voce
-                      </button>
+                    @if (statusInfo.reviewTargets?.length) {
+                      <div class="flex flex-wrap justify-end gap-1.5">
+                        <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: statusInfo.reviewTargets }" />
+                      </div>
                     }
                   </div>
                 </td>
@@ -8578,10 +8787,10 @@
             type="button"
             (click)="vracuService.isReportPreviewModalOpen.set(true)"
             class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-            title="Apri anteprima del report finale con visualizzazione A4 e opzioni di stampa"
+            title="Apri la scheda integrale del sopralluogo con le opzioni di stampa"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">visibility</mat-icon>
-            <span>Anteprima Report</span>
+            <span>Anteprima scheda integrale</span>
           </button>
           <button
             type="button"
@@ -8714,38 +8923,7 @@
         </div>
       }
 
-      <!-- Export Word (.docx) Master Report Card -->
-      <div class="mt-4 p-5 sm:p-6 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 rounded-2xl text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
-        <div class="flex items-center gap-4">
-          <div class="w-12 h-12 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-            <mat-icon class="text-sky-200 text-2xl!">description</mat-icon>
-          </div>
-          <div>
-            <h3 class="text-base font-extrabold text-white m-0">Genera Relazione Tecnica Word (.docx)</h3>
-            <p class="text-xs text-sky-100/85 mt-1">Crea e scarica il documento finale di Valutazione del Rischio Legionella basato sul modello master a 11 capitoli, completamente autopopolato dai dati del sopralluogo.</p>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            (click)="vracuService.isWordPreviewModalOpen.set(true)"
-            class="px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold rounded-xl transition flex items-center gap-2 cursor-pointer text-xs"
-            title="Visualizza l'anteprima interattiva degli 11 capitoli prima di esportare"
-          >
-            <mat-icon class="text-sm! w-4! h-4!">visibility</mat-icon>
-            <span>Anteprima Documento</span>
-          </button>
-          <button
-            type="button"
-            (click)="vracuService.exportWordDocx()"
-            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer text-xs"
-            title="Genera documento Word (.docx) ufficiale della relazione tecnica"
-          >
-            <mat-icon class="text-sm! w-4! h-4!">download</mat-icon>
-            <span>Scarica Relazione Word</span>
-          </button>
-        </div>
-      </div>
+      <app-report-sections />
       </div>
     </section>
 
@@ -8783,7 +8961,7 @@
               class="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200"
             >
               <mat-icon class="text-sm! w-4! h-4!">pageview</mat-icon>
-              <span>Anteprima Word</span>
+              <span>Anteprima Word e PDF</span>
             </button>
             <button
               type="button"
@@ -8810,6 +8988,9 @@
   } <!-- end @else survey workspace -->
 
   <!-- MODALS -->
+  @if (vracuService.isReportSectionsOpen()) {
+    <app-report-sections-panel />
+  }
   @if (vracuService.isGuideModalOpen()) {
     <app-guide-modal (closeModal)="vracuService.isGuideModalOpen.set(false)" />
   }
@@ -8860,6 +9041,10 @@
     <app-word-preview-modal (closeModal)="vracuService.isWordPreviewModalOpen.set(false)" />
   }
 
+  @if (vracuService.reviewRequest()) {
+    <app-final-report-check (goTo)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)" />
+  }
+
   @if (vracuService.isResetConfirmModalOpen()) {
     <app-reset-confirm-modal
       [facilityName]="vracuService.data().general.denominazione"
@@ -8874,7 +9059,7 @@
 
   <!-- IN-APP CONFIRMATION DIALOG (replaces native confirm()) -->
   @if (vracuService.pendingConfirm(); as confirmCfg) {
-    <div class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px] print:hidden">
+    <div role="dialog" aria-modal="true" [attr.aria-label]="confirmCfg.title" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px] print:hidden">
       <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
         <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-3"
              [class.bg-rose-50]="confirmCfg.isDanger"

@@ -1,9 +1,15 @@
+import { ReportSectionsPanel } from './vracu/components/report-sections-panel';
+import { FieldQuickModeBar } from './vracu/components/field-quick-mode-bar';
+import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
+  Injector,
   signal,
   viewChild
 } from '@angular/core';
@@ -25,6 +31,7 @@ import {
   LeadSamplingRow,
   PlantPresenceFourState,
   RecirculationRow,
+  ReviewTarget,
   SampleSystemScope,
   Section11RowCongruenceResult,
   SelectedCorrectiveAction,
@@ -59,11 +66,14 @@ import { TemplateModal } from './vracu/components/template-modal';
 import { PhotoViewerModal } from './vracu/components/photo-viewer-modal';
 import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
+import { FinalReportCheck } from './vracu/components/final-report-check';
+import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
 import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
+import { PlantSurveySection } from './vracu/components/plant-survey-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
@@ -78,6 +88,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatIconModule,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     GuideModal,
     DiagnosticModal,
@@ -90,11 +101,16 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     PhotoViewerModal,
     UniversalPcModal,
     ReportPreviewModal,
+    ReportSectionsPanel,
+    FieldQuickModeBar,
     WordPreviewModal,
+    ReportSections,
+    FinalReportCheck,
     ResetConfirmModal,
     SettingsModal,
     SamplingCalculatorSection,
     TmvChecklistSection,
+    PlantSurveySection,
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
@@ -103,9 +119,11 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     SurveyWorkflowSection
   ],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
+  host: { '(document:keydown.escape)': 'closeMobileNavOnEscape()' }
 })
 export class App {
+  private readonly injector = inject(Injector);
   readonly vracuService = inject(VracuService);
   readonly crossCheckRuleset = CROSS_CHECK_RULESET;
   readonly crossCheckSources = CROSS_CHECK_SOURCES;
@@ -113,11 +131,30 @@ export class App {
   readonly managementService = inject(VracuManagementService);
   readonly appViewMode = signal<'survey' | 'management'>('survey');
 
+  readonly headerRef = viewChild.required<ElementRef<HTMLElement>>('appHeader');
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const header = this.headerRef().nativeElement;
+      const rootStyle = header.ownerDocument.documentElement.style;
+      const updateHeight = () => rootStyle.setProperty('--vracu-header-height', `${header.offsetHeight}px`);
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(header);
+      updateHeight();
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        rootStyle.removeProperty('--vracu-header-height');
+      });
+    });
+  }
+
   setAppViewMode(mode: 'survey' | 'management'): void {
     if (mode === 'management') {
       this.vracuService.flushAutoSave();
     }
     this.appViewMode.set(mode);
+    this.isMobileNavOpen.set(false);
     this.isStrumentiOpen.set(false);
   }
   readonly schema = VRACU_SCHEMA;
@@ -218,6 +255,7 @@ export class App {
     if (this.vracuService.isSectionCollapsed(sectionId)) {
       this.vracuService.setSectionCollapsed(sectionId, false);
     }
+    if (this.isCollapsed(elementId)) this.vracuService.setSectionCollapsed(elementId, false);
     setTimeout(() => {
       const el = document.getElementById(elementId) || document.getElementById(sectionId);
       if (el) {
@@ -355,6 +393,57 @@ export class App {
     (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)
   );
 
+  readonly hasPsaData = computed(() => {
+    const override = this.vracuService.data().istisanOverride;
+    return this.realThreeStageNodes().length > 0 || !!(
+      override?.attivaOverride || override?.probabilita || override?.gravita || override?.motivo?.trim()
+    );
+  });
+
+  readonly hasRemafData = computed(() => {
+    const { structure, naMotivi } = this.vracuService.data();
+    const remfa = structure.remfa;
+    return !isUnverifiedState(remfa?.conformitaDm174) || !isUnverifiedState(remfa?.archiviazione5Anni) ||
+      !!(remfa?.tipoBiocida?.trim() || remfa?.noteReMaF?.trim() ||
+        naMotivi?.['conformitaDm174']?.trim() || naMotivi?.['archiviazione5Anni']?.trim());
+  });
+
+  hasPipeMaterialData(circuit: 'coldWater' | 'hotWater'): boolean {
+    const materials = this.vracuService.data()[circuit].materialeCondutture;
+    return !!(materials && Object.values(materials).some(value => typeof value === 'string' ? value.trim() : value));
+  }
+
+  readonly hasLegionellaSamplingData = computed(() => {
+    const { legionellaHeader, legionellaRows } = this.vracuService.data();
+    const standardLimit = this.getRecommendedLegionellaLimit();
+    return !!(legionellaHeader.laboratorio?.trim() || legionellaHeader.dataConsegna?.trim() ||
+      legionellaHeader.rapportiAttesiEntro?.trim()) ||
+      legionellaRows.some(row => {
+        const limit = row.limiteRiferimento?.trim();
+        return !!(row.puntoPrelievo?.trim() || row.valoreRilevato?.trim() || row.planPointId ||
+          row.controlPointCode || row.labResultSource || row.circuito || row.tipologiaPrelievo ||
+          row.tempPrelievo?.trim() || row.configurazione || row.impiantoAssociato ||
+          row.metodoLoDUfcL != null || row.metodoLoQUfcL != null ||
+          (row.parametroRicercato && row.parametroRicercato !== 'legionella_spp') ||
+          (limit && limit !== standardLimit && limit !== '≤ 100 UFC/L'));
+      });
+  });
+
+  readonly hasLeadSamplingData = computed(() => {
+    const data = this.vracuService.data();
+    const standardLimit = `${resolveLeadNormativeCriterion(data.general.dataSopralluogo).valoreParametricoUgL} µg/L`;
+    return (data.leadRows ?? []).some(row => {
+      const limit = row.limiteUgL?.trim();
+      const stagnation = row.tempoRistagnoOre?.trim();
+      return !!(row.puntoPrelievo?.trim() || row.valoreRilevatoUgL?.trim() || row.noteAzioni?.trim() ||
+        row.dataPrelievo?.trim() || row.metodoLoDUgL != null || row.metodoLoQUgL != null ||
+        row.circuito === 'ACS' || (stagnation && stagnation !== 'notturno (> 8h)') ||
+        (limit && limit !== '10 µg/L' && limit !== standardLimit));
+    });
+  });
+
+  readonly psaExpanded = computed(() => this.hasPsaData() || !this.isCollapsed('istisan-risk-box'));
+
   readonly allegato12SummaryRows = computed(() => [
     {
       id: 'FR_AF' as const,
@@ -419,6 +508,7 @@ export class App {
       this.vracuService.activeSection.set(issue.sectionId);
     }
 
+    if (issue.targetId && this.isCollapsed(issue.targetId)) this.vracuService.setSectionCollapsed(issue.targetId, false);
     setTimeout(() => {
       const targetId = issue.targetId || issue.sectionId;
       if (targetId) {
@@ -542,7 +632,7 @@ export class App {
       reader.onload = (e) => {
         const content = e.target?.result as string;
         if (content) {
-          this.vracuService.importJson(content);
+          void this.vracuService.importJson(content, archive => this.managementService.importFullArchiveJson(archive));
         }
       };
       reader.readAsText(file);
@@ -1119,6 +1209,25 @@ export class App {
     this.crossConsistencyFilter.set(filter);
   }
 
+  navigateToReviewTarget(target: ReviewTarget): void {
+    this.setAppViewMode('survey');
+    this.isMobileNavOpen.set(false);
+    this.activeStep.set(this.getStepForSection(target.sectionId));
+    this.vracuService.activeSection.set(target.sectionId);
+    this.vracuService.setSectionCollapsed(target.sectionId, false);
+
+    setTimeout(() => {
+      const field = document.getElementById(target.targetId);
+      const element = field?.getClientRects().length ? field : document.getElementById(target.sectionId);
+      if (!element) return;
+      if (!element.matches('input, textarea, select, button')) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      element.classList.add('cross-check-target');
+      setTimeout(() => element.classList.remove('cross-check-target'), 3500);
+    }, 60);
+  }
+
   navigateToCrossCheck(check: CrossConsistencyCheckResult): void {
     this.vracuService.dismissDeliveryBlockModal();
     this.vracuService.isWordPreviewModalOpen.set(false);
@@ -1165,9 +1274,8 @@ export class App {
       this.vracuService.openDeliveryBlockModal('PDF');
       return;
     }
-    if (typeof window !== 'undefined') {
-      window.print();
-    }
+    this.vracuService.isReportPreviewModalOpen.set(true);
+    afterNextRender(() => this.vracuService.printReport(), { injector: this.injector });
   }
 
   onPhotoSelected(event: Event, sectionRef = 'generale', label = 'Rilievo fotografico'): void {
@@ -1189,6 +1297,31 @@ export class App {
   readonly isMobileNavOpen = signal<boolean>(false);
   readonly isStrumentiOpen = signal<boolean>(false);
   readonly isUncompiledBannerExpanded = signal<boolean>(false);
+
+  /** Field mode: Sez. 5 and Sez. 7 show only what is still to verify or to justify. */
+  readonly fieldQuickMode = signal(false);
+
+  showFrFactor(code: string): boolean {
+    if (!this.fieldQuickMode()) return true;
+    const answer = this.vracuService.data().frAnswers[code];
+    if (!answer || isUnverifiedState(answer.risposta)) return true;
+    return (answer.risposta === 'NO' || answer.risposta === 'NA') && !answer.note?.trim();
+  }
+
+  plantHasOpenFactors(factors: readonly { code: string }[]): boolean {
+    return factors.some(f => this.showFrFactor(f.code));
+  }
+
+  groupHasOpenItems(items: readonly { cod: string }[]): boolean {
+    return items.some(i => this.showSez7Item(i.cod));
+  }
+
+  showSez7Item(cod: string): boolean {
+    if (!this.fieldQuickMode()) return true;
+    const state = this.vracuService.data().sez7Answers[cod];
+    if (!state || isUnverifiedState(state.risposta)) return true;
+    return (state.risposta === 'NO' || state.risposta === 'NA') && !state.rilievoStatoDiFatto?.trim();
+  }
   readonly uncompiledFilter = signal<'all' | UncompiledCategory>('all');
 
   readonly filteredUncompiledFields = computed<UncompiledFieldItem[]>(() => {
@@ -1315,7 +1448,15 @@ export class App {
   }
 
   toggleMobileNav(): void {
-    this.isMobileNavOpen.update((v) => !v);
+    const open = !this.isMobileNavOpen();
+    this.isMobileNavOpen.set(open);
+    requestAnimationFrame(() => {
+      document.getElementById(open ? 'survey-menu-close' : 'survey-menu-toggle')?.focus();
+    });
+  }
+
+  closeMobileNavOnEscape(): void {
+    if (this.isMobileNavOpen()) this.toggleMobileNav();
   }
 
   setStep(step: number): void {
@@ -1385,6 +1526,7 @@ export class App {
       this.vracuService.activeSection.set(item.sectionId);
     }
 
+    if (item.targetId && this.isCollapsed(item.targetId)) this.vracuService.setSectionCollapsed(item.targetId, false);
     setTimeout(() => {
       const targetId = item.targetId || item.sectionId;
       if (targetId) {

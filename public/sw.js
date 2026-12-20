@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vracu-cache-v2';
+const CACHE_NAME = 'vracu-cache-v3';
 const PRECACHE_ASSETS = [
   /* build assets */
   '/',
@@ -27,7 +27,8 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((name) => {
-          if (name.startsWith('vracu-cache-') && name !== CACHE_NAME) {
+          // Also drop caches left by the Angular service worker used in the codex line.
+          if ((name.startsWith('vracu-cache-') && name !== CACHE_NAME) || name.startsWith('ngsw:')) {
             return caches.delete(name);
           }
         })

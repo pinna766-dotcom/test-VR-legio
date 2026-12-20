@@ -24,6 +24,44 @@ export interface IssuedSurveyRevision extends SurveyIssueMetadata {
   snapshot: Omit<VracuChecklistData, 'issuedRevisions' | 'reviewRequestedAt'>;
   wordBase64: string;
   pdfBase64?: string; // assente nelle revisioni emesse prima dell’archiviazione PDF
+  /** Impronta SHA-256 (esadecimale) del file Word emesso, assente nelle revisioni precedenti. */
+  wordSha256?: string;
+  /** Impronta SHA-256 (esadecimale) del file PDF emesso, assente nelle revisioni precedenti. */
+  pdfSha256?: string;
+}
+
+/** Calcola l'impronta SHA-256 di un file, in esadecimale minuscolo. Funziona anche offline. */
+export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string> {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function base64ToBytes(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+}
+
+export interface RevisionFileMatch {
+  revision: IssuedSurveyRevision;
+  kind: 'Word' | 'PDF';
+}
+
+/**
+ * Cerca tra le revisioni emesse quella il cui file Word o PDF ha l'impronta indicata.
+ * Per le revisioni emesse prima dell'introduzione delle impronte, le calcola dai file archiviati.
+ */
+export async function findRevisionByFileHash(
+  revisions: readonly IssuedSurveyRevision[],
+  hash: string
+): Promise<RevisionFileMatch | null> {
+  const target = hash.trim().toLowerCase();
+  for (const revision of revisions) {
+    const pdfHash = revision.pdfSha256 ?? (revision.pdfBase64 ? await sha256Hex(base64ToBytes(revision.pdfBase64)) : '');
+    if (pdfHash === target) return { revision, kind: 'PDF' };
+    const wordHash = revision.wordSha256 ?? (revision.wordBase64 ? await sha256Hex(base64ToBytes(revision.wordBase64)) : '');
+    if (wordHash === target) return { revision, kind: 'Word' };
+  }
+  return null;
 }
 
 export function surveyRevisionSnapshot(data: VracuChecklistData): IssuedSurveyRevision['snapshot'] {
@@ -31,6 +69,7 @@ export function surveyRevisionSnapshot(data: VracuChecklistData): IssuedSurveyRe
   delete snapshot.issuedRevisions;
   delete snapshot.reviewRequestedAt;
   delete snapshot.lastSavedTimestamp;
+  delete snapshot.localSaveRevision; // save counter, not content
   return JSON.parse(JSON.stringify(snapshot));
 }
 

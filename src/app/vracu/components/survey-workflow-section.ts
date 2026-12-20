@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { samplingPointCode } from '../vracu-workflow';
 import { VracuService } from '../vracu.service';
 
@@ -46,15 +46,43 @@ import { VracuService } from '../vracu.service';
                 {{ revision.pdfBase64 ? 'Scarica PDF della revisione' : 'Rigenera PDF della revisione' }} {{ revision.number }}
               </button>
               <span class="ml-2 text-xs text-slate-600">{{ revision.issuedAt.slice(0, 10) }} · {{ revision.technician }}</span>
+              @if (revision.pdfSha256) {
+                <div class="mt-0.5 break-all font-mono text-[11px] text-slate-600" [title]="'Impronta SHA-256 del PDF emesso'">
+                  SHA-256 PDF: {{ revision.pdfSha256 }}
+                </div>
+              }
             </li>
           }
         </ul>
+        <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+          <label class="font-semibold text-slate-800" for="verify-issued-file">Verifica un file ricevuto</label>
+          <p class="mt-0.5 text-slate-600">Scegli un Word o PDF: l'app controlla se è identico a una revisione emessa (confronto SHA-256, offline).</p>
+          <input id="verify-issued-file" type="file" accept=".pdf,.docx,application/pdf" class="mt-2 block max-w-full"
+            (change)="verifyFile($event)" />
+          @if (verification(); as result) {
+            <p class="mt-2 font-semibold" [class.text-emerald-800]="result.ok" [class.text-red-700]="!result.ok" role="status">{{ result.message }}</p>
+            <p class="break-all font-mono text-[11px] text-slate-600">SHA-256: {{ result.hash }}</p>
+          }
+        </div>
       }
     </div>
   `
 })
 export class SurveyWorkflowSection {
   readonly service = inject(VracuService);
+  readonly verification = signal<{ ok: boolean; message: string; hash: string } | null>(null);
+
+  async verifyFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      this.verification.set(await this.service.verifyIssuedFile(file));
+    } catch {
+      this.verification.set({ ok: false, message: 'Impossibile leggere il file scelto.', hash: '' });
+    }
+  }
   readonly previousSamples = computed(() => {
     this.service.archiveRevision();
     const current = this.service.data();

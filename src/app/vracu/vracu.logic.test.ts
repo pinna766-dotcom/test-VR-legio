@@ -269,6 +269,7 @@ test('Per-event ISTISAN evaluation rejects unverified EFFICACE claims, forbids a
   // 1. Legacy efficaciaControlloC MUST NOT reduce probabilitaRivalutata automatically
   const noAutoReduction = recalculateThreeStageNode({
     nodoId: 'evt-no-auto',
+    nomeNodo: 'Bollitori di accumulo ACS',
     sistemaInteressato: 'Rete ACS',
     componente: 'Bollitori',
     pericolo: 'Biologico (Legionella spp.)',
@@ -688,7 +689,7 @@ test('Custom temperature & Legionella thresholds: thermal alerts apply, while Le
   const prevCustom = calculateLotPrevalence(recalc.legionellaRows, 'TABELLA_6', 'CLASSE_C', customThresholds);
   assert.equal(prevCustom.positiviConta, prevDefault.positiviConta);
   assert.equal(prevCustom.percentualePositivi, prevDefault.percentualePositivi);
-  assert.equal(prevCustom.avvisiSogliaInterna.length, 1);
+  assert.equal(prevCustom.avvisiSogliaInterna?.length, 1);
 
   // Diagnostics emit thermal threshold warnings AND separate Level C internal Legionella alert
   const diag = validateSurveyState(recalc, customThresholds);
@@ -717,13 +718,12 @@ test('Custom temperature & Legionella thresholds: thermal alerts apply, while Le
 test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricircolo (nessuna sostituzione automatica)', () => {
   // 1a. ACS con ricircolo + bollitore di accumulo => 1 mandata + 1 ricircolo + 1 fondo + 3 sentinella = 6 minimi
   const acsRecWithBoiler = createInitialChecklistData();
-  acsRecWithBoiler.structure.tipologia = 'ricettiva';
+  acsRecWithBoiler.structure.tipologia = 'recettivo';
   acsRecWithBoiler.hotWater.modalitaProduzione = 'bollitore_accumulo';
   acsRecWithBoiler.hotWater.bollitoriAccumuloPresenti = 'SI';
   acsRecWithBoiler.hotWater.numeroBollitori = '1';
   acsRecWithBoiler.hotWater.reteRicircoloPresente = 'SI';
-  acsRecWithBoiler.coldWater.fonte = 'NA';
-  acsRecWithBoiler.coldWater.serbatoiRaccolta = 'NO';
+  acsRecWithBoiler.coldWater.serbatoiRaccolta = 'NA';
 
   const planRecBoiler = calculateSamplingPointsPlan(acsRecWithBoiler);
   assert.equal(planRecBoiler.configurazioneIncompleta, false);
@@ -741,8 +741,7 @@ test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricir
   acsRecNoBoiler.hotWater.bollitoriAccumuloPresenti = 'NO';
   acsRecNoBoiler.hotWater.numeroBollitori = '0';
   acsRecNoBoiler.hotWater.reteRicircoloPresente = 'SI';
-  acsRecNoBoiler.coldWater.fonte = 'NA';
-  acsRecNoBoiler.coldWater.serbatoiRaccolta = 'NO';
+  acsRecNoBoiler.coldWater.serbatoiRaccolta = 'NA';
 
   const planRecNoBoiler = calculateSamplingPointsPlan(acsRecNoBoiler);
   assert.equal(planRecNoBoiler.minimoNormativoAcs, 5);
@@ -756,8 +755,7 @@ test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricir
   acsNoRecBoiler.hotWater.bollitoriAccumuloPresenti = 'SI';
   acsNoRecBoiler.hotWater.numeroBollitori = '1';
   acsNoRecBoiler.hotWater.reteRicircoloPresente = 'NO';
-  acsNoRecBoiler.coldWater.fonte = 'NA';
-  acsNoRecBoiler.coldWater.serbatoiRaccolta = 'NO';
+  acsNoRecBoiler.coldWater.serbatoiRaccolta = 'NA';
 
   const planNoRecBoiler = calculateSamplingPointsPlan(acsNoRecBoiler);
   assert.equal(planNoRecBoiler.minimoNormativoAcs, 5);
@@ -772,8 +770,7 @@ test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricir
   acsInstantNoRec.hotWater.modalitaProduzione = 'istantanea';
   acsInstantNoRec.hotWater.bollitoriAccumuloPresenti = 'NO';
   acsInstantNoRec.hotWater.reteRicircoloPresente = 'NO';
-  acsInstantNoRec.coldWater.fonte = 'NA';
-  acsInstantNoRec.coldWater.serbatoiRaccolta = 'NO';
+  acsInstantNoRec.coldWater.serbatoiRaccolta = 'NA';
 
   const planInstantNoRec = calculateSamplingPointsPlan(acsInstantNoRec);
   assert.equal(planInstantNoRec.minimoNormativoAcs, 4);
@@ -784,7 +781,7 @@ test('calculateSamplingPointsPlan — 1 & 2. ACS con ricircolo e ACS senza ricir
 test('calculateSamplingPointsPlan — 3 & 4. AFS con serbatoio e AFS senza serbatoio', () => {
   // 3. AFS con 1 serbatoio => 1 fondo + 2 sentinella = 3 minimi
   const afs1Tank = createInitialChecklistData();
-  afs1Tank.structure.tipologia = 'ricettiva';
+  afs1Tank.structure.tipologia = 'recettivo';
   afs1Tank.hotWater.modalitaProduzione = 'NA';
   afs1Tank.coldWater.fonte = 'rete_municipale';
   afs1Tank.coldWater.serbatoiRaccolta = 'SI_PREFABBRICATI';
@@ -812,7 +809,7 @@ test('calculateSamplingPointsPlan — 3 & 4. AFS con serbatoio e AFS senza serba
 
   // 4. AFS senza serbatoio => 2 sentinella = 2 minimi
   const afsNoTank = createInitialChecklistData();
-  afsNoTank.structure.tipologia = 'ricettiva';
+  afsNoTank.structure.tipologia = 'recettivo';
   afsNoTank.hotWater.modalitaProduzione = 'NA';
   afsNoTank.coldWater.fonte = 'rete_municipale';
   afsNoTank.coldWater.serbatoiRaccolta = 'NO';
@@ -914,7 +911,7 @@ test('calculateSamplingPointsPlan — 6. Reparti critici, >150 p.l. solo sanitar
 
   // Struttura ricettiva (hotel) con 180 camere e 250 posti letto: NON applica +1/100 p.l. né +1/50 camere arbitrari!
   const hotel = createInitialChecklistData();
-  hotel.structure.tipologia = 'ricettiva';
+  hotel.structure.tipologia = 'recettivo';
   hotel.structure.classePriorita = 'CLASSE_C';
   hotel.hotWater.modalitaProduzione = 'bollitore_accumulo';
   hotel.hotWater.bollitoriAccumuloPresenti = 'SI';
@@ -948,8 +945,7 @@ test('calculateSamplingPointsPlan — 7 & 8. Impianti assenti e configurazioni i
   // 7a. Impianti assenti (automatico: ACS=NA e AFS=NA)
   const absentAuto = createInitialChecklistData();
   absentAuto.hotWater.modalitaProduzione = 'NA';
-  absentAuto.coldWater.fonte = 'NA';
-  absentAuto.coldWater.serbatoiRaccolta = 'NO';
+  absentAuto.coldWater.serbatoiRaccolta = 'NA';
   const planAbsentAuto = calculateSamplingPointsPlan(absentAuto);
   assert.equal(planAbsentAuto.configurazioneIncompleta, false);
   assert.equal(planAbsentAuto.impiantiAssenti, true);
@@ -1027,12 +1023,13 @@ test('calculateSamplingPointsPlan — punti aggiuntivi del tecnico, esclusioni m
     puntiAggiuntiviTecnico: [
       {
         id: 'tech-pt-1',
-        sistema: 'Impianto ACS Ala Nord',
-        ubicazione: 'Piano 3 - Bagno camera 312 (ramo poco utilizzato)',
+        sistema: 'ACS',
+        ubicazione: 'Ala Nord - Piano 3 - Bagno camera 312 (ramo poco utilizzato)',
         circuito: 'ACS',
         tipologiaPrelievo: 'primo_getto',
         configurazione: 'con_terminale',
-        ruoloPunto: 'sentinella',
+        parametroRicercato: 'legionella_spp',
+        limiteRiferimento: '≤ 100 UFC/L',
         motivazione: 'Camera frequentemente sfitta con temperatura instabile riscontrata in campo.',
         noteTecnico: 'Verificare dopo 48h di inutilizzo'
       }
@@ -1250,7 +1247,7 @@ test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Sta
     calculatePlantRisk('FR_ALTRI', survey.frAnswers, 'assente'),
     diag
   );
-  assert.match(html, /SEZIONE 8-TER/);
+  assert.match(html, /\d+\. Check-list Manutenzione Valvole Termostatiche/);
   assert.match(html, /Docce Reparto 2/);
 });
 
@@ -1296,8 +1293,10 @@ test('Allegato VIII D.Lgs. 18/2023 (mod. D.Lgs. 102/2025): classes A-D only, exa
   const smallHotel = createInitialChecklistData();
   smallHotel.structure.tipologia = 'recettivo';
   smallHotel.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
-  smallHotel.general.postiLettoStruttura = '10';
+  assert.ok(smallHotel.samplingCalculator);
+  smallHotel.samplingCalculator.postiLetto = 10;
   assert.equal(proposePriorityClassForStructure(smallHotel.structure).classeProposta, 'CLASSE_C');
+  assert.equal(evaluateStructurePriorityClassification(smallHotel).classeProposta, 'CLASSE_C');
 
   const templatedHotel = applyStructuralTemplate(createInitialChecklistData(), 'recettivo_hotel');
   assert.equal(templatedHotel.structure.classePriorita, 'CLASSE_C');
@@ -1753,6 +1752,7 @@ test('buildWordReportModel exposes all 15 ISTISAN event fields, flags incomplete
 
   // Clearing documentary + instrumental evidence on a measure marked EFFICACE triggers ISTISAN-MISURA-SENZA-EVIDENZA
   const tampered = createDemoChecklistData();
+  assert.ok(tampered.threeStageRiskNodes?.length);
   tampered.threeStageRiskNodes = tampered.threeStageRiskNodes.map((n, idx) =>
     idx === 0
       ? {
@@ -1790,7 +1790,7 @@ test('PARTE A - Allegato 12 LG 2015: 4-state handling, no green when incomplete,
   assert.notEqual(partialAf.level, 'VERDE');
   assert.equal(partialAf.isDefinitive, false);
   assert.equal(partialAf.definitiveLevelImpossible, true);
-  assert.ok(partialAf.definitiveLevelImpossibleReason.includes('3'));
+  assert.ok(partialAf.definitiveLevelImpossibleReason?.includes('3'));
   assert.equal(partialAf.provisionalLevel, 'VERDE');
   assert.match(partialAf.provisionalLevelLabel || '', /Provvisorio/i);
 

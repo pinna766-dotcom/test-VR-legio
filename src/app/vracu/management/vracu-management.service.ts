@@ -4,11 +4,14 @@ import { createDemoChecklistData } from '../vracu.logic';
 import { VracuChecklistData } from '../vracu.types';
 import {
   appendNonConformityProgressNoteToStore,
+  extractNonConformitiesRegister,
   buildClientAndFacilityRegistry,
   buildClientSummaryReport,
   compareConsecutiveSurveys,
   computeArchiveDeletionImpact,
   computeNextDvrRevisionCode,
+  correctiveActionPrescription,
+  correctiveActionVerificationError,
   createAuditEntry,
   createEmptyManagementStore,
   deriveClientId,
@@ -39,14 +42,10 @@ import {
   NonConformityStatus,
   SurveyComparisonDelta
 } from './vracu-management.types';
-import {
-  exportClientSummaryToExcel,
-  exportClientSummaryToHtml,
-  exportManagementHistoryToExcel
-} from './vracu-management.excel';
 
 const MANAGEMENT_STORE_KEY = 'vracu_management_store_v1';
 const MAX_AUDIT_ENTRIES = 300;
+
 
 @Injectable({
   providedIn: 'root'
@@ -61,6 +60,7 @@ export class VracuManagementService {
   readonly pendingArchiveDeletion = signal<ArchiveDeletionImpact | null>(null);
   /** Nome file dell'ultimo backup JSON scaricato prima di confermare la cancellazione */
   readonly lastDeletionBackupFilename = signal<string | null>(null);
+  readonly preparingDeletionBackup = signal(false);
 
   /** Sorgente unica dei sopralluoghi (senza duplicazione): legge attivo + archivio di VracuService */
   readonly allSurveys = computed<VracuChecklistData[]>(() => {
@@ -115,6 +115,12 @@ export class VracuManagementService {
   );
 
   constructor() {
+    this.vracuService.connectReportFindings(data => {
+      const store = this.store();
+      if (!data.surveyId || !Object.keys(store.nonConformityOverlays)
+        .some(key => key.startsWith(`${data.surveyId}::`) && store.nonConformityOverlays[key].prescribedAction)) return [];
+      return extractNonConformitiesRegister([data], store, this.vracuService.alertThresholds());
+    });
     if (typeof window !== 'undefined' && this.vracuService.offlineRepo.isSupported) {
       void this.hydrateStoreFromIndexedDb();
     }
@@ -373,22 +379,33 @@ export class VracuManagementService {
 
   updateCorrectiveActionOverlay(
     item: CorrectiveActionRegisterItem,
-    patch: Omit<CorrectiveActionOverlay, 'actionKey' | 'updatedAt'>
-  ): void {
+    patch: Omit<CorrectiveActionOverlay, 'actionKey' | 'updatedAt' | 'verifiedPrescription'>
+  ): boolean {
+    const error = correctiveActionVerificationError(patch);
+    if (error) {
+      this.vracuService.showSaveNotification(error, 'error');
+      return false;
+    }
     const prev = this.store();
     const existing = prev.correctiveActionOverlays[item.actionKey];
-    const nowIso = new Date().toISOString();
-    const completedDateIso =
-      patch.status === 'verificata_chiusa'
-        ? patch.completedDateIso || existing?.completedDateIso || nowIso.slice(0, 10)
-        : '';
+    const verified = patch.status === 'verificata_chiusa';
     const updated: CorrectiveActionOverlay = {
       ...existing,
       ...patch,
       actionKey: item.actionKey,
-      completedDateIso,
-      updatedAt: nowIso
+      completedDateIso: verified ? patch.completedDateIso : '',
+      verificationNote: (patch.verificationNote ?? existing?.verificationNote ?? '').trim(),
+      verifiedPrescription: verified ? correctiveActionPrescription(item) : undefined,
+      updatedAt: new Date().toISOString()
     };
+    const previousEvidence = [existing?.completedDateIso, existing?.verificationNote].filter(Boolean).join(' · ');
+    const newEvidence = [updated.completedDateIso, updated.verificationNote].filter(Boolean).join(' · ');
+    const details = [
+      `"${item.title}" (${item.facilityName})`,
+      `${item.status.replace('_', ' ')} → ${updated.status.replace('_', ' ')}`,
+      previousEvidence && previousEvidence !== newEvidence ? `Prima della modifica → ${previousEvidence}` : '',
+      newEvidence
+    ].filter(Boolean).join(' · ');
     const next: ManagementOverlayStore = {
       ...prev,
       correctiveActionOverlays: {
@@ -399,7 +416,7 @@ export class VracuManagementService {
         createAuditEntry({
           category: 'AZIONE_CORRETTIVA',
           action: `Stato azione: ${updated.status}`,
-          summary: `"${item.title}" (${item.facilityName}) → ${updated.status}${updated.verificationNote ? ` · ${updated.verificationNote}` : ''}`,
+          summary: details,
           actor: this.getCurrentActor(),
           clientId: item.clientId,
           facilityId: item.facilityId,
@@ -409,7 +426,10 @@ export class VracuManagementService {
       ].slice(0, MAX_AUDIT_ENTRIES)
     };
     this.persistStore(next);
-    this.vracuService.showSaveNotification(`Azione correttiva aggiornata (${updated.status}).`);
+    this.vracuService.showSaveNotification(
+      verified ? 'Verifica registrata e azione chiusa.' : 'Azione correttiva aggiornata.'
+    );
+    return true;
   }
 
   addMaintenanceEntry(input: {
@@ -735,9 +755,17 @@ export class VracuManagementService {
     this.pendingArchiveDeletion.set(impact);
   }
 
-  downloadBackupBeforeDeletion(): void {
-    const filename = this.vracuService.exportArchiveJson(this.store());
-    this.lastDeletionBackupFilename.set(filename);
+  async downloadBackupBeforeDeletion(): Promise<void> {
+    const pending = this.pendingArchiveDeletion();
+    if (!pending || this.preparingDeletionBackup()) return;
+    this.preparingDeletionBackup.set(true);
+    this.lastDeletionBackupFilename.set(null);
+    try {
+      const filename = await this.vracuService.exportArchiveJson(this.store());
+      if (this.pendingArchiveDeletion() === pending) this.lastDeletionBackupFilename.set(filename);
+    } finally {
+      this.preparingDeletionBackup.set(false);
+    }
   }
 
   cancelArchiveDeletion(): void {
@@ -747,7 +775,7 @@ export class VracuManagementService {
 
   confirmArchiveDeletion(): void {
     const impact = this.pendingArchiveDeletion();
-    if (!impact) return;
+    if (!impact || this.preparingDeletionBackup()) return;
 
     const all = this.allSurveys();
     const prunedStore = pruneManagementStoreForDeletedSurveys({
@@ -800,15 +828,13 @@ export class VracuManagementService {
     }
   }
 
-  importFullArchiveJson(jsonString: string): boolean {
-    return this.vracuService.importArchiveJson(jsonString, (rawMgmt) => {
-      const sanitized = sanitizeManagementStore(rawMgmt);
-      this.persistStore(sanitized);
-    });
+  importFullArchiveJson(jsonString: string): Promise<boolean> {
+    return this.vracuService.importArchiveJson(jsonString, (store) => this.store.set(store));
   }
 
   async exportAllHistoryExcel(): Promise<void> {
     try {
+      const { exportManagementHistoryToExcel } = await import('./vracu-management.excel');
       const filename = await exportManagementHistoryToExcel({
         generatedAtIso: new Date().toISOString(),
         metrics: this.dashboardMetrics(),
@@ -840,6 +866,7 @@ export class VracuManagementService {
     const report = this.buildClientReport(clientId);
     if (!report) return;
     try {
+      const { exportClientSummaryToExcel } = await import('./vracu-management.excel');
       const filename = await exportClientSummaryToExcel(report);
       this.recordAudit({
         category: 'ESPORTAZIONE',
@@ -854,10 +881,11 @@ export class VracuManagementService {
     }
   }
 
-  exportClientHtml(clientId: string): void {
+  async exportClientHtml(clientId: string): Promise<void> {
     const report = this.buildClientReport(clientId);
     if (!report) return;
     try {
+      const { exportClientSummaryToHtml } = await import('./vracu-management.excel');
       const filename = exportClientSummaryToHtml(report);
       this.recordAudit({
         category: 'ESPORTAZIONE',

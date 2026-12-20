@@ -1,4 +1,8 @@
-import { test } from 'vitest';
+// @vitest-environment node
+import { test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { generateVracuPdf } from './vracu.pdf';
+import { reportFont, reportSize } from './vracu.report-style';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import {
@@ -15,6 +19,7 @@ import {
   WORD_DEFAULT_TEXTS
 } from './vracu.report-text';
 import { calculatePlantRisk, createDemoChecklistData } from './vracu.logic';
+import type { ReportTextOverrides } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
 import { generateVracuWordDoc } from './vracu.docx';
 import { generateStandaloneHtml } from './vracu.html-export';
@@ -138,7 +143,7 @@ test('setReportTextOverrideValue sets, updates, auto-clears matching defaults, a
 });
 
 test('resetSingleReportTextOverride and resetScopeReportTextOverrides reset cleanly without side effects', () => {
-  let overrides = setReportTextOverrideValue(undefined, 'word', 'cover.title', 'Custom 1');
+  let overrides: ReportTextOverrides | undefined = setReportTextOverrideValue(undefined, 'word', 'cover.title', 'Custom 1');
   overrides = setReportTextOverrideValue(overrides, 'word', 'cap1.premessa', 'Custom 2');
   overrides = setReportTextOverrideValue(overrides, 'report', 'footer.text', 'Custom Footer');
 
@@ -314,6 +319,32 @@ test('generateStandaloneHtml includes escaped custom report overrides and newly 
   );
 });
 
+test('Word e PDF incorporano Inter e mantengono lo stile tipografico della relazione', async () => {
+  const d = createDemoChecklistData();
+  d.pdfExcluded = ['4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync('public' + url)));
+  try {
+    const pdf = await generateVracuPdf(d);
+    const raw = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+    const pdfFonts = [...raw.matchAll(/\/BaseFont \/(\S+)/g)].map(m => m[1]);
+    assert.deepEqual([...new Set(pdfFonts)], [reportFont]);
+    const zip = Buffer.from(await (await generateVracuWordDoc(d)).arrayBuffer());
+    const fonts = extractZipEntryText(zip, 'word/fontTable.xml');
+    assert.ok(fonts.includes('w:name="' + reportFont + '"'));
+    assert.match(fonts, /w:embedRegular/);
+    assert.match(fonts, /w:embedBold/);
+    const xml = extractZipEntryText(zip, 'word/document.xml');
+    assert.match(xml, /PAGEREF VRACU_1/);
+    assert.ok(xml.includes('w:sz w:val="' + reportSize.body * 2 + '"'));
+    for (const match of xml.matchAll(/w:color w:val="([A-Fa-f0-9]{6})"/g)) {
+      const color = match[1];
+      assert.equal(color, color.slice(0, 2).repeat(3));
+    }
+    assert.doesNotMatch(xml, /Calibri/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 20000);
 test('Cap. 7 omette righe precompilate ma mantiene punti in attesa ed esiti senza punto', () => {
   const d = createDemoChecklistData();
   d.legionellaHeader.rapportiAttesiEntro = '2026-11-06';
@@ -335,4 +366,11 @@ test('Cap. 7 omette righe precompilate ma mantiene punti in attesa ed esiti senz
   assert.match(m.cap7.risultati[1].risultatoUnita, /80/);
   assert.deepEqual(m.cap7.risultati.map(r => r.dataRapporto), ['Non registrata', 'Non registrata', '2026-11-04']);
   assert.equal(m.cap7.refertiAttesiEntro, '2026-11-06');
+});
+
+test('Word dichiara l’interlinea proporzionale: il titolo di copertina non si sovrappone in LibreOffice', async () => {
+  const blob = await generateVracuWordDoc(createDemoChecklistData());
+  const zip = Buffer.from(await blob.arrayBuffer());
+  const styles = extractZipEntryText(zip, 'word/styles.xml');
+  assert.match(styles, /<w:pPrDefault><w:pPr><w:spacing [^>]*w:line="275" w:lineRule="auto"/);
 });

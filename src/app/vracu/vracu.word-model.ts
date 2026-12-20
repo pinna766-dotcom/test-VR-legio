@@ -1,3 +1,6 @@
+import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
+import { includesReportSection } from './vracu-report-sections';
+import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
@@ -342,7 +345,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     { label: 'Committente / gestore', value: gen.committente || '[DA COMPILARE · ragione sociale]' },
     { label: 'Tecnico incaricato', value: gen.tecnico || '[DA COMPILARE · nominativo tecnico]' },
     { label: 'Data sopralluogo / redazione', value: gen.dataSopralluogo || '[DA COMPILARE · data]' },
-    { label: 'Codice e revisione', value: codiceRevisione }
+    { label: 'Codice e revisione', value: 'VRACU' }
   ];
 
   // Chapter 1
@@ -1247,7 +1250,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     });
     risultati.push({
       idCampione: sampleId,
-      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte B',
+      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte D',
       risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} (${pbDerived || 'in attesa'})` : 'In attesa di referto',
       dataRapporto: 'Non registrata',
       rapportoProva: pb.noteAzioni || pbLabel
@@ -1448,20 +1451,23 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     }
   ];
 
-  // Chapter 9 — populated strictly from user-selected corrective actions (+ Sez. 10 N.A. commitments)
+  // Chapter 9 — selected actions and confirmed prescriptions (+ Sez. 10 N.A. commitments)
   const misureCorrettive: WordCorrectiveActionRow[] = [];
-  for (const act of data.selectedCorrectiveActions || []) {
+  const actionsInPlan = includesReportSection(data, 'word-9') && includesReportSection(data, 'word-sub-9.1');
+  const confirmedIds = new Set<string>();
+  for (const act of reportCorrectiveActions(data)) {
+    if (act.findingRefs?.length) confirmedIds.add(act.id);
     const desc = act.description?.trim();
     const title = act.title?.trim();
     const azioneMotivazione =
       desc && title && desc !== title ? `${title}\n${desc}` : title || desc || 'Azione correttiva';
     misureCorrettive.push({
       id: act.id,
-      azioneMotivazione,
+      azioneMotivazione: [azioneMotivazione, reportActionFindingText(act)].filter(Boolean).join('\n'),
       priorita: act.priorita || 'Media',
       responsabile: act.responsabile || gidi.denominazioneReferente || gen.referente || 'GIDI / Gestore',
-      scadenza: act.scadenza || 'Entro 60 giorni',
-      evidenzaChiusura: act.evidenzaChiusura || 'Registro manutenzione / rapporto verifica'
+      scadenza: act.scadenza || (act.findingRefs?.length ? 'Da definire' : 'Entro 60 giorni'),
+      evidenzaChiusura: act.evidenzaChiusura || (act.findingRefs?.length ? 'Da definire' : 'Registro manutenzione / rapporto verifica')
     });
   }
   for (const na of data.naCommitments || []) {
@@ -1493,7 +1499,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     `Check-list TMV: ${tmvEval.rischioTmvLabel}.`,
     `Campionamento analitico: ${pianoCampionamento.length} punti.`,
     `Documentazione fotografica: ${photos.length} foto allegate.`,
-    diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.',
+    includesReportSection(data, 'congruence') ? (diagnostics.length > 0 ? `Diagnostica congruenza interna: ${diagnostics.filter((d) => d.severity === 'ERROR').length} errori bloccanti e ${diagnostics.filter((d) => d.severity === 'WARNING').length} avvertenze tecniche.` : 'Diagnostica interna priva di anomalie bloccanti.') : '',
     data.annotazioniLibere ? `Annotazioni aggiuntive di sopralluogo: ${data.annotazioniLibere}` : ''
   ]
     .filter(Boolean)
@@ -1503,9 +1509,9 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
   const allegati: WordAnnexRow[] = [
     { lettera: 'A', allegato: 'Scheda di sopralluogo VRACU', riferimentoData: `ID ${data.surveyId || 'VRACU'} · ${dateRef}`, stato: 'Allegato (generato da check list)' },
     { lettera: 'B', allegato: 'Inventario impianti e terminali', riferimentoData: `Sez. 3 & Sez. 8 (${hw.compartiGeneratori.length} comparti)`, stato: 'Allegato' },
-    { lettera: 'C', allegato: 'Schemi e planimetrie', riferimentoData: docs.schemiIdraulici || docs.planimetrie ? `Visionato il ${dateRef}` : '—', stato: docs.schemiIdraulici || docs.planimetrie ? 'Disponibile / acquisito' : 'Non disponibile' },
+    { lettera: 'C', allegato: 'Schemi e planimetrie', riferimentoData: docs.schemiIdraulici || docs.planimetrie ? `Visionato il ${dateRef}` : '—', stato: docs.schemiIdraulici || docs.planimetrie ? 'Disponibile / in attesa' : 'Non disponibile' },
     { lettera: 'D', allegato: 'Tabelle rilievi strumentali', riferimentoData: `${rilieviStrumentali.length} misure registrate`, stato: rilieviStrumentali.length > 0 ? 'Allegato' : 'Da integrare' },
-    { lettera: 'E', allegato: 'Schede o matrici di valutazione', riferimentoData: `Allegato 12 + ISTISAN 22/32 + Matrice Sez. 11`, stato: 'Allegato' },
+    { lettera: 'E', allegato: 'Schede o matrici di valutazione', riferimentoData: `Allegato 12 + ISTISAN 22/32${includesReportSection(data, 'congruence') ? ' + Matrice Sez. 11' : ''}`, stato: 'Allegato' },
     { lettera: 'F', allegato: 'Piano e verbali di campionamento', riferimentoData: `${pianoCampionamento.length} punti campionati`, stato: pianoCampionamento.length > 0 ? 'Allegato' : 'Non previsto / assente' },
     { lettera: 'G', allegato: 'Rapporti di prova', riferimentoData: data.legionellaHeader.laboratorio || '—', stato: docs.rapportiProvaPrecedenti || pianoCampionamento.length > 0 ? 'Disponibile / in attesa referto' : 'Non disponibile' },
     { lettera: 'H', allegato: 'Documentazione fotografica', riferimentoData: `${photos.length} immagini`, stato: photos.length > 0 ? 'Allegato' : 'Non allegata' },
@@ -1515,7 +1521,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
 
   const baseModel: WordReportModel = {
     codiceRevisione,
-    footerText: `Relazione tecnica Legionella • ${codiceRevisione} · Struttura standard in 11 capitoli autopopolata da sopralluogo VRACU`,
+    footerText: `Relazione tecnica Legionella • ${codiceRevisione} · Dati di sopralluogo VRACU`,
     cover: {
       eyebrow: WORD_DEFAULT_TEXTS['cover.eyebrow'],
       title: WORD_DEFAULT_TEXTS['cover.title'],
@@ -1579,7 +1585,8 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       metodoRisultatoIntro: [
         'La valutazione di supporto tecnico si articola su due livelli integrati.',
         'Fattori di Rischio dell’Allegato 12 delle Linee Guida 7 maggio 2015, calcolati separatamente per impianto.',
-        'Matrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato). Si applica a ciascun evento pericoloso con verifica documentale e strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.'
+        'Matrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato). Si applica a ciascun evento pericoloso con verifica documentale e strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.',
+        ...((data.threeStageRiskNodes || []).some((n) => !n?.isExample && n?.propostaAutomatica) ? ISTISAN_AUTO_CRITERIA : [])
       ].join('\n'),
       istisanSummary: {
         probabilita: istisan.probabilitaEffettiva,
@@ -1662,8 +1669,10 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       criticitaInterventiPrioritari:
         misureCorrettive.length > 0
           ? [
-              `Interventi prioritari selezionati al Capitolo 9: ${misureCorrettive.length}.`,
-              ...misureCorrettive.map((m) => `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza}).`)
+              `Interventi prioritari individuati: ${misureCorrettive.length}.`,
+              ...misureCorrettive.map((m) => actionsInPlan && confirmedIds.has(m.id)
+                ? `[${m.id}] Prescrizione confermata: vedi Misure correttive e preventive.`
+                : `[${m.id}] ${m.azioneMotivazione} (Scadenza: ${m.scadenza}).`)
             ].join('\n')
           : 'Nessuna azione correttiva selezionata nel piano d\'intervento; mantenere le misure ordinarie di autocontrollo e monitoraggio programmato.',
       aggiornamentoValutazione: [

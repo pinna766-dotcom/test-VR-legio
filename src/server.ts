@@ -6,24 +6,35 @@ import {
 } from '@angular/ssr/node';
 import { GoogleGenAI } from '@google/genai';
 import express from 'express';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
+import {createVracuCloudRouter} from './vracu-cloud';
+import { isAiRequestAllowed, maskStructureName, unmaskStructureName } from './app/vracu/vracu.ai-guard';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
-// Until authenticated, per-survey authorization and durable storage are available,
-// leave cloud synchronization closed. Local storage and offline exports are unaffected.
-app.use('/api/surveys', (_req, res) => {
-  res.status(503).json({ success: false, error: 'Sincronizzazione cloud disattivata. Usa il salvataggio locale o il backup.' });
-});
+const cloud = createVracuCloudRouter();
+app.use(/^\/api(?=\/(?:session|surveys)(?:\/|$))/, cloud);
+app.use('/api/ai', express.json({ limit: '1mb' }));
 
-app.use(express.json({ limit: '50mb' }));
+/** True se questa richiesta può usare il fornitore IA (vedi vracu.ai-guard.ts). */
+function aiAllowed(req: express.Request): boolean {
+  return isAiRequestAllowed({
+    remoteAddress: req.socket.remoteAddress,
+    forwardedFor: req.headers['x-forwarded-for'],
+    allowRemoteEnv: process.env['VRACU_AI_ALLOW_REMOTE']
+  });
+}
 
 // --- AI GENERATION ENDPOINTS (@google/genai) FOR § 8.1 STATO DI FATTO AND CAPITOLO 5 ---
 app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
   try {
+    const body = req.body || {};
+    const strutturaDenominazione = typeof body.strutturaDenominazione === 'string' ? body.strutturaDenominazione : '';
+    const deterministicParagraph = typeof body.deterministicParagraph === 'string' ? body.deterministicParagraph : '';
+    // Il nome del cliente non viene inviato al fornitore IA.
     const {
       componentTitle,
       statoCorretto,
@@ -32,13 +43,12 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
       sez7NoItems = [],
       sez7SiItems = [],
       sez8Summary = [],
-      deterministicParagraph = '',
-      strutturaDenominazione = '',
       strutturaTipologia = ''
-    } = req.body || {};
+    } = maskStructureName(body, strutturaDenominazione);
+    const maskedParagraph = maskStructureName(deterministicParagraph, strutturaDenominazione);
 
     const apiKey = process.env['GEMINI_API_KEY'];
-    if (!apiKey) {
+    if (!apiKey || !aiAllowed(req)) {
       res.json({
         success: true,
         text: deterministicParagraph,
@@ -47,15 +57,12 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
       return;
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
+    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella e Sicurezza Idrica (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015 All. 12, Rapporti ISTISAN 22/32).
 Devi redigere il paragrafo tecnico formale dello "Stato di fatto" per il § 8.1 del documento VRACU/DVR Legionella relativo al seguente componente impiantistico:
 
-- Struttura: ${strutturaDenominazione || 'Struttura in esame'} (${strutturaTipologia || 'Utenza idrica'})
+- Struttura: [STRUTTURA] (${strutturaTipologia || 'Utenza idrica'})
 - Componente (§ 8.1 VRACU): ${componentTitle}
 - Fattori di Rischio (FR) correlati: ${fattoriFrCorrelati}
 - Stato Corretto di Riferimento: ${statoCorretto}
@@ -71,7 +78,7 @@ ${Array.isArray(sez7SiItems) && sez7SiItems.length > 0 ? sez7SiItems.map((x: str
 ${Array.isArray(sez8Summary) && sez8Summary.length > 0 ? sez8Summary.map((x: string) => '  • ' + x).join('\n') : '  • Nessuna misura strumentale fuori soglia o specifica associata.'}
 
  Sintesi deterministica di base:
-"${deterministicParagraph}"
+"${maskedParagraph}"
 
 ISTRUZIONI TASSATIVE:
 1. Scrivi UN UNICO paragrafo tecnico formale in lingua italiana (massimo 4-6 frasi dense e rigorose), pronto da incollare senza riscrittura nel § 8.1 del VRACU.
@@ -84,7 +91,8 @@ ISTRUZIONI TASSATIVE:
       contents: prompt
     });
 
-    const generatedText = response.text?.trim() || deterministicParagraph;
+    const aiText = response.text?.trim();
+    const generatedText = aiText ? unmaskStructureName(aiText, strutturaDenominazione) : deterministicParagraph;
     res.json({
       success: true,
       text: generatedText,
@@ -103,15 +111,15 @@ ISTRUZIONI TASSATIVE:
 
 app.post('/api/ai/generate-capitolo-5', async (req, res) => {
   try {
-    const {
-      deterministicText = '',
-      strutturaDenominazione = '',
-      strutturaTipologia = '',
-      classePriorita = ''
-    } = req.body || {};
+    const body = req.body || {};
+    const strutturaDenominazione = typeof body.strutturaDenominazione === 'string' ? body.strutturaDenominazione : '';
+    const deterministicText = typeof body.deterministicText === 'string' ? body.deterministicText : '';
+    const { strutturaTipologia = '', classePriorita = '' } = body;
+    // Il nome del cliente non viene inviato al fornitore IA.
+    const maskedText = maskStructureName(deterministicText, strutturaDenominazione);
 
     const apiKey = process.env['GEMINI_API_KEY'];
-    if (!apiKey) {
+    if (!apiKey || !aiAllowed(req)) {
       res.json({
         success: true,
         text: deterministicText,
@@ -120,18 +128,15 @@ app.post('/api/ai/generate-capitolo-5', async (req, res) => {
       return;
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
+    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015, Rapporti ISTISAN 22/32).
 Redigi il testo tecnico formale e completo per il "Capitolo 5 – Descrizione Tecnica degli Impianti Idrici e Aeraulici" del VRACU/DVR Legionella, partendo dalla seguente base informativa rilevata in sopralluogo:
 
-Struttura: ${strutturaDenominazione || 'Struttura in esame'} (${strutturaTipologia || 'Utenza'}, Classe ${classePriorita || 'Prioritaria'})
+Struttura: [STRUTTURA] (${strutturaTipologia || 'Utenza'}, Classe ${classePriorita || 'Prioritaria'})
 
 Dati tecnici strutturati rilevati:
-${deterministicText}
+${maskedText}
 
 ISTRUZIONI TASSATIVE:
 1. Mantieni tutti i dati numerici, i materiali, i volumi, le temperature di esercizio, i rami morti e le caratteristiche dei circuiti AFS, ACS, ricircolo, torri evaporative e UTA presenti nella base informativa, rielaborandoli in una prosa tecnica autorevole e formale pronta per il Capitolo 5 del DVR Legionella.
@@ -142,7 +147,8 @@ ISTRUZIONI TASSATIVE:
       contents: prompt
     });
 
-    const generatedText = response.text?.trim() || deterministicText;
+    const aiText = response.text?.trim();
+    const generatedText = aiText ? unmaskStructureName(aiText, strutturaDenominazione) : deterministicText;
     res.json({
       success: true,
       text: generatedText,
@@ -167,6 +173,11 @@ app.use(
     maxAge: '1y',
     index: false,
     redirect: false,
+    setHeaders: (res, path) => {
+      if (['index.html', 'index.csr.html', 'sw.js', 'ngsw-worker.js', 'ngsw.json', 'manifest.webmanifest'].includes(basename(path))) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
   }),
 );
 
@@ -187,13 +198,14 @@ app.use((req, res, next) => {
  * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
  */
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  const port = process.env['PORT'] || 4000;
-  app.listen(port, (error) => {
+  const port = Number(process.env['PORT'] ?? 4000);
+  const server = app.listen(port, (error) => {
     if (error) {
       throw error;
     }
 
-    console.log(`Node Express server listening on http://localhost:${port}`);
+    const address = server.address();
+    console.log(`Node Express server listening on http://localhost:${typeof address === 'object' && address ? address.port : port}`);
   });
 }
 

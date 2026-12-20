@@ -167,11 +167,9 @@ test('Accumulo bottom temperature < 60 °C (Sez. 8.7) with FR.AC.7 = SI triggers
   data.altreMisureNonPresente = false;
   data.altreMisureRows = [
     {
-      id: 'am-test',
       grandezza: 'Temperatura al fondo dell’accumulo ACS',
       valoreRilevato: '54',
-      punto: 'Bollitore 1',
-      note: ''
+      puntoNote: 'Bollitore 1'
     }
   ];
   data.frAnswers['FR.AC.7'] = { risposta: 'SI', note: '' };
@@ -239,14 +237,15 @@ test('Legionella superamento in Sez. 8.8 without selected corrective actions tri
   data.legionellaRows = [
     {
       id: 'leg-super',
-      codicePunto: 'P1',
-      puntoPrelievo: 'Doccia Reparto 1',
-      tipologiaAcqua: 'ACS',
-      temperaturaPrelievo: '46',
+      puntoPrelievo: 'P1 · Doccia Reparto 1',
+      circuito: 'ACS',
+      tipologiaPrelievo: 'dopo_scorrimento',
+      tempPrelievo: '46',
+      configurazione: 'con_terminale',
+      parametroRicercato: 'legionella_spp',
       valoreRilevato: '2500',
-      unita: 'UFC/L',
       limiteRiferimento: '100',
-      esito: 'superamento'
+      esitoConformita: 'superamento'
     }
   ];
 
@@ -254,4 +253,37 @@ test('Legionella superamento in Sez. 8.8 without selected corrective actions tri
   const legCheck = report.checks.find((c) => c.code === 'COERENZA-SUPERAMENTO-AZIONI');
   assert.ok(legCheck);
   assert.equal(legCheck.status, 'INCOERENZA');
+});
+
+test('I collegamenti agli accumuli includono tutte le misure fuori soglia e solo le risposte coinvolte', () => {
+  const data = createInitialChecklistData();
+  const grandezza = 'Temperatura al fondo dell’accumulo ACS';
+  data.altreMisureRows = [
+    { grandezza, valoreRilevato: '54', puntoNote: 'Bollitore A' },
+    { grandezza, valoreRilevato: '65', puntoNote: 'Bollitore B' },
+    { grandezza, valoreRilevato: '55', puntoNote: 'Bollitore C' }
+  ];
+  data.frAnswers['FR.AC.7'] = { risposta: 'SI', note: '' };
+  data.sez7Answers['B5'] = { ...data.sez7Answers['B5'], risposta: 'SI' };
+
+  const report = evaluateCrossConsistencyChecks(data);
+  const check = report.checks.find(c => c.code === 'COERENZA-ACCUMULO-FRAC7');
+  assert.equal(check?.status, 'BLOCCO');
+  assert.deepEqual(check?.reviewTargets?.map(target => target.targetId), [
+    'fr-FR.AC.7', 'sez7-B5', 'cross-accumulo-0', 'cross-accumulo-2'
+  ]);
+
+  const row = evaluateSection11MatrixRow(data, getRowByComponent('Accumuli ACS'));
+  assert.deepEqual(row.reviewTargets, check?.reviewTargets);
+});
+
+test('Le discordanze nella tabella indicano lo stato di fatto e le domande FR interessate', () => {
+  const data = createInitialChecklistData();
+  const row = getRowByComponent('Accumuli ACS');
+  data.frAnswers[row.frCodes[0]] = { risposta: 'NO', note: 'Rilievo sintetico' };
+
+  const result = evaluateSection11MatrixRow(data, row);
+  assert.equal(result.status, 'DISCORDANZA');
+  assert.ok(result.reviewTargets?.some(target => target.targetId.startsWith('cross-stato-')));
+  assert.ok(result.reviewTargets?.some(target => target.targetId === `fr-${row.frCodes[0]}`));
 });

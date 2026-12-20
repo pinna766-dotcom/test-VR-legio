@@ -1,0 +1,155 @@
+@let r = s.finalReview();
+@let blocked = r.blockers.length > 0 || !s.sectionCount();
+<dialog #panel aria-labelledby="final-check-title" (cancel)="$event.preventDefault(); close()"
+  class="m-auto w-[96vw] max-w-3xl max-h-[94dvh] rounded-2xl bg-white text-slate-800 shadow-xl print:hidden">
+  <div class="flex flex-col max-h-[94dvh] text-sm">
+    <header class="flex gap-3 justify-between items-center bg-brand-950 text-white p-4">
+      <div>
+        <h2 class="text-lg font-bold" id="final-check-title">Verifica finale della relazione</h2>
+        <p>{{ s.sectionCount() }} di 14 capitoli · {{ s.isReportExtract() ? 'Estratto' : 'Relazione integrale' }} · Word e PDF</p>
+      </div>
+      <button type="button" class="rounded-lg border border-white/40 px-3 py-2" (click)="close()">Chiudi</button>
+    </header>
+    <div class="overflow-y-auto overscroll-contain px-4 sm:px-6 py-3 space-y-3 break-words">
+      <p class="font-semibold" aria-live="polite">
+        @if (blocked) { Esportazione sospesa }
+        @else if (r.draft) { Bozza · Dati da completare o verificare }
+        @else { {{ r.warnings.length ? 'Segnalazioni da esaminare' : 'Controlli automatici superati' }} · Resta necessaria la verifica del tecnico }
+      </p>
+      @if (!s.sectionCount()) {
+        <p class="callout">Seleziona almeno un capitolo.
+          <button type="button" class="link" (click)="s.setSections([])">Includi tutti i capitoli</button>
+        </p>
+      }
+      @if (r.blockers.length) {
+        <div class="bg-red-50 text-red-900 rounded-xl p-3">
+          <h3 class="font-bold">Incoerenze da risolvere prima dello scaricamento</h3>
+          @for (issue of r.blockers; track issue.id) {
+            <button type="button" class="link block" (click)="visit(issue.sectionId, issue.targetId)">{{issue.message}}</button>
+          }
+        </div>
+      }
+      @if (r.issues.length || !r.signaturesVisible) {
+        <div class="callout">
+          @for (issue of r.issues; track issue.message) {
+            <button type="button" class="link block" (click)="visit(issue.sectionId)">{{issue.message}}</button>
+          }
+          @if (!r.signaturesVisible) {
+            Firme escluse dalla relazione.
+            <button type="button" class="link" (click)="s.toggleReportSection('14.firme')">Includi le firme</button>
+          }
+        </div>
+      }
+      @if (r.errors.length || r.warnings.length) {
+        <details class="callout">
+          <summary>Controlli sul sopralluogo · {{ r.errors.length }} errori e {{ r.warnings.length }} segnalazioni</summary>
+          @for (error of r.errors; track $index) {
+            <button type="button" class="link block" (click)="visit(error.sectionId || 'sec-diag', error.targetId)">{{error.message}}</button>
+          }
+          @for (warning of r.warnings; track warning.id) {
+            <button type="button" class="link block" (click)="visit(warning.sectionId, warning.targetId)">{{warning.message}}</button>
+          }
+        </details>
+      }
+      @if (s.qualityFixes().length || s.lastQualityFix()) {
+        <section class="section" aria-labelledby="quality-fixes-title">
+          <h3 id="quality-fixes-title" class="font-bold text-base">Correzioni proposte · {{ s.qualityFixes().length }}</h3>
+          <p>Ogni proposta riallinea il sopralluogo alle misure già registrate. Controlla i valori e applica solo quelle che confermi: nulla cambia senza il tuo clic.</p>
+          @if (s.lastQualityFix(); as last) {
+            <p class="callout mt-2" role="status">Applicata: {{ last.title }}
+              <button type="button" class="link" (click)="s.undoQualityFix()">Annulla</button>
+            </p>
+          }
+          @for (fix of s.qualityFixes(); track fix.id) {
+            <div class="mt-2 rounded-xl p-3" [class.bg-red-50]="fix.blocking" [class.bg-slate-50]="!fix.blocking">
+              <p class="font-semibold">{{ fix.blocking ? 'Blocca la consegna · ' : '' }}{{ fix.title }}</p>
+              <ul class="list-disc pl-5 my-1">
+                @for (change of fix.changes; track $index) { <li>{{ describe(change) }}</li> }
+              </ul>
+              <details>
+                <summary class="text-xs">Motivo</summary>
+                <p class="text-xs pb-2">{{ fix.reason }}</p>
+              </details>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" class="px-3 py-2 rounded-lg bg-brand-800 text-white text-xs font-bold" [attr.data-fix]="fix.id"
+                  (click)="s.applyQualityFix(fix.id)">Applica la correzione</button>
+                <button type="button" class="link text-brand-800 text-xs" (click)="visit(fix.sectionId, fix.targetId)">Verifica nel sopralluogo</button>
+              </div>
+            </div>
+          }
+        </section>
+      }
+      <section class="section">
+        <h3 class="font-bold text-base">Risposte non applicabili (N.A.) · {{r.responses.length}}</h3>
+        @if (r.responses.length) {
+          <p>Le motivazioni si salvano nel sopralluogo. Il riepilogo al capitolo 14 riporta solo le voci delle sezioni incluse.</p>
+          @if (!r.reasonsVisible) {
+            <p class="callout mt-2">Riepilogo escluso.
+              <button type="button" class="link" (click)="s.toggleReportSection('14.motivazioni')">Includi il riepilogo</button>
+            </p>
+          }
+          <details [open]="r.missingReasons > 0">
+            <summary>{{r.missingReasons ? 'Motivazioni mancanti · ' + r.missingReasons : 'Verifica le motivazioni inserite'}}</summary>
+            @for (item of r.responses; track item.id) {
+              <div class="mb-2 rounded-xl bg-slate-50 p-3">
+                <label>{{item.label}}
+                  <textarea rows="2" [value]="item.reason" [attr.data-reason]="item.id" [attr.aria-invalid]="!item.reason"
+                    placeholder="Indica perché questa voce non si applica" (change)="s.setFinalReason(item.id, $any($event.target).value)"></textarea>
+                </label>
+                @if (!s.sectionChecked(item.reportId)) { <span class="text-slate-600">Voce esclusa dall’estratto · </span> }
+                <button type="button" class="link text-brand-800" (click)="visit(item.sectionId, item.targetId)">Vai alla risposta</button>
+              </div>
+            }
+          </details>
+        } @else { <p>Nessuna risposta N.A. registrata nelle voci attive.</p> }
+      </section>
+      <section class="section">
+        <h3 class="font-bold text-base">Azioni correttive prescritte · {{r.actions.length}}</h3>
+        <p>Il paragrafo 8.4 distingue le azioni selezionate dal tecnico dalle proposte di miglioramento.</p>
+        @if (r.actions.length && !r.actionsVisible) {
+          <p class="callout mt-2">Le prescrizioni sono escluse dalla relazione.
+            <button type="button" class="link" (click)="s.toggleReportSection('8.4')">Includi il § 8.4</button>
+          </p>
+        }
+        @if (r.incompleteActions) { <p class="text-amber-800 mt-2 font-semibold">Azioni da completare · {{r.incompleteActions}}</p> }
+        @for (entry of r.actions; track entry.action.id) {
+          @let a = entry.action;
+          <details class="mt-2 px-3 rounded-xl bg-slate-50" [open]="entry.missing.length > 0">
+            <summary>{{a.priorita}} · {{a.title || 'Titolo mancante'}}
+              <span class="block text-xs font-normal">{{a.responsabile || 'Responsabile mancante'}} · {{a.scadenza || 'Termine mancante'}}</span>
+            </summary>
+            @if (a.description && a.description !== a.title) { <p class="mb-2">{{a.description}}</p> }
+            @if (entry.missing.length) { <p class="mb-2 text-amber-800">Da completare · {{entry.missing.join(', ')}}</p> }
+            <div class="grid sm:grid-cols-2 gap-3 pb-3">
+              <label>Azione
+                <input [value]="a.title || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {title: $any($event.target).value.trim()})">
+              </label>
+              <label>Priorità
+                <select [value]="a.priorita" (change)="s.updateSelectedCorrectiveAction(a.id, {priorita: $any($event.target).value})">
+                  <option>Alta / Urgente</option><option>Media</option><option>Ordinaria</option>
+                </select>
+              </label>
+              <label>Responsabile
+                <input [value]="a.responsabile || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {responsabile: $any($event.target).value.trim()})">
+              </label>
+              <label>Termine
+                <input [value]="a.scadenza || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {scadenza: $any($event.target).value.trim()})">
+              </label>
+              <label class="sm:col-span-2">Evidenza da produrre per la chiusura
+                <input [value]="a.evidenzaChiusura || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {evidenzaChiusura: $any($event.target).value.trim()})">
+              </label>
+            </div>
+          </details>
+        } @empty { <p class="mt-2">Nessuna azione prescritta. Verifica le criticità rilevate prima della consegna.</p> }
+        <button type="button" class="link text-brand-800" (click)="visit('sec-azioni')">Vai alla selezione delle azioni</button>
+      </section>
+    </div>
+    <footer class="border-t border-slate-200 flex flex-wrap justify-end gap-2 p-3 text-xs sm:text-sm font-bold">
+      @for (format of formats; track format) {
+        <button type="button" [disabled]="blocked" class="px-3 py-3 rounded-lg bg-brand-800 text-white"
+          [class.bg-emerald-700]="s.reviewRequest() === format" [attr.data-format]="format"
+          (click)="s.confirmReportDownload(format)">Scarica {{r.draft ? 'bozza ' : ''}}{{format}}</button>
+      }
+    </footer>
+  </div>
+</dialog>

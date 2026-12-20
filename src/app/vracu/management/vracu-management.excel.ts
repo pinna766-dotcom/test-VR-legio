@@ -240,7 +240,7 @@ export async function exportManagementHistoryToExcel(
 
   // 4. Registro Non Conformità
   const wsNc = wb.addWorksheet('4_Non_Conformita');
-  styleTitleBanner(wsNc, 'REGISTRO DELLE NON CONFORMITÀ', subtitle, 11);
+  styleTitleBanner(wsNc, 'REGISTRO DELLE NON CONFORMITÀ', subtitle, 12);
   addStyledTable(
     wsNc,
     4,
@@ -253,6 +253,7 @@ export async function exportManagementHistoryToExcel(
       'Stato',
       'Titolo / Descrizione',
       'Dettaglio Evidenza',
+      'Azione correttiva',
       'Assegnatario / Scadenza',
       'Note di Avanzamento',
       'Note Chiusura / Riferimento'
@@ -266,6 +267,7 @@ export async function exportManagementHistoryToExcel(
       nc.status,
       nc.title,
       nc.detail,
+      nc.prescribedAction ? `Prescritta: ${nc.prescribedAction}` : `Proposta da validare: ${nc.suggestedAction}`,
       [nc.assignedTo, nc.targetDate].filter(Boolean).join(' · ') || '—',
       nc.progressNotes.length > 0
         ? nc.progressNotes
@@ -274,7 +276,7 @@ export async function exportManagementHistoryToExcel(
         : '—',
       [nc.resolutionNote, nc.normativeOrTechnicalBasis].filter(Boolean).join(' | ')
     ]),
-    [13, 22, 24, 24, 12, 13, 34, 34, 22, 40, 34]
+    [13, 22, 24, 24, 12, 13, 34, 34, 55, 22, 40, 34]
   );
 
   // 5. Registro Azioni Correttive

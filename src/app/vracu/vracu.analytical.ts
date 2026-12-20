@@ -1346,7 +1346,7 @@ function parseReferenceDateToIso(dateStr?: string | null): string | null {
 
 /**
  * Risolve il criterio normativo vigente per il Piombo (Pb) verificando la data di riferimento
- * rispetto al termine transitorio del 12 gennaio 2036 (D.Lgs. 18/2023 All. I Parte B / D.Lgs. 102/2025).
+ * rispetto al termine transitorio del 12 gennaio 2036 (D.Lgs. 18/2023 All. I Parte D / D.Lgs. 102/2025).
  */
 export function resolveLeadNormativeCriterion(
   referenceDateStr?: string | null
@@ -1380,7 +1380,7 @@ export function resolveLeadNormativeCriterion(
 }
 
 /**
- * Valutazione del campionamento Piombo (Pb) secondo D.Lgs. 18/2023 All. I Parte B & D.Lgs. 102/2025.
+ * Valutazione del campionamento Piombo (Pb) secondo D.Lgs. 18/2023 All. I Parte D & D.Lgs. 102/2025.
  * - Usa SEMPRE il valore analitico originale (valoreRilevatoUgL) come fonte primaria (mai esitoConformita obsoleto).
  * - Esclude dal calcolo campioni vuoti, in attesa, non determinati e non interpretabili.
  * - Verifica l'applicabilità temporale del valore parametrico (10 µg/L fino al 12/01/2036; 5 µg/L dal 12/01/2036).
@@ -1531,7 +1531,7 @@ export function calculateLeadAssessment(
 
   if (!criterioNormativo.dataRiferimentoVerificata && activeRows.length > 0) {
     avvertenze.push(
-      'Data di riferimento del sopralluogo/campionamento non specificata: il valore parametrico transitorio di 10 µg/L (D.Lgs. 18/2023 All. I Parte B, fino al 12/01/2036) va confermato manualmente rispetto alla data effettiva del prelievo e alle eventuali disposizioni applicabili.'
+      'Data di riferimento del sopralluogo/campionamento non specificata: il valore parametrico transitorio di 10 µg/L (D.Lgs. 18/2023 All. I Parte D, fino al 12/01/2036) va confermato manualmente rispetto alla data effettiva del prelievo e alle eventuali disposizioni applicabili.'
     );
   }
   if (hasStoredObsoleteLimit) {

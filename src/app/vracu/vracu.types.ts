@@ -1,3 +1,6 @@
+import type { ReportStyle } from './vracu.report-style';
+import type { ReportOrder } from './vracu.report-order';
+import type { PlantSurvey } from './vracu.plant-survey';
 import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
@@ -872,6 +875,41 @@ export interface ThreeStageRiskNode {
   etichettaCompletezza?: string;
   /** Marcatore interno per gli esempi didattici: gli esempi non vanno mai inclusi nel DVR né nel Word. */
   isExample?: boolean;
+  /** Evento generato dai dati raccolti: id della regola di catalogo (vracu.istisan-auto.ts). */
+  sorgenteAutomatica?: string;
+  /** Punteggi proposti dall'app (ISTISAN 22/32 pag. 66: supporto, mai decisione). */
+  propostaAutomatica?: IstisanAutoProposal;
+  /** Conferma del tecnico: vale solo finché i valori confermati non cambiano. */
+  confermaTecnico?: IstisanTechnicianConfirmation;
+  /** Esito del controllo sulla proposta, calcolato da recalculateThreeStageNode. */
+  statoConfermaProposta?: 'NESSUNA_PROPOSTA' | 'DA_CONFERMARE' | 'CONFERMATA';
+  /** Campi in cui i valori attuali differiscono dalla proposta automatica. */
+  scostamentiProposta?: string[];
+}
+
+export interface IstisanAutoProposal {
+  generataIl: string;
+  p0: number;
+  g0: number;
+  giudizioEfficaciaMisura: ControlMeasureEffectiveness;
+  pRiv: number;
+  gRiv: number;
+  gAtt: number;
+  /** Una riga per ciascuna regola applicata, con la fonte (pagina ISTISAN o voce dei dati raccolti). */
+  regole: string[];
+}
+
+export interface IstisanTechnicianConfirmation {
+  /** Valori confermati: se cambiano, la conferma decade. */
+  p0: number | null;
+  g0: number | null;
+  giudizioEfficaciaMisura: ControlMeasureEffectiveness;
+  pRiv: number | null;
+  gRiv: number | null;
+  confermataIl: string;
+  confermataDa: string;
+  /** Obbligatoria se i valori confermati differiscono dalla proposta. */
+  motivazioneScostamento?: string;
 }
 
 export interface MaterialBiocideCompatibilityItem {
@@ -896,6 +934,12 @@ export interface DiagnosticIssue {
 
 export type CrossConsistencyStatus = 'CONFORME' | 'INCOERENZA' | 'BLOCCO' | 'NON_APPLICABILE';
 
+export interface ReviewTarget {
+  sectionId: string;
+  targetId: string;
+  label: string;
+}
+
 export interface CrossConsistencyCheckResult {
   id: string;
   code: string;
@@ -909,6 +953,7 @@ export interface CrossConsistencyCheckResult {
   matrixComponents: string[];
   sectionId: string;
   targetId?: string;
+  reviewTargets?: ReviewTarget[];
 }
 
 export interface CrossConsistencyReport {
@@ -927,6 +972,7 @@ export interface Section11RowCongruenceResult {
   message: string;
   details: string[];
   primaryIssue?: CrossConsistencyCheckResult;
+  reviewTargets?: ReviewTarget[];
 }
 
 export type UncompiledCategory = 'anagrafica' | 'non_verificato' | 'firme';
@@ -944,6 +990,16 @@ export interface UncompiledFieldItem {
 }
 
 export interface VracuChecklistData {
+  /** Shared by the preview, Word and PDF. Kept under its original key for saved surveys. */
+  pdfExcluded?: string[];
+  /** Palette, font, density, cover and confidentiality of the final report (preview, Word and PDF). */
+  reportStyle?: ReportStyle;
+  /** Custom order of chapters 2–13 and of their sections. Numbering follows the order. */
+  reportOrder?: ReportOrder;
+  /** Legacy 11-chapter selections have unrelated numbering. Retained for backup compatibility only. */
+  wordExcluded?: string[];
+  localSaveRevision?: number;
+  excludedReportSections?: string[];
   previousSurveyId?: string;
   reviewRequestedAt?: string;
   issuedRevisions?: IssuedSurveyRevision[];
@@ -1028,12 +1084,16 @@ export interface VracuChecklistData {
 
   // Azioni correttive selezionate per il piano d'intervento e report finale
   selectedCorrectiveActions?: SelectedCorrectiveAction[];
+  reportCorrectiveActions?: SelectedCorrectiveAction[]; // issuance snapshot, not an editable selection
 
   // Calcolatore automatico numero punti di campionamento (LG 2015 / ISTISAN 22-32 / D.Lgs. 18/2023)
   samplingCalculator?: SamplingCalculatorConfig;
 
   // Check-list verifica manutenzione valvole termostatiche (TMV) e miscelatori (Sez. 8-ter)
   tmvAudit?: TmvAuditData;
+
+  // Rilievo strutturato della rete: consegna, colonne, zone e punti d'uso, connessioni (ISTISAN 22/32 § 5.4.2)
+  rilievoImpianto?: PlantSurvey;
 
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;
@@ -1122,8 +1182,6 @@ export interface TmvMaintenanceEvaluation {
   rischioTmvLabel: string;
   deltaProbPoints: number;
   bumpGravityToFive: boolean;
-  suggestedThreeStageP0: number;
-  suggestedThreeStageC: 1 | 2 | 3;
   bioImpacts: string[];
   fisImpacts: string[];
   gestImpacts: string[];
@@ -1332,6 +1390,15 @@ export interface CorrectiveActionCatalogItem {
   defaultEvidenza: string;
 }
 
+export interface ReportFindingRef {
+  key: string;
+  code: string;
+  source: string;
+  title: string;
+  responsible: string;
+  deadline: string;
+}
+
 export interface SelectedCorrectiveAction {
   id: string;
   catalogId?: string;
@@ -1343,6 +1410,7 @@ export interface SelectedCorrectiveAction {
   scadenza: string;
   evidenzaChiusura: string;
   isCustom?: boolean;
+  findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }
 
 export interface VracuPhoto {
@@ -1390,6 +1458,7 @@ export interface VracuSnapshot {
 
 export interface CloudSurveySummary {
   id: string;
+  revision: number;
   denominazione: string;
   indirizzoCompleto?: string;
   committente?: string;

@@ -22,13 +22,13 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
 
 /**
  * Criteri normativi Piombo (Pb) secondo D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184),
- * Allegato I, Parte B, come integrato e modificato dal D.Lgs. 102/2025.
+ * Allegato I, Parte D (sistemi di distribuzione interni, punto d’uso), come integrato e modificato dal D.Lgs. 102/2025.
  * Valore parametrico transitorio: 10 µg/L fino al 12 gennaio 2036.
  * Valore parametrico definitivo: 5 µg/L a decorrere dal 12 gennaio 2036.
  */
 export const LEAD_NORMATIVE_CRITERIA = {
   TRANSITIONAL_UNTIL_2036: {
-    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte D, integrato dal D.Lgs. 102/2025',
     versione: 'Regime transitorio (fino al 12/01/2036)',
     periodoApplicabilita: 'Valore parametrico transitorio applicabile fino al 12 gennaio 2036; valore definitivo 5 µg/L dal 12 gennaio 2036',
     valoreParametricoUgL: 10,
@@ -37,7 +37,7 @@ export const LEAD_NORMATIVE_CRITERIA = {
     etichettaLimite: '≤ 10 µg/L (transitorio fino al 12/01/2036)'
   },
   DEFINITIVE_FROM_2036: {
-    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte D, integrato dal D.Lgs. 102/2025',
     versione: 'Regime definitivo (dal 12/01/2036)',
     periodoApplicabilita: 'Valore parametrico definitivo applicabile a decorrere dal 12 gennaio 2036',
     valoreParametricoUgL: 5,
@@ -98,11 +98,11 @@ export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
       'Controllo minimo relativo a piombo, Legionella spp. e Legionella pneumophila.'
     ],
     raccomandazioni: [
-      'Per le strutture stagionali, pianificare le verifiche e i controlli prima della riapertura; coordinare il piano con gli adempimenti HACCP o DVR ove applicabili.'
+      'Per le strutture stagionali si raccomanda di programmare le verifiche prima della riapertura e di coordinare il piano con gli adempimenti HACCP o DVR applicabili.'
     ],
     riferimentoNormativo: 'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe C',
     condizioniParticolari:
-      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.',
+      'Gli istituti penitenziari rientrano nella Classe C. La nota dell’Allegato VIII prevede la possibilità di applicare almeno le azioni della Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.',
     gidiObbligatorio: true,
     badgeClass: 'bg-sky-100 text-sky-900 border-sky-300'
   },
@@ -110,7 +110,7 @@ export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
     id: 'CLASSE_D',
     shortCode: 'D',
     title: 'Classe D — Caserme, istruzione con sport, palestre, benessere/SPA e altre collettive',
-    subtext: 'Caserme; istituti di istruzione dotati di strutture sportive; palestre; centri sportivi; centri fitness; centri benessere; SPA e wellness; altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici e piscine con giochi.',
+    subtext: 'Caserme; istituti di istruzione dotati di strutture sportive; palestre; centri sportivi; centri fitness; centri benessere; SPA e wellness; altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici, piscine con giochi e parchi a tema.',
     obligation: 'GIDI + almeno un piano di verifica igienico-sanitaria interno + controllo minimo piombo, Legionella spp. e Legionella pneumophila (autocontrollo come raccomandazione)',
     obblighiApplicabili: [
       'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',
@@ -1038,10 +1038,10 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     category: 'speciali',
     categoryLabel: 'Materiali & Impianti Speciali',
     title: 'Piano sostituzione condutture in piombo o tratti zincati corrosi',
-    description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi al D.M. 174/2004.',
+    description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi all’art. 10 del D.Lgs. 18/2023 (D.M. 174/2004 fino al 31/12/2026).',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 60–180 giorni',
-    defaultEvidenza: 'Progetto sostituzione, certificati DM 174/2004 e rianalisi Pb'
+    defaultEvidenza: 'Progetto sostituzione, dichiarazioni di conformità dei materiali e rianalisi Pb'
   },
   {
     id: 'AC-SPEC-02',
@@ -1079,11 +1079,11 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     id: 'AC-GEST-02',
     category: 'gestione',
     categoryLabel: 'Gestione, PSA & Analisi',
-    title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale ReMaF (5 anni)',
-    description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni DM 174/2004 e rapporti di prova).',
+    title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale delle dichiarazioni (5 anni)',
+    description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni di conformità di materiali e ReMaF e dei rapporti di prova).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 15 giorni',
-    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale ReMaF'
+    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale delle conformità'
   },
   {
     id: 'AC-GEST-03',

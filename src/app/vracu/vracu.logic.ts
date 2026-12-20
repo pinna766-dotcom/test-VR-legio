@@ -1,3 +1,12 @@
+import { plantLabelText, type PlantLabelKind } from './vracu.labels';
+import {
+  NETWORK_LABELS,
+  ZONE_USE_LABELS,
+  columnLabel,
+  hasPlantSurveyData,
+  pointsOfUseText,
+  zoneLabel
+} from './vracu.plant-survey';
 import {
   AlertThresholdsPreferences,
   ControlMeasureEffectiveness,
@@ -23,6 +32,7 @@ import {
   PriorityClassificationSummary,
   PriorityStructureSubtype,
   RecommendedSamplingPoint,
+  ReviewTarget,
   RiskEvaluation,
   SamplingCalculationLine,
   SamplingCalculatorConfig,
@@ -46,6 +56,7 @@ import {
   VracuChecklistData,
   VracuTemplateType
 } from './vracu.types';
+import { surveyEvidenceForComponent, type SurveyEvidence } from './vracu.survey-evidence';
 import {
   CORRECTIVE_ACTIONS_CATALOG,
   DEFAULT_ALERT_THRESHOLDS,
@@ -236,6 +247,11 @@ export function formatFourStateLabel(val: unknown, naMotivo?: string): string {
     return naMotivo?.trim() ? `N.A. (${naMotivo.trim()})` : 'N.A.';
   }
   return 'Non verificato';
+}
+
+/** Etichetta leggibile di un valore a scelta degli impianti (mai il codice interno). */
+export function plantLabel(kind: PlantLabelKind, value: unknown, naMotivo?: string): string {
+  return plantLabelText(kind, value) ?? formatFourStateLabel(value, naMotivo);
 }
 
 function classifyAllegato12Threshold(
@@ -746,7 +762,7 @@ export function calculateIstisanRisk(
   }
 
   if (data.structure?.remfa?.conformitaDm174 === 'NO') {
-    criticalPointsChim.push('Materiali a contatto non conformi al D.M. 174/2004 (rischio cessione)');
+    criticalPointsChim.push('Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)');
   }
   if (data.structure?.remfa?.archiviazione5Anni === 'NO') {
     criticalPointsGest.push(
@@ -1078,7 +1094,7 @@ export function calculateIstisanRisk(
     },
     {
       id: 'chimico',
-      title: 'Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parte B)',
+      title: 'Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parti B e D)',
       description: 'Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.',
       score: criticalPointsChim.length,
       level: chimLevel,
@@ -1513,6 +1529,34 @@ export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageR
     if (!pAtt || !gAtt) missing.push('P e G attese post-miglioramento');
   }
 
+  // Proposta automatica (vracu.istisan-auto.ts): la conferma del tecnico è obbligatoria
+  // (ISTISAN 22/32 pag. 66) e decade se i valori confermati vengono modificati.
+  const proposta = node.propostaAutomatica;
+  const conferma = node.confermaTecnico;
+  const scostamentiProposta: string[] = [];
+  let statoConfermaProposta: ThreeStageRiskNode['statoConfermaProposta'] = 'NESSUNA_PROPOSTA';
+  if (proposta) {
+    if (p0 !== proposta.p0) scostamentiProposta.push('P iniziale');
+    if (g0 !== proposta.g0) scostamentiProposta.push('G iniziale');
+    if (giudizioEfficaciaMisura !== proposta.giudizioEfficaciaMisura) scostamentiProposta.push('Giudizio di efficacia');
+    if (pRiv !== proposta.pRiv) scostamentiProposta.push('P rivalutata');
+    if (gRiv !== proposta.gRiv) scostamentiProposta.push('G rivalutata');
+    const confermaValida =
+      !!conferma &&
+      !!conferma.confermataIl &&
+      conferma.p0 === p0 &&
+      conferma.g0 === g0 &&
+      conferma.giudizioEfficaciaMisura === giudizioEfficaciaMisura &&
+      conferma.pRiv === pRiv &&
+      conferma.gRiv === gRiv;
+    statoConfermaProposta = confermaValida ? 'CONFERMATA' : 'DA_CONFERMARE';
+    if (!confermaValida) {
+      missing.push('Conferma del tecnico sui punteggi proposti dai dati raccolti');
+    } else if (scostamentiProposta.length > 0 && !(conferma?.motivazioneScostamento || '').trim()) {
+      missing.push('Motivazione dello scostamento dalla proposta automatica');
+    }
+  }
+
   const valutazioneCompleta = missing.length === 0 && misuraValidazioneAvvisi.length === 0;
   const etichettaCompletezza = valutazioneCompleta ? 'COMPLETA' : INCOMPLETE_EVALUATION_MESSAGE;
 
@@ -1564,7 +1608,8 @@ export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageR
     rischioAttesoNonAncoraRaggiunto,
     valutazioneCompleta,
     campiMancantiValutazione: missing,
-    etichettaCompletezza
+    etichettaCompletezza,
+    ...(proposta ? { statoConfermaProposta, scostamentiProposta } : {})
   };
 }
 
@@ -2053,6 +2098,13 @@ function parseMeasuredTemperature(raw: string | undefined): number | null {
   return Number.isFinite(val) ? val : null;
 }
 
+function reviewTarget(sectionId: string, targetId: string, label: string): ReviewTarget {
+  return { sectionId, targetId, label };
+}
+
+const reviewFr = (code: string) => reviewTarget('sec-5', `fr-${code}`, code);
+const reviewSez7 = (code: string) => reviewTarget('sec-7', `sez7-${code}`, `Rilievo ${code}`);
+
 /**
  * Motore automatico di coerenza incrociata pre-consegna (Sezione 11 — Matrice di Congruenza & Diagnostica).
  * Verifica in modo deterministico e trasparente le contraddizioni tra:
@@ -2095,7 +2147,8 @@ export function evaluateCrossConsistencyChecks(
         sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
         matrixComponents: ['Gestione e documentazione'],
         sectionId: 'sec-1',
-        targetId: 'sec-1-gidi'
+        targetId: 'sec-1-gidi',
+        reviewTargets: [reviewTarget('sec-1', 'cross-gidi-nome', 'Denominazione referente GIDI'), reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')]
       });
     } else {
       checks.push({
@@ -2126,7 +2179,8 @@ export function evaluateCrossConsistencyChecks(
         sectionsInvolved: 'Sez. 1 (GIDI) ↔ Sez. 2 (Allegato VIII)',
         matrixComponents: ['Gestione e documentazione'],
         sectionId: 'sec-1',
-        targetId: 'sec-1-gidi'
+        targetId: 'sec-1-gidi',
+        reviewTargets: [reviewTarget('sec-1', 'cross-gidi-nome', 'Denominazione referente GIDI'), reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')]
       });
     } else {
       checks.push({
@@ -2162,6 +2216,9 @@ export function evaluateCrossConsistencyChecks(
   // Raccolta misure strumentali reali di temperatura (Sez. 8.1 erogazione ACS/AFS, Sez. 8.6 ritorno ricircolo, Sez. 8.7 fondo accumulo)
   const acsLow81: string[] = [];
   const afsHigh81: string[] = [];
+  const acsTargets81: ReviewTarget[] = [];
+  const afsTargets81: ReviewTarget[] = [];
+  const acsTargets86: ReviewTarget[] = [];
   let hasAnyAcs81 = false;
   let hasAnyAfs81 = false;
 
@@ -2172,6 +2229,7 @@ export function evaluateCrossConsistencyChecks(
       hasAnyAcs81 = true;
       if (valAcs < 50) {
         acsLow81.push(`${label}: ${valAcs.toFixed(1).replace(/\.0$/, '')} °C`);
+        acsTargets81.push(reviewTarget('sec-8', `cross-temp-acs-${row.id}`, `8.1 · ACS · ${label}`));
       }
     }
     const valAfs = parseMeasuredTemperature(row.tempAfs);
@@ -2179,6 +2237,7 @@ export function evaluateCrossConsistencyChecks(
       hasAnyAfs81 = true;
       if (valAfs > 20) {
         afsHigh81.push(`${label}: ${valAfs.toFixed(1).replace(/\.0$/, '')} °C`);
+        afsTargets81.push(reviewTarget('sec-8', `cross-temp-afs-${row.id}`, `8.1 · AFS · ${label}`));
       }
     }
   }
@@ -2193,6 +2252,7 @@ export function evaluateCrossConsistencyChecks(
         hasAnyAcs86 = true;
         if (valRit < 50) {
           acsLow86.push(`${label} (ritorno): ${valRit.toFixed(1).replace(/\.0$/, '')} °C`);
+          acsTargets86.push(reviewTarget('sec-8', `cross-ritorno-${row.id}`, `8.6 · Ritorno · ${label}`));
         }
       }
     }
@@ -2219,7 +2279,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.3)',
       matrixComponents: ['Temperature', 'Rami morti e linee a limitato utilizzo', 'Rete di ricircolo ACS'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AC.3'
+      targetId: 'fr-FR.AC.3',
+      reviewTargets: [reviewFr('FR.AC.3'), ...acsTargets81, ...acsTargets86]
     });
   } else if (hasAnyAcsTemp && !isUnverifiedState(frAc3)) {
     checks.push({
@@ -2268,7 +2329,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
       matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AC.6'
+      targetId: 'fr-FR.AC.6',
+      reviewTargets: [reviewFr('FR.AC.6'), ...acsTargets81, ...acsTargets86]
     });
   } else if (hasAnyAcsTemp && !isUnverifiedState(frAc6)) {
     checks.push({
@@ -2324,7 +2386,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 / 8.6 ↔ Sez. 7 (B6, B8)',
       matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
       sectionId: 'sec-7',
-      targetId: b6Mismatch ? 'sez7-B6' : 'sez7-B8'
+      targetId: b6Mismatch ? 'sez7-B6' : 'sez7-B8',
+      reviewTargets: [
+        ...(b6Mismatch ? [reviewSez7('B6'), ...acsTargets81] : []),
+        ...(b8Mismatch ? [reviewSez7('B8'), ...acsTargets86] : [])
+      ]
     });
   } else if (hasAnyAcsTemp && (!isUnverifiedState(b6Ans) || !isUnverifiedState(b8Ans))) {
     checks.push({
@@ -2370,7 +2436,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.1 (Temperature AFS) ↔ Sez. 5 (FR.AF.5)',
       matrixComponents: ['Temperature'],
       sectionId: 'sec-5',
-      targetId: 'fr-FR.AF.5'
+      targetId: 'fr-FR.AF.5',
+      reviewTargets: [reviewFr('FR.AF.5'), ...afsTargets81]
     });
   } else if (hasAnyAfs81 && !isUnverifiedState(frAf5)) {
     checks.push({
@@ -2407,14 +2474,14 @@ export function evaluateCrossConsistencyChecks(
 
   // 6. Temperatura fondo accumulo ACS < 60 °C (Sez. 8.7) vs FR.AC.7 = "SI" / B5 = "SI"
   const accumuloRows = !data.altreMisureNonPresente
-    ? (data.altreMisureRows || []).filter((r) => {
-        const g = (r.grandezza || '').toLowerCase();
+    ? (data.altreMisureRows || []).map((row, index) => ({ row, index })).filter(({ row }) => {
+        const g = (row.grandezza || '').toLowerCase();
         return g.includes('fondo dell') && g.includes('accumulo');
       })
     : [];
-  const accumuloMeasurements = accumuloRows.flatMap((row) => {
+  const accumuloMeasurements = accumuloRows.flatMap(({ row, index }) => {
     const value = parseMeasuredTemperature(row.valoreRilevato);
-    return value === null ? [] : [{ value, point: row.puntoNote || 'Punto senza nome' }];
+    return value === null ? [] : [{ value, point: row.puntoNote || 'Punto senza nome', id: index }];
   });
   const accumuloLow = accumuloMeasurements.filter(({ value }) => value < 60);
   const formatAccumulo = ({ point, value }: { point: string; value: number }) => `${point}: ${value} °C`;
@@ -2436,7 +2503,12 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.7 (Fondo accumulo) ↔ Sez. 5 (FR.AC.7) & Sez. 7 (B5)',
       matrixComponents: ['Accumuli ACS', 'Temperature'],
       sectionId: frAc7 === 'SI' ? 'sec-5' : 'sec-7',
-      targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5'
+      targetId: frAc7 === 'SI' ? 'fr-FR.AC.7' : 'sez7-B5',
+      reviewTargets: [
+        ...(frAc7 === 'SI' ? [reviewFr('FR.AC.7')] : []),
+        ...(b5Ans === 'SI' ? [reviewSez7('B5')] : []),
+        ...accumuloLow.map(row => reviewTarget('sec-8', `cross-accumulo-${row.id}`, `8.7 · ${row.point} · ${row.value} °C`))
+      ]
     });
   } else if (accumuloMeasurements.length > 0 && accumuloMeasurements.length === accumuloRows.length && (!isUnverifiedState(frAc7) || !isUnverifiedState(b5Ans))) {
     checks.push({
@@ -2506,7 +2578,18 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.5 (Rami morti) ↔ Sez. 5 (FR.AC.3 / FR.AF.2 / FR.AC.4 / FR.AF.3)',
       matrixComponents: ['Rami morti e linee a limitato utilizzo', 'Flussaggi'],
       sectionId: 'sec-5',
-      targetId: deadLegConflicts[0].targetId
+      targetId: deadLegConflicts[0].targetId,
+      reviewTargets: [
+        ...deadLegConflicts.map(({ code }) => reviewFr(code)),
+        ...populatedDeadRows.filter(row => {
+          const code = row.linea === 'ACS'
+            ? (row.condizione === 'ramo_morto' ? 'FR.AC.3' : 'FR.AC.4')
+            : (row.condizione === 'ramo_morto' ? 'FR.AF.2' : 'FR.AF.3');
+          return (row.linea === 'ACS' || row.linea === 'AFS') &&
+            (row.condizione === 'ramo_morto' || row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale') &&
+            deadLegConflicts.some(conflict => conflict.code === code);
+        }).map(row => reviewTarget('sec-8', `cross-ramo-${row.id}`, `8.5 · ${row.ubicazione || row.linea}`))
+      ]
     });
   } else if (populatedDeadRows.length > 0) {
     checks.push({
@@ -2539,7 +2622,7 @@ export function evaluateCrossConsistencyChecks(
   }
 
   // 8. Coerenza presenza impianti Sez. 3 (Torri evaporative / Impianti aeraulici UTA) vs Sez. 5 FR
-  const plantPresenceConflicts: { detail: string; targetId: string; comp: string }[] = [];
+  const plantPresenceConflicts: { detail: string; targetId: string; comp: string; reviewTargets: ReviewTarget[] }[] = [];
   if (data.coolingTowers?.presente === 'NO' || data.coolingTowers?.presente === 'NA') {
     const activeTc = ['FR.TC.1', 'FR.TC.2', 'FR.TC.3'].filter((c) => {
       const r = data.frAnswers?.[c]?.risposta;
@@ -2549,7 +2632,8 @@ export function evaluateCrossConsistencyChecks(
       plantPresenceConflicts.push({
         detail: `Torri evaporative dichiarate "${data.coolingTowers.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeTc.join(', ')} risultano compilati come SÌ/NO`,
         targetId: `fr-${activeTc[0]}`,
-        comp: 'Torri evaporative'
+        comp: 'Torri evaporative',
+        reviewTargets: [reviewTarget('sec-3', 'field-ct-presente', 'Presenza torri evaporative'), ...activeTc.map(reviewFr)]
       });
     }
   }
@@ -2562,7 +2646,8 @@ export function evaluateCrossConsistencyChecks(
       plantPresenceConflicts.push({
         detail: `Impianti aeraulici (UTA) dichiarati "${data.aeraulic.presente === 'NO' ? 'Assenti' : 'N.A.'}" in Sez. 3 ma ${activeIa.join(', ')} risultano compilati come SÌ/NO`,
         targetId: `fr-${activeIa[0]}`,
-        comp: 'UTA e umidificazione'
+        comp: 'UTA e umidificazione',
+        reviewTargets: [reviewTarget('sec-3', 'field-uta-presente', 'Presenza UTA'), ...activeIa.map(reviewFr)]
       });
     }
   }
@@ -2580,7 +2665,8 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 3 (Presenza impianti) ↔ Sez. 5 (FR.TC / FR.IA)',
       matrixComponents: Array.from(new Set(plantPresenceConflicts.map((p) => p.comp))),
       sectionId: 'sec-5',
-      targetId: plantPresenceConflicts[0].targetId
+      targetId: plantPresenceConflicts[0].targetId,
+      reviewTargets: plantPresenceConflicts.flatMap(conflict => conflict.reviewTargets)
     });
   } else if (
     !isUnverifiedState(data.coolingTowers?.presente) ||
@@ -2636,7 +2722,15 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 2 (Classe / Tipologia) ↔ Sez. 2 (Tabella LG 2015)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
-      targetId: 'field-structure-tabella'
+      targetId: 'field-structure-tabella',
+      reviewTargets: [
+        reviewTarget('sec-2', 'field-structure-tabella', 'Tabella analitica LG 2015'),
+        ...(normClass === 'CLASSE_A' ? [reviewTarget('sec-2', 'field-structure-priorita', 'Classe di priorità')] : []),
+        ...(data.structure?.tipologia === 'nosocomiale'
+          ? [reviewTarget('sec-2', 'field-structure-tipologia', 'Tipologia di struttura')] : []),
+        ...(data.structure?.repartiCriticiPartoAcqua === 'SI'
+          ? [reviewTarget('sec-2', 'field-structure-reparti', 'Reparti critici / parto in acqua')] : [])
+      ]
     });
   } else if (selectedTable && (isHealthcareContext || normClass)) {
     checks.push({
@@ -2678,14 +2772,15 @@ export function evaluateCrossConsistencyChecks(
     t,
     data.structure?.legionellaMetodoLoDUfcL
   );
-  const superamentiCount = populatedLegRows.filter((r) => {
+  const superamentiRows = populatedLegRows.filter((r) => {
     const lim = r.limiteRiferimento || defaultLegLimit;
     return (
       evaluateSampleConformity(r.valoreRilevato || '', lim, false, t, {
         lod: r.metodoLoDUfcL ?? data.structure?.legionellaMetodoLoDUfcL ?? null
       }) === 'superamento'
     );
-  }).length;
+  });
+  const superamentiCount = superamentiRows.length;
   const selectedActionsCount = (data.selectedCorrectiveActions || []).length;
 
   if (populatedLegRows.length > 0 && data.structure?.campionamentiEffettuati === 'NO') {
@@ -2701,7 +2796,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 2 (Campionamenti) ↔ Sez. 8.8 (Prelievi Legionella)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
-      targetId: 'field-structure-campionamenti'
+      targetId: 'field-structure-campionamenti',
+      reviewTargets: [
+        reviewTarget('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati'),
+        ...populatedLegRows.map(row => reviewTarget('sec-8', `cross-punto-${row.id}`, `8.8 · ${row.puntoPrelievo || 'Punto da identificare'}`))
+      ]
     });
   } else if (superamentiCount > 0 && selectedActionsCount === 0) {
     checks.push({
@@ -2716,7 +2815,11 @@ export function evaluateCrossConsistencyChecks(
       sectionsInvolved: 'Sez. 8.8 (Analisi Legionella) ↔ Sez. AC (Piano d’Intervento)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-azioni',
-      targetId: 'sec-azioni'
+      targetId: 'sec-azioni',
+      reviewTargets: [
+        reviewTarget('sec-azioni', 'cross-scelta-azioni', 'Scelta delle azioni correttive'),
+        ...superamentiRows.map(row => reviewTarget('sec-8', `cross-risultato-${row.id}`, `8.8 · Referto · ${row.puntoPrelievo || 'Punto da identificare'}`))
+      ]
     });
   } else if (populatedLegRows.length > 0) {
     checks.push({
@@ -2779,17 +2882,22 @@ export function evaluateSection11MatrixRow(
   const matchingChecks = report.checks.filter((c) => c.matrixComponents.includes(row.componente));
   const rowBlockers = matchingChecks.filter((c) => c.status === 'BLOCCO');
   const rowInconsistencies = matchingChecks.filter((c) => c.status === 'INCOERENZA');
+  const crossTargets = [...rowBlockers, ...rowInconsistencies].flatMap(check => check.reviewTargets ?? []);
+  const withCrossTargets = (targets: ReviewTarget[] = []) =>
+    Array.from(new Map([...targets, ...crossTargets].map(target => [target.targetId, target])).values());
 
   if (rowBlockers.length > 0) {
     return {
       status: 'BLOCCO',
       message: rowBlockers[0].message,
       details: rowBlockers.map((c) => `${c.code}: ${c.title}`),
-      primaryIssue: rowBlockers[0]
+      primaryIssue: rowBlockers[0],
+      reviewTargets: withCrossTargets()
     };
   }
 
-  const anyFrNo = row.frCodes.some((code) => data.frAnswers?.[code]?.risposta === 'NO');
+  const frNo = row.frCodes.filter((code) => data.frAnswers?.[code]?.risposta === 'NO');
+  const anyFrNo = frNo.length > 0;
   const anySez7No = row.sez7Codes.some((cod) => data.sez7Answers?.[cod]?.risposta === 'NO');
 
   const matchingSez9 = VRACU_SCHEMA.section9.find((c) =>
@@ -2801,7 +2909,11 @@ export function evaluateSection11MatrixRow(
     return {
       status: 'DISCORDANZA',
       message: 'Fattore FR critico a «NO» senza dettagliata descrizione nello Stato di Fatto in Sez. 9.',
-      details: ['Stato di fatto incompleto in Sezione 9 rispetto a FR = «NO».']
+      details: ['Stato di fatto incompleto in Sezione 9 rispetto a FR = «NO».'],
+      reviewTargets: withCrossTargets([
+        ...(matchingSez9 ? [reviewTarget('sec-9', `cross-stato-${matchingSez9.id}`, 'Stato di fatto · ' + matchingSez9.title)] : []),
+        ...frNo.map(reviewFr)
+      ])
     };
   }
 
@@ -2810,7 +2922,8 @@ export function evaluateSection11MatrixRow(
       status: 'INCOERENZA',
       message: rowInconsistencies[0].message,
       details: rowInconsistencies.map((c) => `${c.code}: ${c.title}`),
-      primaryIssue: rowInconsistencies[0]
+      primaryIssue: rowInconsistencies[0],
+      reviewTargets: withCrossTargets()
     };
   }
 
@@ -2818,7 +2931,8 @@ export function evaluateSection11MatrixRow(
     return {
       status: 'DISCORDANZA',
       message: 'FR segnato a «NO» ma voci di rilievo correlate marcate come conformi in Sez. 7.',
-      details: ['Allineare le voci di rilievo in Sezione 7 ai fattori FR a «NO».']
+      details: ['Allineare le voci di rilievo in Sezione 7 ai fattori FR a «NO».'],
+      reviewTargets: withCrossTargets([...frNo.map(reviewFr), ...row.sez7Codes.map(reviewSez7)])
     };
   }
 
@@ -4426,6 +4540,33 @@ export function createDemoChecklistData(): VracuChecklistData {
   demoTmv.noteGenerali = 'Tutte le valvole termostatiche risultano censite, tarate a 40 °C e sottoposte a test fail-safe semestrale.';
   data.tmvAudit = demoTmv;
 
+  data.rilievoImpianto = {
+    baseRilievo: 'schemi_non_aggiornati',
+    consegna: {
+      ubicazione: 'Pozzetto esterno carrabile lato Via Roma',
+      contatore: 'SI',
+      valvolaNonRitorno: 'SI',
+      pressurizzazione: 'SI',
+      note: 'Autoclave a valle dei serbatoi AFS nel vano tecnico interrato'
+    },
+    colonne: [
+      { id: 'col-afs-1', codice: 'AF1', linea: 'AFS', ricircolata: 'NA', generatoreId: '', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: '', note: '' },
+      { id: 'col-acs-n', codice: 'C1 Nord', linea: 'ACS', ricircolata: 'SI', generatoreId: 'gen-1', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: 'rec-1', note: '' },
+      { id: 'col-acs-s', codice: 'C2 Sud', linea: 'ACS', ricircolata: 'SI', generatoreId: 'gen-1', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: 'rec-2', note: '' },
+      { id: 'col-acs-e', codice: 'C3 Est', linea: 'ACS', ricircolata: 'NO', generatoreId: 'gen-2', edificio: 'Padiglione Est', pianiServiti: 'PT', ricircoloRowId: '', note: 'Distribuzione diretta dal boiler' }
+    ],
+    zone: [
+      { id: 'zona-pt', edificio: 'Edificio Principale', piano: 'PT', nome: 'Cucina e bagni assistiti', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 6, doccia: 2, lavello: 3, lavastoviglie: 2 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-4', 'tmv-demo-2'], note: '' },
+      { id: 'zona-p1', edificio: 'Edificio Principale', piano: 'P1', nome: 'Degenza protetta', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 30, doccia: 30, bidet: 30 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-3', 'tmv-demo-1'], note: '' },
+      { id: 'zona-p2', edificio: 'Edificio Principale', piano: 'P2', nome: 'Degenza', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 30, doccia: 30, bidet: 30 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-2', 'dead-1'], note: 'Ex tisaneria dismessa con stacco cieco' },
+      { id: 'zona-est', edificio: 'Padiglione Est', piano: 'PT', nome: 'Uffici e spogliatoi', uso: 'intermittente', utenzaFragile: false, colonneIds: ['col-acs-e'], puntiUso: { lavabo: 8, doccia: 6 }, rompigetto: 'NON_VERIFICATO', filtriPuntoUso: 'NO', rilieviIds: [], note: 'Docce spogliatoi usate solo nei cambi turno' }
+    ],
+    connessioni: [
+      { id: 'conn-1', rete: 'antincendio', descrizione: 'Stacco rete idranti dal collettore AFS', antiriflusso: 'SI' },
+      { id: 'conn-2', rete: 'irrigazione', descrizione: 'Rubinetto esterno giardino', antiriflusso: 'NON_VERIFICATO' }
+    ]
+  };
+
   data.istisanAssessment = calculateIstisanRisk(data);
   data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
   data.samplingCalculator = {
@@ -4859,6 +5000,8 @@ export interface ComponentStatoDiFattoContext {
   sez7SiItems: { cod: string; domanda: string; rilievo: string }[];
   sez8Measurements: string[];
   frNoItems: { code: string; label: string; note: string }[];
+  /** Riscontri localizzati dal rilievo strutturato della rete (Sez. 3.5). */
+  surveyItems: SurveyEvidence[];
   deterministicParagraph: string;
 }
 
@@ -4877,6 +5020,10 @@ const SEZ9_TO_SEZ7_MAP: Record<string, string[]> = {
   uta_umidificazione: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'],
   torri_evaporative: ['E7', 'E8', 'E9']
 };
+
+function trimFinalStop(text: string): string {
+  return text.trim().replace(/[.;\s]+$/, '');
+}
 
 export function buildComponentStatoDiFattoContext(
   data: VracuChecklistData,
@@ -4937,7 +5084,7 @@ export function buildComponentStatoDiFattoContext(
     for (const r of data.portataRows || []) {
       if (r.terminale || r.portataSingola || r.portataContemporanea) {
         sez8Measurements.push(
-          `Terminale ${r.terminale || 'n.d.'} (${r.linea || 'ACS/AFS'}): portata singola ${r.portataSingola || 'n.d.'} l/min, contemporanea ${r.portataContemporanea || 'n.d.'} l/min (${r.esito || 'rilevato'})`
+          `terminale ${r.terminale || 'n.d.'} (${r.linea || 'ACS/AFS'}): portata singola ${r.portataSingola || 'n.d.'} l/min, contemporanea ${r.portataContemporanea || 'n.d.'} l/min${r.esito === 'non_rilevabile' ? ' (non rilevabile)' : ''}`
         );
       }
     }
@@ -4947,7 +5094,7 @@ export function buildComponentStatoDiFattoContext(
     for (const r of data.disinfettanteRows || []) {
       if (r.puntoMisura || r.disinfettanteResiduo || r.ph) {
         sez8Measurements.push(
-          `Punto ${r.puntoMisura || 'n.d.'}: disinfettante residuo ${r.disinfettanteResiduo || 'n.d.'} mg/L, pH ${r.ph || 'n.d.'}, conducibilità ${r.conducibilita || 'n.d.'} µS/cm, aspetto ${r.torbiditaAspetto || 'limpido'}`
+          `punto ${r.puntoMisura || 'n.d.'}: disinfettante residuo ${r.disinfettanteResiduo || 'n.d.'} mg/L, pH ${r.ph || 'n.d.'}, conducibilità ${r.conducibilita || 'n.d.'} µS/cm, aspetto ${r.torbiditaAspetto || 'limpido'}`
         );
       }
     }
@@ -4963,7 +5110,7 @@ export function buildComponentStatoDiFattoContext(
     for (const r of data.filtriRows || []) {
       if (r.componenteUbicazione || r.tipo || r.durezzaValle || r.deltaP) {
         sez8Measurements.push(
-          `${r.componenteUbicazione || 'Impianto trattamento'} (tipo: ${r.tipo || 'filtro/addolcitore'}): stato ${r.statoElemento || 'n.d.'}, Δp ${r.deltaP || 'n.d.'} bar, durezza a valle ${r.durezzaValle || 'n.d.'} °f, doc. ${r.manutenzioneDocumentata || 'n.d.'}${r.noteAddolcitore ? ' (' + r.noteAddolcitore + ')' : ''}`
+          `${r.tipo ? plantLabel('tipoTrattamento', r.tipo) : 'trattamento'} ${r.componenteUbicazione || 'ubicazione n.d.'}: stato ${r.statoElemento ? plantLabel('statoFiltro', r.statoElemento) : 'n.d.'}, Δp ${r.deltaP || 'n.d.'} bar, durezza a valle ${r.durezzaValle || 'n.d.'} °f, manutenzione documentata ${formatFourStateLabel(r.manutenzioneDocumentata).toLowerCase()}${r.noteAddolcitore ? ' (' + r.noteAddolcitore + ')' : ''}`
         );
       }
     }
@@ -4973,7 +5120,7 @@ export function buildComponentStatoDiFattoContext(
     for (const r of data.ramiMortiRows || []) {
       if (r.ubicazione || r.condizione) {
         sez8Measurements.push(
-          `Tratto ${r.ubicazione || 'n.d.'} su linea ${r.linea || 'n.d.'}: condizione "${r.condizione || 'n.d.'}", intercettabile a monte: ${r.intercettabileMonte || 'n.d.'}`
+          `${r.condizione ? plantLabel('condizioneTratto', r.condizione) : 'tratto'} ${r.ubicazione || 'n.d.'} su linea ${r.linea || 'n.d.'}, intercettabile a monte: ${plantLabel('intercettabile', r.intercettabileMonte).toLowerCase()}`
         );
       }
     }
@@ -4982,13 +5129,13 @@ export function buildComponentStatoDiFattoContext(
   if (componentId === 'accumuli_acs' || componentId === 'temperature') {
     if (componentId === 'accumuli_acs') {
       sez8Measurements.push(
-        `Dati tecnici Sez. 3.2: accumuli ACS ${formatFourStateLabel(data.hotWater.bollitoriAccumuloPresenti)}, n. bollitori ${data.hotWater.numeroBollitori || 'non indicato'}, capacità totale ${data.hotWater.capacitaTotale || 'non indicata'} L, isolamento termico ${formatFourStateLabel(data.hotWater.bollitoriIsolati)}, collegamento ${formatFourStateLabel(data.hotWater.collegamentoBollitori)}, disinfezione semestrale ${formatFourStateLabel(data.hotWater.disinfezioneSemestraleBollitori)}`
+        `Dati tecnici Sez. 3.2: accumuli ACS ${formatFourStateLabel(data.hotWater.bollitoriAccumuloPresenti)}, n. bollitori ${data.hotWater.numeroBollitori || 'non indicato'}, capacità totale ${data.hotWater.capacitaTotale || 'non indicata'} L, isolamento termico ${formatFourStateLabel(data.hotWater.bollitoriIsolati)}, collegamento ${plantLabel('collegamento', data.hotWater.collegamentoBollitori)}, disinfezione semestrale ${formatFourStateLabel(data.hotWater.disinfezioneSemestraleBollitori)}`
       );
     }
     for (const r of data.temperatureRows || []) {
       if (r.puntoControllo || r.tempAcs || r.tempAfs) {
         sez8Measurements.push(
-          `Punto ${r.puntoControllo || 'n.d.'}: T ACS = ${r.tempAcs || '—'} °C, T AFS = ${r.tempAfs || '—'} °C (scorrimento: ${r.tempoScorrimento || '—'}, ora: ${r.oraRilievo || '—'})`
+          `punto ${r.puntoControllo || 'n.d.'}: T ACS = ${r.tempAcs || '—'} °C, T AFS = ${r.tempAfs || '—'} °C (scorrimento: ${r.tempoScorrimento || '—'}, ora: ${r.oraRilievo || '—'})`
         );
       }
     }
@@ -5001,13 +5148,13 @@ export function buildComponentStatoDiFattoContext(
       for (const r of data.ricircoloRows || []) {
         if (r.colonnaMontante || r.tempMandata || r.tempRitorno) {
           sez8Measurements.push(
-            `Colonna ${r.colonnaMontante || 'n.d.'}: T mandata ${r.tempMandata || '—'} °C, T ritorno ${r.tempRitorno || '—'} °C, ΔT ${r.deltaMandataRitorno || '—'} °C (${r.esito || 'non verificato'})`
+            `${/^colonna\b/i.test(r.colonnaMontante || '') ? r.colonnaMontante : `colonna ${r.colonnaMontante || 'n.d.'}`}: T mandata ${r.tempMandata || '—'} °C, T ritorno ${r.tempRitorno || '—'} °C, ΔT ${r.deltaMandataRitorno || '—'} °C, esito ${r.esito ? plantLabel('esitoRicircolo', r.esito) : 'non verificato'}`
           );
         }
       }
       if (data.ricircoloFooter.portataComplessiva || data.ricircoloFooter.pompaRicircolo) {
         sez8Measurements.push(
-          `Collettore ricircolo: portata complessiva ${data.ricircoloFooter.portataComplessiva || 'n.d.'} l/min, pompa ${data.ricircoloFooter.pompaRicircolo || 'non verificata'}, valvole bilanciamento ${data.ricircoloFooter.valvoleBilanciamento || 'non verificate'}`
+          `collettore di ricircolo: portata complessiva ${data.ricircoloFooter.portataComplessiva || 'n.d.'} l/min, pompa ${data.ricircoloFooter.pompaRicircolo ? plantLabel('pompa', data.ricircoloFooter.pompaRicircolo) : 'non verificata'}, valvole di bilanciamento ${data.ricircoloFooter.valvoleBilanciamento ? plantLabel('valvole', data.ricircoloFooter.valvoleBilanciamento) : 'non verificate'}`
         );
       }
     }
@@ -5027,7 +5174,7 @@ export function buildComponentStatoDiFattoContext(
 
   if (componentId === 'torri_evaporative') {
     sez8Measurements.push(
-      `Sez. 3.3 Torri evaporative: presenza = ${formatFourStateLabel(data.coolingTowers.presente, data.naMotivi?.['ct_presente'])}, n. torri = ${data.coolingTowers.numeroTorri || 'non indicato'}, esercizio = ${formatFourStateLabel(data.coolingTowers.esercizio)}, catasto regionale = ${formatFourStateLabel(data.coolingTowers.catastoRegionale)}`
+      `Sez. 3.3 Torri evaporative: presenza = ${formatFourStateLabel(data.coolingTowers.presente, data.naMotivi?.['ct_presente'])}, n. torri = ${data.coolingTowers.numeroTorri || 'non indicato'}, esercizio = ${plantLabel('esercizio', data.coolingTowers.esercizio)}, catasto regionale = ${formatFourStateLabel(data.coolingTowers.catastoRegionale)}`
     );
   }
 
@@ -5040,7 +5187,9 @@ export function buildComponentStatoDiFattoContext(
   const frSiCount = compDef.frCodes.filter((c) => data.frAnswers[c]?.risposta === 'SI').length;
   const frUnverifiedCount = compDef.frCodes.filter((c) => isUnverifiedState(data.frAnswers[c]?.risposta)).length;
   const sez7UnverifiedCount = sez7Codes.filter((cod) => isUnverifiedState(data.sez7Answers[cod]?.risposta)).length;
-  const hasAnyPositiveEvidence = sez7SiItems.length > 0 || frSiCount > 0 || sez8Measurements.length > 0;
+  const surveyItems = surveyEvidenceForComponent(data, componentId);
+  const surveyCritical = surveyItems.some((i) => i.critical);
+  const hasAnyPositiveEvidence = sez7SiItems.length > 0 || frSiCount > 0 || sez8Measurements.length > 0 || surveyItems.length > 0;
 
   // Determine suggestedEsito
   let suggestedEsito: ComponentStatoDiFattoContext['suggestedEsito'] = 'rilevato';
@@ -5056,7 +5205,7 @@ export function buildComponentStatoDiFattoContext(
     suggestedEsito = 'non_presente';
   } else if (componentId === 'ricircolo_acs' && data.ricircoloNonPresente) {
     suggestedEsito = 'non_presente';
-  } else if (sez7NoItems.length > 0 || frNoItems.length > 0) {
+  } else if (sez7NoItems.length > 0 || frNoItems.length > 0 || surveyCritical) {
     suggestedEsito = 'rilevato_parte';
   } else if (!hasAnyPositiveEvidence) {
     suggestedEsito = 'non_verificato';
@@ -5075,7 +5224,7 @@ export function buildComponentStatoDiFattoContext(
       `Componente "${compDef.title}" allo stato NON VERIFICATO: non risultano ancora registrate evidenze ispettive (Sez. 7), fattori di rischio (Sez. 5) o misure strumentali (Sez. 8) sufficienti a formulare un giudizio di conformità o non conformità.`
     );
   } else {
-    if (sez7NoItems.length === 0 && frNoItems.length === 0) {
+    if (sez7NoItems.length === 0 && frNoItems.length === 0 && !surveyCritical) {
       if (sez7UnverifiedCount > 0 || frUnverifiedCount > 0) {
         parts.push(
           `In sede di ispezione parziale sul componente "${compDef.title}", le voci finora verificate risultano conformi, mentre restano ${sez7UnverifiedCount} voci ispettive (Sez. 7) e ${frUnverifiedCount} fattori di rischio (Sez. 5) ancora da verificare.`
@@ -5092,22 +5241,30 @@ export function buildComponentStatoDiFattoContext(
     }
 
     if (sez7NoItems.length > 0) {
-      const noDetails = sez7NoItems
-        .map((item) => `[${item.cod}] ${item.domanda} -> NO (${item.rilievo})`)
-        .join('; ');
-      parts.push(`Non conformità ispettive rilevate (Sez. 7): ${noDetails}.`);
+      const noDetails = sez7NoItems.map((item) => {
+        const observed = data.sez7Answers[item.cod]?.rilievoStatoDiFatto?.trim();
+        return observed
+          ? `${trimFinalStop(observed)} (voce ${item.cod})`
+          : `esito negativo della verifica «${trimFinalStop(item.domanda)}» (voce ${item.cod})`;
+      });
+      parts.push(`Difformità rilevate in sopralluogo: ${noDetails.join('; ')}.`);
     }
 
     if (sez8Measurements.length > 0) {
-      parts.push(`Valori strumentali e riscontri di campo (Sez. 8): ${sez8Measurements.join('; ')}.`);
+      parts.push(`Misure e riscontri di campo: ${sez8Measurements.map(trimFinalStop).join('; ')}.`);
+    }
+
+    if (surveyItems.length > 0) {
+      parts.push(`Dal rilievo della rete (Sez. 3.5): ${surveyItems.map((i) => trimFinalStop(i.text)).join('; ')}.`);
     }
 
     if (frNoItems.length > 0) {
-      const frDetails = frNoItems
-        .map((f) => `${f.code} = NO (${f.note})`)
-        .join('; ');
+      const frDetails = frNoItems.map((f) => {
+        const note = data.frAnswers[f.code]?.note?.trim();
+        return note ? `${f.code} (${trimFinalStop(note)})` : f.code;
+      });
       parts.push(
-        `Impatto sui Fattori di Rischio Allegato 12 (Sez. 5): ${frDetails}. Si prescrive l'adeguamento correttivo e il monitoraggio nel Piano di Autocontrollo.`
+        `Fattori di rischio dell'Allegato 12 con esito negativo: ${frDetails.join('; ')}. L'adeguamento e il relativo monitoraggio sono riportati nel piano di autocontrollo.`
       );
     }
   }
@@ -5121,67 +5278,195 @@ export function buildComponentStatoDiFattoContext(
     sez7SiItems,
     sez8Measurements,
     frNoItems,
+    surveyItems,
     deterministicParagraph: parts.join(' ')
   };
 }
 
+/**
+ * Sviluppo della rete idrica ricostruito dai rilievi (ISTISAN 22/32 § 5.4.2).
+ * Il capitolo 5 della relazione elenca già fonte, materiali, serbatoi, bollitori e altri impianti:
+ * questo testo aggiunge ciò che la tabella non racconta (base documentale, punto di consegna,
+ * centrali per comparto, colonne, tratti a rischio di ristagno, dispositivi ai punti d'uso)
+ * e scrive "non rilevato" invece di supporre.
+ */
 export function buildCapitolo5DeterministicText(data: VracuChecklistData): string {
   const g = data.general;
   const s = data.structure;
   const cw = data.coldWater;
   const hw = data.hotWater;
-  const ct = data.coolingTowers;
-  const uta = data.aeraulic;
+  const sez7 = (cod: string) => data.sez7Answers[cod];
+  const note = (cod: string) => trimFinalStop(sez7(cod)?.rilievoStatoDiFatto || '');
+  const list = (items: string[]) => items.filter(Boolean).join('; ');
+  const paragraphs: string[] = [];
 
-  const matsCw: string[] = [];
-  if (cw.materialeCondutture.acciaioZincato) matsCw.push('acciaio zincato');
-  if (cw.materialeCondutture.rame) matsCw.push('rame');
-  if (cw.materialeCondutture.multistrato) matsCw.push('multistrato');
-  if (cw.materialeCondutture.pePpr) matsCw.push('PE/PP-R');
-  if (cw.materialeCondutture.altro && cw.materialeCondutture.altroSpecificare) matsCw.push(cw.materialeCondutture.altroSpecificare);
+  // Base documentale del rilievo (LG 2015 pag. 33; ISTISAN 22/32 pag. 57)
+  const docs = g.documentazioneConsegnata;
+  const sources = [docs?.schemiIdraulici && 'gli schemi idraulici', docs?.planimetrie && 'le planimetrie'].filter(Boolean) as string[];
+  const a2 = sez7('A2')?.risposta;
+  const survey = hasPlantSurveyData(data.rilievoImpianto) ? data.rilievoImpianto : undefined;
+  if (survey?.baseRilievo) {
+    paragraphs.push(survey.baseRilievo === 'schemi_aggiornati'
+      ? 'Lo sviluppo della rete descritto di seguito è ricostruito dagli schemi idraulici aggiornati, verificati in sopralluogo.'
+      : survey.baseRilievo === 'schemi_non_aggiornati'
+      ? 'Gli schemi idraulici disponibili non sono aggiornati: lo sviluppo della rete descritto di seguito li integra con quanto rilevato in sopralluogo e va verificato all’aggiornamento degli schemi.'
+      : 'Non sono disponibili schemi idraulici della rete interna: lo sviluppo della rete descritto di seguito è ricostruito dal solo sopralluogo e va verificato quando gli schemi saranno disponibili.');
+  } else if (a2 === 'NO') {
+    paragraphs.push(`Non sono disponibili schemi idraulici aggiornati della rete interna (voce A2)${note('A2') ? `: ${note('A2')}` : ''}. Lo sviluppo della rete descritto di seguito è ricostruito dal solo sopralluogo e va verificato quando gli schemi saranno disponibili.`);
+  } else if (a2 === 'SI' || sources.length) {
+    paragraphs.push(`Lo sviluppo della rete descritto di seguito è ricostruito in sopralluogo e confrontato con ${sources.length ? sources.join(' e ') + ' consegnati' : 'gli schemi idraulici disponibili'}.`);
+  } else {
+    paragraphs.push('Lo sviluppo della rete descritto di seguito è ricostruito dal sopralluogo; la disponibilità di schemi idraulici aggiornati non è stata verificata.');
+  }
 
-  const matsHw: string[] = [];
-  if (hw.materialeCondutture.acciaioZincato) matsHw.push('acciaio zincato');
-  if (hw.materialeCondutture.rame) matsHw.push('rame');
-  if (hw.materialeCondutture.multistrato) matsHw.push('multistrato');
-  if (hw.materialeCondutture.pePpr) matsHw.push('PE/PP-R');
-  if (hw.materialeCondutture.altro && hw.materialeCondutture.altroSpecificare) matsHw.push(hw.materialeCondutture.altroSpecificare);
+  // Punto di consegna, trattamenti in ingresso e rete AFS
+  const supply: string[] = [];
+  const fonte = cw.fonte ? plantLabel('fonte', cw.fonte) : g.circuitoValutazione ? plantLabel('circuito', g.circuitoValutazione) : '';
+  supply.push(fonte
+    ? `Fonte di approvvigionamento: ${fonte}${g.circuitoSpecificare ? ` (${trimFinalStop(g.circuitoSpecificare)})` : ''}.`
+    : 'La fonte di approvvigionamento non è stata rilevata.');
+  const delivery = survey?.consegna;
+  const deliveryDetails = delivery ? [
+    delivery.ubicazione.trim() && trimFinalStop(delivery.ubicazione),
+    delivery.contatore === 'SI' && 'contatore presente',
+    delivery.contatore === 'NO' && 'contatore non individuato',
+    delivery.valvolaNonRitorno === 'SI' && 'valvola di non ritorno installata',
+    delivery.valvolaNonRitorno === 'NO' && 'valvola di non ritorno assente',
+    delivery.pressurizzazione === 'SI' && 'gruppo di pressurizzazione presente'
+  ].filter(Boolean) : [];
+  const deliveryNote = delivery?.note.trim() ? `${trimFinalStop(delivery.note)}.` : '';
+  if (deliveryDetails.length || deliveryNote) {
+    supply.push([deliveryDetails.length ? `Punto di consegna: ${deliveryDetails.join(', ')}.` : 'Punto di consegna:', deliveryNote].filter(Boolean).join(' '));
+  }
+  else if (note('A1')) supply.push(`Punto di consegna: ${note('A1')}.`);
+  else if (sez7('A1')?.risposta === 'NO') supply.push('Il punto di consegna non è risultato individuato o accessibile (voce A1).');
+  const a11 = sez7('A11')?.risposta;
+  if (a11 === 'SI') supply.push(`Al punto di consegna è installato il disconnettore${note('A11') ? ` (${note('A11')})` : ''}.`);
+  else if (a11 === 'NO') supply.push(`Al punto di consegna non risulta installato il disconnettore previsto dal DM 25/2012${note('A11') ? ` (${note('A11')})` : ''}.`);
+  if (s.sistemaDisinfezione === 'SI') {
+    supply.push(`È presente un sistema di disinfezione in continuo${['automatico', 'manuale'].includes(s.dosaggioDisinfezione) ? ` con dosaggio ${plantLabel('dosaggio', s.dosaggioDisinfezione)}` : ''}.`);
+  }
+  const treatments = (data.filtriRows || []).filter((r) => r.componenteUbicazione || r.tipo);
+  if (treatments.length) {
+    supply.push(`Trattamenti installati: ${list(treatments.map((r) => `${r.tipo ? plantLabel('tipoTrattamento', r.tipo) : 'trattamento'}${r.componenteUbicazione ? ` (${trimFinalStop(r.componenteUbicazione)})` : ''}`))}.`);
+  }
+  if (cw.serbatoiRaccolta.startsWith('SI_')) {
+    const kind = cw.serbatoiRaccolta === 'SI_ALTRO' ? trimFinalStop(cw.serbatoiRaccoltaAltroSpecificare || '') : plantLabel('serbatoi', cw.serbatoiRaccolta).replace(/^presenti,?\s*/, '');
+    const details = [
+      cw.capacitaTotale && `capacità complessiva ${cw.capacitaTotale} L`,
+      ['SERIE', 'PARALLELO'].includes(cw.collegamentoIdraulico) && `collegati ${plantLabel('collegamento', cw.collegamentoIdraulico)}`
+    ].filter(Boolean);
+    supply.push(`La rete AFS comprende ${cw.numeroSerbatoi ? `${cw.numeroSerbatoi} serbatoi` : 'serbatoi'} di accumulo${kind ? ` ${kind}` : ''}${details.length ? ` (${details.join(', ')})` : ''}.`);
+  } else if (cw.serbatoiRaccolta === 'NO') {
+    supply.push('La rete AFS è alimentata direttamente, senza serbatoi di accumulo.');
+  }
+  paragraphs.push(supply.join(' '));
 
-  const serbatoiCwText =
-    cw.serbatoiRaccolta === 'NO'
-      ? 'assenti (distribuzione diretta)'
-      : cw.serbatoiRaccolta === 'NA'
-      ? formatFourStateLabel('NA', data.naMotivi?.['cw_serbatoiRaccolta'])
-      : isUnverifiedState(cw.serbatoiRaccolta)
-      ? 'non ancora verificati'
-      : `${cw.serbatoiRaccolta} (n. serbatoi: ${cw.numeroSerbatoi || 'non indicato'}, capacità totale: ${cw.capacitaTotale || 'non indicata'} L, pulizia annuale: ${formatFourStateLabel(cw.puliziaAnnuale)})`;
+  // Produzione ACS per comparto
+  const production: string[] = [];
+  const generators = (hw.compartiGeneratori || []).filter((r) => r.compartoEdificio || r.generatore || r.utenzeServite);
+  if (!isUnverifiedState(hw.modalitaProduzione) && hw.modalitaProduzione !== 'NA') {
+    production.push(`L’ACS è prodotta prevalentemente con ${plantLabel('produzione', hw.modalitaProduzione)}.`);
+  }
+  for (const r of generators) {
+    production.push(`${trimFinalStop(r.compartoEdificio || 'Comparto non indicato')}: ${trimFinalStop(r.generatore || 'generatore non indicato')}${r.utenzeServite ? `, a servizio di ${trimFinalStop(r.utenzeServite)}` : ''}.`);
+  }
+  if (hw.bollitoriAccumuloPresenti === 'SI') {
+    const details = [
+      hw.capacitaTotale && `capacità complessiva ${hw.capacitaTotale} L`,
+      ['SERIE', 'PARALLELO'].includes(hw.collegamentoBollitori) && `collegati ${plantLabel('collegamento', hw.collegamentoBollitori)}`
+    ].filter(Boolean);
+    production.push(`Gli accumuli ACS sono ${hw.numeroBollitori ? hw.numeroBollitori : 'presenti'}${details.length ? ` (${details.join(', ')})` : ''}.`);
+  }
+  if (production.length) paragraphs.push(production.join(' '));
+  else paragraphs.push('La produzione di ACS non è stata rilevata.');
 
-  const ctText =
-    ct.presente === 'SI'
-      ? `presenti (n. ${ct.numeroTorri || 'non indicato'}, esercizio ${formatFourStateLabel(ct.esercizio)})`
-      : ct.presente === 'NO'
-      ? 'non presenti (verificato assente)'
-      : ct.presente === 'NA'
-      ? formatFourStateLabel('NA', data.naMotivi?.['ct_presente'])
-      : 'presenza non ancora verificata';
+  // Distribuzione, ricircolo e tratti a rischio di ristagno
+  const network: string[] = [];
+  const columns = (data.ricircoloRows || []).map((r) => trimFinalStop(r.colonnaMontante || '')).filter(Boolean);
+  if (data.ricircoloNonPresente || hw.reteRicircoloPresente === 'NO') {
+    network.push('La rete ACS è priva di ricircolo.');
+  } else if (hw.reteRicircoloPresente === 'SI') {
+    const footer = data.ricircoloFooter;
+    const details = [
+      footer.pompaRicircolo && `pompa ${plantLabel('pompa', footer.pompaRicircolo)}`,
+      footer.valvoleBilanciamento && `valvole di bilanciamento ${plantLabel('valvole', footer.valvoleBilanciamento)}`
+    ].filter(Boolean);
+    network.push(`La distribuzione ACS è dotata di ricircolo${columns.length ? `; le colonne misurate sono ${columns.length} (${columns.join(', ')})` : ''}${details.length ? `, con ${details.join(' e ')}` : ''}.`);
+  }
+  const deadLegs = (data.ramiMortiRows || []).filter((r) => r.ubicazione || r.condizione);
+  if (deadLegs.length) {
+    network.push(`Tratti a rischio di ristagno censiti: ${list(deadLegs.map((r) => `${r.condizione ? plantLabel('condizioneTratto', r.condizione) : 'tratto'} ${trimFinalStop(r.ubicazione || 'ubicazione non indicata')}${r.linea ? ` (${r.linea})` : ''}`))}.`);
+  } else if (sez7('B11')?.risposta === 'NO' && note('B11')) {
+    network.push(`Tratti ACS non ricircolati: ${note('B11')}.`);
+  }
+  if (hw.terminaliPriviACS === 'presenti') {
+    network.push(`Sono presenti terminali privi di ACS${hw.terminaliPriviQualiQuanti ? `: ${trimFinalStop(hw.terminaliPriviQualiQuanti)}` : ''}.`);
+  }
+  if (s.periodoEsercizio === 'stagionale') {
+    network.push(`La struttura è in esercizio stagionale${s.stagionaleDa || s.stagionaleA ? ` (${[s.stagionaleDa, s.stagionaleA].filter(Boolean).join(' – ')})` : ''}: le reti restano ferme fuori stagione.`);
+  }
+  if (s.localiPrioritari === 'SI' && s.localiPrioritariQuali) {
+    network.push(`Aree servite con utenza da tutelare: ${trimFinalStop(s.localiPrioritariQuali)}.`);
+  }
+  if (network.length) paragraphs.push(network.join(' '));
 
-  const utaText =
-    uta.presente === 'SI'
-      ? `presenti (n. ${uta.numeroUta || 'non indicato'} UTA, umidificazione ad acqua liquida: ${formatFourStateLabel(uta.umidificazioneAcquaLiquida)})`
-      : uta.presente === 'NO'
-      ? 'non presenti (verificato assente)'
-      : uta.presente === 'NA'
-      ? formatFourStateLabel('NA', data.naMotivi?.['uta_presente'])
-      : 'presenza non ancora verificata';
+  // Rilievo strutturato: colonne, zone e punti d'uso, connessioni con reti non potabili
+  if (survey) {
+    const generatorName = (id: string) => {
+      const gen = (hw.compartiGeneratori || []).find((r) => r.id === id);
+      return gen ? trimFinalStop(gen.compartoEdificio || gen.generatore || '') : '';
+    };
+    const columns = survey.colonne.map((c) => {
+      const details = [
+        c.linea === 'ACS' && c.ricircolata === 'SI' && 'ricircolata',
+        c.linea === 'ACS' && c.ricircolata === 'NO' && 'senza ricircolo',
+        c.generatoreId && generatorName(c.generatoreId) && `centrale ACS ${generatorName(c.generatoreId)}`,
+        c.edificio.trim() && trimFinalStop(c.edificio),
+        c.pianiServiti.trim() && `piani ${trimFinalStop(c.pianiServiti)}`
+      ].filter(Boolean);
+      return `${columnLabel(c)}${details.length ? ` (${details.join(', ')})` : ''}`;
+    });
+    if (columns.length) paragraphs.push(`Colonne montanti rilevate: ${list(columns)}.`);
 
-  const prioritySummary = evaluateStructurePriorityClassification(data);
-  const paragraphs: string[] = [
-    `CAPITOLO 5 — DESCRIZIONE TECNICA DEGLI IMPIANTI IDRICI E AERAULICI (${g.denominazione || 'Struttura in esame'})`,
-    `5.0 Inquadramento Struttura Prioritaria (${prioritySummary.riferimentoNormativo}): Tipologia "${prioritySummary.tipologiaStrutturaLabel}" — Classificazione: ${prioritySummary.classeLabel}. Obblighi applicabili: ${prioritySummary.obblighiApplicabili.join('; ') || 'Verifica ordinaria'}.${prioritySummary.raccomandazioni.length > 0 ? ` Raccomandazioni tecniche: ${prioritySummary.raccomandazioni.join('; ')}.` : ''}${prioritySummary.condizioniParticolari.length > 0 ? ` Condizioni particolari: ${prioritySummary.condizioniParticolari.join(' ')}` : ''} ${prioritySummary.notaDistinzioneRischio}`,
-    `5.1 Approvvigionamento e Rete di Acqua Fredda Sanitaria (AFS): L'approvvigionamento idrico avviene tramite ${cw.fonte || g.circuitoValutazione || 'fonte non ancora verificata'}. Le condutture di distribuzione interna AFS sono realizzate in ${matsCw.join(', ') || 'materiale non ancora rilevato'} (epoca di costruzione: ${formatFourStateLabel(cw.epocaCostruzioneEdificio)}; presenza piombo: ${formatLeadPipeLabel(cw.presenzaTubazioniPiombo, data.naMotivi?.['cw_piombo'])}). Serbatoi di stoccaggio AFS: ${serbatoiCwText}.`,
-    `5.2 Produzione, Accumulo e Distribuzione Acqua Calda Sanitaria (ACS): La rete ACS utilizza tubazioni in ${matsHw.join(', ') || 'materiale non ancora rilevato'}. Accumuli/bollitori: ${formatFourStateLabel(hw.bollitoriAccumuloPresenti, data.naMotivi?.['hw_bollitoriAccumuloPresenti'])} (n. ${hw.numeroBollitori || 'non indicato'}, capacità complessiva: ${hw.capacitaTotale || 'non indicata'} L; isolamento termico: ${formatFourStateLabel(hw.bollitoriIsolati)}; collegamento: ${formatFourStateLabel(hw.collegamentoBollitori)}; disinfezione semestrale: ${formatFourStateLabel(hw.disinfezioneSemestraleBollitori)}). La rete di ricircolo ACS risulta ${data.ricircoloNonPresente ? 'non presente' : `${formatFourStateLabel(hw.reteRicircoloPresente, data.naMotivi?.['hw_reteRicircoloPresente'])} (pompa: ${data.ricircoloFooter.pompaRicircolo || 'non verificata'}, valvole bilanciamento: ${data.ricircoloFooter.valvoleBilanciamento || 'non verificate'})`}.`,
-    `5.3 Trattamento Acqua, Torri Evaporative e Impianti Aeraulici: Sistema di disinfezione in continuo: ${formatFourStateLabel(s.sistemaDisinfezione, data.naMotivi?.['sistemaDisinfezione'])} (dosaggio: ${formatFourStateLabel(s.dosaggioDisinfezione)}). Torri evaporative / condensatori: ${ctText}. Impianti aeraulici (UTA): ${utaText}.`
-  ];
+    const zones = survey.zone.map((z) => {
+      const served = z.colonneIds
+        .map((id) => survey.colonne.find((c) => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => !!c)
+        .map((c) => c.codice.trim() || c.linea)
+        .filter(Boolean);
+      const details = [
+        z.uso && ZONE_USE_LABELS[z.uso],
+        z.utenzaFragile && 'utenza fragile',
+        served.length && `colonne ${served.join(', ')}`,
+        pointsOfUseText(z),
+        z.rompigetto === 'SI' && 'rompigetto installati',
+        z.filtriPuntoUso === 'SI' && 'filtri al punto d’uso installati',
+        z.note.trim() && trimFinalStop(z.note)
+      ].filter(Boolean);
+      return `${zoneLabel(z)}${details.length ? `: ${details.join(', ')}` : ''}`;
+    });
+    if (zones.length) paragraphs.push(`Zone servite e punti d’uso: ${list(zones)}.`);
+    const lowUse = survey.zone.filter((z) => z.uso === 'intermittente' || z.uso === 'stagionale');
+    if (lowUse.length) {
+      paragraphs.push(`Sono a rischio di ristagno per uso non continuativo: ${lowUse.map(zoneLabel).join(', ')}.`);
+    }
+
+    const links = survey.connessioni.map((x) => {
+      const backflow = x.antiriflusso === 'SI' ? 'con dispositivo antiriflusso' : x.antiriflusso === 'NO' ? 'senza dispositivo antiriflusso' : 'dispositivo antiriflusso non verificato';
+      return `${NETWORK_LABELS[x.rete]}${x.descrizione.trim() ? ` (${trimFinalStop(x.descrizione)})` : ''}, ${backflow}`;
+    });
+    if (links.length) paragraphs.push(`Connessioni della rete potabile con altre reti: ${list(links)}.`);
+  }
+
+  // Dispositivi ai punti d'uso
+  const tmv = data.tmvAudit;
+  const devices = (tmv?.devices || []).filter((d) => d.ubicazione || d.tipologia);
+  if (tmv?.presente === 'SI' && devices.length) {
+    paragraphs.push(`Ai punti d’uso sono installati ${devices.length} dispositivi di miscelazione termostatica: ${list(devices.map((d) => `${plantLabel('tmv', d.tipologia)}${d.ubicazione ? ` (${trimFinalStop(d.ubicazione)})` : ''}`))}.`);
+  } else if (tmv?.presente === 'NO') {
+    paragraphs.push('Ai punti d’uso non sono installati dispositivi di miscelazione termostatica.');
+  }
 
   return paragraphs.join('\n\n');
 }
@@ -7500,7 +7785,7 @@ export function calculateSamplingPointsPlan(
       titolo: 'Monitoraggio chimico Piombo (Pb) — Separato da Legionella (indicativo)',
       formula: '2 punti indicativi (consegna + terminale potabile a primo getto/RDT; numero definitivo a cura del tecnico/GIDI)',
       punti: puntiPiomboConsigliati,
-      riferimentoNormativo: 'D.Lgs. 18/2023 (All. I Parte B, All. VIII) · ISTISAN 22/32',
+      riferimentoNormativo: 'D.Lgs. 18/2023 (All. I Parte D, All. VIII) · ISTISAN 22/32',
       obbligatorio: false
     });
   }
@@ -8011,8 +8296,6 @@ export function evaluateTmvMaintenance(
       rischioTmvLabel: presente === 'NO' ? 'TMV Assenti nella struttura' : 'TMV Non Applicabili (N.A.)',
       deltaProbPoints: 0,
       bumpGravityToFive: false,
-      suggestedThreeStageP0: 2,
-      suggestedThreeStageC: 3,
       bioImpacts: [],
       fisImpacts: [],
       gestImpacts: [],
@@ -8049,8 +8332,6 @@ export function evaluateTmvMaintenance(
       rischioTmvLabel: 'Da verificare',
       deltaProbPoints: 0,
       bumpGravityToFive: false,
-      suggestedThreeStageP0: 3,
-      suggestedThreeStageC: 2,
       bioImpacts: [],
       fisImpacts: [],
       gestImpacts: [],
@@ -8075,16 +8356,6 @@ export function evaluateTmvMaintenance(
     rischioTmvLivello = 'NON_VERIFICATO';
     rischioTmvLabel = 'Verifica TMV parziale (voci ancora non verificate)';
   }
-
-  const suggestedThreeStageP0 =
-    rischioTmvLivello === 'ALTO'
-      ? 5
-      : rischioTmvLivello === 'MEDIO'
-      ? 3
-      : 2;
-
-  const suggestedThreeStageC: 1 | 2 | 3 =
-    rischioTmvLivello === 'ALTO' ? 1 : rischioTmvLivello === 'MEDIO' ? 2 : 3;
 
   const recommendedSet = new Set<string>();
   const chk = tmv.checklist || {};
@@ -8133,8 +8404,6 @@ export function evaluateTmvMaintenance(
     rischioTmvLabel,
     deltaProbPoints,
     bumpGravityToFive,
-    suggestedThreeStageP0,
-    suggestedThreeStageC,
     bioImpacts,
     fisImpacts,
     gestImpacts,
@@ -8242,6 +8511,8 @@ export function applyTmvCorrelationToThreeStageNodes(
 // D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025
 // ============================================================================
 
+export const LEGACY_CLASS_MIGRATION = 'Valore storico CLASSE_E migrato automaticamente allo stato interno NON_CLASSIFICATO (la Classe E non è prevista dall\'Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025).';
+
 export function normalizePriorityClass(
   raw?: string | null
 ): NormativePriorityClass | InternalNonPriorityClass | '' {
@@ -8286,7 +8557,7 @@ export function migrateLegacyStructureData(
     classePrioritaMotivazione:
       s.classePrioritaMotivazione ||
       (isLegacyClasseE
-        ? 'Valore storico CLASSE_E migrato automaticamente allo stato interno NON_CLASSIFICATO (la Classe E non è prevista dall\'Allegato VIII D.Lgs. 18/2023 mod. D.Lgs. 102/2025).'
+        ? LEGACY_CLASS_MIGRATION
         : ''),
     classePrioritaDataVerifica: s.classePrioritaDataVerifica || '',
     classePrioritaStorica: storico,
@@ -8499,34 +8770,34 @@ export function evaluateStructurePriorityClassification(
     riferimentoNormativo = classDef.riferimentoNormativo;
   } else if (classeNormativa === 'NON_PRIORITARIO') {
     obblighiApplicabili = [
-      'Edificio non ricadente nelle classi prioritarie A–D dell\'Allegato VIII: non si applicano gli obblighi specifici di classe A–D, fermo restando il rispetto dei requisiti generali di qualità dell\'acqua al punto di consegna / conformità (D.Lgs. 18/2023) e gli obblighi di sicurezza sul lavoro (D.Lgs. 81/2008) ove pertinenti.'
+      'L’edificio non rientra nelle classi prioritarie da A a D dell’Allegato VIII. Restano applicabili i requisiti generali di qualità dell’acqua previsti dal D.Lgs. 18/2023 e, ove pertinenti, gli obblighi in materia di sicurezza sul lavoro previsti dal D.Lgs. 81/2008.'
     ];
     raccomandazioni = [
-      'Valutazione tecnica periodica dello stato manutentivo dell\'impianto idrico interno e registrazione degli interventi in coerenza con la valutazione del rischio del professionista.'
+      'Si raccomandano la verifica periodica dello stato di manutenzione della rete idrica interna e la registrazione degli interventi in funzione del rischio valutato.'
     ];
     riferimentoNormativo =
-      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Fuori campo Allegato VIII (stato interno NON_PRIORITARIO)';
+      'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Edificio non prioritario';
   } else if (classeNormativa === 'NON_CLASSIFICATO') {
     obblighiApplicabili = [];
     raccomandazioni = [
-      'Completare la verifica tipologica per stabilire se l\'edificio rientra nelle Classi A, B, C o D dell\'Allegato VIII o nello stato interno NON_PRIORITARIO.'
+      'La classificazione richiede la verifica della destinazione d’uso dell’edificio rispetto alle categorie dell’Allegato VIII.'
     ];
     riferimentoNormativo =
-      'D.Lgs. 18/2023 mod. D.Lgs. 102/2025 — Classificazione interna in attesa di verifica';
+      'D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classificazione da verificare';
   }
 
   if (isPenitentiary) {
     condizioniParticolari.push(
-      'Istituti penitenziari: sono classificati in Classe C. La nota dell\'Allegato VIII contempla la possibilità di applicare almeno le azioni previste per la Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.'
+      'Gli istituti penitenziari rientrano nella Classe C. La nota dell’Allegato VIII prevede la possibilità di applicare almeno le azioni della Classe D quando quelle della Classe C non risultino sostenibili con mezzi appropriati.'
     );
     if (penitenziarioDerogaClasseD) {
       const classeDDef = PRIORITY_CLASSES_ALLEGATO_VIII.find((c) => c.id === 'CLASSE_D')!;
       obblighiApplicabili = [...classeDDef.obblighiApplicabili];
       raccomandazioni = [
-        'Piano di autocontrollo degli impianti idrici interni (raccomandazione tecnica; applicate le azioni minime previste per la Classe D ai sensi della nota Allegato VIII per istituti penitenziari in quanto le azioni di Classe C non risultano sostenibili con mezzi appropriati).'
+        'Si raccomanda l’adozione di un piano di autocontrollo degli impianti idrici interni.'
       ];
       condizioniParticolari.push(
-        'Applicazione selezionata dal tecnico: mantenuta classificazione normativa in Classe C con adozione delle azioni minime previste per la Classe D (richiede adeguata motivazione tecnica e documentale).'
+        'Il tecnico ha indicato l’applicazione delle azioni minime della Classe D, ferma restando la classificazione in Classe C. Tale scelta richiede una motivazione tecnica documentata.'
       );
     }
   } else if (classeNormativa === 'CLASSE_C' && classDef?.condizioniParticolari) {
@@ -8535,7 +8806,7 @@ export function evaluateStructurePriorityClassification(
 
   if (migrataDaStoricoClasseE) {
     condizioniParticolari.push(
-      'Compatibilità storico sopralluoghi: il precedente valore "CLASSE_E" non costituisce una classe prevista dall\'Allegato VIII ed è stato migrato automaticamente allo stato interno NON_CLASSIFICATO per verifica del professionista.'
+      'La Classe E indicata nella documentazione precedente non è prevista dall’Allegato VIII.'
     );
   }
 
