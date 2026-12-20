@@ -128,3 +128,61 @@ describe('stato di fatto Sez. 9 dal rilievo della rete', () => {
     expect(t.surveyItems.map((i) => i.text).join(' ')).toMatch(/senza misura di temperatura registrata: Padiglione Est/);
   });
 });
+
+describe('stato di fatto Sez. 9: il testo segue l\'esito scelto', () => {
+  const esiti = ['rilevato', 'rilevato_parte', 'non_rilevabile', 'non_presente', 'non_verificato'] as const;
+
+  it('ogni esito produce un testo diverso e coerente', () => {
+    const demo = createDemoChecklistData();
+    const t = Object.fromEntries(esiti.map((e) => [e, buildComponentStatoDiFattoContext(demo, 'ricircolo_acs', e)]));
+    expect(new Set(esiti.map((e) => t[e].deterministicParagraph)).size).toBe(5);
+    for (const e of esiti) expect(t[e].esitoTesto).toBe(e);
+    expect(t['rilevato'].deterministicParagraph).toMatch(/è stato rilevato in sopralluogo/);
+    expect(t['rilevato_parte'].deterministicParagraph).toMatch(/rilevato solo in parte[\s\S]*limitato alle parti ispezionate/);
+    expect(t['non_rilevabile'].deterministicParagraph).toMatch(/non è stato possibile rilevarlo direttamente[\s\S]*non può essere escluso/);
+    expect(t['non_presente'].deterministicParagraph).toMatch(/non è presente[\s\S]*non sono applicabili/);
+    expect(t['non_verificato'].deterministicParagraph).toMatch(/non è stato verificato[\s\S]*prossimo sopralluogo/);
+    // Le dichiarazioni di assenza o mancata verifica non riportano misure.
+    expect(t['non_presente'].deterministicParagraph).not.toContain('Misure e riscontri');
+    expect(t['non_verificato'].deterministicParagraph).not.toContain('Dal rilievo della rete');
+    expect(t['non_rilevabile'].deterministicParagraph).toContain('riscontri indiretti');
+  });
+
+  it('segnala al tecnico un esito in contrasto con i dati, senza scriverlo nella relazione', () => {
+    const demo = createDemoChecklistData();
+    const nv = buildComponentStatoDiFattoContext(demo, 'ricircolo_acs', 'non_verificato');
+    expect(nv.warnings.join(' ')).toMatch(/i dati raccolti indicano/);
+    expect(nv.deterministicParagraph).not.toMatch(/Nota|controlla/);
+    const np = buildComponentStatoDiFattoContext(demo, 'ricircolo_acs', 'non_presente');
+    expect(np.warnings.join(' ')).toMatch(/risultano rilievi o misure/);
+  });
+
+  it('senza esito scelto vale quello suggerito', () => {
+    const demo = createDemoChecklistData();
+    const ctx = buildComponentStatoDiFattoContext(demo, 'ricircolo_acs');
+    expect(ctx.esitoTesto).toBe(ctx.suggestedEsito);
+  });
+});
+
+describe('stato di fatto Sez. 9: note del sopralluogo', () => {
+  it('riporta le note delle voci conformi, non verificate e non applicabili', () => {
+    const d = createDemoChecklistData();
+    d.sez7Answers['C1'] = { ...d.sez7Answers['C1'], risposta: 'SI', rilievoStatoDiFatto: 'Filtro a cartuccia ispezionato, pulito.' };
+    d.sez7Answers['C2'] = { ...d.sez7Answers['C2'], risposta: 'NON_VERIFICATO', rilievoStatoDiFatto: 'Registro manutenzioni non disponibile in sito.' };
+    d.sez7Answers['C3'] = { ...d.sez7Answers['C3'], risposta: 'NA', rilievoStatoDiFatto: 'Manometri assenti a monte e a valle.' };
+    const parte = buildComponentStatoDiFattoContext(d, 'filtri', 'rilevato_parte').deterministicParagraph;
+    expect(parte).toContain('Riscontri conformi annotati in sopralluogo: Filtro a cartuccia ispezionato, pulito (voce C1)');
+    expect(parte).toMatch(/\(voce C2\): Registro manutenzioni non disponibile in sito/);
+    expect(parte).toContain('Manometri assenti a monte e a valle (voce C3)');
+    const nv = buildComponentStatoDiFattoContext(d, 'filtri', 'non_verificato').deterministicParagraph;
+    expect(nv).toContain('Annotazioni del sopralluogo: Registro manutenzioni non disponibile in sito (voce C2)');
+    const np = buildComponentStatoDiFattoContext(d, 'filtri', 'non_presente').deterministicParagraph;
+    expect(np).toContain('Manometri assenti a monte e a valle (voce C3)');
+  });
+
+  it('riporta le note dei fattori di rischio verificati', () => {
+    const d = createDemoChecklistData();
+    const text = buildComponentStatoDiFattoContext(d, 'flussaggi', 'rilevato').deterministicParagraph;
+    expect(text).toContain('Flussaggi settimanali programmati e registrati su tutti i terminali poco usati (FR.AF.3)');
+  });
+});

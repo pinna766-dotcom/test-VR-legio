@@ -7600,31 +7600,31 @@
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" [name]="'esito_' + comp.id" value="rilevato"
                          [checked]="cState?.esito === 'rilevato'"
-                         (change)="vracuService.updateSez9Component(comp.id, 'rilevato', cState?.statoDiFatto)" />
+                         (change)="vracuService.selectSez9Esito(comp.id, 'rilevato')" />
                   <span>☐ Rilevato</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" [name]="'esito_' + comp.id" value="rilevato_parte"
                          [checked]="cState?.esito === 'rilevato_parte'"
-                         (change)="vracuService.updateSez9Component(comp.id, 'rilevato_parte', cState?.statoDiFatto)" />
+                         (change)="vracuService.selectSez9Esito(comp.id, 'rilevato_parte')" />
                   <span>☐ Rilevato in parte</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" [name]="'esito_' + comp.id" value="non_rilevabile"
                          [checked]="cState?.esito === 'non_rilevabile'"
-                         (change)="vracuService.updateSez9Component(comp.id, 'non_rilevabile', cState?.statoDiFatto)" />
+                         (change)="vracuService.selectSez9Esito(comp.id, 'non_rilevabile')" />
                   <span>☐ Non rilevabile</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" [name]="'esito_' + comp.id" value="non_presente"
                          [checked]="cState?.esito === 'non_presente'"
-                         (change)="vracuService.updateSez9Component(comp.id, 'non_presente', cState?.statoDiFatto)" />
+                         (change)="vracuService.selectSez9Esito(comp.id, 'non_presente')" />
                   <span>☐ Componente non presente</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" [name]="'esito_' + comp.id" value="non_verificato"
                          [checked]="cState?.esito === 'non_verificato'"
-                         (change)="vracuService.updateSez9Component(comp.id, 'non_verificato', cState?.statoDiFatto)" />
+                         (change)="vracuService.selectSez9Esito(comp.id, 'non_verificato')" />
                   <span>☐ Non verificato</span>
                 </label>
               </div>
@@ -7640,7 +7640,7 @@
                       <span class="text-red-600 font-bold ml-1">* Obbligatorio per FR a «NO»</span>
                     }
                   </label>
-                  <span class="text-[10px] text-stone-400 block">Raccoglie in modo deterministico i NO di Sez. 7 e le misure di Sez. 8 secondo gli incroci di Sez. 11</span>
+                  <span class="text-[10px] text-stone-400 block">Il testo generato cambia con l'esito scelto sopra. Raccoglie i NO di Sez. 7, le misure di Sez. 8 e il rilievo della rete.</span>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">

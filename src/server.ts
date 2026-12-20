@@ -43,7 +43,8 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
       sez7NoItems = [],
       sez7SiItems = [],
       sez8Summary = [],
-      strutturaTipologia = ''
+      strutturaTipologia = '',
+      esitoLabel = ''
     } = maskStructureName(body, strutturaDenominazione);
     const maskedParagraph = maskStructureName(deterministicParagraph, strutturaDenominazione);
 
@@ -66,6 +67,7 @@ Devi redigere il paragrafo tecnico formale dello "Stato di fatto" per il § 8.1 
 - Componente (§ 8.1 VRACU): ${componentTitle}
 - Fattori di Rischio (FR) correlati: ${fattoriFrCorrelati}
 - Stato Corretto di Riferimento: ${statoCorretto}
+- Esito del rilievo scelto dal tecnico: ${esitoLabel || 'non indicato'}
 
 DATI RACCOLTI IN MODO DETERMINISTICO DAI RILIEVI (Sez. 5, Sez. 7 e Sez. 8 secondo gli incroci della Sez. 11):
 - Criticità Fattori di Rischio (Sez. 5 = NO):
@@ -84,7 +86,8 @@ ISTRUZIONI TASSATIVE:
 1. Scrivi UN UNICO paragrafo tecnico formale in lingua italiana (massimo 4-6 frasi dense e rigorose), pronto da incollare senza riscrittura nel § 8.1 del VRACU.
 2. Riporta fedelmente TUTTI i codici (es. B6, B8, FR.AC.6), i nomi dei punti di controllo, i valori numerici rilevati (°C, s, mg/L, l/min, bar) e le ubicazioni citate nei dati sopra, senza inventare numeri non presenti.
 3. Evidenzia chiaramente la distanza tra lo Stato di Fatto e lo Stato Corretto prescritto dal D.Lgs. 18/2023 e dalle Linee Guida 2015.
-4. Non usare formattazione Markdown (niente asterischi **, niente titoli #, niente elenchi puntati): restituisci esclusivamente il testo piano continuo.`;
+4. Il paragrafo deve essere coerente con l'esito del rilievo scelto dal tecnico: se è «rilevato in parte» dichiara che il giudizio è limitato alle parti ispezionate; se è «non rilevabile» dichiara che il componente non è stato rilevato direttamente e che il rischio non può essere escluso.
+5. Non usare formattazione Markdown (niente asterischi **, niente titoli #, niente elenchi puntati): restituisci esclusivamente il testo piano continuo.`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
