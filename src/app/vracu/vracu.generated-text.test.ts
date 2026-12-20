@@ -84,33 +84,10 @@ test('un rilievo vuoto non aggiunge nulla al capitolo 5', () => {
   expect(JSON.stringify(buildFinalReport(blank))).not.toContain('Rilievo della rete');
 });
 
-test('lo schema funzionale nasce dal rilievo e segnala le criticità', async () => {
-  const { buildNetworkDiagram } = await import('./vracu.network-diagram');
-  const demo = createDemoChecklistData();
-  const diagram = buildNetworkDiagram(demo)!;
-  expect(diagram.svg).toMatch(/^<svg /);
-  for (const label of ['Punto di consegna', 'C1 Nord', 'C3 Est', 'P2 · Degenza', 'rete irrigua']) {
-    expect(diagram.svg).toContain(label);
-  }
-  expect(diagram.findings).toEqual(['P2 · Degenza: Ramo morto']);
-  demo.rilievoImpianto!.connessioni[1].antiriflusso = 'NO';
-  demo.ricircoloRows[0].tempRitorno = '46';
-  const worse = buildNetworkDiagram(demo)!;
-  expect(worse.findings).toContain('connessione con rete irrigua senza dispositivo antiriflusso');
-  expect(worse.findings).toContain('colonna C1 Nord: ritorno ricircolo 46 °C');
-  const report = buildFinalReport(demo);
-  const figure = report.blocks.find(b => b.kind === 'figure');
-  expect(figure && figure.kind === 'figure' && figure.caption).toContain('senza dispositivo antiriflusso');
-  expect(buildNetworkDiagram(createInitialChecklistData())).toBeNull();
-});
-
-test('i testi del rilievo sono resi sicuri nello schema', async () => {
-  const { buildNetworkDiagram } = await import('./vracu.network-diagram');
-  const demo = createDemoChecklistData();
-  demo.rilievoImpianto!.zone[0].nome = '<script>alert(1)</script> & "x"';
-  const svg = buildNetworkDiagram(demo)!.svg;
-  expect(svg).not.toContain('<script>');
-  expect(svg).toContain('&lt;script&gt;');
+test('la relazione non contiene più lo schema funzionale generato', () => {
+  const report = buildFinalReport(createDemoChecklistData());
+  expect(report.blocks.some(b => b.kind === 'figure')).toBe(false);
+  expect(JSON.stringify(report)).not.toContain('Schema funzionale');
 });
 
 describe('stato di fatto Sez. 9 dal rilievo della rete', () => {

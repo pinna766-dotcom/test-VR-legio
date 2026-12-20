@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
-import { buildNetworkDiagram, DIAGRAM_DISCLAIMER, svgDataUrl } from '../vracu.network-diagram';
 import type { FourState } from '../vracu.types';
 import {
   BASIS_LABELS,
@@ -30,7 +29,7 @@ interface LinkableReading {
 
 /**
  * Sez. 3.5 · Rilievo della rete. Editor a elenco (non a disegno) di consegna, colonne,
- * zone con punti d'uso e connessioni con altre reti. Alimenta il capitolo 5 e lo schema funzionale.
+ * zone con punti d'uso e connessioni con altre reti. Alimenta il capitolo 5 e gli stati di fatto della Sez. 9.
  */
 @Component({
   selector: 'app-plant-survey-section',
@@ -287,20 +286,6 @@ interface LinkableReading {
           </div>
         }
       </div>
-
-      <!-- Schema funzionale generato -->
-      @if (diagram(); as d) {
-        <details class="rounded-xl border border-stone-200" open>
-          <summary class="px-3 py-2 font-semibold text-stone-800 cursor-pointer">Schema funzionale generato (va nel § 5.1 della relazione)</summary>
-          <div class="p-3 space-y-2 overflow-x-auto">
-            <img [src]="d.url" alt="Schema funzionale della rete" class="w-full h-auto min-w-[700px]" />
-            <p class="text-stone-500">{{ disclaimer }}</p>
-            @if (d.findings.length) {
-              <p class="text-red-700">Evidenziati in rosso: {{ d.findings.join('; ') }}.</p>
-            }
-          </div>
-        </details>
-      }
     </div>
   `
 })
@@ -308,11 +293,6 @@ export class PlantSurveySection {
   private readonly vracu = inject(VracuService);
 
   readonly survey = computed<PlantSurvey>(() => this.vracu.data().rilievoImpianto ?? createEmptyPlantSurvey());
-
-  readonly diagram = computed(() => {
-    const d = buildNetworkDiagram(this.vracu.data());
-    return d ? { url: svgDataUrl(d.svg), width: d.width, findings: d.findings } : null;
-  });
 
   readonly generators = computed(() =>
     (this.vracu.data().hotWater.compartiGeneratori || []).map((g) => ({
@@ -350,7 +330,6 @@ export class PlantSurveySection {
   readonly pointKinds = (Object.keys(POINT_OF_USE_LABELS) as PointOfUseKind[]).map((key) => ({ key, label: POINT_OF_USE_LABELS[key] }));
   readonly networks = (Object.keys(NETWORK_LABELS) as ConnectionNetwork[]).map((value) => ({ value, label: NETWORK_LABELS[value] }));
 
-  readonly disclaimer = DIAGRAM_DISCLAIMER;
   zoneName = zoneLabel;
   total = totalPointsOfUse;
 
