@@ -2,7 +2,10 @@
 import { test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { generateVracuPdf } from './vracu.pdf';
-import { reportFont, reportSize } from './vracu.report-style';
+import { jsPDF } from 'jspdf';
+import { ReportLayout } from './vracu.pdf-writer';
+import { registerReportPdfFont } from './vracu.pdf-fonts';
+import { reportFont, reportSize, resolveReportStyle } from './vracu.report-style';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import {
@@ -357,3 +360,26 @@ test('Word dichiara l’interlinea proporzionale: il titolo di copertina non si 
   const styles = extractZipEntryText(zip, 'word/styles.xml');
   assert.match(styles, /<w:pPrDefault><w:pPr><w:spacing [^>]*w:line="275" w:lineRule="auto"/);
 });
+test('PDF · l’intestazione di pagina dice «RELAZIONE TECNICA» come nel Word, mai «SOMMARIO»', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync('public' + url)));
+  try {
+    const d = createDemoChecklistData();
+    const report = buildFinalReport(d);
+    const look = resolveReportStyle(d.reportStyle);
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const w = new ReportLayout(doc, await registerReportPdfFont(doc, look.font, look.fontFiles), look);
+    w.cover(report);
+    for (const b of report.blocks) if (b.kind === 'heading') w.heading(b.text, b.sub, b.annex);
+    const heads: string[] = [];
+    const text = doc.text.bind(doc) as (...a: unknown[]) => jsPDF;
+    doc.text = ((value: unknown, x: number, y: number, ...rest: unknown[]) => {
+      if (y === 10 && typeof value === 'string' && x > 100) heads.push(value);
+      return text(value, x, y, ...rest);
+    }) as typeof doc.text;
+    w.finish(report.structure, report.date, report.footer, report.draft);
+    assert.equal(heads.length, doc.getNumberOfPages() - 1);
+    assert.deepEqual([...new Set(heads)], ['RELAZIONE TECNICA']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 20000);

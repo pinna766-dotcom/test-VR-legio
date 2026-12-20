@@ -274,8 +274,13 @@ export class ReportLayout {
         this.rule(13);
         doc.text(this.singleLine(['VRACU', structure, reportDate(date)].filter(Boolean).join('   /   '), this.width - 38), left, 10);
         this.style(this.pt.running, this.c.title, true);
-        doc.text(i === this.indexPage ? 'RELAZIONE TECNICA' : 'SOMMARIO', right, 10, { align: 'right' });
-        if (i !== this.indexPage) doc.link(right - 25, 4, 25, 9, { pageNumber: this.indexPage });
+        // Same running head as Word: the document type, never a section name.
+        doc.text('RELAZIONE TECNICA', right, 10, { align: 'right' });
+        // Kept as an invisible shortcut back to the contents page, as before.
+        if (i !== this.indexPage) {
+          const w = doc.getTextWidth('RELAZIONE TECNICA') + 2;
+          doc.link(right - w, 4, w, 9, { pageNumber: this.indexPage });
+        }
       }
       this.style(this.pt.running, this.c.muted);
       this.rule(this.height - 13);
