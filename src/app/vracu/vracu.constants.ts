@@ -22,13 +22,13 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholdsPreferences = {
 
 /**
  * Criteri normativi Piombo (Pb) secondo D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184),
- * Allegato I, Parte B, come integrato e modificato dal D.Lgs. 102/2025.
+ * Allegato I, Parte D (sistemi di distribuzione interni, punto d’uso), come integrato e modificato dal D.Lgs. 102/2025.
  * Valore parametrico transitorio: 10 µg/L fino al 12 gennaio 2036.
  * Valore parametrico definitivo: 5 µg/L a decorrere dal 12 gennaio 2036.
  */
 export const LEAD_NORMATIVE_CRITERIA = {
   TRANSITIONAL_UNTIL_2036: {
-    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte D, integrato dal D.Lgs. 102/2025',
     versione: 'Regime transitorio (fino al 12/01/2036)',
     periodoApplicabilita: 'Valore parametrico transitorio applicabile fino al 12 gennaio 2036; valore definitivo 5 µg/L dal 12 gennaio 2036',
     valoreParametricoUgL: 10,
@@ -37,7 +37,7 @@ export const LEAD_NORMATIVE_CRITERIA = {
     etichettaLimite: '≤ 10 µg/L (transitorio fino al 12/01/2036)'
   },
   DEFINITIVE_FROM_2036: {
-    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte B, integrato dal D.Lgs. 102/2025',
+    fonte: 'D.Lgs. 18/2023 (recepimento Direttiva UE 2020/2184), Allegato I, Parte D, integrato dal D.Lgs. 102/2025',
     versione: 'Regime definitivo (dal 12/01/2036)',
     periodoApplicabilita: 'Valore parametrico definitivo applicabile a decorrere dal 12 gennaio 2036',
     valoreParametricoUgL: 5,
@@ -110,7 +110,7 @@ export const PRIORITY_CLASSES_ALLEGATO_VIII: readonly PriorityClassDef[] = [
     id: 'CLASSE_D',
     shortCode: 'D',
     title: 'Classe D — Caserme, istruzione con sport, palestre, benessere/SPA e altre collettive',
-    subtext: 'Caserme; istituti di istruzione dotati di strutture sportive; palestre; centri sportivi; centri fitness; centri benessere; SPA e wellness; altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici e piscine con giochi.',
+    subtext: 'Caserme; istituti di istruzione dotati di strutture sportive; palestre; centri sportivi; centri fitness; centri benessere; SPA e wellness; altre strutture ad uso collettivo, inclusi stabilimenti balneari, grandi parchi acquatici, piscine con giochi e parchi a tema.',
     obligation: 'GIDI + almeno un piano di verifica igienico-sanitaria interno + controllo minimo piombo, Legionella spp. e Legionella pneumophila (autocontrollo come raccomandazione)',
     obblighiApplicabili: [
       'Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).',

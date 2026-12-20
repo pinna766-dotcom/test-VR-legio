@@ -4,11 +4,12 @@ import { classifyIstisanMatrixCell } from './vracu.logic';
 /**
  * Matrice P × G usata dall'app (ISTISAN_TABLE_6_MATRIX), cella per cella.
  *
- * DA VERIFICARE con la Tabella 6 del Rapporto ISTISAN 22/32: la matrice non segue
- * lo schema P × G classico (prodotto < 6 basso, 6–9 medio, 10–15 alto, > 15 molto alto)
- * ed è asimmetrica, per esempio P5×G1 = MEDIO ma P1×G5 = ALTO.
- * Questo test non dice che i valori sono giusti: impedisce che cambino senza volerlo.
- * Quando la tabella sarà confrontata con la fonte, aggiornare qui e annotare l'esito.
+ * VERIFICATA il 20/12/2026 sul Rapporto ISTISAN 22/32, Tabella 6 «Schema di approccio
+ * semi-quantitativo basato su probabilità di accadimento e gravità degli effetti di eventi
+ * pericolosi», pag. 65 del rapporto (pag. 83 del PDF): le 25 celle coincidono.
+ * La matrice ISTISAN non è il semplice prodotto P × G a soglie ed è asimmetrica
+ * (es. P5×G1 = M, P1×G5 = A): è voluto, privilegia la gravità.
+ * Questo test impedisce che i valori cambino senza volerlo.
  */
 const B = 'BASSO';
 const M = 'MEDIO';
