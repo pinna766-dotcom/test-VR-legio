@@ -135,7 +135,7 @@ import { ReportSections } from './report-sections';
 export class WordPreviewModal {
   readonly closeModal = output<void>();
   readonly s = inject(VracuService);
-  readonly report = computed(() => buildFinalReport(this.s.data(), this.s.alertThresholds()));
+  readonly report = computed(() => buildFinalReport(this.s.reportData(), this.s.alertThresholds()));
   readonly zoom = signal(1);
   readonly date = reportDate;
   readonly font = reportFont;

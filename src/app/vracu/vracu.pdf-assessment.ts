@@ -6,6 +6,7 @@ import {
 } from './vracu.logic';
 import { pdfPlants } from './vracu.pdf-intro';
 import { missingActionFields, prescribedActions } from './vracu.prescriptions';
+import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
@@ -287,7 +288,7 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     }
     w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Evidenza da produrre'], actions.map(a => [
       a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description].filter(Boolean).join('\n'),
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, reportActionFindingText(a)].filter(Boolean).join('\n'),
       a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', a.evidenzaChiusura?.trim() || 'Non indicata'
     ]), [13, 39, 16, 13, 19]);
   } else {

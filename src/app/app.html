@@ -1,7 +1,28 @@
 <div class="min-h-screen bg-slate-100 text-slate-800 flex flex-col font-sans antialiased selection:bg-brand-200 selection:text-brand-900 variation1-wrapper">
 
+  <ng-template #emptyPanelToggle let-id="id" let-label="label" let-hasData="hasData">
+    @if (!hasData) {
+      <button type="button" class="btn-pro-secondary" (click)="toggleSection(id)"
+              [attr.aria-expanded]="!isCollapsed(id)" [attr.aria-controls]="id + '-content'">
+        <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed(id) ? 'expand_more' : 'expand_less' }}</mat-icon>
+        <span>{{ isCollapsed(id) ? 'Mostra ' + label : 'Nascondi ' + label }}</span>
+      </button>
+    }
+  </ng-template>
+
+  <ng-template #reviewLinks let-targets>
+    @for (target of targets; track target.targetId) {
+      <button type="button" (click)="navigateToReviewTarget(target)"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-brand-800 bg-white border border-brand-200 hover:bg-brand-50 cursor-pointer text-left"
+              [attr.aria-label]="'Vai a ' + target.label">
+        <mat-icon class="text-xs! w-3.5! h-3.5! leading-none! shrink-0">near_me</mat-icon>
+        <span>{{ target.label }}</span>
+      </button>
+    }
+  </ng-template>
+
   <!-- TOP APP BAR: VRACU SUITE PRO VISUAL SHELL -->
-  <header class="app-toolbar print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
+  <header #appHeader class="app-toolbar print:hidden sticky top-0 z-40 bg-brand-950 text-white shadow-lg border-b border-brand-800">
     <div class="app-toolbar-inner flex flex-wrap items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
       <!-- Left: Mobile Sidebar Toggle + Water Emblem + Active Structure & Save Status -->
       <div class="flex items-center gap-2.5 min-w-0">
@@ -204,7 +225,7 @@
         </button>
 
         <!-- Strumenti Dropdown Menu -->
-        <div class="relative">
+        <div class="sm:relative">
           <button
             type="button"
             (click)="toggleStrumenti()"
@@ -219,7 +240,7 @@
           </button>
 
           @if (isStrumentiOpen()) {
-            <div class="tools-panel absolute right-0 mt-2 w-68 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
+            <div class="tools-panel absolute right-0 mt-2 w-68 max-w-[calc(100vw-1.5rem)] max-h-[min(65dvh,calc(100dvh-var(--vracu-header-height,0px)-1rem))] overflow-y-auto bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 space-y-0.5 animate-fade-in">
               <div class="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 Utility &amp; Esportazioni
               </div>
@@ -344,12 +365,13 @@
   @if (!vracuService.isOnline() && !vracuService.offlineBannerDismissed()) {
     <div
       data-testid="offline-persistence-banner"
+      role="region" aria-label="Modalità offline"
       class="bg-amber-50 border-b border-amber-200 text-amber-950 px-3 sm:px-6 py-2 print:hidden"
     >
       <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2 min-w-0">
           <mat-icon class="text-base! w-4! h-4! leading-none! text-amber-700 shrink-0">cloud_off</mat-icon>
-          <p class="font-medium truncate">
+          <p class="font-medium break-words">
             @if (vracuService.isStandaloneHtml) {
               <strong class="font-bold">Versione HTML.</strong>
               I dati, le foto e le firme vengono salvati in questo browser.
@@ -362,7 +384,7 @@
             }
           </p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 max-w-full">
           <button
             type="button"
             (click)="vracuService.exportOfflinePackage()"
@@ -434,12 +456,12 @@
   }
 
   <!-- WORKSPACE 1: FULL-BLEED SIDEBAR + MAIN SURVEY CONTENT -->
-  <div class="flex flex-1 min-h-[calc(100vh-58px)] w-full relative">
+  <div class="flex flex-1 min-h-[calc(100dvh-var(--vracu-header-height,0px))] w-full relative">
 
     <!-- FULL-HEIGHT STICKY SIDEBAR (Desktop) / SLIDE-OVER DRAWER (Mobile) -->
     <aside
       id="survey-sections"
-      class="survey-drawer print:hidden fixed lg:sticky top-0 lg:top-[58px] left-0 z-50 lg:z-30 h-screen lg:h-[calc(100vh-58px)] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
+      class="survey-drawer print:hidden fixed lg:sticky top-0 lg:top-[var(--vracu-header-height,0px)] left-0 z-50 lg:z-30 h-dvh lg:h-[calc(100dvh-var(--vracu-header-height,0px))] w-72 sm:w-80 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 shadow-xl lg:shadow-none"
       [class.drawer-open]="isMobileNavOpen()"
       [class.translate-x-0]="isMobileNavOpen()"
       [class.-translate-x-full]="!isMobileNavOpen()"
@@ -1392,8 +1414,8 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
         <div id="field-general-denominazione" class="space-y-1">
-          <label class="font-semibold text-stone-700">Denominazione struttura *</label>
-          <input
+          <label for="input-general-denominazione" class="font-semibold text-stone-700">Denominazione struttura *</label>
+          <input id="input-general-denominazione"
             type="text"
             [value]="vracuService.data().general.denominazione"
             (input)="vracuService.updateGeneral('denominazione', $any($event.target).value)"
@@ -1403,8 +1425,8 @@
         </div>
 
         <div id="field-general-indirizzo" class="space-y-1 md:col-span-2">
-          <label class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
-          <input
+          <label for="input-general-indirizzo" class="font-semibold text-stone-700">Indirizzo completo (CAP – Comune – Prov.) *</label>
+          <input id="input-general-indirizzo"
             type="text"
             [value]="vracuService.data().general.indirizzoCompleto"
             (input)="vracuService.updateGeneral('indirizzoCompleto', $any($event.target).value)"
@@ -1414,8 +1436,8 @@
         </div>
 
         <div id="field-general-committente" class="space-y-1">
-          <label class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
-          <input
+          <label for="input-general-committente" class="font-semibold text-stone-700">Committente (ragione sociale) *</label>
+          <input id="input-general-committente"
             type="text"
             [value]="vracuService.data().general.committente"
             (input)="vracuService.updateGeneral('committente', $any($event.target).value)"
@@ -1752,6 +1774,7 @@
               <label class="font-semibold text-slate-800">Nominativo referente / GIDI incaricato *</label>
               <input
                 type="text"
+                id="cross-gidi-nome"
                 [value]="vracuService.data().general.gidi.denominazioneReferente"
                 (input)="updateGidi('denominazioneReferente', $any($event.target).value)"
                 placeholder="es. Ing. Mario Rossi"
@@ -2720,7 +2743,7 @@
 
         <!-- REQUISITI ReMaF E CONFORMITÀ MATERIALI (D.M. 174/2004, PT4/PT5, CONSERVAZIONE 5 ANNI) -->
         <div id="field-structure-remfa" class="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-3 text-xs md:col-span-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
               <mat-icon class="text-sm! w-4! h-4! text-emerald-700">verified</mat-icon>
               Requisiti ReMaF e Idoneità dei Materiali a Contatto (D.M. 174/2004 & D.Lgs. 18/2023 - 102/2025)
@@ -2728,7 +2751,10 @@
             <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900">
               Conservazione digitale 5 anni
             </span>
+            <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'field-structure-remfa', label: 'ReMaF', hasData: hasRemafData() }" />
           </div>
+          <div id="field-structure-remfa-content" [hidden]="!hasRemafData() && isCollapsed('field-structure-remfa')" class="space-y-3">
           <p class="text-emerald-950/80 text-[11px] leading-relaxed">
             Verifica della conformità igienico-sanitaria dei materiali (D.M. 174/2004 fino al 2026), tipologia dei prodotti chimici/biocidi dosati (PT4/PT5) e tenuta dell'archivio delle dichiarazioni di conformità per almeno 5 anni.
           </p>
@@ -2828,6 +2854,7 @@
               class="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded text-slate-900 text-xs"
             />
           </div>
+          </div>
         </div>
       </div>
       }
@@ -2891,7 +2918,12 @@
 
           <!-- Materiale condutture -->
           <div class="space-y-1.5">
-            <label class="font-semibold text-stone-700">Materiale delle condutture (selezione multipla):</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-stone-700">Materiale delle condutture (selezione multipla):</span>
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'materiali-afs', label: 'materiali AFS', hasData: hasPipeMaterialData('coldWater') }" />
+            </div>
+            <div id="materiali-afs-content" [hidden]="!hasPipeMaterialData('coldWater') && isCollapsed('materiali-afs')" class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-3">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox"
@@ -2937,6 +2969,7 @@
                 />
               </div>
             }
+            </div>
           </div>
 
           <!-- Verifica del Piombo ed Epoca di Costruzione AFS (D.Lgs. 18/2023 & D.Lgs. 102/2025) -->
@@ -3097,7 +3130,7 @@
                 <span class="text-stone-600 block">Numero e capacità:</span>
                 <div class="flex items-center gap-1.5 mt-1">
                   <input type="text" [value]="vracuService.data().coldWater.numeroSerbatoi" (input)="vracuService.updateColdWater('numeroSerbatoi', $any($event.target).value)" placeholder="n." class="w-12 px-2 py-1 bg-stone-50 border rounded text-center" />
-                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 px-2 py-1 bg-stone-50 border rounded" />
+                  <input type="text" [value]="vracuService.data().coldWater.capacitaTotale" (input)="vracuService.updateColdWater('capacitaTotale', $any($event.target).value)" placeholder="Cap. totale (l)" class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded" />
                 </div>
               </div>
 
@@ -3228,7 +3261,12 @@
 
           <!-- Materiale condutture ACS -->
           <div class="space-y-1.5">
-            <label class="font-semibold text-stone-700">Materiale condutture ACS:</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-stone-700">Materiale condutture ACS:</span>
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'materiali-acs', label: 'materiali ACS', hasData: hasPipeMaterialData('hotWater') }" />
+            </div>
+            <div id="materiali-acs-content" [hidden]="!hasPipeMaterialData('hotWater') && isCollapsed('materiali-acs')" class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-3">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox"
@@ -3254,6 +3292,7 @@
                        (change)="updateHotWaterMateriale('pePpr', $any($event.target).checked)" />
                 <span>PE / PP-R</span>
               </label>
+            </div>
             </div>
           </div>
 
@@ -3592,7 +3631,7 @@
                          [value]="vracuService.data().hotWater.capacitaTotale"
                          (input)="vracuService.updateHotWater('capacitaTotale', $any($event.target).value)"
                          placeholder="Cap. tot (l)"
-                         class="flex-1 px-2 py-1 bg-stone-50 border rounded text-xs" />
+                         class="flex-1 min-w-0 px-2 py-1 bg-stone-50 border rounded text-xs" />
                 </div>
               </div>
 
@@ -4374,14 +4413,28 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
-            <span class="font-medium text-stone-600">Matrice:</span>
-            <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
-              ISTISAN 22/32 P × G (B · M · A · E)
-            </span>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            @if (psaExpanded()) {
+              <span class="px-2.5 py-1 rounded-md bg-white border border-stone-300 font-mono font-bold text-slate-800 shadow-2xs">
+                Matrice ISTISAN 22/32 P × G (B · M · A · E)
+              </span>
+            }
+            @if (!hasPsaData()) {
+              <button
+                type="button"
+                (click)="toggleSection('istisan-risk-box')"
+                class="btn-pro-secondary"
+                [attr.aria-expanded]="psaExpanded()"
+                aria-controls="psa-content"
+              >
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ psaExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                <span>{{ psaExpanded() ? 'Nascondi PSA' : 'Mostra PSA' }}</span>
+              </button>
+            }
           </div>
         </div>
 
+        <div id="psa-content" [hidden]="!psaExpanded()" class="space-y-5 sm:space-y-6">
         <!-- COMPLETENESS SAFEGUARD BANNER -->
         @if (vracuService.istisanRisk().isIncompleta) {
           <div class="p-3 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
@@ -5388,6 +5441,7 @@
             </div>
           }
         </div>
+        </div>
       </div>
       }
     </section>
@@ -5692,6 +5746,7 @@
                       <input
                         type="text"
                         inputmode="decimal"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5716,6 +5771,7 @@
                       <input
                         type="text"
                         inputmode="decimal"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5792,6 +5848,7 @@
                       <input
                         type="text"
                         inputmode="decimal"
+                        [id]="'cross-temp-acs-' + row.id"
                         [value]="row.tempAcs"
                         (input)="row.tempAcs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -5802,6 +5859,7 @@
                       <input
                         type="text"
                         inputmode="decimal"
+                        [id]="'cross-temp-afs-' + row.id"
                         [value]="row.tempAfs"
                         (input)="row.tempAfs = $any($event.target).value; onTempRowChange()"
                         placeholder="°C"
@@ -6317,7 +6375,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <select [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
+                    <select [id]="'cross-ramo-' + row.id" [value]="row.condizione" (change)="row.condizione = $any($event.target).value; onDeadLegRowChange()" class="w-full px-2 py-1 bg-white border border-stone-300 rounded text-xs font-semibold"
                             [class.text-red-700]="row.condizione === 'ramo_morto'"
                             [class.text-amber-800]="row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale'">
                       <option value="">-- Condizione --</option>
@@ -6443,7 +6501,8 @@
                   <td class="p-2">
                     <input
                       type="text"
-                      [value]="row.tempRitorno"
+                      [id]="'cross-ritorno-' + row.id"
+                        [value]="row.tempRitorno"
                       (input)="row.tempRitorno = $any($event.target).value; onRecirculationTempChange(row)"
                       placeholder="°C"
                       class="w-full px-2 py-1 bg-stone-50 border rounded text-xs text-center font-bold"
@@ -6611,12 +6670,13 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-200 bg-white">
-                @for (row of vracuService.data().altreMisureRows; track row.grandezza) {
+                @for (row of vracuService.data().altreMisureRows; track $index; let measurementIndex = $index) {
                   <tr class="hover:bg-stone-50">
                     <td class="p-2 font-medium text-slate-900">{{ row.grandezza }}</td>
                     <td class="p-2">
                       <input
                         type="text"
+                        [id]="'cross-accumulo-' + measurementIndex"
                         [value]="row.valoreRilevato"
                         (input)="row.valoreRilevato = $any($event.target).value"
                         placeholder="Valore..."
@@ -6642,7 +6702,7 @@
 
       <!-- 8.8 Punti di prelievo per la ricerca di Legionella -->
       <div id="sec-8-legionella" class="space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
               <mat-icon class="text-purple-600">science</mat-icon>
@@ -6650,6 +6710,10 @@
             </h3>
             <span class="text-xs text-stone-500">Identificare ogni punto in modo univoco (edificio – piano – locale – terminale).</span>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'sec-8-legionella', label: 'punti di prelievo', hasData: hasLegionellaSamplingData() }" />
+          @if (hasLegionellaSamplingData() || !isCollapsed('sec-8-legionella')) {
           <button
             type="button"
             (click)="addLegionellaRow()"
@@ -6658,7 +6722,12 @@
             <mat-icon class="text-sm! w-4! h-4! leading-none!">add</mat-icon>
             + Aggiungi Punto di Prelievo
           </button>
+          }
+          </div>
         </div>
+
+        <div id="sec-8-legionella-content" [hidden]="!hasLegionellaSamplingData() && isCollapsed('sec-8-legionella')" class="space-y-3">
+        <app-lab-import-section />
 
         <!-- Header campioni -->
         <div class="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -6848,7 +6917,13 @@
               @for (row of vracuService.data().legionellaRows; track row.id; let idx = $index) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
-                    <input type="text" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    <input type="text" [id]="'cross-punto-' + row.id" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
+                    @if (row.puntoPrelievo) {
+                      <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
+                    }
+                    @if (row.labResultSource; as source) {
+                      <div class="text-[11px] text-slate-600">RdP {{ source.reportId }} · {{ source.sampleId }} · {{ source.result }} {{ source.unit }}</div>
+                    }
                   </td>
                   <td class="p-2">
                     <select [value]="row.impiantoAssociato || ''" (change)="onLegionellaFieldChange(idx, 'impiantoAssociato', $any($event.target).value)" class="w-full px-1.5 py-1 bg-stone-50 border rounded text-[11px] font-medium">
@@ -6891,7 +6966,7 @@
                     </select>
                   </td>
                   <td class="p-2">
-                    <input type="text" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
+                    <input type="text" [id]="'cross-risultato-' + row.id" [value]="row.valoreRilevato || ''" (input)="onLegionellaValueInput(idx, $event)" placeholder="es. < 100 o 1500" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-mono font-bold"
                            [class.border-red-400]="row.esitoConformita === 'superamento'"
                            [class.bg-red-50]="row.esitoConformita === 'superamento'"
                            [class.text-red-700]="row.esitoConformita === 'superamento'" />
@@ -7148,9 +7223,12 @@
           </div>
         </div>
 
-        <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
+        </div>
+      </div>
+
+      <!-- 8.8.B · CAMPIONAMENTO PIOMBO (Pb) A PRIMO GETTO (D.Lgs. 18/2023 - D.Lgs. 102/2025) -->
         @let leadEval = vracuService.leadAssessment();
-        <div class="p-4 bg-amber-50/60 border border-amber-300 rounded-xl space-y-4 mt-6">
+        <div id="sec-8-piombo" class="p-4 bg-amber-50/60 border border-amber-300 rounded-xl space-y-4 mt-6">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 pb-3">
             <div class="flex items-center gap-2">
               <div class="w-8 h-8 rounded-lg bg-amber-700 text-white flex items-center justify-center font-bold text-xs">
@@ -7165,7 +7243,10 @@
                 </p>
               </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <ng-container [ngTemplateOutlet]="emptyPanelToggle"
+                [ngTemplateOutletContext]="{ id: 'sec-8-piombo', label: 'campionamento piombo', hasData: hasLeadSamplingData() }" />
+            @if (hasLeadSamplingData() || !isCollapsed('sec-8-piombo')) {
               <span class="px-2.5 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase border"
                     [class.bg-emerald-100]="leadEval.esitoGlobale === 'CONFORME'"
                     [class.text-emerald-800]="leadEval.esitoGlobale === 'CONFORME'"
@@ -7185,9 +7266,11 @@
                 <mat-icon class="text-xs! w-3.5! h-3.5!">add</mat-icon>
                 <span>Aggiungi punto Piombo</span>
               </button>
+            }
             </div>
           </div>
 
+          <div id="sec-8-piombo-content" [hidden]="!hasLeadSamplingData() && isCollapsed('sec-8-piombo')" class="space-y-4">
           @if (leadEval.avvertenze.length > 0) {
             <div class="p-2.5 bg-amber-100/70 border border-amber-300 rounded-lg text-[11px] text-amber-950 space-y-0.5">
               @for (avv of leadEval.avvertenze; track $index) {
@@ -7261,12 +7344,12 @@
             </table>
           </div>
         </div>
-      </div>
+        </div>
       }
     </section>
 
     <!-- SEZIONE 8-BIS: CALCOLATORE AUTOMATICO PUNTI DI CAMPIONAMENTO -->
-    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-campionamento" [class.hidden]="!isSectionVisible('sec-campionamento')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-indigo-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7310,7 +7393,7 @@
     </section>
 
     <!-- SEZIONE 8-TER: CHECK-LIST MANUTENZIONE VALVOLE TERMOSTATICHE (TMV) E MISCELATORI -->
-    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <section id="sec-tmv" [class.hidden]="!isSectionVisible('sec-tmv')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="bg-gradient-to-r from-teal-900 to-brand-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0">
           <div>
@@ -7359,7 +7442,7 @@
               Confronto sistematico per tutti i 13 componenti impiantistici tra lo stato corretto prescritto e lo stato di fatto riscontrato in sito.
             </p>
           </div>
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <button
               type="button"
               (click)="vracuService.generateAllStatiDiFatto()"
@@ -7508,6 +7591,7 @@
               </div>
               <textarea
                 rows="3"
+                [id]="'cross-stato-' + comp.id"
                 [value]="cState?.statoDiFatto || ''"
                 (input)="vracuService.updateSez9Component(comp.id, cState?.esito || '', $any($event.target).value)"
                 placeholder="Descrivere lo stato di fatto riscontrato in sito oppure cliccare su 'Genera Stato di Fatto da Rilievi'..."
@@ -7799,7 +7883,7 @@
 
       @if (!isCollapsed('sec-azioni')) {
       <!-- Toolbar azioni rapide & ricerca -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+      <div id="cross-scelta-azioni" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -8295,6 +8379,12 @@
       </div>
 
       @if (!isCollapsed('sec-11')) {
+      <div class="flex flex-wrap items-center gap-2"><button type="button" (click)="vracuService.isReportSectionsOpen.set(true)"
+                  class="btn-pro-secondary print:hidden">
+            <mat-icon class="text-sm! w-4! h-4! leading-none!">checklist</mat-icon>
+            <span>Sezioni HTML e stampa</span>
+          </button></div>
+      <app-survey-workflow-section />
       <!-- Controlli Automatici di Coerenza Incrociata (Pre-Consegna) -->
       <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-start sm:items-center justify-between gap-3">
@@ -8449,6 +8539,7 @@
           } @else {
             @for (check of filteredCrossConsistencyChecks(); track check.id) {
               <div class="p-3.5 rounded-xl border bg-white flex flex-col justify-between gap-2.5 transition"
+                   [attr.data-cross-check]="check.code"
                    [class.border-rose-300]="check.status === 'BLOCCO'"
                    [class.bg-rose-50/40]="check.status === 'BLOCCO'"
                    [class.border-amber-300]="check.status === 'INCOERENZA'"
@@ -8490,6 +8581,13 @@
                   <p class="text-[11px] text-slate-700 leading-relaxed">
                     {{ check.message }}
                   </p>
+                  @if (crossCheckSources[check.code]; as trace) {
+                    <details class="text-xs text-slate-700">
+                      <summary class="cursor-pointer">Regola e fonte</summary>
+                      <p class="mt-1">{{ trace.rule }}</p>
+                      <p>{{ trace.source }} · {{ crossCheckRuleset }}</p>
+                    </details>
+                  }
                   @if (check.hint && (check.status === 'BLOCCO' || check.status === 'INCOERENZA')) {
                     <p class="text-[11px] text-slate-500 italic">
                       {{ check.hint }}
@@ -8497,24 +8595,12 @@
                   }
                 </div>
 
-                @if (check.status === 'BLOCCO' || check.status === 'INCOERENZA') {
-                  <div class="pt-1 flex justify-end border-t border-slate-200/70">
-                    <button
-                      type="button"
-                      (click)="navigateToCrossCheck(check)"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer"
-                      [class.bg-rose-600]="check.status === 'BLOCCO'"
-                      [class.hover:bg-rose-700]="check.status === 'BLOCCO'"
-                      [class.text-white]="check.status === 'BLOCCO'"
-                      [class.border-rose-700]="check.status === 'BLOCCO'"
-                      [class.bg-white]="check.status === 'INCOERENZA'"
-                      [class.hover:bg-amber-50]="check.status === 'INCOERENZA'"
-                      [class.text-amber-900]="check.status === 'INCOERENZA'"
-                      [class.border-amber-300]="check.status === 'INCOERENZA'"
-                    >
-                      <mat-icon class="text-xs! w-3.5! h-3.5! leading-none!">near_me</mat-icon>
-                      <span>Vai alla voce</span>
-                    </button>
+                @if (check.reviewTargets?.length) {
+                  <div class="pt-2 border-t border-slate-200/70">
+                    <p class="mb-1 text-[10px] font-semibold text-slate-600">Vai alla domanda o al rilievo</p>
+                    <div class="flex flex-wrap gap-1.5">
+                      <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: check.reviewTargets }" />
+                    </div>
                   </div>
                 }
               </div>
@@ -8578,14 +8664,10 @@
                         {{ statusInfo.details[0] }}
                       </span>
                     }
-                    @if (statusInfo.primaryIssue) {
-                      <button
-                        type="button"
-                        (click)="navigateToCrossCheck(statusInfo.primaryIssue)"
-                        class="text-[10px] font-bold text-brand-700 hover:text-brand-900 underline cursor-pointer"
-                      >
-                        Apri voce
-                      </button>
+                    @if (statusInfo.reviewTargets?.length) {
+                      <div class="flex flex-wrap justify-end gap-1.5">
+                        <ng-container [ngTemplateOutlet]="reviewLinks" [ngTemplateOutletContext]="{ $implicit: statusInfo.reviewTargets }" />
+                      </div>
                     }
                   </div>
                 </td>
@@ -8816,6 +8898,9 @@
   } <!-- end @else survey workspace -->
 
   <!-- MODALS -->
+  @if (vracuService.isReportSectionsOpen()) {
+    <app-report-sections-panel />
+  }
   @if (vracuService.isGuideModalOpen()) {
     <app-guide-modal (closeModal)="vracuService.isGuideModalOpen.set(false)" />
   }

@@ -456,7 +456,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <!-- Colonna Sinistra: Dimensionamento Edificio e Opzioni -->
         <div class="lg:col-span-5 min-w-0 p-4 bg-white border border-stone-200 rounded-xl space-y-4">
-          <div class="flex items-center justify-between border-b border-stone-200 pb-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2.5">
             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5 m-0">
               <mat-icon class="text-sm! text-slate-700">apartment</mat-icon>
               <span>Dimensionamento Edificio e Criteri</span>

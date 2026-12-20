@@ -1,8 +1,11 @@
+import { ReportSectionsPanel } from './vracu/components/report-sections-panel';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   Injector,
@@ -27,6 +30,7 @@ import {
   LeadSamplingRow,
   PlantPresenceFourState,
   RecirculationRow,
+  ReviewTarget,
   SampleSystemScope,
   Section11RowCongruenceResult,
   SelectedCorrectiveAction,
@@ -72,6 +76,9 @@ import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
 import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
+import { LabImportSection } from './vracu/components/lab-import-section';
+import { SurveyWorkflowSection } from './vracu/components/survey-workflow-section';
+import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES, samplingPointCode } from './vracu/vracu-workflow';
 import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
 
 @Component({
@@ -79,6 +86,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatIconModule,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     GuideModal,
     DiagnosticModal,
@@ -91,6 +99,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     PhotoViewerModal,
     UniversalPcModal,
     ReportPreviewModal,
+    ReportSectionsPanel,
     WordPreviewModal,
     ReportSections,
     FinalReportCheck,
@@ -101,7 +110,9 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
-    DeliveryBlockModal
+    DeliveryBlockModal,
+    LabImportSection,
+    SurveyWorkflowSection
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -110,8 +121,29 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
 export class App {
   private readonly injector = inject(Injector);
   readonly vracuService = inject(VracuService);
+  readonly crossCheckRuleset = CROSS_CHECK_RULESET;
+  readonly crossCheckSources = CROSS_CHECK_SOURCES;
+  readonly samplingPointCode = samplingPointCode;
   readonly managementService = inject(VracuManagementService);
   readonly appViewMode = signal<'survey' | 'management'>('survey');
+
+  readonly headerRef = viewChild.required<ElementRef<HTMLElement>>('appHeader');
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const header = this.headerRef().nativeElement;
+      const rootStyle = header.ownerDocument.documentElement.style;
+      const updateHeight = () => rootStyle.setProperty('--vracu-header-height', `${header.offsetHeight}px`);
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(header);
+      updateHeight();
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        rootStyle.removeProperty('--vracu-header-height');
+      });
+    });
+  }
 
   setAppViewMode(mode: 'survey' | 'management'): void {
     if (mode === 'management') {
@@ -219,6 +251,7 @@ export class App {
     if (this.vracuService.isSectionCollapsed(sectionId)) {
       this.vracuService.setSectionCollapsed(sectionId, false);
     }
+    if (this.isCollapsed(elementId)) this.vracuService.setSectionCollapsed(elementId, false);
     setTimeout(() => {
       const el = document.getElementById(elementId) || document.getElementById(sectionId);
       if (el) {
@@ -356,6 +389,57 @@ export class App {
     (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)
   );
 
+  readonly hasPsaData = computed(() => {
+    const override = this.vracuService.data().istisanOverride;
+    return this.realThreeStageNodes().length > 0 || !!(
+      override?.attivaOverride || override?.probabilita || override?.gravita || override?.motivo?.trim()
+    );
+  });
+
+  readonly hasRemafData = computed(() => {
+    const { structure, naMotivi } = this.vracuService.data();
+    const remfa = structure.remfa;
+    return !isUnverifiedState(remfa?.conformitaDm174) || !isUnverifiedState(remfa?.archiviazione5Anni) ||
+      !!(remfa?.tipoBiocida?.trim() || remfa?.noteReMaF?.trim() ||
+        naMotivi?.['conformitaDm174']?.trim() || naMotivi?.['archiviazione5Anni']?.trim());
+  });
+
+  hasPipeMaterialData(circuit: 'coldWater' | 'hotWater'): boolean {
+    const materials = this.vracuService.data()[circuit].materialeCondutture;
+    return !!(materials && Object.values(materials).some(value => typeof value === 'string' ? value.trim() : value));
+  }
+
+  readonly hasLegionellaSamplingData = computed(() => {
+    const { legionellaHeader, legionellaRows } = this.vracuService.data();
+    const standardLimit = this.getRecommendedLegionellaLimit();
+    return !!(legionellaHeader.laboratorio?.trim() || legionellaHeader.dataConsegna?.trim() ||
+      legionellaHeader.rapportiAttesiEntro?.trim()) ||
+      legionellaRows.some(row => {
+        const limit = row.limiteRiferimento?.trim();
+        return !!(row.puntoPrelievo?.trim() || row.valoreRilevato?.trim() || row.planPointId ||
+          row.controlPointCode || row.labResultSource || row.circuito || row.tipologiaPrelievo ||
+          row.tempPrelievo?.trim() || row.configurazione || row.impiantoAssociato ||
+          row.metodoLoDUfcL != null || row.metodoLoQUfcL != null ||
+          (row.parametroRicercato && row.parametroRicercato !== 'legionella_spp') ||
+          (limit && limit !== standardLimit && limit !== '≤ 100 UFC/L'));
+      });
+  });
+
+  readonly hasLeadSamplingData = computed(() => {
+    const data = this.vracuService.data();
+    const standardLimit = `${resolveLeadNormativeCriterion(data.general.dataSopralluogo).valoreParametricoUgL} µg/L`;
+    return (data.leadRows ?? []).some(row => {
+      const limit = row.limiteUgL?.trim();
+      const stagnation = row.tempoRistagnoOre?.trim();
+      return !!(row.puntoPrelievo?.trim() || row.valoreRilevatoUgL?.trim() || row.noteAzioni?.trim() ||
+        row.dataPrelievo?.trim() || row.metodoLoDUgL != null || row.metodoLoQUgL != null ||
+        row.circuito === 'ACS' || (stagnation && stagnation !== 'notturno (> 8h)') ||
+        (limit && limit !== '10 µg/L' && limit !== standardLimit));
+    });
+  });
+
+  readonly psaExpanded = computed(() => this.hasPsaData() || !this.isCollapsed('istisan-risk-box'));
+
   readonly allegato12SummaryRows = computed(() => [
     {
       id: 'FR_AF' as const,
@@ -420,6 +504,7 @@ export class App {
       this.vracuService.activeSection.set(issue.sectionId);
     }
 
+    if (issue.targetId && this.isCollapsed(issue.targetId)) this.vracuService.setSectionCollapsed(issue.targetId, false);
     setTimeout(() => {
       const targetId = issue.targetId || issue.sectionId;
       if (targetId) {
@@ -1120,6 +1205,25 @@ export class App {
     this.crossConsistencyFilter.set(filter);
   }
 
+  navigateToReviewTarget(target: ReviewTarget): void {
+    this.setAppViewMode('survey');
+    this.isMobileNavOpen.set(false);
+    this.activeStep.set(this.getStepForSection(target.sectionId));
+    this.vracuService.activeSection.set(target.sectionId);
+    this.vracuService.setSectionCollapsed(target.sectionId, false);
+
+    setTimeout(() => {
+      const field = document.getElementById(target.targetId);
+      const element = field?.getClientRects().length ? field : document.getElementById(target.sectionId);
+      if (!element) return;
+      if (!element.matches('input, textarea, select, button')) element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      element.classList.add('cross-check-target');
+      setTimeout(() => element.classList.remove('cross-check-target'), 3500);
+    }, 60);
+  }
+
   navigateToCrossCheck(check: CrossConsistencyCheckResult): void {
     this.vracuService.dismissDeliveryBlockModal();
     this.vracuService.isWordPreviewModalOpen.set(false);
@@ -1393,6 +1497,7 @@ export class App {
       this.vracuService.activeSection.set(item.sectionId);
     }
 
+    if (item.targetId && this.isCollapsed(item.targetId)) this.vracuService.setSectionCollapsed(item.targetId, false);
     setTimeout(() => {
       const targetId = item.targetId || item.sectionId;
       if (targetId) {

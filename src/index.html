@@ -24,5 +24,18 @@
   </head>
   <body>
     <app-root></app-root>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .then((reg) => {
+              console.log('VRACU Service Worker registrato con successo, scope:', reg.scope);
+            })
+            .catch((err) => {
+              console.warn('Registrazione Service Worker fallita:', err);
+            });
+        });
+      }
+    </script>
   </body>
 </html>

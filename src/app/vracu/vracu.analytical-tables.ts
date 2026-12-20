@@ -20,6 +20,7 @@ import {
   Table8SeparatedActions,
   VracuChecklistData
 } from './vracu.types';
+import { isDocumentedLegionellaSample } from './vracu-report-samples';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import {
   evaluateLegionellaInternalAlerts,
@@ -136,11 +137,7 @@ function normalizeConfirmationArg(val?: AnalyticalConfirmationState | boolean): 
 }
 
 function getActiveRows(rows: LegionellaSamplingRow[]): LegionellaSamplingRow[] {
-  return (rows || []).filter(
-    (r) =>
-      (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') ||
-      (r.valoreRilevato && r.valoreRilevato.trim() !== '')
-  );
+  return (rows || []).filter(isDocumentedLegionellaSample);
 }
 
 interface PartitionedSamples {

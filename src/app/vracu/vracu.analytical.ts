@@ -14,6 +14,7 @@ import {
   ParsedLegionellaSampleReading,
   SampleConformityOutcome
 } from './vracu.types';
+import { isDocumentedLeadSample } from './vracu-report-samples';
 import { DEFAULT_ALERT_THRESHOLDS, LEAD_NORMATIVE_CRITERIA } from './vracu.constants';
 
 export interface ParseAnalyticalReadingOptions {
@@ -1395,11 +1396,7 @@ export function calculateLeadAssessment(
     null;
   const criterioNormativo = resolveLeadNormativeCriterion(effectiveRefDate);
 
-  const activeRows = (rows || []).filter(
-    (r) =>
-      (r.puntoPrelievo && r.puntoPrelievo.trim() !== '') ||
-      (r.valoreRilevatoUgL && r.valoreRilevatoUgL.trim() !== '')
-  );
+  const activeRows = (rows || []).filter(isDocumentedLeadSample);
 
   if (activeRows.length === 0) {
     return {

@@ -11,6 +11,7 @@ import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
+import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
 
 
 export interface Signer { role: string; name: string; date: string; url: string }
@@ -167,7 +168,13 @@ function previousTopic(key: string): string | undefined {
 export const draftNotice = 'Documento in bozza. I dati, le valutazioni e le sottoscrizioni sono soggetti alla verifica del tecnico incaricato.';
 export const extractNotice = 'Estratto della relazione tecnica. La numerazione e i riferimenti interni corrispondono alla versione integrale.';
 
-export function buildFinalReport(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences) {
+/**
+ * Pass `issue` only for an issued revision: its number and date go into the cover and the running footer.
+ * `reconstructed` marks a PDF rebuilt from an archived snapshot instead of the original file.
+ */
+export function buildFinalReport(
+  data: VracuChecklistData, thresholds?: AlertThresholdsPreferences, issue?: SurveyIssueMetadata, reconstructed = false
+) {
   const outline = data.pdfExcluded?.length ? reportOutline(data, thresholds) : [];
   const pdfExcluded = effectiveExclusions(outline, data.pdfExcluded);
   data = { ...data, pdfExcluded };
@@ -210,13 +217,14 @@ export function buildFinalReport(data: VracuChecklistData, thresholds?: AlertThr
   const { draft } = reviewFinalReport(data, thresholds);
   const time = [g.oraInizio && 'dalle ' + g.oraInizio, g.oraFine && 'alle ' + g.oraFine].filter(Boolean).join(' ');
   const details = [
-    ['Codice documento', 'VRACU'],
+    ['Codice documento', issue ? reportRevisionLabel(data, issue) : 'VRACU'],
     ['Data e orario del sopralluogo', [reportDate(g.dataSopralluogo) || 'Data non indicata', time].filter(Boolean).join(' · ')],
     ['Committente', g.committente || 'Non indicato'], ['Tecnico incaricato', g.tecnico || data.firme.tecnicoNome || 'Non indicato'],
     ['Referente in sede', g.referente || data.firme.referenteNome || 'Non indicato']
   ];
   const references = text('header.quadroNormativo', 'D.Lgs. 18/2023 e D.Lgs. 102/2025 · D.Lgs. 81/2008 · Linee guida del 7 maggio 2015 · Rapporti ISTISAN 22/32');
-  const footer = text('footer.text', resolveReportText(data.reportTextOverrides, 'word', 'footer.text',
+  const revision = issue ? (reconstructed ? 'Copia rigenerata · ' : '') + reportRevisionLabel(data, issue) + '   /   ' : '';
+  const footer = revision + text('footer.text', resolveReportText(data.reportTextOverrides, 'word', 'footer.text',
     'VRACU   /   Rischio di legionellosi e piano di autocontrollo'));
   const notices = [references, draft ? draftNotice : '', isExtract(outline, pdfExcluded) ? extractNotice : ''].filter(Boolean);
   const tagline = cover('tagline', WORD_DEFAULT_TEXTS['cover.tagline']);

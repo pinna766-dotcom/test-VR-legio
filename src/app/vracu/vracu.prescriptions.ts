@@ -4,7 +4,8 @@ const priorities: CorrectiveActionPriority[] = ['Alta / Urgente', 'Media', 'Ordi
 
 // Only explicit selections are prescriptions. Never promote suggested measures.
 export function prescribedActions(data: VracuChecklistData): SelectedCorrectiveAction[] {
-  return [...(data.selectedCorrectiveActions ?? [])].sort((a, b) =>
+  // Confirmed register prescriptions (reportCorrectiveActions) replace the plain selection when present.
+  return [...(data.reportCorrectiveActions ?? data.selectedCorrectiveActions ?? [])].sort((a, b) =>
     priorities.indexOf(a.priorita) - priorities.indexOf(b.priorita));
 }
 

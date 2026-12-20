@@ -59,7 +59,9 @@ export class NonConformitiesRegister {
     status: new FormControl<NonConformityStatus>('aperta', { nonNullable: true }),
     assignedTo: new FormControl('', { nonNullable: true }),
     targetDate: new FormControl('', { nonNullable: true }),
-    resolutionNote: new FormControl('', { nonNullable: true })
+    resolutionNote: new FormControl('', { nonNullable: true }),
+    actionText: new FormControl('', { nonNullable: true }),
+    confirmAction: new FormControl(false, { nonNullable: true })
   });
 
   readonly summaryCounts = computed(() => {
@@ -114,7 +116,7 @@ export class NonConformitiesRegister {
       if (sev !== 'all' && nc.severity !== sev) return false;
       if (src !== 'all' && nc.source !== src) return false;
       if (q) {
-        const hay = `${nc.code} ${nc.title} ${nc.detail} ${nc.sourceLabel} ${nc.facilityName} ${nc.clientName} ${nc.assignedTo} ${nc.resolutionNote} ${nc.progressNotes.map((n) => n.text).join(' ')}`.toLowerCase();
+        const hay = `${nc.code} ${nc.title} ${nc.detail} ${nc.sourceLabel} ${nc.facilityName} ${nc.clientName} ${nc.assignedTo} ${nc.resolutionNote} ${nc.prescribedAction || nc.suggestedAction} ${nc.progressNotes.map((n) => n.text).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -179,17 +181,23 @@ export class NonConformitiesRegister {
       return;
     }
     this.editingDetailsNcKey.set(nc.ncKey);
-    this.ncDetailsForm.setValue({
+    this.ncDetailsForm.reset({
       status: nc.status,
       assignedTo: nc.assignedTo,
       targetDate: nc.targetDate,
-      resolutionNote: nc.resolutionNote
+      resolutionNote: nc.resolutionNote,
+      actionText: nc.prescribedAction || nc.suggestedAction,
+      confirmAction: !!nc.prescribedAction
     });
   }
 
   saveDetails(nc: NonConformityRecord): void {
-    const val = this.ncDetailsForm.getRawValue();
-    this.mgmt.updateNonConformityOverlay(nc.ncKey, val, {
+    const { actionText, confirmAction, ...details } = this.ncDetailsForm.getRawValue();
+    if (confirmAction && !actionText.trim()) return;
+    this.mgmt.updateNonConformityOverlay(nc.ncKey, {
+      ...details,
+      prescribedAction: confirmAction ? actionText.trim() || undefined : undefined
+    }, {
       title: nc.title,
       clientId: nc.clientId,
       facilityId: nc.facilityId,

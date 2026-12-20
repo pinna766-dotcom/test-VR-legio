@@ -1,3 +1,5 @@
+import type { LabResultSource } from './vracu-lab-import';
+import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
 export type TriState = FourState;
 export type LeadPipeState = 'accertata' | 'sospetta' | 'esclusa' | 'NA' | 'NON_VERIFICATO' | 'SI_ACCERTATA' | 'SOSPETTA' | 'NO_ESCLUSA' | '';
@@ -553,6 +555,8 @@ export interface InternalThresholdAlert {
 export interface LegionellaSamplingRow {
   id: string;
   planPointId?: string;
+  controlPointCode?: string;
+  labResultSource?: LabResultSource;
   puntoPrelievo: string;
   circuito: 'ACS' | 'AFS' | '';
   tipologiaPrelievo: 'primo_getto' | 'dopo_scorrimento' | '';
@@ -892,6 +896,12 @@ export interface DiagnosticIssue {
 
 export type CrossConsistencyStatus = 'CONFORME' | 'INCOERENZA' | 'BLOCCO' | 'NON_APPLICABILE';
 
+export interface ReviewTarget {
+  sectionId: string;
+  targetId: string;
+  label: string;
+}
+
 export interface CrossConsistencyCheckResult {
   id: string;
   code: string;
@@ -905,6 +915,7 @@ export interface CrossConsistencyCheckResult {
   matrixComponents: string[];
   sectionId: string;
   targetId?: string;
+  reviewTargets?: ReviewTarget[];
 }
 
 export interface CrossConsistencyReport {
@@ -923,6 +934,7 @@ export interface Section11RowCongruenceResult {
   message: string;
   details: string[];
   primaryIssue?: CrossConsistencyCheckResult;
+  reviewTargets?: ReviewTarget[];
 }
 
 export type UncompiledCategory = 'anagrafica' | 'non_verificato' | 'firme';
@@ -945,6 +957,10 @@ export interface VracuChecklistData {
   /** Legacy 11-chapter selections have unrelated numbering. Retained for backup compatibility only. */
   wordExcluded?: string[];
   localSaveRevision?: number;
+  excludedReportSections?: string[];
+  previousSurveyId?: string;
+  reviewRequestedAt?: string;
+  issuedRevisions?: IssuedSurveyRevision[];
   general: GeneralData;
   structure: StructureIdentification;
   coldWater: ColdWaterSystem;
@@ -1026,6 +1042,7 @@ export interface VracuChecklistData {
 
   // Azioni correttive selezionate per il piano d'intervento e report finale
   selectedCorrectiveActions?: SelectedCorrectiveAction[];
+  reportCorrectiveActions?: SelectedCorrectiveAction[]; // issuance snapshot, not an editable selection
 
   // Calcolatore automatico numero punti di campionamento (LG 2015 / ISTISAN 22-32 / D.Lgs. 18/2023)
   samplingCalculator?: SamplingCalculatorConfig;
@@ -1330,6 +1347,15 @@ export interface CorrectiveActionCatalogItem {
   defaultEvidenza: string;
 }
 
+export interface ReportFindingRef {
+  key: string;
+  code: string;
+  source: string;
+  title: string;
+  responsible: string;
+  deadline: string;
+}
+
 export interface SelectedCorrectiveAction {
   id: string;
   catalogId?: string;
@@ -1341,6 +1367,7 @@ export interface SelectedCorrectiveAction {
   scadenza: string;
   evidenzaChiusura: string;
   isCustom?: boolean;
+  findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }
 
 export interface VracuPhoto {

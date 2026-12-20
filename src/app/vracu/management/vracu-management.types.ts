@@ -159,6 +159,7 @@ export interface NonConformityOverlay {
   targetDate?: string;
   closedAt?: string;
   resolutionNote?: string;
+  prescribedAction?: string;
   progressNotes?: NonConformityProgressNote[];
   updatedAt: string;
 }
@@ -184,6 +185,8 @@ export interface NonConformityRecord {
   targetDate: string;
   closedAt: string;
   resolutionNote: string;
+  suggestedAction: string;
+  prescribedAction?: string;
   progressNotes: NonConformityProgressNote[];
   normativeOrTechnicalBasis: string;
 }

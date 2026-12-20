@@ -28,7 +28,6 @@
               }
             ],
             "styles": [
-              "node_modules/material-icons/iconfont/filled.css",
               "src/styles.css"
             ],
             "server": "src/main.server.ts",
@@ -39,7 +38,6 @@
           },
           "configurations": {
             "production": {
-              "serviceWorker": "ngsw-config.json",
               "budgets": [
                 {
                   "type": "initial",
@@ -58,7 +56,9 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true,
-              "externalDependencies": ["@google/genai"]
+              "externalDependencies": [
+                "@google/genai"
+              ]
             }
           },
           "defaultConfiguration": "production"

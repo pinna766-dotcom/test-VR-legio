@@ -49,3 +49,9 @@ Thumbs.db
 # Private cloud database and backups
 *.sqlite
 *.sqlite-*
+
+# Browser test output and locally installed external skills
+/playwright-report/
+/test-results/
+/.agents/skills/*
+!/.agents/skills/vr-legio-collaudo/

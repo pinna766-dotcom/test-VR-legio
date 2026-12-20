@@ -5,7 +5,8 @@ import {
 } from 'docx';
 import { jsPDF } from 'jspdf';
 import { buildFinalReport, printableImage, type Signer } from './vracu.final-report';
-import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
+import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
+import type { SurveyIssueMetadata } from './vracu-workflow';
 import { loadReportFonts } from './vracu.pdf-fonts';
 import { reportDate, emphasizedColumn, reportColor as c, reportFont, reportSize as pt, tableSize } from './vracu.report-style';
 
@@ -89,8 +90,11 @@ async function signatures(people: Signer[]) {
   });
 }
 
-export async function generateVracuWordDoc(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): Promise<Blob> {
-  const r = buildFinalReport(data, thresholds);
+/** `_checks` is kept for the revision workflow's call signature; the report computes its own checks. */
+export async function generateVracuWordDoc(
+  data: VracuChecklistData, thresholds?: AlertThresholdsPreferences, _checks?: CrossConsistencyCheckResult[], issue?: SurveyIssueMetadata
+): Promise<Blob> {
+  const r = buildFinalReport(data, thresholds, issue);
   const anchor = (id: string) => 'VRACU_' + id.replaceAll('.', '_');
   const body: (Paragraph | Table)[] = [
     new Paragraph({ tabStops: [rightTab], border: { bottom: headingBorder }, spacing: { before: 160, after: 210 },

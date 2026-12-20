@@ -3,11 +3,14 @@ import { buildFinalReport, printableImage } from './vracu.final-report';
 import { registerInterPdfFont } from './vracu.pdf-fonts';
 import { ReportLayout } from './vracu.pdf-writer';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
+import type { SurveyIssueMetadata } from './vracu-workflow';
 
 export { reportOutline as pdfOutline } from './vracu.final-report';
 
-export async function generateVracuPdf(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): Promise<jsPDF> {
-  const report = buildFinalReport(data, thresholds);
+export async function generateVracuPdf(
+  data: VracuChecklistData, thresholds?: AlertThresholdsPreferences, issue?: SurveyIssueMetadata, reconstructed = false
+): Promise<jsPDF> {
+  const report = buildFinalReport(data, thresholds, issue, reconstructed);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
   const w = new ReportLayout(doc, await registerInterPdfFont(doc));
   doc.setProperties({ title: 'VRACU · ' + report.structure, subject: report.title, creator: 'VR Legio' });

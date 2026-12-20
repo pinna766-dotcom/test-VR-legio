@@ -2,18 +2,41 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: Inter;
-  src: url('/assets/fonts/Inter-Regular.ttf') format('truetype');
+  font-family: 'Material Icons';
+  src: url('/assets/fonts/material-icons.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+/* The local font declaration alone does not style Angular Material ligatures. */
+.material-icons.mat-ligature-font {
+  font-family: 'Material Icons';
+  font-weight: normal;
   font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+}
+
+@media screen {
+  html {
+    scroll-padding-top: calc(var(--vracu-header-height, 0px) + 0.75rem);
+  }
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/Inter-Regular.ttf') format('truetype');
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: Inter;
+  font-family: 'Inter';
   src: url('/assets/fonts/Inter-Bold.ttf') format('truetype');
-  font-style: normal;
-  font-weight: 700;
+  font-weight: 700 900;
   font-display: swap;
 }
 
@@ -290,5 +313,25 @@ app-report-preview-modal {
   .page-break-inside-avoid {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+}
+
+@media print {
+  app-root > div:has(.vracu-print-preview) > :not(app-word-preview-modal, app-report-preview-modal) {
+    display: none !important;
+  }
+
+  .vracu-print-preview.fixed {
+    display: block !important;
+    position: static !important;
+  }
+
+  .vracu-print-preview .vracu-print-container {
+    display: block;
+    overflow: visible;
+  }
+
+  .vracu-print-preview article {
+    transform: none !important;
   }
 }
