@@ -37,7 +37,7 @@ describe('Relazione finale', () => {
     expect(root.querySelector('#doc-cap-8')).toBeTruthy();
     expect(root.querySelector('[id="doc-cap-8.3"]')).toBeNull();
     expect(root.querySelectorAll('#doc-indice button').length).toBe(root.querySelectorAll('[id^="doc-cap-"]').length);
-    root.querySelector<HTMLButtonElement>('app-word-preview-modal button[aria-expanded]')!.click();
+    root.querySelector<HTMLButtonElement>('app-word-preview-modal app-report-sections button[aria-expanded]')!.click();
     fixture.detectChanges();
     root.querySelector<HTMLInputElement>('app-word-preview-modal [data-section="8.3"]')!.click();
     fixture.detectChanges();
