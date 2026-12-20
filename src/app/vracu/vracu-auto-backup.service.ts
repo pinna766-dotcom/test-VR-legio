@@ -90,7 +90,8 @@ export class VracuAutoBackupService {
   private readonly browser = typeof window !== 'undefined' && typeof document !== 'undefined';
   /** Folder access exists in this browser (desktop Chrome/Edge; not Safari, Firefox, iOS). */
   readonly folderSupported = this.browser && typeof (window as DirectoryPickerWindow).showDirectoryPicker === 'function';
-  readonly shareSupported = this.browser && typeof navigator !== 'undefined' &&
+  // Inside a frame (e.g. the claude.ai viewer) Web Share is normally refused: use the download instead.
+  readonly shareSupported = this.browser && window.self === window.top && typeof navigator !== 'undefined' &&
     typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
 
   private dirHandle: FsDirectoryHandle | null = null;
