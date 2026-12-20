@@ -31,7 +31,6 @@ import {
   getDefaultLegionellaLimit,
   getDidacticExampleThreeStageNodes,
   getRecommendedCorrectiveActionIds,
-  getThreeStageRiskLevel,
   INCOMPLETE_EVALUATION_MESSAGE,
   migrateLegacyStructureData,
   normalizePriorityClass,
@@ -262,7 +261,7 @@ test('ISTISAN 22/32 Table 6 Matrix classifies all 25 (P, G) cells strictly and a
   assert.equal(classifyIstisanMatrixCell(5, 3), 'ALTO');   // 5*3 = 15 -> A
   assert.equal(classifyIstisanMatrixCell(2, 4), 'ALTO');   // 2*4 = 8 -> A
   assert.equal(classifyIstisanMatrixCell(4, 2), 'MEDIO');  // 4*2 = 8 -> M
-  assert.equal(getThreeStageRiskLevel(2, 3), 'MEDIO');
+  assert.equal(classifyIstisanMatrixCell(2, 3), 'MEDIO');
 });
 
 test('Per-event ISTISAN evaluation rejects unverified EFFICACE claims, forbids auto-reduction from C, and isolates provisional forecast', () => {

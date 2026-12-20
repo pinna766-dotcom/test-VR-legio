@@ -1,7 +1,5 @@
 import { ReportTextOverrides, ReportTextScope } from './vracu.types';
 
-export const WORD_SAMPLING_CHAPTER_TITLE = '7. Campionamento e risultati analitici';
-
 /** Default static narrative texts used in the 11-chapter Word Technical Report */
 export const WORD_DEFAULT_TEXTS = {
   'cover.eyebrow': 'VRACU / DOCUMENTO TECNICO',

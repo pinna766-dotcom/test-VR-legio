@@ -27,15 +27,13 @@ export type ReportBlock =
   | { kind: 'table'; headers: string[]; rows: string[][]; widths?: number[] }
   | { kind: 'ensure'; height: number }
   | { kind: 'signatures'; people: Signer[] }
-  | { kind: 'photo'; title: string; number: number; url: string; caption: string }
-  | { kind: 'figure'; title: string; url: string; caption: string; aspect: number };
+  | { kind: 'photo'; title: string; number: number; url: string; caption: string };
 
 interface ReportWriter extends PdfWriter {
   include(id: string, title?: string): boolean;
   signatures(people: Signer[]): void;
   annex(id: string, title: string): void;
   photo(number: number, title: string, url: string, caption: string): void;
-  figure(title: string, url: string, caption: string, aspect: number): void;
 }
 
 export async function printableImage(url: string, width = 700, maxHeight = 700): Promise<string> {
@@ -149,7 +147,7 @@ export function reportOutline(data: VracuChecklistData, thresholds?: AlertThresh
   writeBody({ chapter: heading, section: heading, include: (id, title) => !title || add(id, title),
     annex: add,
     label: skip, note: skip, paragraph: skip, bullets: skip, table: skip, ensure: skip,
-    signatures: skip, photo: skip, figure: skip }, { ...data, pdfExcluded: [] }, thresholds);
+    signatures: skip, photo: skip }, { ...data, pdfExcluded: [] }, thresholds);
   return [...items.values()];
 }
 
@@ -211,8 +209,7 @@ export function buildFinalReport(
     table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers, rows, widths }); },
     ensure: height => push({ kind: 'ensure', height }),
     signatures: people => push({ kind: 'signatures', people }),
-    photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption }),
-    figure: (title, url, caption, aspect) => push({ kind: 'figure', title, url, caption, aspect })
+    photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption })
   }, data, thresholds));
   if (numbering.size) blocks.splice(0, blocks.length, ...reorderBlocks(blocks, resolveReportOrder(outline, data.reportOrder)));
   const contents = blocks.filter((b): b is Heading => b.kind === 'heading');

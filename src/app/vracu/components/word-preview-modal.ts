@@ -147,11 +147,6 @@ import { ReportSections } from './report-sections';
                     }
                   </div>
                 }
-                @case ('figure') {
-                  <h4 class="font-bold" [style.color]="'#' + st.color.title">{{b.title}}</h4>
-                  <img class="w-full border rounded" [src]="b.url" [alt]="b.title">
-                  <p class="text-xs" [style.color]="'#' + st.color.muted">{{b.caption}}</p>
-                }
                 @case ('photo') {
                   <h4 class="font-bold" [style.color]="'#' + st.color.title">Foto {{b.number}} · {{b.title}}</h4>
                   <img class="max-h-80 max-w-full" [src]="b.url" alt="Foto del sopralluogo">

@@ -1370,16 +1370,6 @@ export function evaluateMaterialBiocideCompatibility(
   return result;
 }
 
-export function getThreeStageRiskLevel(
-  pOrScore: number | null | undefined,
-  g?: number | null
-): IstisanRiskLevel {
-  if (typeof g === 'number') {
-    return classifyIstisanMatrixCell(pOrScore, g);
-  }
-  return 'INCOMPLETO';
-}
-
 export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageRiskNode {
   const sistemaInteressato = (node.sistemaInteressato || '').trim();
   const componente = (node.componente || '').trim();

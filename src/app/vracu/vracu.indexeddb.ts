@@ -543,20 +543,6 @@ function mediaKeyFromReference(value: unknown): string | null {
   return typeof value === 'string' && value.startsWith(IDB_ASSET_PREFIX) ? value.slice(IDB_ASSET_PREFIX.length) : null;
 }
 
-/** Chiavi dei file in IndexedDB a cui il fascicolo fa ancora riferimento (foto e firme non ricaricate). */
-export function collectReferencedMediaKeys(survey: VracuChecklistData): string[] {
-  const keys = new Set<string>();
-  for (const photo of survey.photos || []) {
-    const key = mediaKeyFromReference(photo?.dataUrl);
-    if (key) keys.add(key);
-  }
-  for (const value of [survey.firme?.tecnicoFirmaDataUrl, survey.firme?.referenteFirmaDataUrl]) {
-    const key = mediaKeyFromReference(value);
-    if (key) keys.add(key);
-  }
-  return Array.from(keys);
-}
-
 /**
  * Se il fascicolo in memoria proviene dalla copia leggera (foto, firme o documenti emessi
  * sostituiti da riferimenti), recupera i contenuti completi dalla versione salvata in IndexedDB.
