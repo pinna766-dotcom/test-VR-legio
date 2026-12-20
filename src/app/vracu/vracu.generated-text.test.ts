@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { VRACU_SCHEMA } from './vracu.constants';
 import { internalPlantCodes } from './vracu.labels';
 import {
@@ -111,4 +111,44 @@ test('i testi del rilievo sono resi sicuri nello schema', async () => {
   const svg = buildNetworkDiagram(demo)!.svg;
   expect(svg).not.toContain('<script>');
   expect(svg).toContain('&lt;script&gt;');
+});
+
+describe('stato di fatto Sez. 9 dal rilievo della rete', () => {
+  it('localizza i riscontri del rilievo nelle zone e nelle colonne', () => {
+    const demo = createDemoChecklistData();
+    const ric = buildComponentStatoDiFattoContext(demo, 'ricircolo_acs');
+    expect(ric.surveyItems.some((i) => i.critical && /colonna C3 Est senza ricircolo, a servizio di Padiglione Est/.test(i.text))).toBe(true);
+    expect(ric.deterministicParagraph).toContain('Dal rilievo della rete (Sez. 3.5):');
+    const acc = buildComponentStatoDiFattoContext(demo, 'accumuli_acs');
+    expect(acc.deterministicParagraph).toMatch(/alimenta le colonne C1 Nord e C2 Sud, che servono 3 zone/);
+    expect(acc.deterministicParagraph).toMatch(/alimenta la colonna C3 Est, che serve 1 zona e 14 punti d’uso/);
+    expect(buildComponentStatoDiFattoContext(demo, 'scambiatori').surveyItems).toHaveLength(0);
+    const flu = buildComponentStatoDiFattoContext(demo, 'flussaggi');
+    expect(flu.deterministicParagraph).toMatch(/programma di flussaggio: Padiglione Est · PT · Uffici e spogliatoi \(14 punti d’uso\)/);
+  });
+
+  it('un riscontro critico del rilievo impedisce la frase "tutte le voci conformi"', () => {
+    const data = createDemoChecklistData();
+    for (const k of Object.keys(data.sez7Answers)) data.sez7Answers[k] = { ...data.sez7Answers[k], risposta: 'SI' };
+    for (const k of Object.keys(data.frAnswers)) data.frAnswers[k] = { ...data.frAnswers[k], risposta: 'SI' };
+    const ctx = buildComponentStatoDiFattoContext(data, 'ricircolo_acs');
+    expect(ctx.suggestedEsito).toBe('rilevato_parte');
+    expect(ctx.deterministicParagraph).not.toMatch(/tutte le voci verificate risultano allineate/);
+  });
+
+  it('senza rilievo il testo resta quello di prima', () => {
+    const data = createDemoChecklistData();
+    data.rilievoImpianto = undefined;
+    for (const c of ['ricircolo_acs', 'terminali', 'temperature', 'flussaggi']) {
+      const ctx = buildComponentStatoDiFattoContext(data, c);
+      expect(ctx.surveyItems).toHaveLength(0);
+      expect(ctx.deterministicParagraph).not.toContain('Dal rilievo della rete');
+    }
+  });
+
+  it('una zona non misurata compare tra le zone senza temperatura', () => {
+    const data = createDemoChecklistData();
+    const t = buildComponentStatoDiFattoContext(data, 'temperature');
+    expect(t.surveyItems.map((i) => i.text).join(' ')).toMatch(/senza misura di temperatura registrata: Padiglione Est/);
+  });
 });

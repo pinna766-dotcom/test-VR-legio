@@ -56,6 +56,7 @@ import {
   VracuChecklistData,
   VracuTemplateType
 } from './vracu.types';
+import { surveyEvidenceForComponent, type SurveyEvidence } from './vracu.survey-evidence';
 import {
   CORRECTIVE_ACTIONS_CATALOG,
   DEFAULT_ALERT_THRESHOLDS,
@@ -4970,6 +4971,8 @@ export interface ComponentStatoDiFattoContext {
   sez7SiItems: { cod: string; domanda: string; rilievo: string }[];
   sez8Measurements: string[];
   frNoItems: { code: string; label: string; note: string }[];
+  /** Riscontri localizzati dal rilievo strutturato della rete (Sez. 3.5). */
+  surveyItems: SurveyEvidence[];
   deterministicParagraph: string;
 }
 
@@ -5155,7 +5158,9 @@ export function buildComponentStatoDiFattoContext(
   const frSiCount = compDef.frCodes.filter((c) => data.frAnswers[c]?.risposta === 'SI').length;
   const frUnverifiedCount = compDef.frCodes.filter((c) => isUnverifiedState(data.frAnswers[c]?.risposta)).length;
   const sez7UnverifiedCount = sez7Codes.filter((cod) => isUnverifiedState(data.sez7Answers[cod]?.risposta)).length;
-  const hasAnyPositiveEvidence = sez7SiItems.length > 0 || frSiCount > 0 || sez8Measurements.length > 0;
+  const surveyItems = surveyEvidenceForComponent(data, componentId);
+  const surveyCritical = surveyItems.some((i) => i.critical);
+  const hasAnyPositiveEvidence = sez7SiItems.length > 0 || frSiCount > 0 || sez8Measurements.length > 0 || surveyItems.length > 0;
 
   // Determine suggestedEsito
   let suggestedEsito: ComponentStatoDiFattoContext['suggestedEsito'] = 'rilevato';
@@ -5171,7 +5176,7 @@ export function buildComponentStatoDiFattoContext(
     suggestedEsito = 'non_presente';
   } else if (componentId === 'ricircolo_acs' && data.ricircoloNonPresente) {
     suggestedEsito = 'non_presente';
-  } else if (sez7NoItems.length > 0 || frNoItems.length > 0) {
+  } else if (sez7NoItems.length > 0 || frNoItems.length > 0 || surveyCritical) {
     suggestedEsito = 'rilevato_parte';
   } else if (!hasAnyPositiveEvidence) {
     suggestedEsito = 'non_verificato';
@@ -5190,7 +5195,7 @@ export function buildComponentStatoDiFattoContext(
       `Componente "${compDef.title}" allo stato NON VERIFICATO: non risultano ancora registrate evidenze ispettive (Sez. 7), fattori di rischio (Sez. 5) o misure strumentali (Sez. 8) sufficienti a formulare un giudizio di conformità o non conformità.`
     );
   } else {
-    if (sez7NoItems.length === 0 && frNoItems.length === 0) {
+    if (sez7NoItems.length === 0 && frNoItems.length === 0 && !surveyCritical) {
       if (sez7UnverifiedCount > 0 || frUnverifiedCount > 0) {
         parts.push(
           `In sede di ispezione parziale sul componente "${compDef.title}", le voci finora verificate risultano conformi, mentre restano ${sez7UnverifiedCount} voci ispettive (Sez. 7) e ${frUnverifiedCount} fattori di rischio (Sez. 5) ancora da verificare.`
@@ -5220,6 +5225,10 @@ export function buildComponentStatoDiFattoContext(
       parts.push(`Misure e riscontri di campo: ${sez8Measurements.map(trimFinalStop).join('; ')}.`);
     }
 
+    if (surveyItems.length > 0) {
+      parts.push(`Dal rilievo della rete (Sez. 3.5): ${surveyItems.map((i) => trimFinalStop(i.text)).join('; ')}.`);
+    }
+
     if (frNoItems.length > 0) {
       const frDetails = frNoItems.map((f) => {
         const note = data.frAnswers[f.code]?.note?.trim();
@@ -5240,6 +5249,7 @@ export function buildComponentStatoDiFattoContext(
     sez7SiItems,
     sez8Measurements,
     frNoItems,
+    surveyItems,
     deterministicParagraph: parts.join(' ')
   };
 }
