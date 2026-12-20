@@ -1,14 +1,30 @@
 # VR Legio · VRACU
 
-Usa Node.js 24 e Bun per rispettare le versioni di `bun.lock`.
+Applicazione Angular con server Node per i sopralluoghi e la preparazione dei rapporti. Il codice si sviluppa dal repository GitHub: Google AI Studio non serve per modificare, compilare o avviare l'app.
+
+## Avvio dal repository
+
+Prerequisiti: Git, Node.js 24 e Bun 1.4.5. Usa Bun per rispettare le versioni fissate in `bun.lock`.
 
 ```sh
+git clone https://github.com/pinna766-dotcom/test-VR-legio.git
+cd test-VR-legio
 bun install --frozen-lockfile
+npm start
+```
+
+Apri **http://localhost:4200**. Senza impostazioni aggiuntive, il server di sviluppo è disponibile solo sul computer su cui lo avvii. Per provare la build con il server Node:
+
+```sh
 npm run build
 npm run serve:ssr:app
 ```
 
 Il server usa la porta 4000 per impostazione predefinita. Il server di sviluppo si avvia con `npm start`. La PWA usa il service worker della build di produzione.
+
+## Gemini è facoltativo
+
+L'app produce i testi di base con le proprie regole. Solo la funzione di rielaborazione con Gemini richiede `GEMINI_API_KEY`; senza chiave viene restituito il testo di base. Se vuoi attivare Gemini in locale, copia `.env.example` in `.env` e inserisci la chiave lì. Entrambi i comandi di avvio caricano il file se presente. Non inserire chiavi nel codice o in GitHub; su un host usa le variabili d'ambiente protette.
 
 ## Relazione finale e verifica
 
