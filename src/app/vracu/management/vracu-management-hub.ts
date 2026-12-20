@@ -19,6 +19,7 @@ import {
 } from './vracu-management.types';
 import { computeNextDvrRevisionCode, formatIsoDate, MAINTENANCE_TYPE_LABELS } from './vracu-management.logic';
 import { NonConformitiesRegister } from './non-conformities-register';
+import { buildDeadlinesIcs } from './vracu-management.ics';
 
 export type ManagementHubTab =
   | 'dashboard'
@@ -212,6 +213,18 @@ export class VracuManagementHub {
         this.matchesGlobalFilters(d, `${d.clientName} ${d.facilityName} ${d.title} ${d.categoryLabel} ${d.description}`)
       )
   );
+
+  /** Scarica le scadenze visibili (filtri applicati) come file .ics per il calendario. */
+  exportDeadlinesIcs(): void {
+    const ics = buildDeadlinesIcs(this.filteredDeadlines());
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `scadenze-vr-legio-${new Date().toISOString().slice(0, 10)}.ics`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   readonly filteredCalendarGroups = computed(() => {
     const allowedIds = new Set(this.filteredDeadlines().map((d) => d.id));
