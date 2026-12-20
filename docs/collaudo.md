@@ -9,6 +9,7 @@ Il controllo axe è circoscritto alle etichette dei campi anagrafici: non è una
 ## Criteri prima di lavorare con dati effettivi
 
 - [ ] Tablet/iPhone reale: prima apertura online, assenza di rete, chiusura e riapertura, foto e firme, salvataggio e ripristino su un secondo dispositivo.
+- [ ] Backup: su PC (Chrome/Edge) attivare la cartella da Archivio › Backup, lavorare 10 minuti, chiudere e riaprire il browser, verificare il file nuovo nella cartella, il pulsante «Riattiva» se richiesto e il ripristino da un file della cartella. Su smartphone, dopo un giorno con modifiche, verificare il promemoria, la condivisione su Drive/File e il ripristino del file (.json o .json.txt) su un altro dispositivo.
 - [ ] CSV sintetici: casi ordinari, virgola decimale, risultato censurato, unità non supportata, duplicato, valore esistente e codice punto assente. Verificare anteprima, conferma e rifiuto dei casi ambigui.
 - [ ] Emettere e archiviare il Word da un fascicolo demo. Verificare che un blocco impedisca l'emissione, che una modifica riapra la bozza senza mutare l'archivio e che il DOCX ripristinato corrisponda ai byte emessi.
 - [ ] Confrontare Anteprima, Word e PDF della stessa revisione per valori, soglie, stato e codici dei controlli. Riordinare misure equivalenti e verificare lo stesso esito.
