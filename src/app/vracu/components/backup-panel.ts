@@ -4,14 +4,14 @@ import { VracuService } from '../vracu.service';
 import { VracuAutoBackupService } from '../vracu-auto-backup.service';
 import { describeBackupAge } from '../vracu.backup-record';
 
-/** Reminder shown under the top bar when the archive has gone too long without a backup. */
+/** Floating reminder (bottom of the screen, visible while scrolling on a phone) shown when the archive has gone too long without a backup. */
 @Component({
   selector: 'app-backup-reminder',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule],
   template: `
     @if (backup.reminder(); as kind) {
-      <div role="status" class="print:hidden bg-amber-50 border-b border-amber-200 text-amber-950 px-3 sm:px-6 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+      <div role="status" class="print:hidden fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-50 rounded-2xl shadow-2xl bg-amber-50 border border-amber-300 text-amber-950 px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
         <mat-icon class="text-amber-700 text-base! w-5! h-5! leading-none! shrink-0">backup</mat-icon>
         <p class="m-0 flex-1 min-w-[12rem]">
           @switch (kind) {

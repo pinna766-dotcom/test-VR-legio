@@ -108,7 +108,8 @@ export class VracuAutoBackupService {
   readonly mode = computed<BackupMode>(() =>
     this.folderName() ? 'folder' : this.shareSupported ? 'share' : 'download');
 
-  readonly lastChangeMs = computed(() => latestTimestamp([
+  // An empty archive cannot be exported (the backup format requires at least one survey).
+  readonly lastChangeMs = computed(() => this.vracu.archivedSurveys().length === 0 ? 0 : latestTimestamp([
     this.vracu.lastSavedTimestamp(),
     this.vracu.managementChangedAt(),
     ...this.vracu.archivedSurveys().map((item) => item.lastSavedTimestamp)
