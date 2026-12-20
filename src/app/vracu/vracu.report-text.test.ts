@@ -19,6 +19,7 @@ import {
   WORD_DEFAULT_TEXTS
 } from './vracu.report-text';
 import { calculatePlantRisk, createDemoChecklistData } from './vracu.logic';
+import type { ReportTextOverrides } from './vracu.types';
 import { buildWordReportModel } from './vracu.word-model';
 import { generateVracuWordDoc } from './vracu.docx';
 import { generateStandaloneHtml } from './vracu.html-export';
@@ -142,7 +143,7 @@ test('setReportTextOverrideValue sets, updates, auto-clears matching defaults, a
 });
 
 test('resetSingleReportTextOverride and resetScopeReportTextOverrides reset cleanly without side effects', () => {
-  let overrides = setReportTextOverrideValue(undefined, 'word', 'cover.title', 'Custom 1');
+  let overrides: ReportTextOverrides | undefined = setReportTextOverrideValue(undefined, 'word', 'cover.title', 'Custom 1');
   overrides = setReportTextOverrideValue(overrides, 'word', 'cap1.premessa', 'Custom 2');
   overrides = setReportTextOverrideValue(overrides, 'report', 'footer.text', 'Custom Footer');
 

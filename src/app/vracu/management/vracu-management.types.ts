@@ -59,6 +59,7 @@ export interface FacilityPlantEntity {
   clientName: string;
   denominazione: string;
   indirizzo: string;
+  indirizziSopralluoghi: string[];
   tipologia: string;
   classePriorita: PriorityClass;
   classePrioritaLabel: string;
@@ -85,6 +86,7 @@ export interface SurveyIndexItem {
   facilityId: string;
   facilityName: string;
   indirizzo: string;
+  indirizzoSopralluogo: string;
   dataSopralluogo: string;
   tecnico: string;
   lastSavedTimestamp: string;
@@ -189,6 +191,7 @@ export interface NonConformityRecord {
 export type CorrectiveActionTrackingStatus =
   | 'da_avviare'
   | 'in_corso'
+  | 'da_verificare'
   | 'verificata_chiusa'
   | 'annullata';
 
@@ -199,6 +202,7 @@ export interface CorrectiveActionOverlay {
   responsabileOverride?: string;
   completedDateIso?: string;
   verificationNote?: string;
+  verifiedPrescription?: string;
   updatedAt: string;
 }
 
@@ -222,6 +226,7 @@ export interface CorrectiveActionRegisterItem {
   status: CorrectiveActionTrackingStatus;
   completedDateIso: string;
   verificationNote: string;
+  prescriptionChanged: boolean;
   isOverdue: boolean;
   daysRemaining: number | null;
 }

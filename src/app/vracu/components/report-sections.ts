@@ -18,6 +18,8 @@ import { VracuService } from '../vracu.service';
             <span class="text-xs text-emerald-800">{{open() ? 'Nascondi' : 'Scegli'}} capitoli e sottocapitoli</span>
           </span>
         </button>
+        <button type="button" class="px-3 py-2.5 rounded-lg text-xs font-bold border border-brand-700 text-brand-900 cursor-pointer"
+          data-review (click)="service.reviewRequest.set('review')">Verifica finale</button>
         @if (!inPreview()) {
           <div class="flex flex-wrap gap-2 text-xs font-bold">
             <button type="button" class="px-3 py-2.5 rounded-lg text-brand-800 bg-brand-50 cursor-pointer"

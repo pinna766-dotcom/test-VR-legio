@@ -4,12 +4,13 @@ import {
   calculateLeadAssessment, calculateSamplingPointsPlan, evaluateAnalyticalResultsForSurvey,
   evaluateCriticalWardAndWaterBirth, evaluateSampleConformity, evaluateTmvMaintenance,
   formatFourStateLabel, getDefaultLegionellaLimit, isUnverifiedState,
-  parseThresholdConstraintFromLimitString
+  parseAnalyticalReading, parseThresholdConstraintFromLimitString
 } from './vracu.logic';
-import { pdfDate, type PdfWriter } from './vracu.pdf-writer';
+import { reportDate } from './vracu.report-style';
+import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
 import type {
-  AlertThresholdsPreferences, AnalyticalTableEvaluation, LeadSamplingRow, ParsedLegionellaSampleReading,
+  AlertThresholdsPreferences, AnalyticalTableEvaluation, LeadSamplingRow, ParsedAnalyticalReading, ParsedLegionellaSampleReading,
   VracuChecklistData
 } from './vracu.types';
 
@@ -30,20 +31,37 @@ function needsReview(ev: AnalyticalTableEvaluation): boolean {
     (ev.tabellaApplicata === 'CRITICI_PARTO_ACQUA' && !!ev.campioniDettaglio?.some(p => !p.lod));
 }
 
+// Un punto può provenire dal programma di campionamento senza alcun prelievo.
+function hasResult(reading: ParsedAnalyticalReading): boolean {
+  return !['DATO_MANCANTE', 'IN_ATTESA', 'NON_INTERPRETABILE', 'NON_DETERMINATO'].includes(reading.interpretationStatus);
+}
+
+function includesEvaluation(data: VracuChecklistData, plants: AnalyticalTableEvaluation[]): boolean {
+  return plants.every(ev => included(data.pdfExcluded, '7.' + ev.tabellaApplicata));
+}
+
 export function samplingSummary(data: VracuChecklistData): string {
-  const { evaluation, plants } = groups(data);
+  if (!included(data.pdfExcluded, '6.1')) return '';
+  const { evaluation, plants: all } = groups(data);
+  const plants = all.filter(ev => included(data.pdfExcluded, '6.1.' + ev.tabellaApplicata));
+  if (all.length && !plants.length) return '';
   const total = plants.reduce((n, ev) => n + ev.numeroCampioniTotali, 0);
   if (!total) return 'Alla data di redazione non sono disponibili risultati per la ricerca di Legionella.';
   const valid = plants.reduce((n, ev) => n + ev.numeroCampioniValidi, 0);
-  if (!valid) return 'I risultati disponibili per la ricerca di Legionella non consentono di determinare la fascia di concentrazione.';
+  if (!valid) {
+    return plants.every(ev => ev.numeroCampioniInAttesa === ev.numeroCampioniTotali)
+      ? 'Per i punti di prelievo indicati non sono disponibili risultati per la ricerca di Legionella.'
+      : 'I dati disponibili per la ricerca di Legionella non consentono di determinare la fascia di concentrazione.';
+  }
   const count = valid === 1 ? 'un risultato valutabile' : `${valid} risultati valutabili`;
   const summary = `Per la ricerca di Legionella ${valid === 1 ? 'è disponibile' : 'sono disponibili'} ${count}${valid < total ? ' su ' + total + ' registrazioni' : ''}.`;
+  if (!includesEvaluation(data, plants)) return summary;
   if (evaluation.conflittoTabellaImpianto || plants.some(needsReview)) {
     return `${summary} La valutazione analitica è provvisoria. Il capitolo 7 indica le verifiche necessarie.`;
   }
   return plants.length === 1
     ? `${summary} La fascia di riferimento è «${plants[0].fasciaLabel}».`
-    : `${summary} Il capitolo 7 riporta gli esiti e gli interventi per ciascuna tipologia di impianto.`;
+    : `${summary} Il capitolo 7 riporta gli esiti e le indicazioni di intervento per tipologia di impianto.`;
 }
 
 function reading(raw?: string, lod?: number | null, loq?: number | null): string {
@@ -97,7 +115,7 @@ function leadTable(w: PdfWriter, rows: LeadSamplingRow[], surveyDate: string): v
     const outcome = assessment.esitoGlobale === 'NESSUN_CAMPIONE' ? 'Esito non disponibile' : words(assessment.esitoGlobale);
     return [
       lines(r.puntoPrelievo || 'Punto non identificato', r.circuito),
-      ref ? lines(pdfDate(ref), r.dataPrelievo?.trim() ? 'prelievo' : 'sopralluogo') : 'Data non disponibile',
+      ref ? lines(reportDate(ref), r.dataPrelievo?.trim() ? 'prelievo' : 'sopralluogo') : 'Data non disponibile',
       r.tempoRistagnoOre || '—',
       reading(r.valoreRilevatoUgL, r.metodoLoDUgL, r.metodoLoQUgL),
       lines(ref ? `≤ ${numberIt(limit)} µg/L` : 'Limite da verificare', outcome),
@@ -162,10 +180,10 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
     || !isUnverifiedState(r.manutenzioneDocumentata));
   if (filters.length && w.include?.('6.2.filters', 'Filtri, addolcitori e trattamenti') !== false) w.table(['Trattamento e ubicazione', 'Stato e note', 'Δp (bar)', 'Durezza a valle (°f)', 'Manutenzione documentata'],
     filters.map(r => [lines(r.componenteUbicazione, r.tipo), lines(words(r.statoElemento), r.noteAddolcitore), r.deltaP,
-      r.durezzaValle, formatFourStateLabel(r.manutenzioneDocumentata)]), [28, 29, 10, 14, 19]);
+      r.durezzaValle, formatFourStateLabel(r.manutenzioneDocumentata, d.naMotivi?.['filtro_' + r.id])]), [28, 29, 10, 14, 19]);
   const branches = d.ramiMortiRows.filter(r => hasValue(r.ubicazione, r.condizione) || !isUnverifiedState(r.intercettabileMonte));
   if (branches.length && w.include?.('6.2.branches', 'Rami morti e linee poco utilizzate') !== false) w.table(['Tratto di rete', 'Linea', 'Condizione', 'Intercettabile a monte'],
-    branches.map(r => [r.ubicazione, r.linea, words(r.condizione), formatFourStateLabel(r.intercettabileMonte)]), [39, 12, 24, 25]);
+    branches.map(r => [r.ubicazione, r.linea, words(r.condizione), formatFourStateLabel(r.intercettabileMonte, d.naMotivi?.['ramo_' + r.id])]), [39, 12, 24, 25]);
 
   const hasReturn = d.ricircoloNonPresente || d.ricircoloRows.some(r => hasValue(r.colonnaMontante, r.tempMandata, r.tempRitorno, r.esito))
     || Object.values(d.ricircoloFooter).some(Boolean);
@@ -221,6 +239,12 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
       }), [13, 68, 19]);
       if (notes.size) w.bullets([...notes].map(([text, codes]) =>
         `${codes.length === VRACU_SCHEMA.tmvChecklist.length ? 'Tutte le verifiche' : codes.join(', ')} · ${text}`));
+      const reasons = (d.tmvAudit?.devices || []).flatMap(device =>
+        (['valvoleRitegno', 'puliziaFiltri', 'testFailSafe'] as const).filter(key => device[key] === 'NA').map(key => {
+          const label = { valvoleRitegno: 'Valvole di ritegno', puliziaFiltri: 'Pulizia filtri', testFailSafe: 'Prova di sicurezza' };
+          return [device.ubicazione || device.id, label[key], d.naMotivi?.[`tmv_${device.id}_${key}`]?.trim() || 'Motivazione non riportata'];
+        }));
+      if (reasons.length) w.table(['Dispositivo', 'Verifica non applicabile', 'Motivazione'], reasons, [30, 30, 40]);
       const anomalies = tmv.deviceEvaluations.filter(dev => dev.anomalie.length);
       if (anomalies.length) w.table(['Dispositivo', 'Anomalie da verificare'], anomalies.map(dev =>
         [dev.ubicazione, lines(...dev.anomalie)]), [32, 68]);
@@ -250,7 +274,7 @@ function programme(w: PdfWriter, data: VracuChecklistData, thresholds: AlertThre
       ['Altri punti e criticità locali', plan.totaleCriticitaRilievi]
     ].filter(([, count]) => count).map(([system, count]) => `${system} · ${count}`);
     const frequency = plan.configurazioneIncompleta || plan.impiantiAssenti ? 'Da definire' : plan.frequenzaMonitoraggio;
-    w.paragraph(`Il programma di campionamento proposto per la ricerca di Legionella prevede ${n === 1 ? 'un punto di prelievo' : n + ' punti di prelievo'}. Il verbale di campionamento documenta i prelievi effettivamente eseguiti.`);
+    w.paragraph(`Il programma di campionamento proposto per la ricerca di Legionella prevede ${n === 1 ? 'un punto di prelievo' : n + ' punti di prelievo'}. Il programma indica i punti previsti. L’esecuzione dei prelievi richiede evidenza documentale.`);
     w.table(['Punti per circuito', 'Composizione del piano', 'Frequenza proposta'],
       [[lines(...sites), lines(`Minimi inclusi · ${plan.totaleMinimoNormativo}`, `Raccomandati · ${plan.totaleRaccomandatoAggiuntivo}`,
         `Aggiunti dal tecnico · ${plan.totaleAggiuntiviTecnico}`), frequency]], [36, 32, 32]);
@@ -296,10 +320,16 @@ function reportWarning(text: string): string {
   return text;
 }
 
-function interventions(w: PdfWriter, { evaluation, plants }: ReturnType<typeof groups>): void {
+function interventions(w: PdfWriter, data: VracuChecklistData, { evaluation, plants }: ReturnType<typeof groups>): void {
   w.chapter(7, PDF_TITLES['7']);
   if (!plants.length) {
-    w.paragraph('In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione. La valutazione delle criticità impiantistiche e gestionali è trattata al capitolo 8.');
+    const reference = included(data.pdfExcluded, '8.2') ? ' Il § 8.2 riporta l’esito della valutazione del rischio.' : '';
+    w.paragraph('In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione.' + reference);
+    return;
+  }
+  const visible = plants.filter(ev => w.include?.('7.' + ev.tabellaApplicata, ev.tabellaTitolo) !== false);
+  if (!visible.length) {
+    w.paragraph('Le indicazioni di intervento dipendono dalla tipologia di impianto e dai riscontri analitici.');
     return;
   }
   const main = evaluation.valutazionePrincipale;
@@ -308,14 +338,21 @@ function interventions(w: PdfWriter, { evaluation, plants }: ReturnType<typeof g
     NO: 'Non risultano segnalati casi clinici associati alla struttura.',
     NON_VERIFICATO: 'La presenza di casi clinici associati alla struttura non è stata verificata.'
   };
-  const confirmation = main.confermaRisultato === 'NON_SPECIFICATO' ? '' : ` Stato del riscontro · ${words(main.confermaRisultato)}.`;
-  w.paragraph(`Le indicazioni di intervento si basano sulle Linee guida del 7 maggio 2015 e tengono conto della tipologia di impianto, della concentrazione rilevata e delle segnalazioni di casi clinici. ${cases[main.presenzaCasi]}${confirmation}`);
-  if (evaluation.conflittoTabellaImpianto) {
+  const confirmation = main.confermaRisultato === 'NON_SPECIFICATO' || !visible.some(ev => ev.numeroCampioniValidi)
+    ? '' : ` Stato del riscontro · ${words(main.confermaRisultato)}.`;
+  w.paragraph(`I criteri di intervento delle Linee guida del 7 maggio 2015 tengono conto della tipologia di impianto, della concentrazione rilevata e delle segnalazioni di casi clinici. ${cases[main.presenzaCasi]}${confirmation}`);
+  if (visible.some(ev => ev.numeroCampioniInAttesa < ev.numeroCampioniTotali)) {
+    w.note('Le indicazioni tecniche riportate richiedono la valutazione del tecnico incaricato e non costituiscono prescrizioni automatiche.');
+  }
+  if (evaluation.conflittoTabellaImpianto && visible.includes(main)) {
     w.note('La tabella di riferimento non corrisponde alla tipologia di impianto dichiarata. La conferma degli interventi è subordinata alla verifica del criterio applicabile.');
   }
-  for (const ev of plants) {
-    if (w.include?.('7.' + ev.tabellaApplicata, ev.tabellaTitolo) === false) continue;
+  for (const ev of visible) {
     w.label(ev.tabellaTitolo);
+    if (ev.numeroCampioniInAttesa === ev.numeroCampioniTotali) {
+      w.paragraph('Per i punti indicati non sono disponibili risultati. La valutazione degli interventi in funzione della concentrazione resta sospesa.');
+      continue;
+    }
     const provisional = needsReview(ev) || evaluation.conflittoTabellaImpianto;
     const valid = ev.numeroCampioniValidi;
     if (valid) {
@@ -330,7 +367,7 @@ function interventions(w: PdfWriter, { evaluation, plants }: ReturnType<typeof g
         w.paragraph(`La fascia di concentrazione «${ev.fasciaLabel}» è stata determinata sulla base di ${basis}.${prevalence}`);
       }
     } else {
-      w.paragraph('La determinazione della fascia di concentrazione richiede l’acquisizione o la verifica dei rapporti di prova.');
+      w.paragraph('La determinazione della fascia di concentrazione richiede l’acquisizione o la verifica dei risultati del laboratorio.');
     }
     if (provisional) w.note('L’esito della valutazione è provvisorio e richiede la verifica del tecnico incaricato.');
     if (['CRITICO', 'AZIONE_RICHIESTA', 'ATTENZIONE'].includes(ev.severitaEsito)) {
@@ -348,13 +385,13 @@ function interventions(w: PdfWriter, { evaluation, plants }: ReturnType<typeof g
     const warnings = ev.avvertenze.filter(text => !text.includes('Sez. 7 (F6)') &&
       !/^Stato "Presenza casi" NON VERIFICATO[^:]*\.$/.test(text));
     if (ev.paritaEsattaSogliaPrevalenza && ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale) warnings.push(ev.motivoValutazioneManuale);
-    if (ev.statoValutazione === 'IN_ATTESA') warnings.push('Per completare la valutazione sono necessari i risultati relativi a ciascun punto di prelievo.');
     if (warnings.length) w.bullets(warnings.map(reportWarning));
   }
-  if (evaluation.avvisiSogliaInterna.length && w.include?.('7.avvisi', 'Segnalazioni gestionali') !== false) {
+  const alerts = visible.flatMap(ev => ev.avvisiSogliaInterna || []);
+  if (alerts.length && w.include?.('7.avvisi', 'Segnalazioni gestionali') !== false) {
     w.label('Segnalazioni gestionali');
     w.note('Le soglie interne hanno finalità gestionali e sono distinte dai criteri di classificazione delle Linee guida.');
-    w.bullets(evaluation.avvisiSogliaInterna.map(a => `${a.puntoPrelievo} · ${a.valoreOriginale} · ${a.sogliaInternaLabel}`));
+    w.bullets(alerts.map(a => `${a.puntoPrelievo} · ${a.valoreOriginale} · ${a.sogliaInternaLabel}`));
   }
 }
 
@@ -362,19 +399,27 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
   const evaluation = groups(data, thresholds);
   const lead = (data.leadRows || []).filter(r => hasValue(r.puntoPrelievo, r.valoreRilevatoUgL, r.noteAzioni, r.dataPrelievo));
   w.chapter(6, PDF_TITLES['6']);
-  w.paragraph('I risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento di ciascun prelievo. La valutazione del rischio considera tali risultati insieme ai rilievi in sito e alle modalità di gestione degli impianti.');
+  if (included(data.pdfExcluded, '6.1')) {
+    w.paragraph('Gli eventuali risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento del prelievo e vanno interpretati alla luce dei rilievi in sito.');
+  }
   w.section('6.1', PDF_TITLES['6.1']);
+  const plants = evaluation.plants.filter(ev => w.include?.('6.1.' + ev.tabellaApplicata, ev.tabellaTitolo) !== false);
+  const showLead = lead.length && w.include?.('6.1.piombo', 'Piombo (Pb) · riscontri analitici') !== false;
   const h = data.legionellaHeader;
-  const lab = [h.laboratorio && `Laboratorio incaricato · ${h.laboratorio}`, h.dataConsegna && `Consegna dei campioni · ${pdfDate(h.dataConsegna)}`,
-    h.rapportiAttesiEntro && `Termine atteso per i rapporti di prova · ${pdfDate(h.rapportiAttesiEntro)}`].filter(Boolean);
+  const lab = [h.laboratorio && `Laboratorio incaricato · ${h.laboratorio}`, h.dataConsegna && `Consegna dei campioni · ${reportDate(h.dataConsegna)}`,
+    h.rapportiAttesiEntro && `Data prevista per i referti del laboratorio · ${reportDate(h.rapportiAttesiEntro)}`].filter(Boolean);
   if (lab.length) w.bullets(lab);
-  if (!evaluation.plants.length) {
+  if (evaluation.plants.length && !plants.length && !lab.length && !showLead) {
+    w.paragraph('Le tabelle dei punti di prelievo non sono incluse nel presente estratto.');
+  }
+  if (!evaluation.plants.length && !h.dataConsegna?.trim()) {
     w.paragraph('La documentazione disponibile non riporta punti di prelievo né risultati per la ricerca di Legionella. In assenza di dati analitici non è possibile escludere la presenza del batterio.');
   }
   const orphanTemperatures = data.legionellaRows.filter(r => r.tempPrelievo?.trim() && !hasValue(r.puntoPrelievo, r.valoreRilevato));
   if (orphanTemperatures.length) w.bullets(orphanTemperatures.map(r =>
     `Temperatura al prelievo in un punto non identificato · ${r.tempPrelievo} °C ${r.circuito || ''}`));
-  const samples = evaluation.plants.flatMap(ev => ev.campioniDettaglio || []);
+  const samples = plants.flatMap(ev => ev.campioniDettaglio || []);
+  const analyticalResult = samples.some(hasResult);
   if (samples.length) {
     const hot = samples.filter(p => p.row.circuito === 'ACS').length;
     const cold = samples.filter(p => p.row.circuito === 'AFS').length;
@@ -384,22 +429,27 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
     const detail = hot === samples.length ? ' sulla rete di acqua calda sanitaria'
       : cold === samples.length ? ' sulla rete di acqua fredda sanitaria'
       : ` (${circuits.join(', ')})`;
-    w.paragraph(`La documentazione relativa alla ricerca di Legionella comprende ${entries}${detail}. Per ciascun risultato disponibile, il confronto tiene conto del valore di riferimento della specifica prova. Il capitolo 7 riporta la valutazione complessiva per tipologia di impianto.`);
+    const result = analyticalResult ? 'I risultati disponibili sono confrontati con i rispettivi valori di riferimento.'
+      : 'Le registrazioni disponibili non consentono di formulare un giudizio di conformità.';
+    const reference = analyticalResult && includesEvaluation(data, plants) ? ' Il capitolo 7 riporta la valutazione per tipologia di impianto.' : '';
+    w.paragraph(`La documentazione relativa alla ricerca di Legionella comprende ${entries}${detail}. ${result}${reference}`);
   }
-  for (const ev of evaluation.plants) {
-    if (w.include?.('6.1.' + ev.tabellaApplicata, ev.tabellaTitolo) === false) continue;
+  for (const ev of plants) {
     w.label(ev.tabellaTitolo);
     w.table(['Punto e linea', 'Modalità di prelievo', 'T (°C)', 'Parametro', 'Risultato (UFC/L)', 'Riferimento ed esito'],
       (ev.campioniDettaglio || []).map(p => legionellaRow(p, ev)), [25, 18, 8, 15, 15, 19]);
   }
-  if (lead.length && w.include?.('6.1.piombo', 'Piombo (Pb) · riscontri analitici') !== false) leadTable(w, lead, data.general.dataSopralluogo);
-  if (evaluation.plants.length || lead.length) {
+  if (showLead) leadTable(w, lead, data.general.dataSopralluogo);
+  const leadResult = showLead && lead.some(r => hasResult(parseAnalyticalReading(r.valoreRilevatoUgL)));
+  if (analyticalResult || leadResult) {
     w.note('Le sigle LoD e LoQ indicano rispettivamente il limite di rilevabilità e il limite di quantificazione del metodo analitico.');
-    if (included(data.pdfExcluded, '14.2')) w.note('I rapporti di prova relativi ai campionamenti effettuati saranno allegati separatamente alla presente relazione (Allegato 2).');
+  }
+  if (analyticalResult || leadResult || h.dataConsegna?.trim() || (showLead && lead.some(r => r.dataPrelievo?.trim()))) {
+    w.note('I referti del laboratorio relativi ai campionamenti effettuati saranno allegati separatamente alla presente relazione a cura del tecnico incaricato.');
   }
   const notes = splitReportBulletLines(resolveReportText(data.reportTextOverrides, 'report', 'sez88.notaCampionamento', ''));
   if (notes.length && w.include?.('6.1.note', 'Note di campionamento') !== false) w.bullets(notes);
   measurements(w, data, thresholds);
   programme(w, data, thresholds);
-  interventions(w, evaluation);
+  interventions(w, data, evaluation);
 }

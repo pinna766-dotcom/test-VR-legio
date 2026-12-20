@@ -50,3 +50,38 @@ describe('Relazione finale', () => {
     service.setSections([]);
   }, 30000);
 });
+
+describe('Verifica prima della consegna', () => {
+  it('corregge le motivazioni direttamente nel sopralluogo e protegge le due esportazioni', async () => {
+    await TestBed.configureTestingModule({ imports: [App] }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    const service = fixture.componentInstance.vracuService;
+    const root: HTMLElement = fixture.nativeElement;
+    service.setSections([]);
+    service.updateGeneral('fotoEseguita', 'NA');
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('#survey-report [data-review]')!.click();
+    fixture.detectChanges();
+    expect(service.reviewRequest()).toBe('review');
+    const why = root.querySelector<HTMLTextAreaElement>('[data-reason="fotoEseguita"]')!;
+    why.value = 'Fotografie non autorizzate';
+    why.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(service.data().naMotivi?.['fotoEseguita']).toBe(why.value);
+    expect(service.finalReview().responses.find(r => r.id === 'fotoEseguita')?.reason).toBe(why.value);
+    service.clearSections();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('app-final-report-check button[data-format]:disabled').length).toBe(2);
+    service.setSections([]);
+    service.exportPdf();
+    fixture.detectChanges();
+    expect(service.reviewRequest()).toBe('PDF');
+    service.exportWordDocx();
+    fixture.detectChanges();
+    expect(service.reviewRequest()).toBe('Word');
+    expect(root.querySelectorAll('app-final-report-check').length).toBe(1);
+    root.querySelector<HTMLButtonElement>('app-final-report-check header button')!.click();
+    fixture.detectChanges();
+    expect(service.reviewRequest()).toBeNull();
+  }, 30000);
+});

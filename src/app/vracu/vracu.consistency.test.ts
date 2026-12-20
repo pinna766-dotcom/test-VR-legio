@@ -167,11 +167,9 @@ test('Accumulo bottom temperature < 60 °C (Sez. 8.7) with FR.AC.7 = SI triggers
   data.altreMisureNonPresente = false;
   data.altreMisureRows = [
     {
-      id: 'am-test',
       grandezza: 'Temperatura al fondo dell’accumulo ACS',
       valoreRilevato: '54',
-      punto: 'Bollitore 1',
-      note: ''
+      puntoNote: 'Bollitore 1'
     }
   ];
   data.frAnswers['FR.AC.7'] = { risposta: 'SI', note: '' };
@@ -239,14 +237,15 @@ test('Legionella superamento in Sez. 8.8 without selected corrective actions tri
   data.legionellaRows = [
     {
       id: 'leg-super',
-      codicePunto: 'P1',
-      puntoPrelievo: 'Doccia Reparto 1',
-      tipologiaAcqua: 'ACS',
-      temperaturaPrelievo: '46',
+      puntoPrelievo: 'P1 · Doccia Reparto 1',
+      circuito: 'ACS',
+      tipologiaPrelievo: 'dopo_scorrimento',
+      tempPrelievo: '46',
+      configurazione: 'con_terminale',
+      parametroRicercato: 'legionella_spp',
       valoreRilevato: '2500',
-      unita: 'UFC/L',
       limiteRiferimento: '100',
-      esito: 'superamento'
+      esitoConformita: 'superamento'
     }
   ];
 

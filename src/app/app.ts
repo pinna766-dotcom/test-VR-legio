@@ -61,6 +61,7 @@ import { TemplateModal } from './vracu/components/template-modal';
 import { PhotoViewerModal } from './vracu/components/photo-viewer-modal';
 import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
+import { FinalReportCheck } from './vracu/components/final-report-check';
 import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
@@ -92,6 +93,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     ReportPreviewModal,
     WordPreviewModal,
     ReportSections,
+    FinalReportCheck,
     ResetConfirmModal,
     SettingsModal,
     SamplingCalculatorSection,
@@ -541,7 +543,7 @@ export class App {
       reader.onload = (e) => {
         const content = e.target?.result as string;
         if (content) {
-          this.vracuService.importJson(content);
+          void this.vracuService.importJson(content, archive => this.managementService.importFullArchiveJson(archive));
         }
       };
       reader.readAsText(file);

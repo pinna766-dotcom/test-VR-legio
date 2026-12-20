@@ -1,4 +1,5 @@
 import { PDF_TITLES, included } from './vracu.sections';
+import { registerStatus } from './vracu.adaptive-text';
 import type { PdfWriter } from './vracu.pdf-writer';
 import type { VracuChecklistData } from './vracu.types';
 
@@ -108,8 +109,8 @@ function proposedControls(d: VracuChecklistData): Operation[] {
         'Prevenzione dei ristagni e limitazione della diffusione di aerosol nelle aree frequentate.');
   }
   if (ops.length || d.legionellaRows.some(r => r.puntoPrelievo?.trim()))
-    ops.push({ component: 'Campionamento', task: 'Verifica dei prelievi per la ricerca di Legionella e acquisizione dei rapporti di prova',
-      frequency: 'Secondo il programma di campionamento (§ 6.3)', operator: 'Referente e laboratorio' });
+    ops.push({ component: 'Campionamento', task: 'Verifica dei prelievi per la ricerca di Legionella e acquisizione dei referti di laboratorio',
+      frequency: 'Secondo il programma di campionamento' + (included(d.pdfExcluded, '6.3') ? ' (§ 6.3)' : ''), operator: 'Referente e laboratorio' });
   if (ops.length || d.structure.pianoGestione === 'SI' || d.structure.registroIgiene === 'SI')
     ops.push({ component: 'Riesame', task: 'Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano',
       frequency: 'A ogni variazione rilevante', operator: 'Gestore e valutatore' });
@@ -120,7 +121,7 @@ function communication(w: PdfWriter, d: VracuChecklistData): void {
   const { general, structure } = d;
   const site = general.denominazione?.trim();
   w.chapter(9, PDF_TITLES['9']);
-  w.paragraph(`Si raccomanda alla direzione della struttura${site ? ' «' + site + '»' : ''} di informare il personale e gli addetti alla manutenzione sui punti critici individuati, sulle precauzioni da adottare e sui recapiti per le segnalazioni.`);
+  w.paragraph(`Si raccomanda alla direzione della struttura${site ? ' «' + site + '»' : ''} di informare il personale e gli addetti alla manutenzione sulle eventuali criticità, sulle precauzioni da adottare e sui recapiti per le segnalazioni.`);
   const contacts = [
     general.committente?.trim() && 'Committente · ' + general.committente.trim(),
     general.referente?.trim() && 'Referente in sede · ' + general.referente.trim(),
@@ -130,7 +131,7 @@ function communication(w: PdfWriter, d: VracuChecklistData): void {
   w.paragraph('Ogni segnalazione dovrebbe riportare la data, il punto interessato e la descrizione dell’anomalia. In caso di limitazioni d’uso, è opportuno comunicare agli utenti interessati le restrizioni previste, i tempi e le condizioni per la ripresa del servizio.');
   if (structure.utenzaFragile === 'SI')
     w.paragraph('Per gli utenti fragili segnalati in sede di sopralluogo, si raccomanda di concordare le precauzioni con il personale di assistenza e di verificare che ne siano informati gli addetti di tutti i turni.');
-  if (structure.periodoEsercizio === 'stagionale' || general.condizioni.impiantoFermo)
+  if (structure.periodoEsercizio === 'stagionale' || (general.condizioni.impiantoFermo && !general.condizioni.impiantoEsercizio))
     w.paragraph('Prima della riapertura è opportuno comunicare agli incaricati le verifiche previste per la rimessa in servizio e documentarne gli esiti.');
 }
 
@@ -158,7 +159,8 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
   if (!proposed.length && !recorded.length)
     w.paragraph('I dati disponibili non consentono di definire i controlli per i singoli impianti. A tal fine occorre completare il censimento e individuare i punti di verifica.');
   if (included(data.pdfExcluded, '14.1')) w.paragraph('L’Allegato 1 contiene le schede per la registrazione dei controlli.');
-  if (included(data.pdfExcluded, '8.4')) w.paragraph('Gli eventuali interventi correttivi di cui al § 8.4 si documentano con rapporti separati.');
+  if (data.selectedCorrectiveActions?.length && included(data.pdfExcluded, '8.4'))
+    w.paragraph('Gli interventi correttivi di cui al § 8.4 si documentano con rapporti separati.');
 
   w.chapter(11, PDF_TITLES['11']);
   w.table(['Riferimento', 'Ambito di applicazione'], [
@@ -174,10 +176,14 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
   w.paragraph('I batteri del genere Legionella sono presenti negli ambienti acquatici e possono colonizzare le reti idriche degli edifici. L’inalazione di aerosol contaminato può causare la legionellosi. Le persone anziane, immunodepresse o affette da patologie croniche presentano un rischio maggiore di sviluppare forme gravi.');
   w.paragraph('Il ristagno dell’acqua, la temperatura e la presenza di depositi con biofilm possono influire sulla proliferazione di Legionella. Ciascun risultato analitico si riferisce al punto e al momento del prelievo. La valutazione del rischio considera anche le modalità di utilizzo dell’impianto e le caratteristiche delle persone esposte.');
   w.section('12.1', PDF_TITLES['12.1']);
+  const assessment = ['4.1', '5.1', '6.1', '7', '8.1'].every(id => included(data.pdfExcluded, id));
+  const controls = (recorded.length && included(data.pdfExcluded, '10.misure')) ||
+    (proposed.length && included(data.pdfExcluded, '10.proposte'));
   w.bullets([
-    'La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili (capitoli da 4 a 8).',
-    'La gestione comprende la programmazione dei controlli (capitolo 10), la registrazione degli esiti e la verifica dell’efficacia degli interventi.',
-    'La comunicazione riguarda i destinatari individuati nel capitolo 9 e prevede l’aggiornamento delle istruzioni in caso di variazioni delle condizioni di esercizio.'
+    'La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili' + (assessment ? ' (capitoli da 4 a 8).' : '.'),
+    'La gestione comprende la programmazione dei controlli' + (controls ? ' (capitolo 10)' : '') + ', la registrazione degli esiti e la verifica dell’efficacia degli interventi.',
+    'In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ' +
+      (included(data.pdfExcluded, '9') ? 'ai destinatari individuati nel capitolo 9.' : 'al personale e agli utenti interessati.')
   ]);
 
   w.chapter(13, PDF_TITLES['13']);
@@ -187,6 +193,7 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
 }
 
 export function writeRegister(w: PdfWriter, data: VracuChecklistData): void {
+  w.paragraph(registerStatus(data));
   w.paragraph('Il registro prevede una riga per ciascun controllo eseguito. La registrazione comprende il punto di controllo, il valore rilevato con la relativa unità di misura o l’esito della verifica, le eventuali anomalie e il riferimento al rapporto di intervento, se disponibile.');
   // A standalone register remains available when the whole plan is omitted.
   const standalone = !included(data.pdfExcluded, '10');

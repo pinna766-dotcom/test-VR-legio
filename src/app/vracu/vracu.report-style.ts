@@ -18,3 +18,7 @@ export function tableSize(columnCount: number) {
 export function emphasizedColumn(header: string): boolean {
   return ['Risposta', 'Livello', 'Priorità', 'Coerenza'].includes(header);
 }
+
+export function reportDate(date = ''): string {
+  return date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+}

@@ -1,4 +1,4 @@
-import { emphasizedColumn, reportColor as c, reportSize as pt, tableSize } from './vracu.report-style';
+import { reportDate, emphasizedColumn, reportColor as c, reportSize as pt, tableSize } from './vracu.report-style';
 import type { FinalReport } from './vracu.final-report';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -14,10 +14,6 @@ export interface PdfWriter {
   table(headers: string[], rows: string[][], widths?: number[]): void;
   note(text: string): void;
   ensure(height: number): void;
-}
-
-export function pdfDate(date = ''): string {
-  return date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
 }
 
 const left = 17;
@@ -189,7 +185,7 @@ export class ReportLayout {
   signatures(people: { role: string; name: string; date: string; url: string }[]): void {
     const col = (this.width - 8) / 2;
     this.style(pt.note, c.ink);
-    const names = people.map(p => this.lines([p.name, pdfDate(p.date)].filter(Boolean).join(' · '), col));
+    const names = people.map(p => this.lines([p.name, reportDate(p.date)].filter(Boolean).join(' · '), col));
     const h = Math.max(...names.map(lines => lines.length)) * 4.5;
     this.ensure(43 + h);
     this.label('Firme del sopralluogo');
@@ -230,7 +226,7 @@ export class ReportLayout {
       this.style(pt.running, c.muted);
       if (i > 1) {
         this.rule(13);
-        doc.text(this.singleLine(['VRACU', structure, pdfDate(date)].filter(Boolean).join('   /   '), this.width - 38), left, 10);
+        doc.text(this.singleLine(['VRACU', structure, reportDate(date)].filter(Boolean).join('   /   '), this.width - 38), left, 10);
         this.style(pt.running, c.title, true);
         doc.text(i === this.indexPage ? 'RELAZIONE TECNICA' : 'SOMMARIO', right, 10, { align: 'right' });
         if (i !== this.indexPage) doc.link(right - 25, 4, 25, 9, { pageNumber: this.indexPage });

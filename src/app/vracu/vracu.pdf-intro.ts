@@ -1,11 +1,13 @@
-import { PDF_TITLES } from './vracu.sections';
+import { PDF_TITLES, included } from './vracu.sections';
+import { inspectionLimits, operatingConditions, preliminaryOutcome, previousAssessment } from './vracu.adaptive-text';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculatePlantRisk, evaluateStructurePriorityClassification, formatFourStateLabel, formatLeadPipeLabel,
   isUnverifiedState, LEGACY_CLASS_MIGRATION
 } from './vracu.logic';
 import { resolveReportText } from './vracu.report-text';
-import { pdfDate, type PdfWriter } from './vracu.pdf-writer';
+import { reportDate } from './vracu.report-style';
+import type { PdfWriter } from './vracu.pdf-writer';
 import type { ColdWaterSystem, VracuChecklistData } from './vracu.types';
 
 const join = (...values: (string | false | null | undefined)[]) => values.filter(Boolean).join(' · ');
@@ -51,7 +53,10 @@ function riskFactors(w: PdfWriter, data: VracuChecklistData) {
       factors.push([name, 'La valutazione riguarda il ricambio e il trattamento dell’acqua e le possibili vie di esposizione durante l’uso e la manutenzione.']);
   }
   w.table(['Componente', 'Fattori di rischio potenziali'], factors, [25, 75]);
-  w.note('La tabella sintetizza i fattori generali di rischio richiamati dalle Linee guida per la prevenzione e il controllo della legionellosi (2015) e dal rapporto ISTISAN 22/32. I capitoli 5 e 8 riportano le condizioni rilevate presso la struttura.');
+  const detail = included(data.pdfExcluded, '5.1') && included(data.pdfExcluded, '8.1')
+    ? ' I capitoli 5 e 8 riportano le condizioni rilevate presso la struttura.'
+    : ' Per valutare la rilevanza di ciascun fattore occorre considerare le condizioni di esercizio e i rilievi disponibili.';
+  w.note('La tabella sintetizza i fattori generali di rischio richiamati dalle Linee guida per la prevenzione e il controllo della legionellosi (2015) e dal rapporto ISTISAN 22/32.' + detail);
 }
 
 function siteProfile(w: PdfWriter, data: VracuChecklistData) {
@@ -67,11 +72,9 @@ function siteProfile(w: PdfWriter, data: VracuChecklistData) {
     ? join('Stagionale', s.stagionaleDa && 'da ' + s.stagionaleDa, s.stagionaleA && 'a ' + s.stagionaleA)
     : s.periodoEsercizio === 'annuale' ? 'Annuale' : formatFourStateLabel(s.periodoEsercizio, na['periodoEsercizio']);
   w.chapter(3, PDF_TITLES['3']);
-  const use = s.periodoEsercizio === 'annuale' ? ' L’attività si svolge durante tutto l’anno.'
-    : s.periodoEsercizio === 'stagionale' ? ' L’attività è stagionale. Il ricambio dell’acqua richiede particolare attenzione alla ripresa dell’esercizio dopo i periodi di fermo.' : '';
   const building = g.denominazione.trim() ? 'La valutazione riguarda la struttura «' + g.denominazione.trim() + '»' : 'La denominazione della struttura non è riportata nella documentazione di sopralluogo';
   const address = g.indirizzoCompleto?.trim();
-  w.paragraph(building + '.' + (address ? ' La sede oggetto del sopralluogo si trova in ' + address + '.' : '') + use);
+  w.paragraph([building + '.', address && 'La sede oggetto del sopralluogo si trova in ' + address + '.', operatingConditions(data)].filter(Boolean).join(' '));
   const conditions = join(c.impiantoEsercizio && 'Impianto in esercizio', c.impiantoFermo && 'Impianto fermo',
     c.strutturaOccupata && 'Struttura occupata', c.strutturaChiusa && 'Struttura chiusa',
     c.temperaturaEsterna && 'Temperatura esterna ' + c.temperaturaEsterna + ' °C');
@@ -86,11 +89,13 @@ function siteProfile(w: PdfWriter, data: VracuChecklistData) {
     ['Locali prioritari', join(formatFourStateLabel(s.localiPrioritari, na['localiPrioritari']), s.localiPrioritari === 'SI' && s.localiPrioritariQuali)],
     ['Utenza fragile', join(formatFourStateLabel(s.utenzaFragile, na['utenzaFragile']), s.utenzaFragile === 'SI' && s.utenzaFragileQuale)],
     ['Locali sanitari', join(formatFourStateLabel(s.localiSanitariInImmobile, na['localiSanitariInImmobile']), s.localiSanitariInImmobile === 'SI' && s.localiSanitariQuali, s.confineFisicoRete)],
+    ['Reparti critici, acque termali o vasche per il parto', formatFourStateLabel(s.repartiCriticiPartoAcqua, na['repartiCriticiPartoAcqua'])],
     ['Referente in sede', g.referente || 'Nominativo non indicato'],
     ['Gestore della distribuzione idrica interna (GIDI)', join(mgr?.denominazioneReferente, mgr?.recapito, mgr?.emailPec, mgr?.cfPiva, mgr?.attoNomina) || 'Dati non disponibili'],
     ['Documenti consegnati', documents || 'Nessuna consegna documentata'],
     ['Rilievi fotografici', join(formatFourStateLabel(g.fotoEseguita, na['fotoEseguita']), g.fotoEseguita === 'SI' && g.fotoScatti && 'Fotografie dichiarate n. ' + g.fotoScatti)],
     ['Classificazione della struttura (Allegato VIII)', classificationStatus],
+    ['Precedente valutazione del rischio di legionellosi', formatFourStateLabel(s.valutazioneEffettuata, na['valutazioneEffettuata'])],
     ['Piano di gestione adottato', formatFourStateLabel(s.pianoGestione, na['pianoGestione'])],
     ['Campionamenti precedenti', formatFourStateLabel(s.campionamentiEffettuati, na['campionamentiEffettuati'])],
     ['Registro di igiene e manutenzione', formatFourStateLabel(s.registroIgiene, na['registroIgiene'])]
@@ -126,6 +131,7 @@ function preliminary(w: PdfWriter, data: VracuChecklistData) {
     }), [12, 49, 13, 26]);
   }
   w.section('4.1', PDF_TITLES['4.1']);
+  w.paragraph(preliminaryOutcome(groups.map(({ risk }) => risk)));
   w.table(['Impianto', 'Sì', 'No', 'N.A.', 'Voci non verificate', 'Livello', 'Fattori con risposta «No»'],
     groups.map(({ plant, risk: r }) => [
       plant.shortTitle, String(r.siCount), String(r.noCount), String(r.naCount), String(r.nonVerificatoCount),
@@ -133,7 +139,8 @@ function preliminary(w: PdfWriter, data: VracuChecklistData) {
       r.noCodes.join(', ') || '—'
     ]), [25, 6, 6, 7, 12, 22, 22]);
   w.note(resolveReportText(data.reportTextOverrides, 'report', 'sez6.notaMetodologica',
-    'Il livello di rischio si riferisce al singolo impianto. Il capitolo 8 esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo.'));
+    'Il livello di rischio si riferisce al singolo impianto.' + (included(data.pdfExcluded, '8.1')
+      ? ' Il capitolo 8 esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo.' : '')));
 }
 
 function materials(m: ColdWaterSystem['materialeCondutture']): string {
@@ -166,19 +173,21 @@ function installations(w: PdfWriter, data: VracuChecklistData) {
   ];
   w.paragraph(cold.filter(Boolean).join(' '));
   w.paragraph(hot.filter(Boolean).join(' '));
-  const connections = (v: string) => ['SERIE', 'PARALLELO'].includes(v) ? 'in ' + v.toLowerCase() : '';
+  const connections = (v: string, reason: string) => ['SERIE', 'PARALLELO'].includes(v) ? 'in ' + v.toLowerCase()
+    : v === 'NA' ? 'Collegamento · ' + formatFourStateLabel(v, reason) : '';
   const tank = { SI_MURATURA: 'in muratura', SI_PREFABBRICATI: 'prefabbricati', SI_CEMENTO: 'in cemento armato', SI_ALTRO: c.serbatoiRaccoltaAltroSpecificare };
   const rows = [
     ['Serbatoi AFS', cistern ? join(c.numeroSerbatoi && 'N. ' + c.numeroSerbatoi, tank[c.serbatoiRaccolta as keyof typeof tank],
-      connections(c.collegamentoIdraulico), c.capacitaTotale && c.capacitaTotale + ' L totali', c.capacitaParziali) || 'Presenti'
+      connections(c.collegamentoIdraulico, na['cw_collegamentoIdraulico']), c.capacitaTotale && c.capacitaTotale + ' L totali', c.capacitaParziali) || 'Presenti'
       : formatFourStateLabel(c.serbatoiRaccolta, na['cw_serbatoiRaccolta']),
-      cistern ? 'Pulizia annuale · ' + formatFourStateLabel(c.puliziaAnnuale, na['cw_puliziaAnnuale']) : '—'],
+      cistern ? join('Pulizia annuale · ' + formatFourStateLabel(c.puliziaAnnuale, na['cw_puliziaAnnuale']),
+        c.serbatoiRaccolta === 'SI_PREFABBRICATI' && 'Isolamento · ' + formatFourStateLabel(c.prefabbricatiIsolati, na['cw_prefabbricatiIsolati'])) : '—'],
     ['Condotte AFS', 'Presenza di piombo', join(formatLeadPipeLabel(c.presenzaTubazioniPiombo, na['cw_piombo']), c.descrizionePiombo)],
     ['Condotte ACS', join('Presenza di piombo', source[h.fonte] && 'Fonte ACS · ' + source[h.fonte]), join(formatLeadPipeLabel(h.presenzaTubazioniPiombo, na['hw_piombo']), h.descrizionePiombo)],
     ['Bollitori e accumuli ACS', h.bollitoriAccumuloPresenti === 'SI'
-      ? join(h.numeroBollitori && 'N. ' + h.numeroBollitori, connections(h.collegamentoBollitori), h.capacitaTotale && h.capacitaTotale + ' L totali', h.capacitaParziali, h.portataBollitori) || 'Presenti'
+      ? join(h.numeroBollitori && 'N. ' + h.numeroBollitori, connections(h.collegamentoBollitori, na['hw_collegamentoBollitori']), h.capacitaTotale && h.capacitaTotale + ' L totali', h.capacitaParziali, h.portataBollitori) || 'Presenti'
       : formatFourStateLabel(h.bollitoriAccumuloPresenti, na['hw_bollitoriAccumuloPresenti']),
-      h.bollitoriAccumuloPresenti === 'SI' ? 'Isolamento · ' + formatFourStateLabel(h.bollitoriIsolati, na['hw_bollitoriIsolati']) + '\nDisinfezione semestrale · ' + formatFourStateLabel(h.disinfezioneSemestraleBollitori) : '—'],
+      h.bollitoriAccumuloPresenti === 'SI' ? 'Isolamento · ' + formatFourStateLabel(h.bollitoriIsolati, na['hw_bollitoriIsolati']) + '\nDisinfezione semestrale · ' + formatFourStateLabel(h.disinfezioneSemestraleBollitori, na['hw_disinfezioneSemestraleBollitori']) : '—'],
     ['Ricircolo ACS', formatFourStateLabel(h.reteRicircoloPresente, na['hw_reteRicircoloPresente']),
       h.reteRicircoloPresente === 'SI' ? 'In funzione · ' + formatFourStateLabel(h.ricircoloInFunzione, na['hw_ricircoloInFunzione']) : '—'],
     ['Disinfezione', formatFourStateLabel(s.sistemaDisinfezione, na['sistemaDisinfezione']),
@@ -190,19 +199,29 @@ function installations(w: PdfWriter, data: VracuChecklistData) {
     'Conformità DM 174 · ' + formatFourStateLabel(s.remfa.conformitaDm174, na['conformitaDm174']) +
     '\nArchiviazione per 5 anni · ' + formatFourStateLabel(s.remfa.archiviazione5Anni, na['archiviazione5Anni'])]);
   w.table(['Componente', 'Caratteristiche', 'Riscontro'], rows, [23, 36, 41]);
+  const limits = inspectionLimits(data);
+  if (limits.length) w.bullets(limits);
   const generators = h.compartiGeneratori.filter(r => r.compartoEdificio || r.generatore || r.utenzeServite);
   if (generators.length && w.include?.('5.1.generatori', 'Generatori e utenze servite') !== false) w.table(['Comparto', 'Generatore', 'Utenze servite'], generators.map(r => [r.compartoEdificio, r.generatore, r.utenzeServite]), [25, 42, 33]);
   if (h.terminaliPriviACS === 'presenti') w.paragraph('Risultano terminali privi di alimentazione ACS. ' + (h.terminaliPriviQualiQuanti || 'Il numero e l’ubicazione non sono indicati.'));
-  w.bullets([s.remfa?.noteReMaF || '', c.modifiche12Mesi === 'SI' ? join('Modifiche alla rete AFS negli ultimi 12 mesi', c.modificheDescrizione || 'Descrizione non disponibile') : '',
-    h.modifiche12Mesi === 'SI' ? join('Modifiche alla rete ACS negli ultimi 12 mesi', h.modificheDescrizione || 'Descrizione non disponibile') : '']);
+  const changes = (system: typeof c | typeof h, circuit: string, key: string) => {
+    const title = 'Modifiche alla rete ' + circuit + ' negli ultimi 12 mesi';
+    if (system.modifiche12Mesi === 'SI') return join(title, system.modificheDescrizione || 'Descrizione non disponibile');
+    return system.modifiche12Mesi === 'NA' ? join(title, formatFourStateLabel('NA', na[key])) : '';
+  };
+  w.bullets([s.remfa?.noteReMaF || '',
+    h.modalitaProduzione === 'NA' && na['hw_modalitaProduzione'] ? join('Produzione ACS', formatFourStateLabel('NA', na['hw_modalitaProduzione'])) : '',
+    h.terminaliPriviACS === 'NA' ? join('Terminali privi di alimentazione ACS', formatFourStateLabel('NA', na['hw_terminaliPriviACS'])) : '',
+    changes(c, 'AFS', 'cw_modifiche12Mesi'), changes(h, 'ACS', 'hw_modifiche12Mesi')]);
   w.section('5.2', PDF_TITLES['5.2']);
   const systems = [
-    ['Torri evaporative', formatFourStateLabel(ct.presente, na['ct_presente']), ct.presente === 'SI'
-      ? join(ct.numeroTorri && 'N. ' + ct.numeroTorri, ct.esercizio === 'annuale' ? 'Annuale' : ct.esercizio === 'stagionale' ? join('Stagionale', ct.stagionaleDa, ct.stagionaleA) : formatFourStateLabel(ct.esercizio, na['ct_esercizio'])) : ''],
-    ['Impianti aeraulici', formatFourStateLabel(air.presente, na['uta_presente']), air.presente === 'SI'
+    ['Torri evaporative', formatFourStateLabel(ct.presente, na['ct_presente'] || na['plant_torri']), ct.presente === 'SI'
+      ? join(ct.numeroTorri && 'N. ' + ct.numeroTorri, ct.esercizio === 'annuale' ? 'Annuale' : ct.esercizio === 'stagionale' ? join('Stagionale', ct.stagionaleDa, ct.stagionaleA) : formatFourStateLabel(ct.esercizio, na['ct_esercizio']),
+        'Iscrizione al catasto regionale · ' + formatFourStateLabel(ct.catastoRegionale, na['ct_catastoRegionale'])) : ''],
+    ['Impianti aeraulici', formatFourStateLabel(air.presente, na['uta_presente'] || na['plant_aeraulici']), air.presente === 'SI'
       ? join(air.numeroUta && 'N. UTA ' + air.numeroUta, 'Umidificazione ad acqua · ' + formatFourStateLabel(air.umidificazioneAcquaLiquida, na['uta_umidificazioneAcquaLiquida'])) : '']
   ];
-  for (const [k, name] of Object.entries(otherNames)) systems.push([name, formatFourStateLabel(data.otherPlantsPresence[k as keyof typeof otherNames]), '']);
+  for (const [k, name] of Object.entries(otherNames)) systems.push([name, formatFourStateLabel(data.otherPlantsPresence[k as keyof typeof otherNames], na['plant_' + k]), '']);
   w.table(['Impianto', 'Presenza', 'Dettagli'], systems, [32, 25, 43]);
   if (data.descrizioneLiberaImpianto?.trim() && w.include?.('5.2.note', 'Osservazioni del tecnico sugli impianti') !== false) {
     w.label('Osservazioni del tecnico sugli impianti');
@@ -215,10 +234,9 @@ export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary
   w.chapter(1, PDF_TITLES['1']);
   const site = g.denominazione?.trim() ? ' della struttura «' + g.denominazione.trim() + '»' : ' della struttura in esame';
   w.paragraph('La presente relazione valuta il rischio di esposizione a Legionella e la sicurezza dell’acqua destinata al consumo umano nelle reti di distribuzione interna' + site + '. ' +
-    (g.dataSopralluogo ? 'La valutazione si basa sui dati raccolti durante il sopralluogo del ' + pdfDate(g.dataSopralluogo) + '.' : 'La data del sopralluogo non è riportata nella documentazione disponibile.'));
-  if (s.valutazioneEffettuata === 'SI') w.paragraph('La struttura dichiara di avere già effettuato una valutazione del rischio di legionellosi' + (s.dataUltimoDVRL ? ' in data ' + pdfDate(s.dataUltimoDVRL) : '') + '.');
-  if (s.valutazioneEffettuata === 'NO') w.paragraph('La struttura dichiara di non avere effettuato precedenti valutazioni del rischio di legionellosi.');
-  w.paragraph(sampleSummary);
+    (g.dataSopralluogo ? 'La valutazione si basa sui dati raccolti durante il sopralluogo del ' + reportDate(g.dataSopralluogo) + '.' : 'La data del sopralluogo non è riportata nella documentazione disponibile.'));
+  w.paragraph(previousAssessment(data, reportDate(s.dataUltimoDVRL)));
+  if (sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
   if (data.reportTextOverrides?.report?.['sez1.notaGenerale'] && w.include?.('1.note', 'Nota del tecnico') !== false) {
     w.bullets([resolveReportText(data.reportTextOverrides, 'report', 'sez1.notaGenerale', '')]);
   }

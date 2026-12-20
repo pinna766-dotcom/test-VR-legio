@@ -105,7 +105,7 @@
           type="text"
           [value]="searchQuery()"
           (input)="onSearchChange($any($event.target).value)"
-          placeholder="Cerca struttura, punto, tecnico, codice..."
+          placeholder="Cerca struttura, indirizzo, punto, tecnico…"
           class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
         />
       </div>
@@ -147,6 +147,16 @@
       }
     </nav>
   </div>
+
+  @if (ambiguousFacilities().length) {
+    <div role="status" class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 space-y-1">
+      <strong>Verifica la sede prima di procedere</strong>
+      <p>Per la stessa denominazione risultano indirizzi diversi. Il gestionale raggruppa queste sedi in un'unica scheda, comprese manutenzioni e revisioni. Cerca l'indirizzo nei sopralluoghi e nelle azioni correttive per distinguerli.</p>
+      @for (fac of ambiguousFacilities(); track fac.facilityId) {
+        <div><strong>{{ fac.clientName }} · {{ fac.denominazione }}</strong> · {{ fac.indirizziSopralluoghi.join(' / ') }}</div>
+      }
+    </div>
+  }
 
   <!-- PROFESSIONAL SUPPORT DISCLAIMER -->
   <div class="bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-2.5 flex items-start gap-2.5 text-xs text-amber-950">
@@ -477,6 +487,7 @@
                     </td>
                     <td class="px-3 py-2.5">
                       <div class="font-bold text-slate-900">{{ s.facilityName }}</div>
+                      <div class="text-slate-600">{{ s.indirizzoSopralluogo }}</div>
                       <div class="text-[11px] text-slate-500">{{ s.clientName }} · {{ s.tecnico }}</div>
                     </td>
                     <td class="px-3 py-2.5 text-[11px]">{{ s.classePrioritaLabel }}</td>
@@ -844,6 +855,7 @@
                         <div class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div class="flex flex-wrap items-center gap-3">
                             <span class="tabular-nums font-bold text-slate-900">{{ surv.dataSopralluogo || 'Data n.d.' }}</span>
+                            <span class="text-slate-600">{{ surv.indirizzoSopralluogo }}</span>
                             <span class="text-slate-600">Tecnico: {{ surv.tecnico }}</span>
                             <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold">
                               ISTISAN: {{ surv.istisanLabel }}
@@ -916,7 +928,7 @@
               <option value="">— Seleziona sopralluogo T1 —</option>
               @for (s of mgmt.surveyIndex(); track s.surveyId) {
                 <option [value]="s.surveyId" [selected]="s.surveyId === effectiveComparePair().olderId">
-                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.clientName }})
+                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} {{ s.indirizzoSopralluogo }} ({{ s.clientName }})
                 </option>
               }
             </select>
@@ -933,7 +945,7 @@
               <option value="">— Seleziona sopralluogo T2 —</option>
               @for (s of mgmt.surveyIndex(); track s.surveyId) {
                 <option [value]="s.surveyId" [selected]="s.surveyId === effectiveComparePair().newerId">
-                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.clientName }})
+                  {{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} {{ s.indirizzoSopralluogo }} ({{ s.clientName }})
                 </option>
               }
             </select>
@@ -1182,7 +1194,7 @@
               <span>Registro delle Azioni Correttive ({{ filteredCorrectiveActions().length }})</span>
             </h3>
             <p class="text-xs text-slate-500 m-0 mt-0.5">
-              Derivate dai piani di intervento dei sopralluoghi e dai nodi ISTISAN a 3 stadi
+              Le azioni provengono dai sopralluoghi e dai nodi ISTISAN. Gli aggiornamenti del registro lasciano invariate le prescrizioni nella relazione Word e PDF.
             </p>
           </div>
           <select
@@ -1194,7 +1206,8 @@
             <option value="all">Tutti gli stati</option>
             <option value="da_avviare">Da avviare</option>
             <option value="in_corso">In corso</option>
-            <option value="verificata_chiusa">Verificate / Chiuse</option>
+            <option value="da_verificare">Da verificare</option>
+            <option value="verificata_chiusa">Verificate e chiuse</option>
             <option value="annullata">Annullate</option>
           </select>
         </div>
@@ -1225,40 +1238,54 @@
                       </span>
                     </div>
                     <div class="text-xs font-bold text-slate-900">{{ ca.title }}</div>
-                    <div class="text-[11px] text-slate-600">{{ ca.facilityName }} · Resp.: {{ ca.responsabile }}</div>
-                    <div class="text-[11px] text-slate-500">Evidenza richiesta: {{ ca.evidenzaChiusura }}</div>
-                    @if (ca.verificationNote) {
-                      <div class="text-[11px] text-emerald-800 bg-emerald-50 px-2 py-1 rounded border border-emerald-200">
-                        Verifica: {{ ca.verificationNote }}
+                    <div class="text-[11px] text-slate-600">{{ ca.clientName }} · {{ ca.facilityName }} {{ surveyAddresses().get(ca.surveyId) }} · {{ ca.surveyDate }}</div>
+                    <div class="text-[11px] text-slate-600">Responsabile · {{ ca.responsabile }}</div>
+                    <div class="text-[11px] text-slate-500">Evidenza richiesta · {{ ca.evidenzaChiusura }}</div>
+                    @if (ca.status === 'da_verificare') {
+                      <div class="text-[11px] font-semibold text-amber-900">
+                        {{ ca.prescriptionChanged
+                          ? 'La prescrizione è cambiata. Documenta una nuova verifica per chiudere l’azione.'
+                          : 'Per chiudere l’azione completa la data e la documentazione della verifica.' }}
+                      </div>
+                    }
+                    @if (ca.verificationNote || ca.completedDateIso) {
+                      <div class="text-[11px] text-slate-800 bg-white px-2 py-1 rounded border border-slate-200 break-words">
+                        <strong>{{ ca.prescriptionChanged ? 'Verifica precedente' : ca.status === 'verificata_chiusa' ? 'Verifica' : 'Dati registrati' }}</strong>
+                        {{ ca.completedDateIso }} {{ ca.verificationNote }}
                       </div>
                     }
                   </div>
                   <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0"
-                        [class.bg-slate-200]="ca.status === 'da_avviare'"
+                        [class.bg-slate-200]="ca.status === 'da_avviare' || ca.status === 'annullata'"
                         [class.text-slate-800]="ca.status === 'da_avviare'"
                         [class.bg-amber-500]="ca.status === 'in_corso'"
                         [class.text-slate-950]="ca.status === 'in_corso'"
                         [class.bg-emerald-600]="ca.status === 'verificata_chiusa'"
                         [class.text-white]="ca.status === 'verificata_chiusa'"
-                        [class.bg-slate-200]="ca.status === 'annullata'"
+                        [class.bg-amber-100]="ca.status === 'da_verificare'"
+                        [class.text-amber-900]="ca.status === 'da_verificare'"
                         [class.text-slate-700]="ca.status === 'annullata'">
                     {{ ca.status.replace('_', ' ') }}
                   </span>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
-                  <button type="button" (click)="quickSetCaStatus(ca, 'in_corso')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold cursor-pointer">
-                    Avvia
-                  </button>
-                  <button type="button" (click)="quickSetCaStatus(ca, 'verificata_chiusa')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold cursor-pointer">
-                    Verifica &amp; Chiudi
-                  </button>
-                  <button type="button" (click)="startEditCa(ca)" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer">
-                    Modifica / Verifica
-                  </button>
-                </div>
-
-                @if (editingCaKey() === ca.actionKey) {
+                @if (editingCaKey() !== ca.actionKey) {
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+                    @if (ca.status === 'da_avviare') {
+                      <button type="button" (click)="startCa(ca)" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold cursor-pointer">
+                        Avvia
+                      </button>
+                    }
+                    @if (ca.status !== 'verificata_chiusa' && ca.status !== 'annullata') {
+                      <button type="button" (click)="startEditCa(ca, true)" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold cursor-pointer">
+                        Documenta verifica
+                      </button>
+                    }
+                    <button type="button" (click)="startEditCa(ca)" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold cursor-pointer">
+                      Modifica
+                    </button>
+                  </div>
+                } @else {
                   <form [formGroup]="caUpdateForm" (ngSubmit)="saveCaUpdate(ca)" class="p-3 bg-white border border-slate-300 rounded-xl space-y-2 text-xs">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
@@ -1266,7 +1293,8 @@
                         <select formControlName="status" class="w-full px-2 py-1 border border-slate-300 rounded-lg">
                           <option value="da_avviare">Da avviare</option>
                           <option value="in_corso">In corso</option>
-                          <option value="verificata_chiusa">Verificata / Chiusa</option>
+                          <option value="da_verificare">Da verificare</option>
+                          <option value="verificata_chiusa">Verificata e chiusa</option>
                           <option value="annullata">Annullata</option>
                         </select>
                       </div>
@@ -1279,13 +1307,24 @@
                         <input type="date" formControlName="dueDateIso" class="w-full px-2 py-1 border border-slate-300 rounded-lg" />
                       </div>
                     </div>
-                    <div>
-                      <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nota di Verifica Chiusura</label>
-                      <input type="text" formControlName="verificationNote" placeholder="Es. Verbale collaudo idraulico acquisito" class="w-full px-2 py-1 border border-slate-300 rounded-lg" />
-                    </div>
+                    @if (caUpdateForm.controls.status.value === 'verificata_chiusa') {
+                      <label class="block text-[11px] font-semibold text-slate-600">
+                        Data della verifica (obbligatoria)
+                        <input type="date" required formControlName="completedDateIso" class="block w-full px-2 py-1 border border-slate-300 rounded-lg" />
+                      </label>
+                    }
+                    <label class="block text-[11px] font-semibold text-slate-600">
+                      {{ caUpdateForm.controls.status.value === 'verificata_chiusa' ? 'Esito della verifica o riferimento alla prova (obbligatorio)' : 'Note di avanzamento' }}
+                      <textarea formControlName="verificationNote" rows="2" placeholder="Es. Verbale di collaudo n. 12, esito favorevole" class="block w-full px-2 py-1 border border-slate-300 rounded-lg"></textarea>
+                    </label>
+                    @if (caVerificationError(); as error) {
+                      <p role="status" class="text-amber-900">{{ error }}</p>
+                    }
                     <div class="flex justify-end gap-2">
                       <button type="button" (click)="editingCaKey.set(null)" class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">Annulla</button>
-                      <button type="submit" class="px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-600 text-white font-bold cursor-pointer">Salva Azione</button>
+                      <button type="submit" [disabled]="!!caVerificationError()" class="px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-600 text-white font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                        {{ caUpdateForm.controls.status.value === 'verificata_chiusa' ? 'Salva verifica e chiudi' : 'Salva azione' }}
+                      </button>
                     </div>
                   </form>
                 }
@@ -1462,7 +1501,7 @@
               <select id="dvr-survey" formControlName="surveyId" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
                 <option value="">— Seleziona sopralluogo —</option>
                 @for (s of surveysForDvrSelectedFacility(); track s.surveyId) {
-                  <option [value]="s.surveyId">{{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} ({{ s.istisanLabel }})</option>
+                  <option [value]="s.surveyId">{{ s.dataSopralluogo || 'n.d.' }} · {{ s.facilityName }} {{ s.indirizzoSopralluogo }} ({{ s.istisanLabel }})</option>
                 }
               </select>
             </div>

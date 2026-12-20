@@ -197,7 +197,7 @@
           type="button"
           (click)="exportPdf()"
           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer whitespace-nowrap"
-          title="Scarica la relazione tecnica in 14 capitoli con il registro di autocontrollo"
+          title="Verifica la relazione e scarica le sezioni selezionate in PDF"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none!">picture_as_pdf</mat-icon>
           <span class="hidden sm:inline">Relazione PDF</span>
@@ -265,11 +265,11 @@
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isReportPreviewModalOpen.set(true)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-sky-600">visibility</mat-icon>
-                <span>Anteprima Report A4</span>
+                <span>Scheda integrale del sopralluogo · A4</span>
               </button>
               <button type="button" (click)="closeStrumenti(); printReport()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-slate-600">print</mat-icon>
-                <span>Stampa Diretta A4</span>
+                <span>Stampa scheda integrale · A4</span>
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isCloudModalOpen.set(true)" class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <span class="flex items-center gap-2.5">
@@ -7783,7 +7783,7 @@
             </span>
           </div>
           <p class="text-xs text-sky-100/90 mt-1">
-            Spunta le azioni correttive e preventive da includere nel report finale: solo le voci selezionate compariranno in Word (.docx), Anteprima Report, HTML e PDF.
+            Seleziona le azioni correttive e preventive da prescrivere. Per riportarle in Word e PDF, includi il paragrafo 8.4 nella relazione finale.
           </p>
         </div>
         <button
@@ -8245,7 +8245,7 @@
             class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">visibility</mat-icon>
-            <span>Verifica in Report A4</span>
+            <span>Verifica nella scheda integrale A4</span>
           </button>
         </div>
       </div>
@@ -8615,10 +8615,10 @@
             type="button"
             (click)="vracuService.isReportPreviewModalOpen.set(true)"
             class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-            title="Apri anteprima del report finale con visualizzazione A4 e opzioni di stampa"
+            title="Apri la scheda integrale del sopralluogo con le opzioni di stampa"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">visibility</mat-icon>
-            <span>Anteprima Report</span>
+            <span>Anteprima scheda integrale</span>
           </button>
           <button
             type="button"
@@ -8866,6 +8866,10 @@
     <app-word-preview-modal (closeModal)="vracuService.isWordPreviewModalOpen.set(false)" />
   }
 
+  @if (vracuService.reviewRequest()) {
+    <app-final-report-check (goTo)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)" />
+  }
+
   @if (vracuService.isResetConfirmModalOpen()) {
     <app-reset-confirm-modal
       [facilityName]="vracuService.data().general.denominazione"
@@ -8880,7 +8884,7 @@
 
   <!-- IN-APP CONFIRMATION DIALOG (replaces native confirm()) -->
   @if (vracuService.pendingConfirm(); as confirmCfg) {
-    <div class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px] print:hidden">
+    <div role="dialog" aria-modal="true" [attr.aria-label]="confirmCfg.title" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px] print:hidden">
       <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
         <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-3"
              [class.bg-rose-50]="confirmCfg.isDanger"

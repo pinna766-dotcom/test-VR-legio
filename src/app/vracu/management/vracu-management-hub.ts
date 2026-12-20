@@ -17,7 +17,7 @@ import {
   SamplingReminderStatus,
   SurveyComparisonDelta
 } from './vracu-management.types';
-import { computeNextDvrRevisionCode, formatIsoDate, MAINTENANCE_TYPE_LABELS } from './vracu-management.logic';
+import { computeNextDvrRevisionCode, correctiveActionVerificationError, formatIsoDate, MAINTENANCE_TYPE_LABELS } from './vracu-management.logic';
 import { NonConformitiesRegister } from './non-conformities-register';
 
 export type ManagementHubTab =
@@ -104,6 +104,7 @@ export class VracuManagementHub {
     status: new FormControl<CorrectiveActionTrackingStatus>('da_avviare', { nonNullable: true }),
     responsabileOverride: new FormControl('', { nonNullable: true }),
     dueDateIso: new FormControl('', { nonNullable: true }),
+    completedDateIso: new FormControl('', { nonNullable: true }),
     verificationNote: new FormControl('', { nonNullable: true })
   });
 
@@ -154,6 +155,17 @@ export class VracuManagementHub {
     return cid ? list.filter((f) => f.clientId === cid) : list;
   });
 
+  readonly ambiguousFacilities = computed(() => {
+    const fid = this.effectiveFacilityFilter();
+    return this.facilitiesForSelectedClient().filter((f) =>
+      (!fid || f.facilityId === fid) && f.indirizziSopralluoghi.length > 1
+    );
+  });
+
+  readonly surveyAddresses = computed(() => new Map(
+    this.mgmt.surveyIndex().map((s) => [s.surveyId, s.indirizzoSopralluogo] as const)
+  ));
+
   private matchesGlobalFilters(item: { clientId?: string; facilityId?: string }, searchableText: string): boolean {
     const cid = this.effectiveClientFilter();
     const fid = this.effectiveFacilityFilter();
@@ -184,7 +196,7 @@ export class VracuManagementHub {
       .filter((s) =>
         this.matchesGlobalFilters(
           s,
-          `${s.clientName} ${s.facilityName} ${s.tecnico} ${s.dataSopralluogo} ${s.classePrioritaLabel}`
+          `${s.clientName} ${s.facilityName} ${s.indirizzoSopralluogo} ${s.tecnico} ${s.dataSopralluogo} ${s.classePrioritaLabel}`
         )
       )
   );
@@ -247,7 +259,7 @@ export class VracuManagementHub {
       if (st !== 'all' && ca.status !== st) return false;
       return this.matchesGlobalFilters(
         ca,
-        `${ca.clientName} ${ca.facilityName} ${ca.title} ${ca.responsabile} ${ca.priorita}`
+        `${ca.clientName} ${ca.facilityName} ${this.surveyAddresses().get(ca.surveyId) || ''} ${ca.title} ${ca.responsabile} ${ca.priorita}`
       );
     });
   });
@@ -501,29 +513,29 @@ export class VracuManagementHub {
   }
 
   // --- CA UPDATES ---
-  startEditCa(ca: CorrectiveActionRegisterItem): void {
+  startEditCa(ca: CorrectiveActionRegisterItem, forClosure = false): void {
     this.editingCaKey.set(ca.actionKey);
     this.caUpdateForm.setValue({
-      status: ca.status,
+      status: forClosure ? 'verificata_chiusa' : ca.status,
       responsabileOverride: ca.responsabile,
       dueDateIso: ca.dueDateIso,
-      verificationNote: ca.verificationNote
+      completedDateIso: ca.prescriptionChanged ? '' : ca.completedDateIso,
+      verificationNote: ca.prescriptionChanged ? '' : ca.verificationNote
     });
+  }
+
+  caVerificationError(): string {
+    return correctiveActionVerificationError(this.caUpdateForm.getRawValue());
   }
 
   saveCaUpdate(ca: CorrectiveActionRegisterItem): void {
-    const val = this.caUpdateForm.getRawValue();
-    this.mgmt.updateCorrectiveActionOverlay(ca, val);
-    this.editingCaKey.set(null);
+    if (this.mgmt.updateCorrectiveActionOverlay(ca, this.caUpdateForm.getRawValue())) {
+      this.editingCaKey.set(null);
+    }
   }
 
-  quickSetCaStatus(ca: CorrectiveActionRegisterItem, status: CorrectiveActionTrackingStatus): void {
-    this.mgmt.updateCorrectiveActionOverlay(ca, {
-      status,
-      responsabileOverride: ca.responsabile,
-      dueDateIso: ca.dueDateIso,
-      verificationNote: ca.verificationNote
-    });
+  startCa(ca: CorrectiveActionRegisterItem): void {
+    if (ca.status === 'da_avviare') this.mgmt.updateCorrectiveActionOverlay(ca, { status: 'in_corso' });
   }
 
   // --- MAINTENANCE & DVR FORMS ---

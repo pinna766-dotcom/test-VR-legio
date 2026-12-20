@@ -10,6 +10,9 @@ import {
   stripHeavyMediaForLocalStorageFallback,
   VracuOfflineRepository
 } from './vracu.indexeddb';
+import { validateArchive } from './vracu.archive';
+import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import { createEmptyManagementStore } from './management/vracu-management.logic';
 import { createDemoChecklistData } from './vracu.logic';
 import { VracuChecklistData } from './vracu.types';
 
@@ -302,4 +305,68 @@ test('An acknowledged upload preserves a newer edit from another tab and advance
   assert.deepEqual(result.failedIds, [initial.surveyId]);
   assert.equal((await second.getSyncQueue())[0].status, 'conflict');
   assert.equal((await second.loadAssessment(initial.surveyId!))?.general.denominazione, newer.general.denominazione);
+});
+
+test('Backup v2 e v3 conservano selezioni, dati, allegati e soglie senza accettare pacchetti incompleti', () => {
+  const survey = createSurveyWithMedia('nuovo');
+  survey.pdfExcluded = ['14.2', '8.3'];
+  const bundle = buildOfflineExportBundle({
+    activeSurveyId: 'nuovo', archiveIndex: [], surveys: [survey], pendingSyncQueue: [], originOnline: false,
+    alertThresholds: DEFAULT_ALERT_THRESHOLDS, managementStore: createEmptyManagementStore()
+  });
+  const result = validateArchive(JSON.parse(JSON.stringify(bundle)));
+  assert.deepEqual(result.surveys.get('nuovo')?.pdfExcluded, survey.pdfExcluded);
+  assert.deepEqual(result.alertThresholds, DEFAULT_ALERT_THRESHOLDS);
+  assert.equal(result.activeSurveyId, 'nuovo');
+  assert.equal(validateArchive({ formatVersion: 2, surveys: bundle.surveys }).surveys.size, 1);
+  assert.throws(() => validateArchive({ ...bundle, activeSurveyId: 'assente' }), /attivo/);
+  assert.throws(() => validateArchive({ ...bundle, archiveIndex: [{ id: 'mancante' }] }), /mancante/);
+  assert.throws(() => validateArchive({ ...bundle, stats: { ...bundle.stats, photosCount: 0 } }), /Conteggi/);
+  assert.throws(() => validateArchive({ ...bundle, alertThresholds: {} }), /Soglie/);
+  assert.throws(() => validateArchive({ ...bundle, managementStore: { version: 1 } }), /gestionali/);
+  assert.throws(() => validateArchive({ ...bundle, surveys: { nuovo: stripHeavyMediaForLocalStorageFallback(survey) } }), /illeggibile/);
+  assert.throws(() => validateArchive({ ...bundle, surveys: { nuovo: { ...survey, temperatureRows: null } } }), /non validi/);
+});
+
+test('Il ripristino attende la conferma e salva fascicoli, coda e metadati insieme', async () => {
+  const backend = new InMemoryVracuBackend();
+  const repo = new VracuOfflineRepository(backend);
+  const old = createSurveyWithMedia('esistente');
+  await repo.saveAssessment(old, { markActive: true, enqueueSync: true });
+  const replacement = { ...old, annotazioniLibere: 'Importazione', photos: old.photos?.slice(1) };
+  const incoming = createSurveyWithMedia('nuovo');
+  const staged = await repo.prepareArchiveRestore([replacement, incoming], {
+    archiveIndex: [], activeSurveyId: 'nuovo', alertThresholds: DEFAULT_ALERT_THRESHOLDS,
+    managementStore: createEmptyManagementStore()
+  });
+  assert.deepEqual(staged.conflicts, ['esistente']);
+  assert.equal(await repo.loadAssessment('nuovo'), null);
+  assert.equal((await repo.loadAssessment('esistente'))?.photos?.length, 2);
+  assert.equal(await repo.getActiveSurveyId(), 'esistente');
+  await staged.commit();
+  assert.equal(await repo.getActiveSurveyId(), 'nuovo');
+  assert.equal((await repo.loadAllAssessments(true)).length, 2);
+  assert.equal((await repo.loadAssessment('esistente'))?.photos?.length, 1);
+  assert.equal((await repo.getSyncQueue()).length, 2);
+  assert.deepEqual(await repo.loadAlertThresholds(), DEFAULT_ALERT_THRESHOLDS);
+  assert.deepEqual(await repo.loadManagementStore(), createEmptyManagementStore());
+  await backend.deleteMediaForSurvey('nuovo');
+  await assert.rejects(repo.loadAllAssessments(true), /Allegati mancanti/);
+});
+
+test('Una modifica durante la conferma annulla il ripristino prima di scrivere qualsiasi dato', async () => {
+  const backend = new InMemoryVracuBackend();
+  const repo = new VracuOfflineRepository(backend);
+  const old = createSurveyWithMedia('esistente');
+  await repo.saveAssessment(old, { markActive: true, nowIso: '2026-03-01T10:00:00Z' });
+  const staged = await repo.prepareArchiveRestore([createSurveyWithMedia('nuovo'), old], {
+    archiveIndex: [], activeSurveyId: 'nuovo', alertThresholds: DEFAULT_ALERT_THRESHOLDS
+  });
+  await repo.saveAssessment({ ...old, annotazioniLibere: 'Nuova nota' }, { nowIso: '2026-03-01T10:01:00Z' });
+  await assert.rejects(staged.commit(), /cambiato/);
+  assert.equal(await repo.getActiveSurveyId(), 'esistente');
+  assert.equal((await repo.loadAssessment('esistente'))?.annotazioniLibere, 'Nuova nota');
+  assert.equal(await repo.loadAssessment('nuovo'), null);
+  assert.equal(await repo.loadAlertThresholds(), null);
+  assert.equal((await repo.getSyncQueue()).length, 0);
 });

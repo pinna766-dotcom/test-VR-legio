@@ -131,6 +131,25 @@ interface AssessmentWrite {
   entry?: SyncQueueEntry;
   cloudRevision?: number;
   expectedEntry?: SyncQueueEntry | null;
+  expectedUpdatedAt?: string | null;
+}
+
+interface SaveOptions {
+  markActive?: boolean;
+  enqueueSync?: boolean;
+  syncStatus?: OfflineSyncStatus;
+  lastSyncedAt?: string | null;
+  nowIso?: string;
+  cloudRevision?: number;
+  expectedEntry?: SyncQueueEntry | null;
+}
+
+type AssessmentBatch = { record: StoredAssessmentRecord; assets: StoredMediaAsset[]; options: AssessmentWrite }[];
+interface ArchiveMetadata {
+  archiveIndex: ArchivedSurveySummary[];
+  activeSurveyId?: string;
+  alertThresholds?: AlertThresholdsPreferences;
+  managementStore?: ManagementOverlayStore;
 }
 
 type SyncOutcome =
@@ -197,6 +216,7 @@ export interface VracuPersistenceBackend {
 
   getMediaBySurvey(surveyId: string): Promise<StoredMediaAsset[]>;
   getAllMedia(): Promise<StoredMediaAsset[]>;
+  putArchive(items: AssessmentBatch, metadata: ArchiveMetadata): Promise<void>;
   putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void>;
   readAssessmentWithMedia(surveyId: string): Promise<{ record: StoredAssessmentRecord; media: StoredMediaAsset[] } | null>;
   settleSync(entry: SyncQueueEntry, outcome: SyncOutcome): Promise<void>;
@@ -717,69 +737,97 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
   }
 
   async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
+    await this.writeBatch([{ record, assets, options }]);
+  }
+
+  async putArchive(items: AssessmentBatch, metadata: ArchiveMetadata): Promise<void> {
+    await this.writeBatch(items, metadata);
+  }
+
+  private async writeBatch(items: AssessmentBatch, metadata?: ArchiveMetadata): Promise<void> {
     if (!this.useDataUrlMedia) {
       try {
-        await this.writeAssessmentWithMedia(record, assets, options);
+        await this.commitBatch(items, metadata);
         return;
       } catch (error) {
         const supportsFallback = error instanceof DOMException &&
           ['DataCloneError', 'UnknownError'].includes(error.name) &&
-          assets.some((asset) => asset.blob);
+          items.some(({ assets }) => assets.some((asset) => asset.blob));
         if (!supportsFallback) throw error;
       }
     }
 
     // Some WebKit storage contexts reject Blob writes but accept strings.
-    const portableAssets = await Promise.all(assets.map(async ({ blob, ...asset }) => {
-      if (!blob) return asset;
-      return { ...asset, dataUrlFallback: await blobToDataUrl(blob, asset.mimeType) };
-    }));
-    await this.writeAssessmentWithMedia(record, portableAssets, options);
+    const portable = await Promise.all(items.map(async (item) => ({
+      ...item,
+      assets: await Promise.all(item.assets.map(async ({ blob, ...asset }) => {
+        if (!blob) return asset;
+        return { ...asset, dataUrlFallback: await blobToDataUrl(blob, asset.mimeType) };
+      }))
+    })));
+    await this.commitBatch(portable, metadata);
     this.useDataUrlMedia = true;
   }
 
-  private async writeAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
+  private async commitBatch(items: AssessmentBatch, metadata?: ArchiveMetadata): Promise<void> {
     const db = await this.getDb();
     const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA, IDB_STORES.SYNC_QUEUE, IDB_STORES.META], 'readwrite');
     const media = tx.objectStore(IDB_STORES.MEDIA);
     const assessments = tx.objectStore(IDB_STORES.ASSESSMENTS);
     const queue = tx.objectStore(IDB_STORES.SYNC_QUEUE);
-    const incoming = new Set(assets.map((asset) => asset.assetKey));
     let writeError: unknown;
-
-    // Keep dependent reads and writes in request callbacks for WebKit.
-    const queued = queue.index('surveyId').get(record.surveyId);
-    queued.onsuccess = () => {
-      if (options.expectedEntry !== undefined && !matchesQueueEntry(queued.result, options.expectedEntry)) {
-        writeError = new Error('Il fascicolo locale è cambiato. Riprova dopo aver salvato le modifiche.');
-        tx.abort();
-        return;
+    try {
+      if (metadata) {
+        for (const [key, value] of Object.entries(metadata)) {
+          if (value !== undefined) tx.objectStore(IDB_STORES.META).put({ key, value });
+        }
       }
-      const previous = assessments.get(record.surveyId);
-      previous.onsuccess = () => {
-        const oldKeys = media.index('surveyId').getAllKeys(record.surveyId);
-        oldKeys.onsuccess = () => {
-          try {
-            for (const key of oldKeys.result) {
-              if (!incoming.has(String(key))) media.delete(key);
-            }
-            for (const asset of assets) media.put(asset);
-            const current: StoredAssessmentRecord | undefined = previous.result;
-            if (options.cloudRevision === undefined) {
-              record.cloudRevision = current?.cloudRevision;
-              record.lastSyncedAt = current?.lastSyncedAt ?? record.lastSyncedAt;
-            }
-            assessments.put(record);
-            if (options.entry) queue.put(options.entry);
-            else if (options.expectedEntry && queued.result) queue.delete(queued.result.id);
-            if (options.active) tx.objectStore(IDB_STORES.META).put({ key: 'activeSurveyId', value: record.surveyId });
-          } catch (error) {
-            writeError = error;
+      for (const { record, assets, options } of items) {
+        const incoming = new Set(assets.map((asset) => asset.assetKey));
+
+        // Keep dependent reads and writes in request callbacks for WebKit.
+        const queued = queue.index('surveyId').get(record.surveyId);
+        queued.onsuccess = () => {
+          if (options.expectedEntry !== undefined && !matchesQueueEntry(queued.result, options.expectedEntry)) {
+            writeError = new Error('Il fascicolo locale è cambiato. Riprova dopo aver salvato le modifiche.');
             tx.abort();
+            return;
           }
+          const previous = assessments.get(record.surveyId);
+          previous.onsuccess = () => {
+            if (options.expectedUpdatedAt !== undefined && (previous.result?.updatedAt ?? null) !== options.expectedUpdatedAt) {
+              writeError = new Error('Il fascicolo locale è cambiato durante il ripristino. Riprova.');
+              tx.abort();
+              return;
+            }
+            const oldKeys = media.index('surveyId').getAllKeys(record.surveyId);
+            oldKeys.onsuccess = () => {
+              try {
+                for (const key of oldKeys.result) {
+                  if (!incoming.has(String(key))) media.delete(key);
+                }
+                for (const asset of assets) media.put(asset);
+                const current: StoredAssessmentRecord | undefined = previous.result;
+                if (options.cloudRevision === undefined) {
+                  record.cloudRevision = current?.cloudRevision;
+                  record.lastSyncedAt = current?.lastSyncedAt ?? record.lastSyncedAt;
+                }
+                assessments.put(record);
+                if (options.entry) queue.put(options.entry);
+                else if (options.expectedEntry && queued.result) queue.delete(queued.result.id);
+                if (options.active) tx.objectStore(IDB_STORES.META).put({ key: 'activeSurveyId', value: record.surveyId });
+              } catch (error) {
+                writeError = error;
+                tx.abort();
+              }
+            };
+          };
         };
-      };
-    };
+      }
+    } catch (error) {
+      writeError = error;
+      tx.abort();
+    }
     try {
       await idbTxComplete(tx);
     } catch (error) {
@@ -975,7 +1023,27 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
     return Array.from(this.media.values());
   }
 
+  async putArchive(items: AssessmentBatch, metadata: ArchiveMetadata): Promise<void> {
+    // All preconditions must pass before changing even one record.
+    for (const { record, options } of items) {
+      const current = this.syncQueue.get(`sync_${record.surveyId}`);
+      const previous = this.assessments.get(record.surveyId);
+      if ((options.expectedEntry !== undefined && !matchesQueueEntry(current, options.expectedEntry)) ||
+          (options.expectedUpdatedAt !== undefined && (previous?.updatedAt ?? null) !== options.expectedUpdatedAt)) {
+        throw new Error('Il fascicolo locale è cambiato durante il ripristino. Riprova.');
+      }
+    }
+    for (const { record, assets, options } of items) this.writeAssessment(record, assets, options);
+    for (const [key, value] of Object.entries(metadata)) {
+      if (value !== undefined) this.meta.set(key, value);
+    }
+  }
+
   async putAssessmentWithMedia(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): Promise<void> {
+    this.writeAssessment(record, assets, options);
+  }
+
+  private writeAssessment(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: AssessmentWrite): void {
     const current = this.syncQueue.get(`sync_${record.surveyId}`);
     if (options.expectedEntry !== undefined && !matchesQueueEntry(current, options.expectedEntry)) {
       throw new Error('Il fascicolo locale è cambiato.');
@@ -1102,16 +1170,14 @@ export class VracuOfflineRepository {
    */
   async saveAssessment(
     survey: VracuChecklistData,
-    options: {
-      markActive?: boolean;
-      enqueueSync?: boolean;
-      syncStatus?: OfflineSyncStatus;
-      lastSyncedAt?: string | null;
-      nowIso?: string;
-      cloudRevision?: number;
-      expectedEntry?: SyncQueueEntry | null;
-    } = {}
+    options: SaveOptions = {}
   ): Promise<StoredAssessmentRecord> {
+    const { record, assets, options: write } = await this.prepareAssessment(survey, options);
+    await this.backend.putAssessmentWithMedia(record, assets, write);
+    return record;
+  }
+
+  private async prepareAssessment(survey: VracuChecklistData, options: SaveOptions, queue?: SyncQueueEntry[]) {
     const nowIso = options.nowIso || survey.lastSavedTimestamp || new Date().toISOString();
     const existing = survey.surveyId ? await this.backend.getAssessment(survey.surveyId) : null;
 
@@ -1158,7 +1224,7 @@ export class VracuOfflineRepository {
       data: extracted.dehydratedSurvey
     };
 
-    const entry = options.enqueueSync ? coalesceSyncQueueEntry(await this.backend.getAllSyncQueue(), {
+    const entry = options.enqueueSync ? coalesceSyncQueueEntry(queue ?? await this.backend.getAllSyncQueue(), {
       surveyId: extracted.surveyId,
       operation: 'upsert_survey',
       denominazione: record.denominazione,
@@ -1166,11 +1232,28 @@ export class VracuOfflineRepository {
       signaturesCount: Number(record.hasTecnicoSignature) + Number(record.hasReferenteSignature),
       nowIso
     }) : undefined;
-    await this.backend.putAssessmentWithMedia(record, assets, {
-      active: options.markActive, entry, cloudRevision: options.cloudRevision, expectedEntry: options.expectedEntry
-    });
+    return {
+      record, assets,
+      options: {
+        active: options.markActive, entry, cloudRevision: options.cloudRevision, expectedEntry: options.expectedEntry,
+        expectedUpdatedAt: queue ? existing?.updatedAt ?? null : undefined
+      }
+    };
+  }
 
-    return record;
+  /** Stage all media and collect conflicts before starting one transaction for the whole restore. */
+  async prepareArchiveRestore(surveys: VracuChecklistData[], metadata: ArchiveMetadata) {
+    const queue = await this.backend.getAllSyncQueue();
+    const items: AssessmentBatch = [];
+    const conflicts: string[] = [];
+    for (const survey of surveys) {
+      const expectedEntry = queue.find((item) => item.surveyId === survey.surveyId) ?? null;
+      const item = await this.prepareAssessment(survey, { enqueueSync: true, expectedEntry }, queue);
+      if (expectedEntry || item.options.expectedUpdatedAt != null) conflicts.push(item.record.surveyId);
+      items.push(item);
+    }
+    // No transaction or write queue stays open while a person reviews conflicts.
+    return { conflicts, commit: () => this.backend.putArchive(items, metadata) };
   }
 
   /**
@@ -1184,13 +1267,20 @@ export class VracuOfflineRepository {
   /**
    * Loads all stored assessments with their binary photos & signatures rehydrated.
    */
-  async loadAllAssessments(): Promise<VracuChecklistData[]> {
+  async loadAllAssessments(requireCompleteMedia = false): Promise<VracuChecklistData[]> {
     const records = await this.backend.getAllAssessments();
     records.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     const result: VracuChecklistData[] = [];
     for (const rec of records) {
       const media = await this.backend.getMediaBySurvey(rec.surveyId);
-      result.push(await rehydrateSurveyWithMedia(rec.data, media));
+      const survey = await rehydrateSurveyWithMedia(rec.data, media);
+      if (requireCompleteMedia && (rec.photosCount !== (survey.photos?.length ?? 0) ||
+          survey.photos?.some((photo) => !photo.dataUrl) ||
+          (rec.hasTecnicoSignature && !survey.firme?.tecnicoFirmaDataUrl) ||
+          (rec.hasReferenteSignature && !survey.firme?.referenteFirmaDataUrl))) {
+        throw new Error(`Allegati mancanti nel fascicolo ${rec.surveyId}. Backup interrotto.`);
+      }
+      result.push(survey);
     }
     return result;
   }

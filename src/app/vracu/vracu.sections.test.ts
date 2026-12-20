@@ -8,7 +8,7 @@ test('La lista PDF deriva dal documento e aggiunge le tabelle dei dati presenti'
   const d = createDemoChecklistData();
   d.photos = [{ id: '1', timestamp: '', componentLabel: '', sectionRef: '', caption: '', dataUrl: '' }];
   const ids = pdfOutline(d).map(s => s.id);
-  for (const id of [...Object.keys(PDF_TITLES), '14.firme', '14.1', '14.2', '14.3', '14.4',
+  for (const id of [...Object.keys(PDF_TITLES), '14.firme', '14.1', '14.3', '14.4',
     '6.1.piombo', '6.2.flows', '8.1.terminali', '8.2.istisan']) expect(ids).toContain(id);
   expect(new Set(ids).size).toBe(ids.length);
   const empty = pdfOutline(createInitialChecklistData()).map(s => s.id);
@@ -59,4 +59,37 @@ test('La relazione distingue i dati non disponibili dalle assenze e conserva le 
   const custom = 'Valutazione del tecnico — documento da acquisire.';
   blank.reportTextOverrides = { report: { 'final.1': custom } };
   expect(buildFinalReport(blank).blocks.some(b => b.kind === 'editorial' && b.text === custom)).toBe(true);
+});
+
+test('Le selezioni salvate senza il padre non lasciano titoli vuoti e si possono ripristinare', () => {
+  const d = createDemoChecklistData();
+  const items = pdfOutline(d);
+  for (const id of ['5', '6', '6.2', '8', '8.1']) {
+    const children = items.filter(item => item.parent === id).map(item => item.id);
+    expect(children.length).toBeGreaterThan(0);
+    d.pdfExcluded = children;
+    expect(buildFinalReport(d).contents.map(item => item.id)).not.toContain(id);
+    expect(pdfOutline(d)).toEqual(items);
+    d.pdfExcluded = toggleReportItem(items, children, id);
+    expect(buildFinalReport(d).contents.map(item => item.id)).toContain(id);
+    expect(children.every(child => included(d.pdfExcluded, child))).toBe(true);
+  }
+  d.pdfExcluded = ['6.1', '6.3', ...items.filter(i => i.parent === '6.2').map(i => i.id)];
+  expect(buildFinalReport(d).contents.some(h => /^6(\.|$)/.test(h.id))).toBe(false);
+});
+
+test('Gli allegati mantengono le scelte precedenti e ignorano il vecchio prospetto dei referti', () => {
+  const d = createDemoChecklistData();
+  d.pdfExcluded = ['14.2'];
+  d.photos = [{ id: 'a', componentLabel: '', sectionRef: '', caption: '', dataUrl: '', timestamp: '' }];
+  d.reportTextOverrides = { report: { 'final.14.2': 'Vecchio prospetto' }, word: { 'cap7.rapportiProvaAllegati': 'Vecchio prospetto' } };
+  const full = buildFinalReport(d);
+  expect(full.contents.filter(h => h.annex).map(h => h.text)).toEqual([
+    'Allegato 1 · Registro di autocontrollo', 'Allegato 2 · Matrice di congruenza', 'Allegato 3 · Documentazione fotografica'
+  ]);
+  expect(full.notices.join(' ')).not.toContain('Estratto');
+  expect(JSON.stringify(full)).not.toMatch(/Vecchio prospetto|Rapporti di prova da allegare|N\. rapporto/);
+  expect(pdfOutline(d).map(s => s.id)).not.toContain('14.2');
+  d.pdfExcluded = ['14.3'];
+  expect(buildFinalReport(d).contents.filter(h => h.annex).map(h => h.id)).toEqual(['14.1', '14.4']);
 });

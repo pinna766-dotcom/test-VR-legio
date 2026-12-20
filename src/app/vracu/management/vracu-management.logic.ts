@@ -825,6 +825,44 @@ export function extractNonConformitiesRegister(
   });
 }
 
+export function correctiveActionVerificationError(
+  patch: Pick<CorrectiveActionOverlay, 'status' | 'completedDateIso' | 'verificationNote'>,
+  todayIso = formatIsoDate(new Date())
+): string {
+  if (patch.status !== 'verificata_chiusa') return '';
+  const date = patch.completedDateIso;
+  const parsed = typeof date === 'string' ? parseIsoDate(date) : null;
+  if (!parsed || formatIsoDate(parsed) !== date) return 'Indica la data effettiva della verifica.';
+  if (date > todayIso) return 'La data della verifica non può essere futura.';
+  if (typeof patch.verificationNote !== 'string' || !patch.verificationNote.trim()) {
+    return 'Descrivi la verifica eseguita o indica il riferimento al documento di prova.';
+  }
+  return '';
+}
+
+type Prescription = Pick<CorrectiveActionRegisterItem, 'title' | 'description' | 'evidenzaChiusura'>;
+
+export function correctiveActionPrescription(item: Prescription): string {
+  return JSON.stringify([item.title, item.description, item.evidenzaChiusura]);
+}
+
+// Gli ID restano stabili anche se il tecnico modifica il testo della prescrizione.
+// Una verifica pregressa si conserva, ma non può attestare un intervento diverso.
+function resolveActionVerification(
+  overlay: CorrectiveActionOverlay | undefined,
+  defaultStatus: CorrectiveActionTrackingStatus,
+  prescription: Prescription,
+  referenceDateIso: string
+): Pick<CorrectiveActionRegisterItem, 'status' | 'prescriptionChanged'> {
+  const prescriptionChanged = !!overlay?.verifiedPrescription &&
+    overlay.verifiedPrescription !== correctiveActionPrescription(prescription);
+  const incomplete = overlay && correctiveActionVerificationError(overlay, referenceDateIso);
+  return {
+    status: incomplete || prescriptionChanged ? 'da_verificare' : overlay?.status || defaultStatus,
+    prescriptionChanged
+  };
+}
+
 /**
  * Estrae il Registro delle Azioni Correttive da:
  * - selectedCorrectiveActions di ogni sopralluogo
@@ -853,7 +891,7 @@ export function extractCorrectiveActionsRegister(
     for (const action of survey.selectedCorrectiveActions || []) {
       const actionKey = `${surveyId}::CA::${action.id}`;
       const ov = store.correctiveActionOverlays[actionKey];
-      const status: CorrectiveActionTrackingStatus = ov?.status || 'da_avviare';
+      const { status, prescriptionChanged } = resolveActionVerification(ov, 'da_avviare', action, referenceDateIso);
       const dueDateIso =
         ov?.dueDateIso || resolveDeadlineIsoFromText(action.scadenza, surveyDate);
       const isCompleted = status === 'verificata_chiusa' || status === 'annullata';
@@ -877,6 +915,7 @@ export function extractCorrectiveActionsRegister(
         dueDateIso,
         evidenzaChiusura: action.evidenzaChiusura,
         status,
+        prescriptionChanged,
         completedDateIso: ov?.completedDateIso || '',
         verificationNote: ov?.verificationNote || '',
         isOverdue: daysRemaining !== null && daysRemaining < 0,
@@ -890,11 +929,18 @@ export function extractCorrectiveActionsRegister(
       const ov = store.correctiveActionOverlays[actionKey];
       const defaultStatus: CorrectiveActionTrackingStatus =
         node.statoAttuazioneMiglioramento === 'REALIZZATA_VERIFICATA'
-          ? 'verificata_chiusa'
+          ? 'da_verificare'
           : node.statoAttuazioneMiglioramento === 'IN_CORSO'
           ? 'in_corso'
           : 'da_avviare';
-      const status = ov?.status || defaultStatus;
+      const prescription = {
+        title: `PSA ${node.nomeNodo || node.componente || node.nodoId}: ${node.azioneMiglioramento}`,
+        description: node.eventoPericoloso || node.descrizionePericolo || node.azioneMiglioramento,
+        evidenzaChiusura: node.evidenzeRivalutazione || 'Verifica post-intervento e aggiornamento nodo ISTISAN'
+      };
+      const { status, prescriptionChanged } = resolveActionVerification(
+        ov, defaultStatus, prescription, referenceDateIso
+      );
       const scadenzaOriginale = node.scadenzaMiglioramento || 'Da definire';
       const dueDateIso =
         ov?.dueDateIso || resolveDeadlineIsoFromText(scadenzaOriginale, surveyDate);
@@ -917,14 +963,13 @@ export function extractCorrectiveActionsRegister(
         clientName,
         facilityId,
         facilityName,
-        title: `PSA ${node.nomeNodo || node.componente || node.nodoId}: ${node.azioneMiglioramento}`,
-        description: node.eventoPericoloso || node.descrizionePericolo || node.azioneMiglioramento,
+        ...prescription,
         priorita,
         responsabile: ov?.responsabileOverride || node.responsabileMiglioramento || 'GIDI / Gestore',
         scadenzaOriginale,
         dueDateIso,
-        evidenzaChiusura: node.evidenzeRivalutazione || 'Verifica post-intervento e aggiornamento nodo ISTISAN',
         status,
+        prescriptionChanged,
         completedDateIso: ov?.completedDateIso || '',
         verificationNote: ov?.verificationNote || '',
         isOverdue: daysRemaining !== null && daysRemaining < 0,
@@ -938,8 +983,9 @@ export function extractCorrectiveActionsRegister(
     const statusOrder: Record<CorrectiveActionTrackingStatus, number> = {
       da_avviare: 0,
       in_corso: 1,
-      verificata_chiusa: 2,
-      annullata: 3
+      da_verificare: 2,
+      verificata_chiusa: 3,
+      annullata: 4
     };
     if (statusOrder[a.status] !== statusOrder[b.status]) {
       return statusOrder[a.status] - statusOrder[b.status];
@@ -1021,6 +1067,7 @@ export function buildSurveyIndexItems(
       facilityId,
       facilityName: facilityOverride?.denominazione || survey.general?.denominazione || 'Struttura senza nome',
       indirizzo: facilityOverride?.indirizzo || survey.general?.indirizzoCompleto || '',
+      indirizzoSopralluogo: (survey.general?.indirizzoCompleto || '').trim(),
       dataSopralluogo: survey.general?.dataSopralluogo || '',
       tecnico: survey.general?.tecnico || 'Non specificato',
       lastSavedTimestamp: survey.lastSavedTimestamp || '',
@@ -1697,6 +1744,11 @@ export function buildClientAndFacilityRegistry(
         clientName: latest.clientName,
         denominazione: ov?.denominazione || latest.facilityName,
         indirizzo: ov?.indirizzo || latest.indirizzo,
+        indirizziSopralluoghi: [...new Map(facSurveys
+          .map((s) => s.indirizzoSopralluogo)
+          .filter(Boolean)
+          .map((address) => [address.toLowerCase().replace(/\s+/g, ' '), address] as const)
+        ).values()],
         tipologia: latestRaw?.structure?.tipologia || 'non specificata',
         classePriorita: latest.classePriorita,
         classePrioritaLabel: latest.classePrioritaLabel,

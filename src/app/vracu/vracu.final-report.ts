@@ -1,11 +1,14 @@
-import { included, PDF_TITLES, reportItem, type ReportSection } from './vracu.sections';
+import { effectiveExclusions, included, isExtract, PDF_TITLES, reportItem, type ReportSection } from './vracu.sections';
 import { VRACU_SCHEMA } from './vracu.constants';
-import { evaluateCrossConsistencyChecks, evaluateSection11MatrixRow, validateSurveyState } from './vracu.logic';
+import { evaluateCrossConsistencyChecks, evaluateSection11MatrixRow } from './vracu.logic';
+import { reviewFinalReport } from './vracu.final-check';
+import { collectNaResponses } from './vracu.na-review';
 import { writeAssessment } from './vracu.pdf-assessment';
 import { writeIntro } from './vracu.pdf-intro';
 import { writePlan, writeRegister } from './vracu.pdf-plan';
 import { samplingSummary, writeSampling } from './vracu.pdf-sampling';
-import { pdfDate, type PdfWriter } from './vracu.pdf-writer';
+import { reportDate } from './vracu.report-style';
+import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 
@@ -25,7 +28,7 @@ export type ReportBlock =
 interface ReportWriter extends PdfWriter {
   include(id: string, title?: string): boolean;
   signatures(people: Signer[]): void;
-  annex(n: number, title: string): void;
+  annex(id: string, title: string): void;
   photo(number: number, title: string, url: string, caption: string): void;
 }
 
@@ -46,15 +49,21 @@ export async function printableImage(url: string): Promise<string> {
 }
 
 function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences) {
-  const { general: g, firme: signatures, photos = [], legionellaHeader: lab } = data;
+  const { general: g, firme: signatures, photos = [] } = data;
   w.chapter(14, PDF_TITLES['14']);
-  w.table(['Allegato', 'Contenuto', 'Descrizione'], [
-    ['1', 'Registro di autocontrollo', 'Schede per la registrazione dei controlli previsti dal piano di autocontrollo.'],
-    ['2', 'Rapporti di prova', 'Elenco dei rapporti di prova. I documenti del laboratorio costituiscono allegati separati.'],
-    ['3', 'Matrice di congruenza', 'Verifica della coerenza tra i rilievi, i fattori di rischio e le misure di controllo.'],
-    ...(photos.length ? [['4', 'Documentazione fotografica', 'Numero di fotografie allegate · ' + photos.length]] : [])
-  ].filter(row => w.include('14.' + row[0])), [14, 33, 53]);
-  if (w.include('14.2')) w.paragraph('I rapporti di prova relativi ai campionamenti effettuati saranno allegati alla presente relazione non appena disponibili. Il riepilogo degli esiti analitici non sostituisce i rapporti originali emessi dal laboratorio.');
+  // Annex IDs are persisted in surveys. Never recycle 14.2 (former lab sheet).
+  const annexes = [
+    { id: '14.1', title: 'Registro di autocontrollo', description: 'Schede per la registrazione dei controlli previsti dal piano di autocontrollo.' },
+    { id: '14.3', title: 'Matrice di congruenza', description: 'Verifica della coerenza tra i rilievi, i fattori di rischio e le misure di controllo.' },
+    { id: '14.4', title: 'Documentazione fotografica', description: 'Numero di fotografie allegate · ' + photos.length }
+  ];
+  const entries = annexes.flatMap(({ id, title, description }, i) =>
+    (id !== '14.4' || photos.length) && w.include(id) ? [[String(i + 1), title, description]] : []);
+  if (entries.length) w.table(['Allegato', 'Contenuto', 'Descrizione'], entries, [14, 33, 53]);
+  const annex = (index: number) => {
+    const { id, title } = annexes[index];
+    w.annex(id, 'Allegato ' + (index + 1) + ' · ' + title);
+  };
   w.paragraph('La valutazione richiede un riesame in caso di modifiche agli impianti, alle condizioni di esercizio o alle caratteristiche della popolazione esposta. Il riesame è inoltre previsto dopo interventi di bonifica e in presenza di segnalazioni o nuovi esiti analitici che modificano il quadro di rischio.');
   if (w.include('14.schemi', 'Schemi e planimetrie')) {
     const docs = g.documentazioneConsegnata;
@@ -65,6 +74,12 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
   if (annotations.trim() && w.include('14.note', 'Annotazioni del tecnico')) {
     w.label('Annotazioni del tecnico');
     w.bullets([annotations]);
+  }
+  const reasons = collectNaResponses(data).filter(item => included(data.pdfExcluded, item.reportId));
+  if (reasons.length && w.include('14.motivazioni', 'Motivazioni delle risposte N.A.')) {
+    w.label('Motivazioni delle risposte non applicabili (N.A.)');
+    w.table(['Voce del sopralluogo', 'Motivazione della non applicabilità'],
+      reasons.map(item => [item.label, item.reason.trim() || 'Motivazione da integrare']), [43, 57]);
   }
   const commitments = data.naCommitments.filter(r => r.voceFr || r.condizioneRientro);
   if (commitments.length && w.include('14.na', 'Impegni e condizioni di riesame')) {
@@ -79,19 +94,11 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
   ]);
 
   if (w.include('14.1')) {
-    w.annex(1, 'Registro di autocontrollo');
+    annex(0);
     writeRegister(w, data);
   }
-  if (w.include('14.2')) {
-    w.annex(2, 'Rapporti di prova da allegare');
-    w.paragraph('Il prospetto associa ciascun rapporto di prova ai campioni e ai relativi punti di prelievo. La verifica documentale riguarda la corrispondenza degli identificativi, il metodo analitico, le unità di misura e gli esiti riportati dal laboratorio.');
-    if (lab.laboratorio) w.paragraph('Laboratorio indicato per la ricerca di Legionella · ' + lab.laboratorio);
-    w.table(['N. rapporto', 'Data di emissione', 'Punti di prelievo e campioni', 'Parametro', 'Pagine'],
-      Array.from({ length: 8 }, () => ['', '', '\n\n', '', '']), [19, 20, 32, 18, 11]);
-    w.note('La data di emissione è quella indicata sul rapporto di prova. La data di consegna dei campioni e il termine previsto per gli esiti si riferiscono a fasi distinte.');
-  }
   if (w.include('14.3')) {
-    w.annex(3, 'Matrice di congruenza');
+    annex(1);
     w.paragraph('Per ciascun componente la matrice confronta i rilievi e le misure di sopralluogo con i fattori di rischio e i controlli associati. I codici identificano le voci delle schede di sopralluogo.');
     const cross = evaluateCrossConsistencyChecks(data, thresholds);
     const outcomes = {
@@ -108,7 +115,7 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
       (included(data.pdfExcluded, '8.2') ? ' Il giudizio sul rischio è riportato al § 8.2.' : ''));
   }
   if (photos.length && w.include('14.4')) {
-    w.annex(4, 'Documentazione fotografica');
+    annex(2);
     photos.forEach((p, i) => w.photo(i + 1, [p.componentLabel || 'Rilievo', p.sectionRef].filter(Boolean).join(' · '), p.dataUrl, p.caption));
   }
 }
@@ -133,20 +140,21 @@ export function reportOutline(data: VracuChecklistData, thresholds?: AlertThresh
   const skip = () => undefined;
 
   writeBody({ chapter: heading, section: heading, include: (id, title) => !title || add(id, title),
-    annex: (n, title) => add('14.' + n, 'Allegato ' + n + ' · ' + title),
+    annex: add,
     label: skip, note: skip, paragraph: skip, bullets: skip, table: skip, ensure: skip,
-    signatures: skip, photo: skip }, data, thresholds);
+    signatures: skip, photo: skip }, { ...data, pdfExcluded: [] }, thresholds);
   return [...items.values()];
 }
 
 // Older surveys stored edited passages by topic in the 11-chapter Word template.
 // Keep only explicit edits and attach them to the matching topic, never to the same ordinal.
 function previousTopic(key: string): string | undefined {
+  if (key === 'cap7.rapportiProvaAllegati') return undefined;
   if (key.startsWith('cap4.sys')) return /\.4\.[78]$/.test(key) ? '5.2' : '5.1';
   const specific: Record<string, string> = {
     'cap5.evidenzeFotografiche': '14', 'cap5.rilieviStrumentaliVuoto': '6.2',
     'cap6.metodoRisultatoIntro': '4.1', 'cap6.criticitaPriorita': '8.4',
-    'cap7.rapportiProvaAllegati': '14.2', 'cap7.interpretazioneEsito': '7',
+    'cap7.interpretazioneEsito': '7',
     'cap7.dimensionamentoCampionamento': '6.3', 'cap7.pianoCampionamentoVuoto': '6.3',
     'cap10.criticitaInterventiPrioritari': '8.4', 'cap10.aggiornamentoValutazione': '14',
     'cap11.riferimentiConsultati': '11', 'indice.notaMetodologica': '1',
@@ -160,6 +168,9 @@ export const draftNotice = 'Documento in bozza. I dati, le valutazioni e le sott
 export const extractNotice = 'Estratto della relazione tecnica. La numerazione e i riferimenti interni corrispondono alla versione integrale.';
 
 export function buildFinalReport(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences) {
+  const outline = data.pdfExcluded?.length ? reportOutline(data, thresholds) : [];
+  const pdfExcluded = effectiveExclusions(outline, data.pdfExcluded);
+  data = { ...data, pdfExcluded };
   const blocks: ReportBlock[] = [];
   const previous = Object.entries(data.reportTextOverrides?.word || {});
   let visible = false;
@@ -178,7 +189,7 @@ export function buildFinalReport(data: VracuChecklistData, thresholds?: AlertThr
     include: id => included(data.pdfExcluded, id),
     chapter: (n, title) => heading(String(n), n + ' · ' + title),
     section: (id, title) => heading(id, id + ' · ' + title, true),
-    annex: (n, title) => heading('14.' + n, 'Allegato ' + n + ' · ' + title, false, true),
+    annex: (id, title) => heading(id, title, false, true),
     label: text => push({ kind: 'label', text }),
     paragraph: text => push({ kind: 'paragraph', text }),
     note: text => push({ kind: 'note', text }),
@@ -196,21 +207,20 @@ export function buildFinalReport(data: VracuChecklistData, thresholds?: AlertThr
   const title = cover('title', 'Valutazione del rischio per le acque destinate al consumo umano nelle reti interne');
   const subtitle = cover('subtitle', 'Rischio di legionellosi e piano di autocontrollo');
   const structure = g.denominazione.trim() || 'Denominazione non indicata';
-  const draft = !g.denominazione.trim() || !g.dataSopralluogo || !data.firme.tecnicoFirmaDataUrl ||
-    validateSurveyState(data, thresholds).some(issue => issue.severity === 'ERROR');
+  const { draft } = reviewFinalReport(data, thresholds);
   const time = [g.oraInizio && 'dalle ' + g.oraInizio, g.oraFine && 'alle ' + g.oraFine].filter(Boolean).join(' ');
   const details = [
     ['Codice documento', 'VRACU'],
-    ['Data e orario del sopralluogo', [pdfDate(g.dataSopralluogo) || 'Data non indicata', time].filter(Boolean).join(' · ')],
+    ['Data e orario del sopralluogo', [reportDate(g.dataSopralluogo) || 'Data non indicata', time].filter(Boolean).join(' · ')],
     ['Committente', g.committente || 'Non indicato'], ['Tecnico incaricato', g.tecnico || data.firme.tecnicoNome || 'Non indicato'],
     ['Referente in sede', g.referente || data.firme.referenteNome || 'Non indicato']
   ];
   const references = text('header.quadroNormativo', 'D.Lgs. 18/2023 e D.Lgs. 102/2025 · D.Lgs. 81/2008 · Linee guida del 7 maggio 2015 · Rapporti ISTISAN 22/32');
   const footer = text('footer.text', resolveReportText(data.reportTextOverrides, 'word', 'footer.text',
     'VRACU   /   Rischio di legionellosi e piano di autocontrollo'));
-  const notices = [references, draft ? draftNotice : '', data.pdfExcluded?.length ? extractNotice : ''].filter(Boolean);
+  const notices = [references, draft ? draftNotice : '', isExtract(outline, pdfExcluded) ? extractNotice : ''].filter(Boolean);
   const tagline = cover('tagline', WORD_DEFAULT_TEXTS['cover.tagline']);
-  const surveyDate = pdfDate(g.dataSopralluogo);
+  const surveyDate = reportDate(g.dataSopralluogo);
   const taglineText = tagline === WORD_DEFAULT_TEXTS['cover.tagline']
     ? (surveyDate ? tagline + surveyDate : tagline.replace(/ · $/, '')) : tagline;
   return { title, subtitle, tagline: taglineText, organization: text('header.org'),

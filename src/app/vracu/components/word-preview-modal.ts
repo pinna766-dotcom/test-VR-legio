@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { buildFinalReport } from '../vracu.final-report';
-import { pdfDate } from '../vracu.pdf-writer';
-import { emphasizedColumn, reportColor, reportFont, reportSize, tableSize } from '../vracu.report-style';
+import { reportDate, emphasizedColumn, reportColor, reportFont, reportSize, tableSize } from '../vracu.report-style';
 import { hasReportTextOverride } from '../vracu.report-text';
 import { VracuService } from '../vracu.service';
 import { EditableReportText } from './editable-report-text';
@@ -138,7 +137,7 @@ export class WordPreviewModal {
   readonly s = inject(VracuService);
   readonly report = computed(() => buildFinalReport(this.s.data(), this.s.alertThresholds()));
   readonly zoom = signal(1);
-  readonly date = pdfDate;
+  readonly date = reportDate;
   readonly font = reportFont;
   readonly size = reportSize;
   readonly ink = '#' + reportColor.ink;

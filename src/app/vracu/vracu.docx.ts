@@ -5,10 +5,9 @@ import {
 } from 'docx';
 import { jsPDF } from 'jspdf';
 import { buildFinalReport, printableImage, type Signer } from './vracu.final-report';
-import { pdfDate } from './vracu.pdf-writer';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import { loadReportFonts } from './vracu.pdf-fonts';
-import { emphasizedColumn, reportColor as c, reportFont, reportSize as pt, tableSize } from './vracu.report-style';
+import { reportDate, emphasizedColumn, reportColor as c, reportFont, reportSize as pt, tableSize } from './vracu.report-style';
 
 const page = { width: 11906, height: 16838 };
 const margin = { left: 965, right: 965, top: 1050, bottom: 1050, header: 500, footer: 500 };
@@ -77,7 +76,7 @@ async function image(url: string, maxW: number, maxH: number, fallback: string) 
 async function signatures(people: Signer[]) {
   const cells = await Promise.all(people.map(async p => new TableCell({
     children: [
-      para(p.role, pt.note, c.ink, true), para([p.name, pdfDate(p.date)].filter(Boolean).join(' · '), pt.note),
+      para(p.role, pt.note, c.ink, true), para([p.name, reportDate(p.date)].filter(Boolean).join(' · '), pt.note),
       new Paragraph({ children: [await image(p.url, 280, 62, 'Firma non riproducibile. Verificare l’originale.')] })
     ]
   })));
@@ -179,7 +178,7 @@ export async function generateVracuWordDoc(data: VracuChecklistData, thresholds?
       properties: { page: { size: page, margin }, titlePage: true },
       headers: { default: new Header({ children: [new Paragraph({
         border: { bottom: { ...border, space: 4 } }, tabStops: [rightTab],
-        children: [...runs(['VRACU', r.structure, pdfDate(r.date)].filter(Boolean).join('   /   '), pt.running, c.muted),
+        children: [...runs(['VRACU', r.structure, reportDate(r.date)].filter(Boolean).join('   /   '), pt.running, c.muted),
           new TextRun({ font, children: [new Tab()] }), ...runs('RELAZIONE TECNICA', pt.running, c.title, true)]
       })] }) },
       footers: { default: pageFooter(r.footer, r.draft), first: pageFooter(r.footer, r.draft) },

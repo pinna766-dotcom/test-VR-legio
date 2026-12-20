@@ -45,9 +45,27 @@ export function included(excluded: readonly string[] | undefined, id: string): b
 
 // Some headings have their own introduction. Removing the last child must
 // preserve it. Pure containers instead disappear with their last section.
-const containers = ['5', '6.2', '8'];
+// Process nested groups before the chapters that contain them.
+const containers = ['5', '6.2', '6', '8.1', '8'];
+
+// Rebuild the state of structural headings for old or imported selections.
+// Keep disabled optional tables in storage, even while their data is absent.
+export function effectiveExclusions(items: ReportSection[], stored: readonly string[] = []): string[] {
+  const next = new Set(Array.isArray(stored) ? stored.filter(id => typeof id === 'string' && id !== '14.2') : []);
+  for (const id of containers) {
+    const children = items.filter(item => item.parent === id);
+    if (children.length && children.every(item => next.has(item.id))) next.add(id);
+  }
+  return [...next];
+}
+
+export function isExtract(items: ReportSection[], excluded: readonly string[]): boolean {
+  return items.some(item => !included(excluded, item.id));
+}
 
 export function toggleReportItem(items: ReportSection[], before: string[], id: string) {
+  if (!items.some(item => item.id === id)) return before;
+  before = effectiveExclusions(items, before);
   const next = new Set(before.filter(key => !key.startsWith(id + '.')));
   const enable = !included(before, id);
   // Expand old exclusions that only store a parent before re-enabling a leaf.

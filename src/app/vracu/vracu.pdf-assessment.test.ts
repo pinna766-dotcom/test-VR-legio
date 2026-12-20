@@ -4,16 +4,25 @@ import { CORRECTIVE_ACTIONS_CATALOG } from './vracu.constants';
 import {
   createEmptyThreeStageNode, createInitialChecklistData, createSelectedActionFromCatalog
 } from './vracu.logic';
-import { writeAssessment } from './vracu.pdf-assessment';
+import { included } from './vracu.sections';
+import { observationReportId, writeAssessment } from './vracu.pdf-assessment';
 import type { PdfWriter } from './vracu.pdf-writer';
 import type { VracuChecklistData } from './vracu.types';
 
 function assessment(data: VracuChecklistData): string {
   const output: string[] = [];
-  const append = (value: string) => output.push(value);
+  let visible = true;
+  const append = (value: string) => { if (visible) output.push(value); };
   const writer: PdfWriter = {
-    chapter: (number, title) => append(`${number} · ${title}`),
-    section: (number, title) => append(`${number} · ${title}`),
+    include: id => included(data.pdfExcluded, id),
+    chapter: (number, title) => {
+      visible = included(data.pdfExcluded, String(number));
+      append(`${number} · ${title}`);
+    },
+    section: (number, title) => {
+      visible = included(data.pdfExcluded, number);
+      append(`${number} · ${title}`);
+    },
     paragraph: append, note: append, label: append,
     bullets: items => items.forEach(append),
     table: (headers, rows) => {
@@ -83,4 +92,57 @@ test('Capitolo 8 · distingue consegna e data attesa e ordina gli eventi per dat
   const history = assessment(data).split('8.3 ·')[1].split('8.4 ·')[0];
   expect(history.match(/\d{2}\/\d{2}\/\d{4}/g)).toEqual(['10/12/2024', '09/11/2025', '04/12/2025', '05/12/2025']);
   expect(history).toContain('Consegna dei campioni');
+});
+
+test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti negativi', () => {
+  const d = createInitialChecklistData();
+  d.sez7Answers['B2'] = { risposta: 'NO', rilievoStatoDiFatto: 'Verifica incompleta' };
+  d.sez7Answers['B3'] = { risposta: 'NA', rilievoStatoDiFatto: 'Accesso non richiesto' };
+  d.sez7Answers['F6'] = { risposta: 'NA', rilievoStatoDiFatto: '' };
+  expect(observationReportId(d, 'B3')).toBe('8.1.accumuli_acs');
+  expect(observationReportId(d, 'F6')).toBe('8.1.altri');
+  const text = assessment(d);
+  expect(text).toContain('Una verifica ha dato esito negativo');
+  expect(text).toContain('Voci dichiarate non applicabili · 2');
+  expect(text).toContain('Motivazione · Accesso non richiesto');
+  expect(text).toContain('Motivazione non riportata');
+  expect(text).toContain('esito negativo riportate al § 8.1');
+  d.pdfExcluded = ['8.1.accumuli_acs'];
+  const partial = assessment(d);
+  expect(partial).toContain('Voci dichiarate non applicabili · 1');
+  expect(partial).not.toMatch(/§ 8\.1|Verifica incompleta|Accesso non richiesto/);
+  d.pdfExcluded = ['8.1'];
+  expect(assessment(d)).not.toContain('§ 8.1');
+});
+
+test('Le proposte ISTISAN non generano prescrizioni e le azioni mancanti sono indicate per voce', () => {
+  const d = createInitialChecklistData();
+  d.threeStageRiskNodes = [{ ...createEmptyThreeStageNode(), isExample: false, nomeNodo: 'Zona A', azioneMiglioramento: 'Proposta da discutere' }];
+  const plan = assessment(d).split('8.4 ·')[1];
+  expect(plan).toContain('Non risultano azioni correttive prescritte');
+  expect(plan).toContain('Proposte di miglioramento');
+  expect(plan).toContain('Proposta da discutere');
+  const action = createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find(a => a.id === 'AC-ACS-01')!, d);
+  d.selectedCorrectiveActions = [{ ...action, id: 'Ordine-1', scadenza: '', responsabile: '  ', evidenzaChiusura: '' }];
+  d.sez7Answers['B2'] = { risposta: 'NO', rilievoStatoDiFatto: 'Controllo non disponibile' };
+  d.pdfExcluded = ['8.4.miglioramenti', '4.1'];
+  const incomplete = assessment(d);
+  expect(incomplete).toContain('Azioni correttive prescritte dal tecnico · 1');
+  expect(incomplete).toContain('Ordine-1 · responsabile, termine, evidenza di chiusura');
+  expect(incomplete).not.toMatch(/§ 4\.1|Proposta da discutere/);
+  d.pdfExcluded = ['8.4', '4'];
+  expect(assessment(d)).not.toMatch(/§ 8\.4|Ordine-1|§ 4\.1|capitolo 4/);
+});
+
+test('La cronologia non ripubblica i dati delle sezioni escluse', () => {
+  const d = createInitialChecklistData();
+  d.legionellaHeader = { laboratorio: 'Laboratorio Gamma', dataConsegna: '2026-03-19', rapportiAttesiEntro: '' };
+  Object.assign(d.leadRows![0], { puntoPrelievo: 'Punto Gamma', dataPrelievo: '2026-02-20' });
+  d.threeStageRiskNodes = [{ ...createEmptyThreeStageNode(), isExample: false, nomeNodo: 'Nodo Gamma', ultimaVerificaMisura: '2026-01-02' }];
+  d.pdfExcluded = ['6.1.piombo', '8.2.istisan'];
+  const text = assessment(d);
+  expect(text).toContain('Laboratorio Gamma');
+  expect(text).not.toMatch(/Punto Gamma|Nodo Gamma/);
+  d.pdfExcluded = ['6'];
+  expect(assessment(d)).not.toContain('Laboratorio Gamma');
 });

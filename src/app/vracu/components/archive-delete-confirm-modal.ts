@@ -149,17 +149,18 @@ import { VracuManagementService } from '../management/vracu-management.service';
                 <button
                   type="button"
                   (click)="mgmt.downloadBackupBeforeDeletion()"
+                  [disabled]="mgmt.preparingDeletionBackup()"
                   class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <mat-icon class="text-sm! w-4! h-4! leading-none! shrink-0">download</mat-icon>
-                  <span>Scarica Backup JSON</span>
+                  <span>{{ mgmt.preparingDeletionBackup() ? 'Preparazione in corso…' : 'Scarica backup JSON' }}</span>
                 </button>
               </div>
 
               @if (mgmt.lastDeletionBackupFilename(); as backupFile) {
                 <div class="rounded-lg bg-white border border-emerald-300 px-3 py-2 flex items-center gap-2 text-[11px] text-emerald-900 font-semibold">
                   <mat-icon class="text-sm! w-4! h-4! text-emerald-600 shrink-0 leading-none!">check_circle</mat-icon>
-                  <span class="truncate">Backup scaricato: <span class="tabular-nums font-bold">{{ backupFile }}</span></span>
+                  <span class="truncate">Verifica il download di <span class="tabular-nums font-bold">{{ backupFile }}</span></span>
                 </div>
               }
             </div>
@@ -185,6 +186,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
               <button
                 type="button"
                 (click)="mgmt.confirmArchiveDeletion()"
+                [disabled]="mgmt.preparingDeletionBackup()"
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-rose-700 hover:bg-rose-600 text-white shadow-xs transition cursor-pointer"
               >
                 <mat-icon class="text-sm! w-4! h-4! leading-none!">delete_forever</mat-icon>

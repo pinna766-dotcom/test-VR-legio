@@ -1,14 +1,16 @@
-import { PDF_TITLES } from './vracu.sections';
+import { included, PDF_TITLES } from './vracu.sections';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk, formatControlEffectivenessLabel, formatFourStateLabel, formatImprovementStatusLabel,
   getIstisanLevelDisplayLabel, isUnverifiedState, recalculateThreeStageNode
 } from './vracu.logic';
 import { pdfPlants } from './vracu.pdf-intro';
-import { pdfDate, type PdfWriter } from './vracu.pdf-writer';
+import { missingActionFields, prescribedActions } from './vracu.prescriptions';
+import { reportDate } from './vracu.report-style';
+import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
 import type {
-  AlertThresholdsPreferences, CorrectiveActionPriority, IstisanRiskLevel, SelectedCorrectiveAction, Sez9ComponentState,
+  AlertThresholdsPreferences, IstisanRiskLevel, SelectedCorrectiveAction, Sez9ComponentState,
   ThreeStageRiskNode, VracuChecklistData
 } from './vracu.types';
 
@@ -64,41 +66,64 @@ const surveyLabels: Record<Sez9ComponentState['esito'], string> = {
   rilevato_parte: 'Rilevato in parte', non_rilevabile: 'Non rilevabile', non_presente: 'Non presente'
 };
 
+function observationState(data: VracuChecklistData, id: string) {
+  const state = data.sez9Components[id];
+  const finding = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
+  const inspected = links[id]?.checks.some(cod => ['SI', 'NO'].includes(data.sez7Answers[cod]?.risposta));
+  const showTable = state?.esito !== 'non_presente' && (inspected || !!finding || !isUnverifiedState(state?.esito));
+  return { state, finding, showTable };
+}
+
+// Le voci senza una scheda di componente attiva confluiscono negli ulteriori rilievi.
+// Lo stesso criterio serve alla verifica finale per localizzare le motivazioni N.A.
+export function observationReportId(data: VracuChecklistData, cod: string): string {
+  const component = observations.find(({ id }) => links[id]?.checks.includes(cod));
+  return component && observationState(data, component.id).showTable ? '8.1.' + component.id : '8.1.altri';
+}
+
+function observationNote(data: VracuChecklistData, cod: string): string {
+  const answer = data.sez7Answers[cod];
+  const note = answer.rilievoStatoDiFatto?.trim();
+  return answer.risposta === 'NA' ? (note ? 'Motivazione · ' + note : 'Motivazione non riportata') : note;
+}
+
 function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[]) {
   w.section('8.1', PDF_TITLES['8.1']);
   const checks = VRACU_SCHEMA.section7.filter(({ cod }) => {
     const ans = data.sez7Answers[cod];
     return !isUnverifiedState(ans?.risposta) || ans?.rilievoStatoDiFatto?.trim();
   });
-  const inspected = checks.filter(({ cod }) => ['SI', 'NO'].includes(data.sez7Answers[cod].risposta));
-  const negative = inspected.filter(({ cod }) => data.sez7Answers[cod].risposta === 'NO');
-  if (inspected.length) {
-    const count = inspected.length === 1 ? 'una verifica' : inspected.length + ' verifiche';
-    w.paragraph(`Il confronto tra condizioni di riferimento e stato di fatto si basa su ${count} con esito documentato. Il numero di risposte negative (${negative.length}) è distinto dal conteggio dei fattori di rischio riportato al capitolo 4.`);
-  } else {
-    w.paragraph('Non risultano documentati esiti positivi o negativi delle verifiche sui componenti. I dati disponibili non consentono un confronto completo con le condizioni di riferimento.');
+  const visible = checks.filter(({ cod }) => included(data.pdfExcluded, observationReportId(data, cod)));
+  const count = (value: string) => visible.filter(({ cod }) => data.sez7Answers[cod].risposta === value).length;
+  const yes = count('SI');
+  const no = count('NO');
+  const na = count('NA');
+  if (yes + no) {
+    const result = no === 0 ? 'Nessuna delle verifiche con esito documentato ha dato risposta negativa.'
+      : (no === 1 ? 'Una verifica ha dato' : no + ' verifiche hanno dato') + ' esito negativo.';
+    const method = included(data.pdfExcluded, '4.1') ? ' Il § 4.1 riporta il conteggio distinto dei fattori di rischio.' : '';
+    w.paragraph(`Verifiche riportate con esito documentato · ${yes + no}. ${result}${method}`);
+  } else if (visible.length || !checks.length) {
+    w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti. Il confronto con le condizioni di riferimento resta incompleto.');
   }
+  if (na) w.paragraph(`Voci dichiarate non applicabili · ${na}. Le voci N.A. sono escluse dal conteggio degli esiti.`);
 
   const remaining = new Set(checks);
   for (const component of observations) {
     const { id, title, frCodes } = component;
-    const state = data.sez9Components[id];
-    const finding = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
-    const related = checks.filter(item => links[id]?.checks.includes(item.cod));
-    const present = related.some(({ cod }) => ['SI', 'NO'].includes(data.sez7Answers[cod].risposta));
-    if (state?.esito === 'non_presente') {
+    const { state, finding, showTable } = observationState(data, id);
+    if (!showTable) {
       if (finding && w.include?.('8.1.' + id, title) !== false) w.note(`${title} · ${finding}`);
       continue;
     }
-    if (!present && !finding && isUnverifiedState(state?.esito)) continue;
-
+    const related = checks.filter(item => links[id]?.checks.includes(item.cod));
     const rows = [['Condizioni di riferimento', shortCriteria[id] || component.statoCorretto]];
     if (finding || !isUnverifiedState(state?.esito)) {
       rows.push(['Stato di fatto', [surveyLabels[state?.esito], finding].filter(Boolean).join('\n')]);
     }
     for (const item of related) {
       const answer = data.sez7Answers[item.cod];
-      const note = answer.rilievoStatoDiFatto?.trim();
+      const note = observationNote(data, item.cod);
       const text = answer.risposta === 'SI' && note ? note : [item.domanda, note].filter(Boolean).join('\n');
       rows.push([`${item.cod} · ${item.metodo}\n${formatFourStateLabel(answer.risposta)}`, text]);
       remaining.delete(item);
@@ -106,8 +131,8 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     const no = frCodes.filter(code => data.frAnswers[code]?.risposta === 'NO');
     if (no.length) rows.push(['Fattori con risposta negativa', no.join(' · ')]);
     const selected = actions.filter(a => !a.isCustom && links[id]?.actions.includes(a.catalogId || a.id));
-    if (selected.length) {
-      rows.push(['Azioni correttive (§ 8.4)', selected.map(a => `${a.id} · ${a.title}`).join('\n')]);
+    if (selected.length && included(data.pdfExcluded, '8.4')) {
+      rows.push(['Azioni correttive (§ 8.4)', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
     }
     if (w.include?.('8.1.' + id, title) !== false) w.table(['Componente', title], rows, [22, 78]);
   }
@@ -116,9 +141,10 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     w.label('Ulteriori rilievi e verifiche documentali');
     w.table(['Rilievo', 'Verifica', 'Risposta', 'Osservazioni'], Array.from(remaining, ({ cod, domanda, metodo }) => {
       const answer = data.sez7Answers[cod];
-      return [`${cod}\n${metodo}`, domanda, formatFourStateLabel(answer.risposta), answer.rilievoStatoDiFatto?.trim() || '—'];
+      return [`${cod}\n${metodo}`, domanda, formatFourStateLabel(answer.risposta), observationNote(data, cod) || '—'];
     }), [13, 42, 13, 32]);
   }
+  return no;
 }
 
 function score(value: number | null, level: IstisanRiskLevel): string {
@@ -155,7 +181,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       plant.shortTitle, risk.provisionalLevelLabel || risk.levelLabel, risk.noCodes.join(' · ') || 'Nessuno tra quelli verificati'
     ]), [31, 39, 30]);
     if (plants.some(({ risk }) => !risk.isDefinitive)) {
-      w.note('Per gli impianti con livello di rischio provvisorio, il giudizio definitivo è subordinato al completamento delle verifiche indicate al capitolo 4.');
+      const reference = included(data.pdfExcluded, '4.1') ? ' indicate al § 4.1' : '';
+      w.note(`Per gli impianti con livello di rischio provvisorio, il giudizio definitivo richiede il completamento delle verifiche${reference}.`);
     }
   } else {
     w.paragraph('I dati della lista di controllo non consentono di attribuire un livello di rischio agli impianti.');
@@ -221,51 +248,60 @@ function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   if (data.general.dataSopralluogo && data.general.denominazione.trim()) {
     events.push([data.general.dataSopralluogo, `Sopralluogo tecnico presso ${data.general.denominazione.trim()}.`]);
   }
-  if (data.legionellaHeader.dataConsegna) {
+  if (included(data.pdfExcluded, '6.1') && data.legionellaHeader.dataConsegna?.trim()) {
     const lab = data.legionellaHeader.laboratorio?.trim();
     events.push([data.legionellaHeader.dataConsegna, `Consegna dei campioni per la ricerca di Legionella${lab ? ' · ' + lab : ''}`]);
   }
   for (const row of data.leadRows || []) {
-    if (row.dataPrelievo && (row.puntoPrelievo || row.valoreRilevatoUgL)) {
+    if (included(data.pdfExcluded, '6.1.piombo') && row.dataPrelievo?.trim() && (row.puntoPrelievo || row.valoreRilevatoUgL)) {
       events.push([row.dataPrelievo, ['Prelievo per la ricerca di piombo', row.puntoPrelievo, row.circuito].filter(Boolean).join(' · ')]);
     }
   }
   for (const node of nodes) {
-    if (node.ultimaVerificaMisura) events.push([node.ultimaVerificaMisura, `Verifica · ${node.nomeNodo} · ${formatControlEffectivenessLabel(node.giudizioEfficaciaMisura)}`]);
+    if (included(data.pdfExcluded, '8.2.istisan') && node.ultimaVerificaMisura) events.push([node.ultimaVerificaMisura, `Verifica · ${node.nomeNodo} · ${formatControlEffectivenessLabel(node.giudizioEfficaciaMisura)}`]);
   }
   if (events.length) {
     events.sort(([a], [b]) => a.localeCompare(b));
-    w.table(['Data', 'Evento documentato'], events.map(([date, event]) => [pdfDate(date), event]), [20, 80]);
+    w.table(['Data', 'Evento documentato'], events.map(([date, event]) => [reportDate(date), event]), [20, 80]);
   } else {
     w.paragraph('Le informazioni disponibili non consentono di ricostruire la cronologia degli eventi.');
   }
 }
 
-const priority: Record<CorrectiveActionPriority, number> = { 'Alta / Urgente': 0, 'Media': 1, 'Ordinaria': 2 };
-
-function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[]) {
+function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], negative: number) {
   w.section('8.4', PDF_TITLES['8.4']);
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
+    w.paragraph(`Azioni correttive prescritte dal tecnico · ${actions.length}. Interventi ad alta priorità · ${urgent.length}.`);
+    const incomplete = actions.flatMap(a => {
+      const fields = missingActionFields(a);
+      return fields.length ? [`${a.id} · ${fields.join(', ')}`] : [];
+    });
+    if (incomplete.length) {
+      w.label('Dati da completare per ciascuna azione');
+      w.bullets(incomplete);
+    }
     if (urgent.length) {
-      w.paragraph('Gli interventi ad alta priorità richiedono attenzione immediata. I termini indicati costituiscono il riferimento per la verifica della loro attuazione.');
-      w.bullets(urgent.map(a => `${a.title} · ${pdfDate(a.scadenza) || 'Termine non indicato'}`));
+      w.label('Interventi ad alta priorità');
+      w.bullets(urgent.map(a => `${a.title?.trim() || a.id} · ${reportDate(a.scadenza?.trim()) || 'Termine non indicato'}`));
     }
     w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Evidenza da produrre'], actions.map(a => [
       a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title}`, a.description !== a.title && a.description].filter(Boolean).join('\n'),
-      a.responsabile || 'Non indicato', pdfDate(a.scadenza) || 'Non indicato', a.evidenzaChiusura || 'Non indicata'
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description].filter(Boolean).join('\n'),
+      a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', a.evidenzaChiusura?.trim() || 'Non indicata'
     ]), [13, 39, 16, 13, 19]);
   } else {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
-      'Il piano non riporta azioni correttive. La necessità di interventi resta da valutare in relazione agli esiti delle verifiche e alle eventuali criticità.'));
+      negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al § 8.1 richiedono una valutazione del tecnico.'
+        : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
-  const improvements = nodes.filter(n => n.azioneMiglioramento);
+  const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());
   if (improvements.length && w.include?.('8.4.miglioramenti', 'Interventi di miglioramento ISTISAN') !== false) {
-    w.label('Interventi di miglioramento indicati nella matrice ISTISAN');
+    w.label('Proposte di miglioramento della matrice ISTISAN');
+    w.note('Le proposte della matrice non costituiscono di per sé prescrizioni del tecnico.');
     w.table(['Evento', 'Intervento', 'Responsabile', 'Termine', 'Stato'], improvements.map(n => [
       n.nomeNodo, n.azioneMiglioramento, n.responsabileMiglioramento || 'Non indicato',
-      pdfDate(n.scadenzaMiglioramento) || 'Non indicato', formatImprovementStatusLabel(n.statoAttuazioneMiglioramento)
+      reportDate(n.scadenzaMiglioramento) || 'Non indicato', formatImprovementStatusLabel(n.statoAttuazioneMiglioramento)
     ]), [21, 33, 17, 14, 15]);
   }
   const notes = splitReportBulletLines(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaPiano', ''));
@@ -273,11 +309,11 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
 }
 
 export function writeAssessment(w: PdfWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): void {
-  const actions = [...(data.selectedCorrectiveActions || [])].sort((a, b) => priority[a.priorita] - priority[b.priorita]);
+  const actions = prescribedActions(data);
   const nodes = (data.threeStageRiskNodes || []).filter(n => !n.isExample).map(recalculateThreeStageNode);
   w.chapter(8, PDF_TITLES['8']);
-  writeObservations(w, data, actions);
+  const negative = writeObservations(w, data, actions);
   writeOutcome(w, data, nodes, thresholds);
   writeHistory(w, data, nodes);
-  writeActions(w, data, actions, nodes);
+  writeActions(w, data, actions, nodes, negative);
 }

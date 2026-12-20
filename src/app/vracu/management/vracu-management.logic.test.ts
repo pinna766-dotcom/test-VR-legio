@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createDemoChecklistData, createInitialChecklistData } from '../vracu.logic';
-import { VracuChecklistData } from '../vracu.types';
+import type { VracuChecklistData, VracuSnapshot } from '../vracu.types';
 import {
   appendNonConformityProgressNoteToStore,
   buildAnalyticalResultsHistory,
@@ -11,6 +11,8 @@ import {
   compareConsecutiveSurveys,
   computeArchiveDeletionImpact,
   computeNextDvrRevisionCode,
+  correctiveActionPrescription,
+  correctiveActionVerificationError,
   createAuditEntry,
   createEmptyManagementStore,
   deduplicateSurveys,
@@ -232,6 +234,80 @@ test('Corrective actions register parses relative deadlines, flags overdue, and 
   assert.equal(actions[0].dueDateIso, '2026-02-09');
   assert.equal(actions[0].isOverdue, true);
   assert.equal(actions[0].daysRemaining, -20);
+
+  older.threeStageRiskNodes[0].isExample = false;
+  older.threeStageRiskNodes[0].statoAttuazioneMiglioramento = 'REALIZZATA_VERIFICATA';
+  const nodeAction = extractCorrectiveActionsRegister([older], store, '2026-03-01')
+    .find((item) => item.sourceType === 'NODO_ISTISAN_3_STADI');
+  assert.equal(nodeAction?.status, 'da_verificare');
+});
+
+test('Verified closures require an explicit valid date and a note or proof reference', () => {
+  const valid = { status: 'verificata_chiusa' as const, completedDateIso: '2026-03-01', verificationNote: 'Verbale n. 12' };
+  const today = '2026-03-01';
+  assert.equal(correctiveActionVerificationError(valid, today), '');
+  for (const completedDateIso of ['', '2026-02-29', '2026-03-02', '2026-02-28abc']) {
+    assert.ok(correctiveActionVerificationError({ ...valid, completedDateIso }, today));
+  }
+  assert.ok(correctiveActionVerificationError({ ...valid, verificationNote: '   ' }, today));
+  assert.equal(correctiveActionVerificationError({ status: 'in_corso' }, today), '');
+});
+
+test('Pending evidence stays visible in deadlines and a changed prescription requires a new verification', () => {
+  const { older } = makeTwoConsecutiveSurveys();
+  // Isolate this prescription from the improvement actions in the demo PSA.
+  older.threeStageRiskNodes = [];
+  const store = createEmptyManagementStore();
+  const registry = () => buildClientAndFacilityRegistry([older], store, older.surveyId, '2026-03-01');
+  const actionKey = 'surv-rsa-1::CA::ca-1';
+  store.correctiveActionOverlays[actionKey] = {
+    actionKey, status: 'verificata_chiusa', completedDateIso: '2026-02-11', updatedAt: '2026-02-12T08:00:00Z'
+  };
+  const original = JSON.stringify(store);
+  const pending = registry();
+  assert.deepEqual(pending.correctiveActions.map((a) => a.actionKey), [actionKey]);
+  assert.equal(pending.correctiveActions[0].status, 'da_verificare');
+  assert.equal(pending.correctiveActions[0].isOverdue, true);
+  assert.equal(pending.facilities[0].openCorrectiveActionsCount, 1);
+  assert.ok(pending.deadlines.some((item) => item.category === 'AZIONE_CORRETTIVA'));
+  assert.equal(JSON.stringify(store), original);
+
+  const saved = store.correctiveActionOverlays[actionKey];
+  saved.verificationNote = 'Verbale n. 12';
+  const historical = registry();
+  assert.equal(historical.correctiveActions[0].status, 'verificata_chiusa');
+  assert.equal(historical.facilities[0].openCorrectiveActionsCount, 0);
+  assert.ok(!historical.deadlines.some((item) => item.category === 'AZIONE_CORRETTIVA'));
+
+  saved.verifiedPrescription = correctiveActionPrescription(historical.correctiveActions[0]);
+  assert.equal(registry().correctiveActions[0].status, 'verificata_chiusa');
+  assert.ok(older.selectedCorrectiveActions?.[0]);
+  older.selectedCorrectiveActions[0].description = 'Nuova prescrizione sullo stesso impianto';
+  const changed = registry().correctiveActions[0];
+  assert.equal(changed.status, 'da_verificare');
+  assert.equal(changed.prescriptionChanged, true);
+  assert.equal(changed.verificationNote, 'Verbale n. 12');
+});
+
+test('Same-name facilities reveal distinct original addresses without breaking prior links', () => {
+  const { older, newer } = makeTwoConsecutiveSurveys();
+  older.general.indirizzoCompleto = 'Via Roma 1';
+  newer.general.indirizzoCompleto = 'Via Milano 2';
+  const store = createEmptyManagementStore();
+  const clientId = deriveClientId(older);
+  const facilityId = deriveFacilityId(older, clientId);
+  store.facilityOverrides[facilityId] = {
+    facilityId, clientId, indirizzo: 'Via Uffici 3', updatedAt: '2026-01-15T10:00:00Z'
+  };
+  const registry = () => buildClientAndFacilityRegistry([older, newer], store, newer.surveyId, '2026-08-01');
+  const reg = registry();
+  assert.equal(reg.facilities.length, 1);
+  assert.equal(reg.facilities[0].facilityId, facilityId);
+  assert.equal(reg.facilities[0].indirizzo, 'Via Uffici 3');
+  assert.deepEqual(reg.facilities[0].indirizziSopralluoghi, ['Via Milano 2', 'Via Roma 1']);
+  assert.equal(reg.surveyIndex.find((s) => s.surveyId === older.surveyId)?.indirizzoSopralluogo, 'Via Roma 1');
+  newer.general.indirizzoCompleto = ' via   ROMA 1 ';
+  assert.equal(registry().facilities[0].indirizziSopralluoghi.length, 1);
 });
 
 test('Consecutive survey comparison accurately calculates deltas and resolved/new FR codes', () => {
@@ -410,13 +486,14 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
   ];
 
   // 5. Sez. 8.4 Cinetica disinfezione
+  assert.ok(s.disinfectionKinetics);
   s.disinfectionKinetics = {
     ...s.disinfectionKinetics,
     agenteDisinfettante: 'biossido_cloro',
-    concentrazioneResiduo: '0.05',
-    phRilevato: '7.4',
-    temperaturaAcqua: '52',
-    prodottoCt: '1.2',
+    concentrazioneResiduo: 0.05,
+    phRilevato: 7.4,
+    temperaturaAcqua: 52,
+    prodottoCt: 1.2,
     condizioneInefficaciaRilevata: true,
     motivazioneInefficacia: 'Residuo < 0,1 mg/L ai terminali distali'
   };
@@ -435,7 +512,6 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
       tempMandata: '60',
       tempRitorno: '44',
       deltaMandataRitorno: '16',
-      bilanciamento: 'squilibrato',
       esito: 'CRITICO_LT_50'
     }
   ];
@@ -447,8 +523,7 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
       ubicazione: 'Piano 2 Locale Tecnico',
       linea: 'ACS',
       condizione: 'ramo_morto',
-      intercettabileMonte: 'NO',
-      note: 'Tratto inutilizzato'
+      intercettabileMonte: 'NO'
     }
   ];
 
@@ -460,19 +535,21 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
       {
         id: 'tmv-1',
         ubicazione: 'Degenza 3 — Bagno Assistito',
-        tipologia: 'tmv_termostatica',
-        tempIngressoAcs: '58',
-        tempIngressoAfs: '17',
-        tempErogazioneMiscelata: '40',
-        testFailSafe: 'non_conforme',
-        statoFiltriRitegno: 'ostruiti',
+        tipologia: 'gruppo_termostatico_reparto',
+        tempAcsMonteC: '58',
+        tempAfsMonteC: '17',
+        tempMiscelataC: '40',
+        lunghezzaTrattoValleM: '',
+        valvoleRitegno: 'NON_VERIFICATO',
+        testFailSafe: 'NO',
+        puliziaFiltri: 'NO',
         dataUltimaManutenzione: '2024-01-10',
         note: 'Fail-safe bloccato'
       }
     ],
     checklist: {
       ...(s.tmvAudit?.checklist || {}),
-      'TMV-1': { risposta: 'NO', note: 'Nessun censimento TMV disponibile' }
+      'TMV-1': { id: 'TMV-1', risposta: 'NO', note: 'Nessun censimento TMV disponibile' }
     }
   };
 
@@ -485,7 +562,7 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
       tipologiaPrelievo: 'dopo_scorrimento',
       tempPrelievo: '46',
       configurazione: 'con_terminale',
-      parametroRicercato: 'legionella_pneumophila',
+      parametroRicercato: 'legionella_pneumophila_sg1',
       valoreRilevato: '12000',
       limiteRiferimento: '≤ 100 UFC/L',
       esitoConformita: 'superamento'
@@ -509,6 +586,7 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
   // 11. Sez. 2 Documentali / ReMaF
   s.structure.pianoGestione = 'NO';
   s.structure.registroIgiene = 'NO';
+  assert.ok(s.structure.remfa);
   s.structure.remfa.conformitaDm174 = 'NO';
   s.structure.remfa.archiviazione5Anni = 'NO';
 
@@ -583,6 +661,7 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
   assert.equal(f6.sourceTargetId, 'sez7-F6');
 
   assert.ok(ncs.some((nc) => nc.source === 'RICIRCOLO_SEZ_8_6' && nc.code === 'REC-POMPA-FERMA'));
+  assert.ok(ncs.some((nc) => nc.code === 'TMV-tmv-1' && nc.severity === 'CRITICA'));
   assert.ok(ncs.some((nc) => nc.source === 'TMV_SEZ_8_TER' && nc.code === 'TMV-CHK-TMV-1'));
   assert.ok(ncs.some((nc) => nc.source === 'REQUISITI_DOCUMENTALI_SEZ_2' && nc.code === 'REMAF-DM174'));
 
@@ -709,8 +788,8 @@ test('computeArchiveDeletionImpact accurately counts linked NC/CA overlays, note
     status: 'in_gestione',
     resolutionNote: 'In corso',
     progressNotes: [
-      { id: 'n1', timestampIso: '2026-02-01T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 1' },
-      { id: 'n2', timestampIso: '2026-02-02T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 2' }
+      { id: 'n1', statusAtNote: 'in_gestione', timestamp: '2026-02-01T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 1' },
+      { id: 'n2', statusAtNote: 'in_gestione', timestamp: '2026-02-02T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 2' }
     ],
     updatedAt: '2026-02-02T10:00:00Z'
   };
@@ -718,7 +797,7 @@ test('computeArchiveDeletionImpact accurately counts linked NC/CA overlays, note
     ncKey: 'surv-rsa-2::FR::FR.AF.1',
     status: 'aperta',
     resolutionNote: '',
-    progressNotes: [{ id: 'n3', timestampIso: '2026-07-15T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 3' }],
+    progressNotes: [{ id: 'n3', statusAtNote: 'aperta', timestamp: '2026-07-15T10:00:00Z', author: 'Ing. Rossi', text: 'Nota 3' }],
     updatedAt: '2026-07-15T10:00:00Z'
   };
   store.correctiveActionOverlays['surv-rsa-1::CA::ca-1'] = {
@@ -805,9 +884,16 @@ test('computeArchiveDeletionImpact accurately counts linked NC/CA overlays, note
     }
   );
 
+  function snapshot(id: string, timestamp: string, data: VracuChecklistData): VracuSnapshot {
+    const { denominazione, committente, tecnico, dataSopralluogo } = data.general;
+    return {
+      id, timestamp, formattedTime: timestamp.slice(11, 19), denominazione, committente,
+      tecnico, dataSopralluogo, data, sizeKb: Math.ceil(JSON.stringify(data).length / 1024), trigger: 'manuale'
+    };
+  }
   const snapshots = [
-    { id: 'snap-1', timestamp: '2026-01-10T12:00:00Z', label: 'Snap RSA 1', data: older },
-    { id: 'snap-2', timestamp: '2026-04-01T12:00:00Z', label: 'Snap Hotel', data: hotel }
+    snapshot('snap-1', '2026-01-10T12:00:00Z', older),
+    snapshot('snap-2', '2026-04-01T12:00:00Z', hotel)
   ];
 
   // 1) Singola cancellazione di surv-rsa-1: surv-rsa-2 resta -> RSA client/facility/maintenance NON orfani
