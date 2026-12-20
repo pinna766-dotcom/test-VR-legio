@@ -12,7 +12,6 @@ import type { PdfWriter } from './vracu.pdf-writer';
 import {
   BASIS_LABELS, columnLabel, hasPlantSurveyData, NETWORK_LABELS, pointsOfUseText, ZONE_USE_LABELS, zoneLabel
 } from './vracu.plant-survey';
-import { buildNetworkDiagram, DIAGRAM_DISCLAIMER, svgDataUrl } from './vracu.network-diagram';
 import type { ColdWaterSystem, VracuChecklistData } from './vracu.types';
 import { chapterRef, num } from './vracu.report-order';
 
@@ -273,11 +272,6 @@ function networkSurvey(w: PdfWriter, data: VracuChecklistData) {
     w.table(['Rete collegata', 'Descrizione', 'Antiriflusso'], s.connessioni.map(x => [
       NETWORK_LABELS[x.rete], x.descrizione || '—', formatFourStateLabel(x.antiriflusso)
     ]), [30, 45, 25]);
-  }
-  const diagram = w.include?.('5.1.schema', 'Schema funzionale della rete') !== false ? buildNetworkDiagram(data) : null;
-  if (diagram && w.figure) {
-    const findings = diagram.findings.length ? ' Evidenziati in rosso: ' + diagram.findings.join('; ') + '.' : '';
-    w.figure('Schema funzionale della rete', svgDataUrl(diagram.svg), DIAGRAM_DISCLAIMER + findings, diagram.height / diagram.width);
   }
 }
 
