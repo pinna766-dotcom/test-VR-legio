@@ -1,0 +1,4426 @@
+{
+  "title": "Valutazione del rischio per le acque destinate al consumo umano nelle reti interne",
+  "subtitle": "Rischio di legionellosi e piano di autocontrollo",
+  "tagline": "Documento tecnico redatto dai rilievi di sopralluogo · 27/10/2026",
+  "organization": "",
+  "structure": "Residenza Sanitaria Assistenziale Santa Chiara",
+  "address": "Via Roma 45, 20121 Milano (MI)",
+  "date": "2026-10-27",
+  "details": [
+    [
+      "Codice documento",
+      "VRACU"
+    ],
+    [
+      "Data e orario del sopralluogo",
+      "27/10/2026 · dalle 09:00 alle 14:30"
+    ],
+    [
+      "Committente",
+      "Servizi Sanitari Integrati S.r.l."
+    ],
+    [
+      "Tecnico incaricato",
+      "Dott. Alessandro Bianchi - Valutatore Esperto Acque"
+    ],
+    [
+      "Referente in sede",
+      "Ing. Marco Rossi - Resp. Tecnico (Tel. 02 55301234)"
+    ]
+  ],
+  "notices": [
+    "D.Lgs. 18/2023 e D.Lgs. 102/2025 · D.Lgs. 81/2008 · Linee guida del 7 maggio 2015 · Rapporti ISTISAN 22/32"
+  ],
+  "draft": false,
+  "footer": "VRACU   /   Rischio di legionellosi e piano di autocontrollo",
+  "contents": [
+    {
+      "kind": "heading",
+      "id": "1",
+      "text": "1 · Premessa",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "2",
+      "text": "2 · Impianti, componenti e condizioni di rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "2.1",
+      "text": "2.1 · Fattori generali di rischio legati a impianti e componenti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "3",
+      "text": "3 · Complesso oggetto di valutazione",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "4",
+      "text": "4 · Valutazione preliminare con la lista di controllo dell’Allegato 12",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "4.1",
+      "text": "4.1 · Attribuzione del livello di rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5",
+      "text": "5 · Descrizione degli impianti",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.1",
+      "text": "5.1 · Impianto idrosanitario",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.2",
+      "text": "5.2 · Altri impianti e circuiti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6",
+      "text": "6 · Campionamento e riscontri analitici",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.1",
+      "text": "6.1 · Campionamento Legionella",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.2",
+      "text": "6.2 · Temperature e parametri rilevati",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.3",
+      "text": "6.3 · Programma di campionamento",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "7",
+      "text": "7 · Interventi in funzione delle concentrazioni",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8",
+      "text": "8 · Analisi del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.1",
+      "text": "8.1 · Componenti, stato corretto, stato di fatto e azioni correttive",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.2",
+      "text": "8.2 · Esito della valutazione",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.3",
+      "text": "8.3 · Analisi storica degli eventi",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.4",
+      "text": "8.4 · Azioni da intraprendere e priorità",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "9",
+      "text": "9 · Comunicazione del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "10",
+      "text": "10 · Piano di autocontrollo",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "11",
+      "text": "11 · Normativa di riferimento",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "12",
+      "text": "12 · Legionella, aspetti generali",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "12.1",
+      "text": "12.1 · Il protocollo di controllo del rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "13",
+      "text": "13 · Misure generali per componente",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "14",
+      "text": "14 · Allegati",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "14.1",
+      "text": "Allegato 1 · Registro di autocontrollo",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "heading",
+      "id": "14.3",
+      "text": "Allegato 2 · Matrice di congruenza",
+      "sub": false,
+      "annex": true
+    }
+  ],
+  "blocks": [
+    {
+      "kind": "heading",
+      "id": "1",
+      "text": "1 · Premessa",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La presente relazione valuta il rischio di esposizione a Legionella e la sicurezza dell’acqua destinata al consumo umano nelle reti di distribuzione interna della struttura «Residenza Sanitaria Assistenziale Santa Chiara». La valutazione si basa sui dati raccolti durante il sopralluogo del 27/10/2026."
+    },
+    {
+      "kind": "paragraph",
+      "text": "La struttura dichiara di avere già effettuato una valutazione del rischio di legionellosi in data 15/05/2024. La consegna del DVR precedente è documentata."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per la ricerca di Legionella sono disponibili 3 risultati valutabili. Il capitolo 7 riporta gli esiti e le indicazioni di intervento per tipologia di impianto."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Profilo",
+        "Riferimento normativo",
+        "Documento tecnico"
+      ],
+      "rows": [
+        [
+          "Rischio di legionellosi",
+          "D.Lgs. 81/2008, Titolo X",
+          "Linee guida del 7 maggio 2015, Allegato 12"
+        ],
+        [
+          "Acqua destinata al consumo umano",
+          "D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025",
+          "Rapporti ISTISAN 22/32"
+        ]
+      ],
+      "widths": [
+        30,
+        34,
+        36
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "2",
+      "text": "2 · Impianti, componenti e condizioni di rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione considera le condizioni che favoriscono la proliferazione di Legionella nell’acqua, la formazione di aerosol e la suscettibilità delle persone esposte. L’analisi segue il percorso dell’acqua dal punto di ingresso nell’edificio ai punti di erogazione."
+    },
+    {
+      "kind": "heading",
+      "id": "2.1",
+      "text": "2.1 · Fattori generali di rischio legati a impianti e componenti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.2.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Fattori di rischio potenziali"
+      ],
+      "rows": [
+        [
+          "Rete di distribuzione",
+          "Un ricambio insufficiente favorisce il ristagno. La vicinanza delle condotte e un isolamento termico inadeguato possono causare il riscaldamento dell’acqua fredda e il raffreddamento dell’acqua calda."
+        ],
+        [
+          "Terminali di erogazione",
+          "Le incrostazioni e il biofilm possono trattenere microrganismi nei rompigetto e nei soffioni. Durante l’erogazione si possono formare goccioline inalabili."
+        ],
+        [
+          "Serbatoi di acqua fredda",
+          "Il ricambio insufficiente e i depositi sul fondo possono favorire la persistenza dei microrganismi."
+        ],
+        [
+          "Accumuli di acqua calda",
+          "La temperatura al fondo può essere inferiore a quella di mandata. La stratificazione e i sedimenti possono ridurre l’efficacia dei controlli."
+        ],
+        [
+          "Ricircolo",
+          "Uno squilibrio idraulico tra le colonne può ridurre la circolazione e la temperatura dell’acqua nei rami più distanti."
+        ],
+        [
+          "Impianti aeraulici",
+          "Nelle sezioni umide, il flusso d’aria può trascinare goccioline di acqua stagnante."
+        ],
+        [
+          "Riuniti odontoiatrici",
+          "La valutazione riguarda il ricambio e il trattamento dell’acqua e le possibili vie di esposizione durante l’uso e la manutenzione."
+        ],
+        [
+          "Irrigazione",
+          "La valutazione riguarda il ricambio e il trattamento dell’acqua e le possibili vie di esposizione durante l’uso e la manutenzione."
+        ]
+      ],
+      "widths": [
+        25,
+        75
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "La tabella sintetizza i fattori generali di rischio richiamati dalle Linee guida per la prevenzione e il controllo della legionellosi (2015) e dal rapporto ISTISAN 22/32. I capitoli 5 e 8 riportano le condizioni rilevate presso la struttura."
+    },
+    {
+      "kind": "heading",
+      "id": "3",
+      "text": "3 · Complesso oggetto di valutazione",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione riguarda la struttura «Residenza Sanitaria Assistenziale Santa Chiara». La sede oggetto del sopralluogo si trova in Via Roma 45, 20121 Milano (MI). L’attività si svolge durante tutto l’anno."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Elemento",
+        "Dati della struttura"
+      ],
+      "rows": [
+        [
+          "Tipologia",
+          "Struttura sanitaria, socio-sanitaria o socio-assistenziale in regime di ricovero (ospedali, cliniche, RSA, hospice)"
+        ],
+        [
+          "Periodo di esercizio",
+          "Annuale"
+        ],
+        [
+          "Condizioni al momento del sopralluogo",
+          "Impianto in esercizio · Struttura occupata · Temperatura esterna 18.5 °C"
+        ],
+        [
+          "Circuito esaminato",
+          "acquedotto · Rete Idrica Comunale"
+        ],
+        [
+          "Altri circuiti",
+          "Circuito antincendio ad anello separato; pozzo di prima falda ad uso esclusivo irrigazione aree verdi esterne."
+        ],
+        [
+          "Locali prioritari",
+          "Sì · Reparto Degenza Protetta Piano 1 e Piano 2 (pazienti non autosufficienti)"
+        ],
+        [
+          "Utenza fragile",
+          "Sì · Ospiti anziani over 75 con patologie respiratorie croniche"
+        ],
+        [
+          "Locali sanitari",
+          "Sì · Ambulatorio odontoiatrico e fisioterapia al piano terra · Valvola di intercettazione e disconnettore idraulico all'ingresso del corridoio sud Piano Terra"
+        ],
+        [
+          "Reparti critici, acque termali o vasche per il parto",
+          "Sì"
+        ],
+        [
+          "Referente in sede",
+          "Ing. Marco Rossi - Resp. Tecnico (Tel. 02 55301234)"
+        ],
+        [
+          "Gestore della distribuzione idrica interna (GIDI)",
+          "Ing. Marco Rossi · Tel. 02 55301234 - Cell. 348 1234567 · gidi.santachiara@pec.it · RSSMRC70A01F205Z / P.IVA 01234567890 · Delibera CDA n. 14 del 12/01/2024"
+        ],
+        [
+          "Documenti consegnati",
+          "Schemi idraulici · Registri di manutenzione · Rapporti di prova precedenti · DVR precedente · Planimetrie"
+        ],
+        [
+          "Rilievi fotografici",
+          "Sì · Fotografie dichiarate n. 38"
+        ],
+        [
+          "Classificazione della struttura (Allegato VIII)",
+          "Classe A — Strutture sanitarie, socio-sanitarie e socio-assistenziali in regime di ricovero · Confermata dal tecnico"
+        ],
+        [
+          "Precedente valutazione del rischio di legionellosi",
+          "Sì"
+        ],
+        [
+          "Piano di gestione adottato",
+          "Sì"
+        ],
+        [
+          "Campionamenti precedenti",
+          "Sì"
+        ],
+        [
+          "Registro di igiene e manutenzione",
+          "Sì"
+        ]
+      ],
+      "widths": [
+        33,
+        67
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Residenza Sanitaria Assistenziale (RSA) in regime di ricovero con ospiti anziani fragili (D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII Classe A)."
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "D.Lgs. 18/2023, come modificato dal D.Lgs. 102/2025, Allegato VIII — Classe A"
+    },
+    {
+      "kind": "label",
+      "text": "Obblighi per la classe indicata"
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Identificazione del GIDI (Gestore della Distribuzione Idrica Interna).",
+        "Piano di Sicurezza dell'Acqua (PSA) del sistema idrico di distribuzione interno.",
+        "Particolare attenzione ai parametri piombo e Legionella spp.",
+        "Team multidisciplinare presieduto dal Team Leader."
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Raccomandazioni e condizioni particolari"
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Integrazione operativa del PSA interno con le procedure di sorveglianza sanitaria e con la valutazione del rischio sito-specifica elaborata dal professionista e dal Team Leader."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "4",
+      "text": "4 · Valutazione preliminare con la lista di controllo dell’Allegato 12",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.4",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione preliminare si basa sulla lista di controllo dell’Allegato 12 alle Linee guida del 7 maggio 2015. Per ciascun impianto si assegna un punto a ogni risposta «No» e zero punti a ogni risposta «Sì». Le voci non applicabili (N.A.) sono escluse dal calcolo. In presenza di voci non verificate, il livello di rischio definitivo non è attribuibile."
+    },
+    {
+      "kind": "label",
+      "text": "Acqua fredda sanitaria (FR.AF)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Fattore di rischio",
+        "Risposta",
+        "Note e motivazione"
+      ],
+      "rows": [
+        [
+          "FR.AF.1",
+          "Se lo svuotamento e la pulizia almeno annuale dei serbatoi non è effettuata, essa è compensata da un'azione di controllo alternativa?",
+          "Sì",
+          "Svuotamento e pulizia annuale regolarmente attestati con verbale del 12/03/2026."
+        ],
+        [
+          "FR.AF.2",
+          "ASSENZA di rami morti (linee di distribuzione mai utilizzate)",
+          "Sì",
+          "Non sono stati riscontrati rami morti sulla rete fredda principale."
+        ],
+        [
+          "FR.AF.3",
+          "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico",
+          "Sì",
+          "Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
+        ],
+        [
+          "FR.AF.4",
+          "ASSENZA di linee di distribuzione esterne o scarsamente / per nulla isolate termicamente",
+          "Sì",
+          "Tutte le tubazioni passano in cavedio isolato."
+        ],
+        [
+          "FR.AF.5",
+          "Il monitoraggio delle temperature ha evidenziato che tutte le temperature d'erogazione dell'acqua fredda sanitaria sono inferiori ai 20 °C?",
+          "Sì",
+          "Tutte le temperature AFS registrate ai terminali sono inferiori a 18.5 °C (limite <= 20 °C)."
+        ],
+        [
+          "FR.AF.6",
+          "Il monitoraggio delle temperature ha evidenziato che la temperatura di stoccaggio dell'acqua fredda sanitaria è inferiore ai 20 °C?",
+          "Sì",
+          "Temperatura stoccaggio serbatoi AFS pari a 17.2 °C."
+        ]
+      ],
+      "widths": [
+        12,
+        49,
+        13,
+        26
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Acqua calda sanitaria (FR.AC)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Fattore di rischio",
+        "Risposta",
+        "Note e motivazione"
+      ],
+      "rows": [
+        [
+          "FR.AC.1",
+          "Se presenti bollitori / serbatoi di raccolta dell'acqua calda sanitaria, è effettuato lo spurgo regolare dalla loro valvola di fondo?",
+          "Sì",
+          "Spurgo mensile registrato sul registro d'igiene."
+        ],
+        [
+          "FR.AC.2",
+          "Se la disinfezione almeno semestrale dei bollitori / serbatoi non è effettuata, essa è compensata da un'adeguata azione di controllo alternativa?",
+          "Sì",
+          "Disinfezione semestrale accumuli eseguita con perossido e risciacquo."
+        ],
+        [
+          "FR.AC.3",
+          "ASSENZA di rami morti (linee di distribuzione mai utilizzate)",
+          "No",
+          "Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale."
+        ],
+        [
+          "FR.AC.4",
+          "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico",
+          "Sì",
+          "Rete provvista di flussaggio periodico quindicinale anche per le stanze degenza non occupate."
+        ],
+        [
+          "FR.AC.5",
+          "ASSENZA di linee di distribuzione esterne o scarsamente / per nulla isolate termicamente",
+          "Sì",
+          "Condutture coibentate con elastomero espanso a cellule chiuse."
+        ],
+        [
+          "FR.AC.6",
+          "Il monitoraggio delle temperature ha evidenziato che tutte le temperature d'erogazione dell'acqua calda sanitaria sono superiori ai 50 °C?",
+          "Sì",
+          "Temperature erogazione ACS verificate tra 50.8 °C e 54.2 °C su tutti i punti campionati a regime."
+        ],
+        [
+          "FR.AC.7",
+          "Il monitoraggio delle temperature ha evidenziato che la temperatura di stoccaggio dell'acqua calda sanitaria è superiore ai 60 °C?",
+          "Sì",
+          "Temperatura fondo accumulo rilevata a 61.4 °C con sonda al pozzetto inferiore."
+        ]
+      ],
+      "widths": [
+        12,
+        49,
+        13,
+        26
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Torri evaporative (FR.TC)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Fattore di rischio",
+        "Risposta",
+        "Note e motivazione"
+      ],
+      "rows": [
+        [
+          "FR.TC.1",
+          "Se presente torre / condensatore, è applicato un trattamento biocida?",
+          "N.A.",
+          "Torri evaporative assenti nella struttura."
+        ],
+        [
+          "FR.TC.2",
+          "Se presente torre / condensatore, è applicato un trattamento contro le corrosioni e le incrostazioni?",
+          "N.A.",
+          "Torri evaporative assenti."
+        ],
+        [
+          "FR.TC.3",
+          "Se presente torre / condensatore, è effettuato un intervento di pulizia (chimica e/o fisica) e disinfezione biocida shock con frequenza media semestrale?",
+          "N.A.",
+          "Torri evaporative assenti."
+        ]
+      ],
+      "widths": [
+        12,
+        49,
+        13,
+        26
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Impianti aeraulici (FR.IA)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Fattore di rischio",
+        "Risposta",
+        "Note e motivazione"
+      ],
+      "rows": [
+        [
+          "FR.IA.1",
+          "Se è utilizzato il sistema d'umidificazione dell'aria con l'utilizzo dell'acqua allo stato liquido, è presente un sistema di disinfezione od una procedura equivalente finalizzata al mantenimento di idonee condizioni d'igiene di tale acqua d'umidificazione?",
+          "N.A.",
+          "Umidificazione UTA ad acqua liquida assente (umidificazione a vapore)."
+        ],
+        [
+          "FR.IA.2",
+          "È previsto un programma di regolare ispezione, pulizia e sanificazione degli impianti aeraulici?",
+          "Sì",
+          "Piano di manutenzione filtri UTA e sanificazione canali biennale documentato."
+        ]
+      ],
+      "widths": [
+        12,
+        49,
+        13,
+        26
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Altri impianti idrici"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Fattore di rischio",
+        "Risposta",
+        "Note e motivazione"
+      ],
+      "rows": [
+        [
+          "FR.RO",
+          "Se presenti riuniti odontoiatrici, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un'adeguata pulizia e disinfezione?",
+          "Sì",
+          "Riunito odontoiatrico dotato di dispositivo di disinfezione continua con perossido e flussaggio giornaliero."
+        ],
+        [
+          "FR.PI",
+          "Se presenti piscine, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un'adeguata pulizia e disinfezione?",
+          "N.A.",
+          "Piscine assenti nella struttura."
+        ],
+        [
+          "FR.VI",
+          "Se presenti vasche idromassaggio, è applicato ad essi uno specifico piano di manutenzione, che ne preveda un'adeguata pulizia e disinfezione?",
+          "N.A.",
+          "Idromassaggio assente."
+        ],
+        [
+          "FR.IR",
+          "Se presente impianto d'irrigazione, esso è esercitato in orari e/o modalità tali da minimizzare l'esposizione ad aerosol d'acqua rilasciati dall'impianto?",
+          "Sì",
+          "Irrigazione programmata alle ore 03:00 notte da pozzo dedicato."
+        ],
+        [
+          "FR.FO",
+          "Se presenti fontane (interne / esterne), è applicato ad essi uno specifico piano di manutenzione, che ne preveda un'adeguata pulizia e, se valutato necessario, disinfezione?",
+          "N.A.",
+          "Fontane decorative assenti."
+        ]
+      ],
+      "widths": [
+        12,
+        49,
+        13,
+        26
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "4.1",
+      "text": "4.1 · Attribuzione del livello di rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.4.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Le risposte negative individuano i fattori da approfondire per ciascun impianto."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Impianto",
+        "Sì",
+        "No",
+        "N.A.",
+        "Voci non verificate",
+        "Livello",
+        "Fattori con risposta «No»"
+      ],
+      "rows": [
+        [
+          "Acqua fredda sanitaria (FR.AF)",
+          "6",
+          "0",
+          "0",
+          "0",
+          "1 / 3 verde",
+          "—"
+        ],
+        [
+          "Acqua calda sanitaria (FR.AC)",
+          "6",
+          "1",
+          "0",
+          "0",
+          "1 / 3 verde",
+          "FR.AC.3"
+        ],
+        [
+          "Torri evaporative (FR.TC)",
+          "0",
+          "0",
+          "3",
+          "0",
+          "Impianto non presente",
+          "—"
+        ],
+        [
+          "Impianti aeraulici (FR.IA)",
+          "1",
+          "0",
+          "1",
+          "0",
+          "1 / 3 verde",
+          "—"
+        ],
+        [
+          "Altri impianti idrici",
+          "2",
+          "0",
+          "3",
+          "0",
+          "1 / 3 verde",
+          "—"
+        ]
+      ],
+      "widths": [
+        25,
+        6,
+        6,
+        7,
+        12,
+        22,
+        22
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Il livello di rischio si riferisce al singolo impianto. Il capitolo 8 esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo."
+    },
+    {
+      "kind": "heading",
+      "id": "5",
+      "text": "5 · Descrizione degli impianti",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.1",
+      "text": "5.1 · Impianto idrosanitario",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "L’acqua fredda sanitaria (AFS) proviene dalla rete municipale. La rete comprende serbatoi di raccolta. Le condotte di distribuzione dell’AFS sono in acciaio zincato e rame."
+    },
+    {
+      "kind": "paragraph",
+      "text": "L’acqua calda sanitaria (ACS) è prodotta con bollitore ad accumulo. Le condotte di distribuzione dell’ACS sono in rame e multistrato. La rete dispone di un circuito di ricircolo."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Caratteristiche",
+        "Riscontro"
+      ],
+      "rows": [
+        [
+          "Serbatoi AFS",
+          "N. 2 · prefabbricati · in parallelo · 10000 L totali · 5000 l cad.",
+          "Pulizia annuale · Sì · Isolamento · Sì"
+        ],
+        [
+          "Condotte AFS",
+          "Presenza di piombo",
+          "No — Esclusa · Tubazioni originali in acciaio zincato e rame, assenza di giunzioni o montanti in piombo accertata da planimetria e ispezione."
+        ],
+        [
+          "Condotte ACS",
+          "Presenza di piombo · Fonte ACS · rete municipale",
+          "No — Esclusa · Distribuzione ACS in rame e multistrato coibentato; assenza di componenti in piombo."
+        ],
+        [
+          "Bollitori e accumuli ACS",
+          "N. 3 · in parallelo · 3800 L totali · 1500 l + 1500 l + 800 l · 45 l/min",
+          "Isolamento · Sì\nDisinfezione semestrale · Sì"
+        ],
+        [
+          "Ricircolo ACS",
+          "Sì",
+          "In funzione · Sì"
+        ],
+        [
+          "Disinfezione",
+          "Sì",
+          "Dosaggio · automatico\nScheda di sicurezza · Sì\nControllo automatico · Sì"
+        ],
+        [
+          "Materiali e biocidi",
+          "ReMaF · PT5",
+          "Conformità DM 174 · Sì\nArchiviazione per 5 anni · Sì"
+        ]
+      ],
+      "widths": [
+        23,
+        36,
+        41
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Comparto",
+        "Generatore",
+        "Utenze servite"
+      ],
+      "rows": [
+        [
+          "Edificio Principale",
+          "2 Bollitori termici da 1500 l ciascuno con serpentina da centrale termica",
+          "Piani 1-2 Degenza e Cucine"
+        ],
+        [
+          "Padiglione Est",
+          "1 Boiler accumulo da 800 l",
+          "Uffici amministrativi e spogliatoi"
+        ]
+      ],
+      "widths": [
+        25,
+        42,
+        33
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Dichiarazioni di conformità materiali conformi a DM 174/2004 archiviate digitalmente per 5 anni.",
+        "Modifiche alla rete ACS negli ultimi 12 mesi · Sostituzione pompa di ricircolo montante ovest e installazione valvola di taratura dinamica a maggio 2026."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "5.2",
+      "text": "5.2 · Altri impianti e circuiti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Impianto",
+        "Presenza",
+        "Dettagli"
+      ],
+      "rows": [
+        [
+          "Torri evaporative",
+          "No",
+          ""
+        ],
+        [
+          "Impianti aeraulici",
+          "Sì",
+          "N. UTA 3 · Umidificazione ad acqua · No"
+        ],
+        [
+          "Riuniti odontoiatrici",
+          "Sì",
+          ""
+        ],
+        [
+          "Piscine",
+          "No",
+          ""
+        ],
+        [
+          "Vasche idromassaggio",
+          "No",
+          ""
+        ],
+        [
+          "Irrigazione",
+          "Sì",
+          ""
+        ],
+        [
+          "Fontane",
+          "No",
+          ""
+        ]
+      ],
+      "widths": [
+        32,
+        25,
+        43
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Osservazioni del tecnico sugli impianti"
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "La rete idrica è alimentata dall'acquedotto municipale con consegna in vano tecnico interrato. È presente una stazione di dosaggio proporzionale di biossido di cloro (0.20 mg/L) a monte della distribuzione. La rete ACS è dotata di ricircolo continuo con 4 montanti. Al secondo piano è stato riscontrato un ramo dismesso lungo circa 4 metri derivante da un vecchio locale tisaneria disattivato."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "6",
+      "text": "6 · Campionamento e riscontri analitici",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Gli eventuali risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento del prelievo e vanno interpretati alla luce dei rilievi in sito."
+    },
+    {
+      "kind": "heading",
+      "id": "6.1",
+      "text": "6.1 · Campionamento Legionella",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Laboratorio incaricato · LabControl S.r.l. - Laboratorio Accreditato Accredia n. 0451L",
+        "Consegna dei campioni · 27/10/2026",
+        "Data prevista per i referti del laboratorio · 06/11/2026"
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La documentazione relativa alla ricerca di Legionella comprende 3 registrazioni sulla rete di acqua calda sanitaria. I risultati disponibili sono confrontati con i rispettivi valori di riferimento. Il capitolo 7 riporta la valutazione per tipologia di impianto."
+    },
+    {
+      "kind": "label",
+      "text": "Tabella 11 — Impianti idrici in strutture nosocomiali / sanitarie"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punto e linea",
+        "Modalità di prelievo",
+        "T (°C)",
+        "Parametro",
+        "Risultato (UFC/L)",
+        "Riferimento ed esito"
+      ],
+      "rows": [
+        [
+          "Piano 2 - Bagno Stanza 208 - Rubinetto lavabo\nACS",
+          "primo getto\ncon terminale",
+          "48.2",
+          "L. pneumophila sg 2–14",
+          "< 100 UFC/L\nLoD 100",
+          "≤ 100 UFC/L (Linee Guida 2015 Tab. 11)\nconforme"
+        ],
+        [
+          "Piano Terra - Spogliatoio e Docce Personale - Terminale distale\nACS",
+          "dopo scorrimento\ncon terminale",
+          "51.5",
+          "Legionella spp.",
+          "< 100 UFC/L\nLoD 100",
+          "≤ 100 UFC/L (Linee Guida 2015 Tab. 11)\nconforme"
+        ]
+      ],
+      "widths": [
+        25,
+        18,
+        8,
+        15,
+        15,
+        19
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Esclusione Tabella 11 — Reparti a rischio molto elevato e vasche parto in acqua"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punto e linea",
+        "Modalità di prelievo",
+        "T (°C)",
+        "Parametro",
+        "Risultato (UFC/L)",
+        "Riferimento ed esito"
+      ],
+      "rows": [
+        [
+          "Piano 1 - Bagno Degenza 102 - Soffione doccia\nACS",
+          "dopo scorrimento\ncon terminale",
+          "53.6",
+          "L. pneumophila sg 1",
+          "< 100 UFC/L\nLoD 100",
+          "< LoD (100 UFC/L)\nconforme"
+        ]
+      ],
+      "widths": [
+        25,
+        18,
+        8,
+        15,
+        15,
+        19
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Piombo (Pb) · riscontri analitici"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punto e linea",
+        "Data di riferimento",
+        "Ristagno",
+        "Risultato (µg/L)",
+        "Riferimento ed esito",
+        "Note e azioni"
+      ],
+      "rows": [
+        [
+          "Centrale Idrica - Punto di consegna acquedotto (ingresso contatore)\nAFS",
+          "27/10/2026\nsopralluogo",
+          "notturno (> 8h)",
+          "2.1",
+          "≤ 10 µg/L\nconforme",
+          "Conforme al limite di 10 µg/L stabilito dal D.Lgs. 18/2023."
+        ],
+        [
+          "Edificio Storico Piano 1 - Rubinetto tisaneria\nAFS",
+          "27/10/2026\nsopralluogo",
+          "6h",
+          "4.8",
+          "≤ 10 µg/L\nconforme",
+          "Campione prelevato a primo getto dopo ristagno; conforme."
+        ]
+      ],
+      "widths": [
+        24,
+        16,
+        11,
+        13,
+        16,
+        20
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Le sigle LoD e LoQ indicano rispettivamente il limite di rilevabilità e il limite di quantificazione del metodo analitico."
+    },
+    {
+      "kind": "note",
+      "text": "I referti del laboratorio relativi ai campionamenti effettuati saranno allegati separatamente alla presente relazione a cura del tecnico incaricato."
+    },
+    {
+      "kind": "heading",
+      "id": "6.2",
+      "text": "6.2 · Temperature e parametri rilevati",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "La temperatura dell’acqua calda sanitaria (ACS) è risultata compresa tra 51,2 e 61,4 °C. Nessuna misura è inferiore alla soglia interna di 50 °C.",
+        "La temperatura dell’acqua fredda sanitaria (AFS) è risultata compresa tra 16,8 e 17,4 °C. Nessuna misura è superiore alla soglia interna di 20 °C."
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punto di controllo",
+        "ACS (°C)",
+        "AFS (°C)",
+        "Scorrimento (s)",
+        "Ora"
+      ],
+      "rows": [
+        [
+          "Centrale Termica - Bollitore 1 Fondo",
+          "61.4",
+          "—",
+          "immediata",
+          "09:40"
+        ],
+        [
+          "Piano 2 - Bagno Stanza 208 (Punto più distale)",
+          "51.8",
+          "17.4",
+          "45 secondi",
+          "10:15"
+        ],
+        [
+          "Piano 1 - Doccia Stanza 102 (Punto prossimale)",
+          "53.6",
+          "16.8",
+          "20 secondi",
+          "10:45"
+        ],
+        [
+          "Piano Terra - Base Colonna Ricircolo Sud",
+          "51.2",
+          "—",
+          "continuo",
+          "11:00"
+        ]
+      ],
+      "widths": [
+        40,
+        16,
+        16,
+        16,
+        12
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Terminale",
+        "Linea",
+        "Portata singola (L/min)",
+        "Portata simultanea (L/min)",
+        "Esito"
+      ],
+      "rows": [
+        [
+          "Bagno Stanza 208 Lavabo",
+          "ACS",
+          "6.2",
+          "5.8",
+          "rilevato"
+        ],
+        [
+          "Doccia Stanza 102",
+          "ACS",
+          "7.0",
+          "6.4",
+          "rilevato"
+        ]
+      ],
+      "widths": [
+        32,
+        10,
+        18,
+        22,
+        18
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punto di misura",
+        "Disinfettante residuo (mg/L)",
+        "pH",
+        "Conducibilità (µS/cm)",
+        "Torbidità e aspetto"
+      ],
+      "rows": [
+        [
+          "Stazione dosaggio centrale",
+          "0.24",
+          "7.35",
+          "410",
+          "Limpida, inodore"
+        ],
+        [
+          "Terminale distale Piano 2 Stanza 208",
+          "0.18",
+          "7.38",
+          "415",
+          "Limpida, inodore"
+        ]
+      ],
+      "widths": [
+        34,
+        18,
+        10,
+        17,
+        21
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Trattamento e ubicazione",
+        "Stato e note",
+        "Δp (bar)",
+        "Durezza a valle (°f)",
+        "Manutenzione documentata"
+      ],
+      "rows": [
+        [
+          "Ingresso vano idrico - Filtro generale\nfiltro",
+          "pulito",
+          "0.2",
+          "32",
+          "Sì"
+        ],
+        [
+          "Centrale Idrica - Addolcitore Resine\naddolcitore",
+          "pulito\nCatino sale pulito, autodisinfezione attiva, sale a 3/4 livello.",
+          "0.4",
+          "16",
+          "Sì"
+        ]
+      ],
+      "widths": [
+        28,
+        29,
+        10,
+        14,
+        19
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Tratto di rete",
+        "Linea",
+        "Condizione",
+        "Intercettabile a monte"
+      ],
+      "rows": [
+        [
+          "Piano 2 - Corridoio Est, ex locale tisaneria",
+          "ACS",
+          "ramo morto",
+          "No"
+        ]
+      ],
+      "widths": [
+        39,
+        12,
+        24,
+        25
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Ricircolo ACS · colonna",
+        "Mandata (°C)",
+        "Ritorno (°C)",
+        "Differenza (°C)",
+        "Soglia interna ≥ 50 °C"
+      ],
+      "rows": [
+        [
+          "Colonna 1 (Nord)",
+          "58.0",
+          "52.1",
+          "5,9",
+          "In soglia"
+        ],
+        [
+          "Colonna 2 (Sud)",
+          "58.0",
+          "51.4",
+          "6,6",
+          "In soglia"
+        ]
+      ],
+      "widths": [
+        33,
+        15,
+        15,
+        15,
+        22
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Portata di ricircolo 18.5 L/min · Pompa continua · Valvole di bilanciamento presenti"
+    },
+    {
+      "kind": "label",
+      "text": "Valvole termostatiche e miscelatori (TMV)"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il livello di rischio relativo ai miscelatori termostatici è basso."
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Verifiche con esito negativo · 0",
+        "Verifiche da completare · 0"
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Codice",
+        "Verifica",
+        "Risposta"
+      ],
+      "rows": [
+        [
+          "TMV-1",
+          "Censimento e identificazione univoca TMV / miscelatori",
+          "Sì"
+        ],
+        [
+          "TMV-2",
+          "Temperatura alimentazione ACS a monte ≥ soglia (≥ 50 °C)",
+          "Sì"
+        ],
+        [
+          "TMV-3",
+          "Temperatura alimentazione AFS a monte ≤ soglia (≤ 20 °C)",
+          "Sì"
+        ],
+        [
+          "TMV-4",
+          "Taratura temperatura acqua miscelata in uscita (38–43 °C)",
+          "Sì"
+        ],
+        [
+          "TMV-5",
+          "Lunghezza tratto a valle contenuta (≤ 2,0 m / assenza ristagno tiepido)",
+          "Sì"
+        ],
+        [
+          "TMV-6",
+          "Tenuta valvole di ritegno / non ritorno (assenza bypass ACS ↔ AFS)",
+          "Sì"
+        ],
+        [
+          "TMV-7",
+          "Pulizia, decalcificazione filtri a rete e ispezione cartuccia",
+          "Sì"
+        ],
+        [
+          "TMV-8",
+          "Verifica test di blocco fail-safe e tracciabilità nel Registro d'Igiene",
+          "Sì"
+        ]
+      ],
+      "widths": [
+        13,
+        68,
+        19
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Tutte le verifiche · Verifica periodica e taratura semestrale documentate con esito regolare."
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Tutte le valvole termostatiche risultano censite, tarate a 40 °C e sottoposte a test fail-safe semestrale."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "6.3",
+      "text": "6.3 · Programma di campionamento",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il programma di campionamento proposto per la ricerca di Legionella prevede 22 punti di prelievo. Il programma indica i punti previsti. L’esecuzione dei prelievi richiede evidenza documentale."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Punti per circuito",
+        "Composizione del piano",
+        "Frequenza proposta"
+      ],
+      "rows": [
+        [
+          "Acqua calda sanitaria · 15\nAcqua fredda sanitaria · 5\nImpianti speciali · 1\nAltri punti e criticità locali · 1",
+          "Minimi inclusi · 17\nRaccomandati · 5\nAggiunti dal tecnico · 0",
+          "Trimestrale (ogni 3 mesi)"
+        ]
+      ],
+      "widths": [
+        36,
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "7",
+      "text": "7 · Interventi in funzione delle concentrazioni",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.7",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "I criteri di intervento delle Linee guida del 7 maggio 2015 tengono conto della tipologia di impianto, della concentrazione rilevata e delle segnalazioni di casi clinici. Non risultano segnalati casi clinici associati alla struttura."
+    },
+    {
+      "kind": "note",
+      "text": "Le indicazioni tecniche riportate richiedono la valutazione del tecnico incaricato e non costituiscono prescrizioni automatiche."
+    },
+    {
+      "kind": "label",
+      "text": "Tabella 11 — Impianti idrici in strutture nosocomiali / sanitarie"
+    },
+    {
+      "kind": "paragraph",
+      "text": "La fascia di concentrazione «Fino a 100 UFC/L» è stata determinata sulla base di 2 risultati valutabili."
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Mantenere il programma di sorveglianza ordinaria (controllo temperature, flussaggio e verifica disinfezione in continuo ove presente)."
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "I reparti con pazienti a rischio molto elevato e le vasche per il parto in acqua sono esclusi dalla tabella 11. Per questi ambiti si applica il criterio di assenza (< LoD) indicato nelle Linee guida del 7 maggio 2015, pag. 46."
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Esclusione Tabella 11 — Reparti a rischio molto elevato e vasche parto in acqua"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Esito della verifica di assenza · Non rilevabile (< LoD = 100 UFC/L)."
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Mantenere il monitoraggio frequente dedicato, le barriere terminali previste dal PSA e il controllo rigoroso di temperature e disinfezione."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "8",
+      "text": "8 · Analisi del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.1",
+      "text": "8.1 · Componenti, stato corretto, stato di fatto e azioni correttive",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Verifiche riportate con esito documentato · 28. Una verifica ha dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Punto di consegna"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Punto di consegna accessibile, contatore leggibile e protezione dal riflusso adeguata al tipo di allaccio."
+        ],
+        [
+          "A1 · Vista\nSì",
+          "Contatore in pozzetto esterno carrabile, perfettamente accessibile e leggibile."
+        ],
+        [
+          "A11 · Vista\nSì",
+          "Disconnettore tipo BA presente a valle contatore."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Tubazioni di distribuzione"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Percorsi e materiali identificabili. Linee fredde protette dalle fonti di calore e circuiti tecnici separati dalla rete sanitaria."
+        ],
+        [
+          "A2 · Doc.\nSì",
+          "Planimetria idraulica e schema a blocchi disponibili."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Serbatoi di acqua fredda sanitaria"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Coperture integre, sfiati protetti e assenza di depositi visibili. Svuotamenti e pulizie documentati."
+        ],
+        [
+          "A9 · Vista\nSì",
+          "Serbatoi sigillati, boccaporti ermetici e filtri sfiato integri."
+        ],
+        [
+          "A10 · Doc.\nSì",
+          "Certificato pulizia serbatoi datato 12/03/2026 conservato in atti."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Portata ai terminali"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Portata adeguata anche in caso di prelievi simultanei. L’intervallo di riferimento adottato per il sopralluogo è di 5–7 L/min."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nPortate terminali comprese tra 5.8 e 6.5 l/min sia a singolo prelievo che in contemporaneità, garantendo attrito laminare idoneo contro il biofilm."
+        ],
+        [
+          "A8 · Misura\nSì",
+          "Portate terminali misurate comprese fra 5.8 e 6.5 l/min."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Clorocopertura e disinfettante residuo"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "La verifica riguarda la concentrazione residua del disinfettante ai punti distali e la sua compatibilità con i requisiti di potabilità. In assenza di residuo, la valutazione considera le altre misure di controllo disponibili."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nStazione di biossido di cloro in continuo funzionante con residuo misurabile a 0.18 mg/L ai terminali più remoti del secondo piano."
+        ],
+        [
+          "C7 · Vista\nSì",
+          "Dosaggio biossido di cloro in funzione proporzionale."
+        ],
+        [
+          "C9 · Misura\nSì",
+          "Residuo biossido 0.18 mg/L ai terminali più lontani."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Filtri acqua"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Filtri ispezionabili, puliti e privi di sedimenti. Controllo mensile con pulizia, sanificazione o sostituzione all'occorrenza. Perdita di carico nei valori del costruttore. Interventi registrati."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nFiltro a cartuccia inox 50 micron con delta p di 0.2 bar; registri cartacei di manutenzione trimestrale presenti."
+        ],
+        [
+          "C1 · Vista\nSì",
+          "Filtro a cartuccia autopulente 50 micron pulito."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Flussaggi"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Flussaggio periodico di almeno 15-20 minuti a settimana per ogni erogatore, caldo e freddo, eseguito prima dell'orario di apertura al pubblico e registrato, con attenzione particolare ai punti meno utilizzati, ai periodi di scarso utilizzo della struttura e agli erogatori risultati positivi."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nProcedura di flussaggio 20 minuti a settimana attiva per tutte le camere libere o terminali meno utilizzati del comparto."
+        ],
+        [
+          "D6 · Doc.\nSì",
+          "Flussaggio documentato su apposito registro cartaceo del reparto."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Accumuli di acqua calda sanitaria"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Valvola di fondo accessibile e manovrabile. Spurgo mensile di almeno un terzo del volume. Disinfezione almeno semestrale, ovvero azione di controllo alternativa documentata. Coibentazione integra. Temperatura non inferiore a 60 °C nel punto più freddo."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nBollitori coibentati con valvola di fondo DN40 funzionante. Spurgo eseguito regolarmente con registro. T fondo 61.4 °C."
+        ],
+        [
+          "B2 · Vista\nSì",
+          "Valvola di fondo a sfera DN40 con scarico convogliato."
+        ],
+        [
+          "B4 · Misura\nSì",
+          "Pozzetto termometrico presente alla flangia inferiore."
+        ],
+        [
+          "B5 · Misura\nSì",
+          "T fondo accumulo = 61.4 °C (target >= 60 °C conforme)."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Rete di ricircolo ACS"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Rete presente, correttamente dimensionata e bilanciata, con pompe sempre in funzione. Temperatura non inferiore a 50 °C alla base di ogni colonna. Spurgo mensile delle intercettazioni sovrapompa. Assenza di tratti ACS non ricircolati di lunghezza significativa."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nRete di ricircolo a 4 montanti bilanciati con valvole statiche e dinamiche; pompe gemellari con scambiatore automatico in continuo. Ritorno > 50 °C."
+        ],
+        [
+          "B7 · Vista / Misura\nSì",
+          "Rete ricircolo in marcia continua con 4 colonne bilanciate."
+        ],
+        [
+          "B8 · Misura\nSì",
+          "T ritorno colonne compresa tra 50.5 °C e 52.0 °C."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Scambiatori"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Decalcificazione e sanificazione annuale. Disconnessione idraulica a monte. Disinfezione dell'impianto ACS dopo ogni intervento sullo scambiatore, secondo il capitolo 5.5 delle Linee guida 2015."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nSerpentine estraibili con piano decalcificazione annuale effettuato a marzo 2026."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Addolcitori"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Ciclo di rigenerazione e autodisinfezione sodica funzionante. Catino del sale pulito e disinfettato. Disinfezione annuale con prodotti idonei. Durezza residua non inferiore a 15 °f e acqua non aggressiva. Assenza di polifosfati. Interventi e valori registrati."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nAddolcitore duplex a scambio ionico con disinfezione sodica attiva. Durezza in uscita regolata a 16 °f."
+        ],
+        [
+          "C4 · Vista\nSì",
+          "Addolcitore duplex in marcia regolare."
+        ],
+        [
+          "C6 · Misura\nSì",
+          "Durezza a valle = 16 °f."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Terminali e punti di erogazione"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Rompigetto, soffioni e flessibili puliti e privi di incrostazioni, decalcificati e disinfettati trimestralmente. Sostituzione semestrale dei rompigetto e delle guarnizioni. Sostituzione dei componenti calcificati o anneriti. Terminali elettronici censiti con filtri interni manutenuti."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nRompigetto e soffioni doccia privi di calcare. Sostituzione semestrale guarnizioni programmata a calendario."
+        ],
+        [
+          "D1 · Vista\nSì",
+          "Rompigetto puliti con programma di pulizia trimestrale."
+        ],
+        [
+          "D2 · Vista\nSì",
+          "Docce degenti sanificate e prive di depositi calcarei."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Temperature"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "ACS non inferiore a 60 °C nel punto più freddo degli accumuli e a 50 °C ai terminali e alla base delle colonne di ricircolo. AFS non superiore a 20 °C all'erogazione e allo stoccaggio. Controllo e registrazione mensili, con attenzione al circuito AFS nel periodo primavera-estate-autunno."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nTemperature costantemente conformi: ACS mandata 58 °C, fondo accumulo 61.4 °C, erogatori >= 51.8 °C. AFS <= 17.4 °C."
+        ],
+        [
+          "B6 · Misura\nSì",
+          "T erogazione terminali distali >= 50.8 °C."
+        ],
+        [
+          "F4 · Doc.\nSì",
+          "Monitoraggio temperature mensile registrato regolarmente."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Rami morti e linee a limitato utilizzo"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Assenza di rami morti e di linee mai utilizzate su entrambi i circuiti. Assenza di linee a limitato utilizzo, o loro compensazione mediante flussaggio programmato. Tratti dismessi intercettati e sezionati il più a monte possibile, non semplicemente chiusi al terminale."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato in parte\nRilevato ramo morto di 4 metri al Piano 2 (ex tisaneria) privo di valvola di sezionamento a monte della colonna. Prescritto taglio a filo montante entro 30 giorni."
+        ],
+        [
+          "B11 · Vista\nNo",
+          "La rete ACS è priva di tratti non ricircolati di lunghezza significativa?\nRilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria."
+        ],
+        [
+          "Fattori con risposta negativa",
+          "FR.AC.3"
+        ],
+        [
+          "Azioni correttive (§ 8.4)",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS"
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "UTA e sezione di umidificazione"
+      ],
+      "rows": [
+        [
+          "Condizioni di riferimento",
+          "Acqua di irrorazione dei pacchi adiabatici priva di Legionella, verificata con analisi prima dell'attivazione stagionale e durante l'esercizio, precedute da sanificazione della linea di carico. Sistema di disinfezione o procedura equivalente per il mantenimento dell'igiene di tale acqua. Linea di carico disconnessa all'origine nei mesi di fermo. Programma documentato di ispezione, pulizia e sanificazione dell'impianto aeraulico."
+        ],
+        [
+          "Stato di fatto",
+          "Rilevato\nUTA prive di contatto con acqua atomizzata o spruzzata; sanificazione canali e batterie con filtri F7/F9 puliti."
+        ],
+        [
+          "E1 · Vista / Doc.\nSì",
+          "Umidificazione a vapore secco assente contatto con acqua liquida."
+        ],
+        [
+          "E6 · Doc.\nSì",
+          "Registro manutenzione UTA presente."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Torri evaporative e condensatori evaporativi · Torri evaporative o condensatori evaporativi assenti."
+    },
+    {
+      "kind": "label",
+      "text": "Ulteriori rilievi e verifiche documentali"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Rilievo",
+        "Verifica",
+        "Risposta",
+        "Osservazioni"
+      ],
+      "rows": [
+        [
+          "B1\nVista / Doc.",
+          "La modalità di produzione dell'ACS è nota e documentata per ciascun comparto servito (scambiatore, bollitore, boiler elettrico, pompa di calore, istantanea)?",
+          "Sì",
+          "Bollitori termici con serpentine da scambiatore termico."
+        ],
+        [
+          "F1\nDoc.",
+          "Esiste un piano di autocontrollo documentato e viene applicato?",
+          "Sì",
+          "Manuale di autocontrollo legionellosi redatto e approvato."
+        ],
+        [
+          "F2\nDoc.",
+          "Esiste un registro d'igiene e manutenzione aggiornato e tracciabile?",
+          "Sì",
+          "Registro aggiornato mensilmente."
+        ],
+        [
+          "F6\nDoc.",
+          "Non risultano casi di legionellosi associati alla struttura?",
+          "Sì",
+          "Nessun caso di legionellosi segnalato né all'ATS né in struttura."
+        ]
+      ],
+      "widths": [
+        13,
+        42,
+        13,
+        32
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "8.2",
+      "text": "8.2 · Esito della valutazione",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Acqua calda sanitaria (FR.AC) · Le verifiche da approfondire riguardano i rami morti."
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Impianto",
+        "Livello",
+        "Fattori con risposta negativa"
+      ],
+      "rows": [
+        [
+          "Acqua fredda sanitaria (FR.AF)",
+          "1 / 3 verde",
+          "Nessuno tra quelli verificati"
+        ],
+        [
+          "Acqua calda sanitaria (FR.AC)",
+          "1 / 3 verde",
+          "FR.AC.3"
+        ],
+        [
+          "Impianti aeraulici (FR.IA)",
+          "1 / 3 verde",
+          "Nessuno tra quelli verificati"
+        ],
+        [
+          "Altri impianti idrici",
+          "1 / 3 verde",
+          "Nessuno tra quelli verificati"
+        ]
+      ],
+      "widths": [
+        31,
+        39,
+        30
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Sicurezza della rete idrica interna · Rapporti ISTISAN 22/32"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per ciascun evento pericoloso, la rivalutazione del rischio tiene conto delle misure di controllo documentate. Il rischio atteso è una stima riferita allo scenario successivo agli interventi. Il punteggio è espresso come prodotto della probabilità (P) per la gravità (G)."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Evento pericoloso",
+        "Iniziale",
+        "Misura e verifica",
+        "Rivalutato",
+        "Atteso"
+      ],
+      "rows": [
+        [
+          "Impianto AFS · Punto di consegna e filtrazione\nAccumulo di sedimenti su filtri e perdita efficacia disinfezione resine addolcitore.",
+          "10/25\nAlto (A)",
+          "Filtro autopulente 50 µm, disconnettore e disinfezione automatica resine\nEfficace\nSchede manutenzione addolcitore e registro d'igiene aggiornato al 2026-10-15.\nCloro residuo rilevato 0,20 mg/L, temperatura AFS 14,8 °C.",
+          "5/25\nAlto (A)",
+          "5/25\nAlto (A)"
+        ],
+        [
+          "Impianto ACS · Centrale termica e bollitori\nStratificazione termica < 60 °C sul fondo bollitore con proliferazione batterica e rilascio in mandata.",
+          "15/25\nElevato (E)",
+          "Mantenimento stoccaggio ≥ 60 °C, spurgo settimanale fondo e disinfezione termica/chimica\nEfficace\nRegistro manutenzione centrale termica e schede spurghi settimanali.\nT mandata bollitori 61,5 °C, residuo ClO2 0,20 mg/L in centrale.",
+          "10/25\nAlto (A)",
+          "5/25\nAlto (A)"
+        ],
+        [
+          "Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento\nRaffreddamento dell'acqua calda < 50 °C sulla colonna di ritorno Ala Est con colonizzazione della rete.",
+          "20/25\nElevato (E)",
+          "Pompa ricircolo continua H24 e valvole di taratura termostatica di colonna\nParzialmente efficace\nSchede rilievo mensile temperature ricircolo (evidenziata deriva su Colonna 2).\nT ritorno Colonna 2 = 46,8 °C; rapporto prova Legionella 1.800 UFC/L su Doccia 104.",
+          "20/25\nElevato (E)",
+          "10/25\nAlto (A)"
+        ],
+        [
+          "Rete Idrica · Rami morti e terminali a scarso utilizzo\nRistagno in bagni di degenza temporaneamente non occupati o tratti sezionati parzialmente.",
+          "15/25\nElevato (E)",
+          "Procedura settimanale di flussaggio 15–20 min con registrazione\nEfficace\nRegistro flussaggi settimanali firmato fino al 2026-10-25.\nVerifica visiva e temperatura a scorrimento 53,2 °C sui terminali campionati.",
+          "10/25\nAlto (A)",
+          "5/25\nAlto (A)"
+        ],
+        [
+          "Terminali e TMV · Docce, rubinetti e miscelatori\nFormazione di biofilm nei soffioni doccia o nel tratto tiepido a valle delle valvole TMV.",
+          "15/25\nElevato (E)",
+          "Decalcificazione trimestrale terminali e manutenzione semestrale TMV\nEfficace\nSchede manutenzione TMV e verbale sostituzione soffioni 2026-09-15.\nT miscelata rilevata 39,8–40,5 °C; tratto valle 0,4–1,1 m; test fail-safe Sì.",
+          "10/25\nAlto (A)",
+          "5/25\nAlto (A)"
+        ],
+        [
+          "Impianti Speciali · UTA e trattamento aria\nRistagno di condensa sulle batterie fredde UTA con possibile sviluppo microbico.",
+          "6/25\nMedio (M)",
+          "Pulizia e sanificazione semestrale vasche condensa e controllo sifoni\nEfficace\nRapporto manutenzione impianti aeraulici 2026-09-20.\nIspezione Sez. 5 FR.IA (tutte le voci applicabili conformi).",
+          "3/25\nBasso (B)",
+          "3/25\nBasso (B)"
+        ]
+      ],
+      "widths": [
+        26,
+        14,
+        30,
+        16,
+        14
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "Evento con il rischio maggiore tra quelli valutati · «Rete di Distribuzione e Ricircolo ACS — Colonne montanti Ala Est/Ovest e valvole di bilanciamento». Rivalutazione post-verifiche · P=4 × G=5 = 20/25, livello Elevato (E)."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Esito della matrice · Rischio Elevato (E) · P=4×G=5=20/25"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Ambito di verifica",
+        "Segnalazioni",
+        "Livello indicativo",
+        "Approfondimento"
+      ],
+      "rows": [
+        [
+          "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
+          "1",
+          "Medio (M)",
+          "Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione."
+        ],
+        [
+          "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
+          "1",
+          "Medio (M)",
+          "Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata."
+        ]
+      ],
+      "widths": [
+        27,
+        15,
+        15,
+        43
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "8.3",
+      "text": "8.3 · Analisi storica degli eventi",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Evento documentato"
+      ],
+      "rows": [
+        [
+          "15/05/2024",
+          "Precedente valutazione del rischio di legionellosi."
+        ],
+        [
+          "27/10/2026",
+          "Sopralluogo tecnico presso Residenza Sanitaria Assistenziale Santa Chiara."
+        ],
+        [
+          "27/10/2026",
+          "Consegna dei campioni per la ricerca di Legionella · LabControl S.r.l. - Laboratorio Accreditato Accredia n. 0451L"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Impianto AFS · Punto di consegna e filtrazione · Efficace"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Impianto ACS · Centrale termica e bollitori · Efficace"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento · Parzialmente efficace"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Rete Idrica · Rami morti e terminali a scarso utilizzo · Efficace"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Terminali e TMV · Docce, rubinetti e miscelatori · Efficace"
+        ],
+        [
+          "27/10/2026",
+          "Verifica · Impianti Speciali · UTA e trattamento aria · Efficace"
+        ]
+      ],
+      "widths": [
+        20,
+        80
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "8.4",
+      "text": "8.4 · Azioni da intraprendere e priorità",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.4",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Azioni correttive prescritte dal tecnico · 2. Interventi ad alta priorità · 2."
+    },
+    {
+      "kind": "label",
+      "text": "Interventi ad alta priorità"
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni",
+        "Bonifica straordinaria impianto mediante shock termico o iperclorazione · Immediata / entro 7 giorni"
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Priorità",
+        "Azione correttiva",
+        "Responsabile",
+        "Termine",
+        "Evidenza da produrre"
+      ],
+      "rows": [
+        [
+          "Alta / Urgente",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.",
+          "Ing. Marco Rossi",
+          "Entro 30 giorni",
+          "Rapporto d'intervento idraulico e foto di chiusura"
+        ],
+        [
+          "Alta / Urgente",
+          "AC-DIS-03 · Bonifica straordinaria impianto mediante shock termico o iperclorazione\nEsecuzione di trattamento di disinfezione straordinaria secondo protocolli delle Linee Guida ISS 2015 con tracciatura temporale e successivo campionamento di verifica.",
+          "Ing. Marco Rossi",
+          "Immediata / entro 7 giorni",
+          "Verbale di bonifica straordinaria e referti di rientro"
+        ]
+      ],
+      "widths": [
+        13,
+        39,
+        16,
+        13,
+        19
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Proposte di miglioramento della matrice ISTISAN"
+    },
+    {
+      "kind": "note",
+      "text": "Le proposte della matrice non costituiscono di per sé prescrizioni del tecnico."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Evento",
+        "Intervento",
+        "Responsabile",
+        "Termine",
+        "Stato"
+      ],
+      "rows": [
+        [
+          "Impianto AFS · Punto di consegna e filtrazione",
+          "Mantenimento sorveglianza ordinaria e teleallarme blocco rigenerazione.",
+          "Ing. Marco Rossi",
+          "31/03/2027",
+          "Programmata"
+        ],
+        [
+          "Impianto ACS · Centrale termica e bollitori",
+          "Installazione pompa destratificatrice fondo-mandata su bollitore secondario e registrazione continua BMS.",
+          "Ditta Manutenzione Impianti / GIDI",
+          "31/01/2027",
+          "Programmata"
+        ],
+        [
+          "Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento",
+          "Sostituzione/taratura valvola di bilanciamento Colonna 2, disinfezione mirata e ricampionamento di verifica.",
+          "Termoidraulico qualificato / GIDI",
+          "30/11/2026",
+          "In corso"
+        ],
+        [
+          "Rete Idrica · Rami morti e terminali a scarso utilizzo",
+          "Installazione flussatori temporizzati automatici nelle camere di degenza di riserva.",
+          "Ing. Marco Rossi (GIDI)",
+          "28/02/2027",
+          "Programmata"
+        ],
+        [
+          "Terminali e TMV · Docce, rubinetti e miscelatori",
+          "Mantenimento filtri terminali assoluti 0,2 µm sui punti di erogazione in area critica/immunodepressi.",
+          "Direzione Sanitaria / GIDI",
+          "31/12/2026",
+          "Programmata"
+        ],
+        [
+          "Impianti Speciali · UTA e trattamento aria",
+          "Mantenimento ispezione semestrale e registrazione fotografica vasche condensa.",
+          "Ditta HVAC / GIDI",
+          "31/03/2027",
+          "Programmata"
+        ]
+      ],
+      "widths": [
+        21,
+        33,
+        17,
+        14,
+        15
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "9",
+      "text": "9 · Comunicazione del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.9",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Si raccomanda alla direzione della struttura «Residenza Sanitaria Assistenziale Santa Chiara» di informare il personale e gli addetti alla manutenzione sulle eventuali criticità, sulle precauzioni da adottare e sui recapiti per le segnalazioni."
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Committente · Servizi Sanitari Integrati S.r.l.",
+        "Referente in sede · Ing. Marco Rossi - Resp. Tecnico (Tel. 02 55301234)",
+        "Gestore della distribuzione idrica interna · Ing. Marco Rossi"
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "Ogni segnalazione dovrebbe riportare la data, il punto interessato e la descrizione dell’anomalia. In caso di limitazioni d’uso, è opportuno comunicare agli utenti interessati le restrizioni previste, i tempi e le condizioni per la ripresa del servizio."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per gli utenti fragili segnalati in sede di sopralluogo, si raccomanda di concordare le precauzioni con il personale di assistenza e di verificare che ne siano informati gli addetti di tutti i turni."
+    },
+    {
+      "kind": "heading",
+      "id": "10",
+      "text": "10 · Piano di autocontrollo",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.10",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La struttura dichiara di aver adottato un piano di gestione. Per le eventuali integrazioni si raccomanda un confronto con il programma dei controlli in vigore."
+    },
+    {
+      "kind": "label",
+      "text": "Misure indicate dal tecnico nella valutazione del rischio"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Operazione",
+        "Periodicità",
+        "Incaricato"
+      ],
+      "rows": [
+        [
+          "Punto di consegna, filtrazione e trattamento acqua",
+          "Filtro autopulente 50 µm, disconnettore e disinfezione automatica resine\nPulizia/controlavaggio settimanale filtro e rigenerazione automatica con salamoia disinfettata.",
+          "Mensile / semestrale",
+          "Ing. Marco Rossi (Resp. Tecnico / GIDI)"
+        ],
+        [
+          "Centrale termica e accumuli/bollitori ACS",
+          "Mantenimento stoccaggio ≥ 60 °C, spurgo settimanale fondo e disinfezione termica/chimica\nControllo sonda superiore/fondo bollitore, spurgo valvola di fondo e trattamento biossido di cloro in linea.",
+          "Settimanale (spurgo) / Mensile (T °C)",
+          "Ing. Marco Rossi (Resp. Tecnico / GIDI)"
+        ],
+        [
+          "Colonne montanti Ala Est/Ovest e valvole di bilanciamento",
+          "Pompa ricircolo continua H24 e valvole di taratura termostatica di colonna\nRicircolo continuo con controllo mensile temperature ai collettori di ritorno.",
+          "Mensile (temperature) / Trimestrale (campionamento)",
+          "Ing. Marco Rossi (GIDI)"
+        ],
+        [
+          "Rami morti e terminali a scarso utilizzo",
+          "Procedura settimanale di flussaggio 15–20 min con registrazione\nFlussaggio sistematico ACS/AFS dei terminali a scarso utilizzo con annotazione data e operatore.",
+          "Settimanale",
+          "Squadra Manutenzione Interna"
+        ],
+        [
+          "Docce, soffioni, rompigetto e gruppi termostatici (TMV)",
+          "Decalcificazione trimestrale terminali e manutenzione semestrale TMV\nSmontaggio, disincrostazione e sostituzione periodica filtri/soffioni; test fail-safe e taratura TMV a 40 °C.",
+          "Trimestrale (terminali) / Semestrale (TMV)",
+          "Manutentore Qualificato / GIDI"
+        ],
+        [
+          "Unità Trattamento Aria (UTA) senza umidificazione ad acqua liquida",
+          "Pulizia e sanificazione semestrale vasche condensa e controllo sifoni\nIspezione visiva semestrale delle vasche di raccolta condensa e pulizia filtri UTA.",
+          "Semestrale",
+          "Ditta Manutenzione Impianti HVAC"
+        ]
+      ],
+      "widths": [
+        22,
+        40,
+        19,
+        19
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Controlli ordinari proposti"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Operazione",
+        "Periodicità",
+        "Incaricato"
+      ],
+      "rows": [
+        [
+          "Distribuzione",
+          "Verifica del punto di consegna e aggiornamento dello schema di rete",
+          "A ogni modifica",
+          "Manutentore"
+        ],
+        [
+          "Serbatoi AFS",
+          "Ispezione delle protezioni e registrazione della pulizia dei serbatoi",
+          "Annuale",
+          "Manutentore"
+        ],
+        [
+          "Accumuli ACS",
+          "Ispezione del fondo e registrazione dello spurgo, ove praticabile",
+          "Mensile",
+          "Manutentore"
+        ],
+        [
+          "Accumuli ACS",
+          "Verifica della disinfezione o della misura alternativa documentata",
+          "Semestrale",
+          "Tecnico qualificato"
+        ],
+        [
+          "Ricircolo ACS",
+          "Controllo delle pompe e misura della temperatura di ritorno di ciascuna colonna",
+          "Mensile",
+          "Manutentore"
+        ],
+        [
+          "Scambiatori",
+          "Ispezione degli scambiatori e registrazione degli interventi di pulizia",
+          "Annuale",
+          "Manutentore"
+        ],
+        [
+          "Filtri",
+          "Verifica della presenza di sedimenti e della perdita di carico",
+          "Mensile",
+          "Manutentore"
+        ],
+        [
+          "Addolcitori",
+          "Controllo del ciclo di rigenerazione e della durezza dell’acqua in uscita",
+          "Secondo il manuale del costruttore",
+          "Manutentore"
+        ],
+        [
+          "Disinfezione",
+          "Verifica del dosaggio e del disinfettante residuo nei punti di controllo",
+          "In funzione del trattamento",
+          "Manutentore"
+        ],
+        [
+          "Temperature",
+          "Misura della temperatura in punti rappresentativi dei circuiti serviti",
+          "Mensile",
+          "Manutentore"
+        ],
+        [
+          "Terminali",
+          "Ispezione e decalcificazione dei terminali",
+          "Trimestrale",
+          "Manutentore"
+        ],
+        [
+          "Miscelatori termostatici",
+          "Controllo della taratura e dei dispositivi di sicurezza",
+          "Secondo il manuale del costruttore",
+          "Manutentore"
+        ],
+        [
+          "Punti a uso saltuario",
+          "Registrazione dei flussaggi previsti dalla procedura della struttura",
+          "In funzione dell’utilizzo",
+          "Manutentore"
+        ],
+        [
+          "Unità di trattamento dell’aria",
+          "Ispezione delle sezioni a contatto con acqua e condensa",
+          "Secondo il manuale del costruttore",
+          "Manutentore"
+        ],
+        [
+          "Riuniti odontoiatrici",
+          "Verifica delle condizioni igieniche e della manutenzione dei circuiti idrici",
+          "Secondo il manuale del costruttore",
+          "Personale incaricato"
+        ],
+        [
+          "Irrigazione",
+          "Ispezione del circuito e degli ugelli",
+          "Alla riattivazione e durante l’uso",
+          "Manutentore"
+        ],
+        [
+          "Campionamento",
+          "Verifica dei prelievi per la ricerca di Legionella e acquisizione dei referti di laboratorio",
+          "Secondo il programma di campionamento (§ 6.3)",
+          "Referente e laboratorio"
+        ],
+        [
+          "Riesame",
+          "Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano",
+          "A ogni variazione rilevante",
+          "Gestore e valutatore"
+        ]
+      ],
+      "widths": [
+        22,
+        40,
+        19,
+        19
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Le frequenze e gli incarichi proposti sono indicativi e richiedono la conferma del tecnico. Se esiste un piano approvato, valgono le indicazioni previste per le attività che disciplina. Per le altre attività occorre considerare le condizioni di esercizio e le istruzioni dei costruttori."
+    },
+    {
+      "kind": "paragraph",
+      "text": "L’Allegato 1 contiene le schede per la registrazione dei controlli."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Gli interventi correttivi di cui al § 8.4 si documentano con rapporti separati."
+    },
+    {
+      "kind": "heading",
+      "id": "11",
+      "text": "11 · Normativa di riferimento",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.11",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Riferimento",
+        "Ambito di applicazione"
+      ],
+      "rows": [
+        [
+          "D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025",
+          "Qualità delle acque destinate al consumo umano e gestione dei rischi nei sistemi di distribuzione interni."
+        ],
+        [
+          "D.Lgs. 81/2008, Titolo X",
+          "Valutazione dell’esposizione dei lavoratori agli agenti biologici, compresi i batteri del genere Legionella."
+        ],
+        [
+          "Accordo Stato-Regioni del 7 maggio 2015",
+          "Linee guida per la prevenzione e il controllo della legionellosi. Gli allegati 12 e 13 riguardano la valutazione e le misure di controllo."
+        ],
+        [
+          "Rapporti ISTISAN 22/32",
+          "Indirizzi tecnici per valutare e gestire la sicurezza dell’acqua nelle reti interne degli edifici."
+        ],
+        [
+          "D.M. 7 febbraio 2012, n. 25",
+          "Apparecchiature per il trattamento dell’acqua destinata al consumo umano."
+        ]
+      ],
+      "widths": [
+        35,
+        65
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "12",
+      "text": "12 · Legionella, aspetti generali",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.12",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "I batteri del genere Legionella sono presenti negli ambienti acquatici e possono colonizzare le reti idriche degli edifici. L’inalazione di aerosol contaminato può causare la legionellosi. Le persone anziane, immunodepresse o affette da patologie croniche presentano un rischio maggiore di sviluppare forme gravi."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il ristagno dell’acqua, la temperatura e la presenza di depositi con biofilm possono influire sulla proliferazione di Legionella. Ciascun risultato analitico si riferisce al punto e al momento del prelievo. La valutazione del rischio considera anche le modalità di utilizzo dell’impianto e le caratteristiche delle persone esposte."
+    },
+    {
+      "kind": "heading",
+      "id": "12.1",
+      "text": "12.1 · Il protocollo di controllo del rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.12.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili (capitoli da 4 a 8).",
+        "La gestione comprende la programmazione dei controlli (capitolo 10), la registrazione degli esiti e la verifica dell’efficacia degli interventi.",
+        "In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ai destinatari individuati nel capitolo 9."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "13",
+      "text": "13 · Misure generali per componente",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.13",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Misura preventiva"
+      ],
+      "rows": [
+        [
+          "Distribuzione",
+          "Individuazione delle derivazioni, protezione della rete dai riflussi e limitazione degli scambi termici tra circuiti."
+        ],
+        [
+          "Serbatoi AFS",
+          "Verifica dell’integrità dei coperchi e delle protezioni degli sfiati. Controllo dei depositi sul fondo e del ricambio dell’acqua."
+        ],
+        [
+          "Accumuli ACS",
+          "Limitazione della stratificazione termica e dell’accumulo di sedimenti. Verifica della coibentazione e dell’accessibilità per la manutenzione."
+        ],
+        [
+          "Ricircolo ACS",
+          "Verifica del bilanciamento tra le colonne e individuazione dei rami con circolazione insufficiente."
+        ],
+        [
+          "Scambiatori",
+          "Prevenzione delle incrostazioni e verifica della separazione tra il circuito dell’acqua sanitaria e il circuito tecnico."
+        ],
+        [
+          "Filtri",
+          "Confronto della perdita di carico con i valori indicati dal costruttore. Registrazione degli interventi di pulizia o sostituzione."
+        ],
+        [
+          "Addolcitori",
+          "Verifica delle condizioni delle resine e pulizia del serbatoio della salamoia."
+        ],
+        [
+          "Disinfezione",
+          "Confronto delle misure con i valori previsti per il prodotto impiegato e verifica della taratura degli strumenti."
+        ],
+        [
+          "Temperature",
+          "Registrazione del circuito, del punto, dell’ora e delle condizioni di prelievo per consentire il confronto delle misure nel tempo."
+        ],
+        [
+          "Terminali",
+          "Rimozione delle incrostazioni e sostituzione dei componenti deteriorati. Accertamento delle cause di eventuali riduzioni di portata segnalate."
+        ],
+        [
+          "Miscelatori termostatici",
+          "Verifica della protezione dalle ustioni e limitazione del ristagno nei tratti a valle del miscelatore."
+        ],
+        [
+          "Punti a uso saltuario",
+          "Aggiornamento dell’elenco dei punti a uso saltuario e verifica del ricambio d’acqua prima della ripresa del servizio."
+        ],
+        [
+          "Unità di trattamento dell’aria",
+          "Prevenzione dei ristagni nelle bacinelle e verifica del deflusso delle condense."
+        ],
+        [
+          "Riuniti odontoiatrici",
+          "Controllo del ricambio idrico e dei dispositivi antireflusso."
+        ],
+        [
+          "Irrigazione",
+          "Prevenzione dei ristagni e limitazione della diffusione di aerosol nelle aree frequentate."
+        ]
+      ],
+      "widths": [
+        26,
+        74
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "14",
+      "text": "14 · Allegati",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Allegato",
+        "Contenuto",
+        "Descrizione"
+      ],
+      "rows": [
+        [
+          "1",
+          "Registro di autocontrollo",
+          "Schede per la registrazione dei controlli previsti dal piano di autocontrollo."
+        ],
+        [
+          "2",
+          "Matrice di congruenza",
+          "Verifica della coerenza tra i rilievi, i fattori di rischio e le misure di controllo."
+        ]
+      ],
+      "widths": [
+        14,
+        33,
+        53
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione richiede un riesame in caso di modifiche agli impianti, alle condizioni di esercizio o alle caratteristiche della popolazione esposta. Il riesame è inoltre previsto dopo interventi di bonifica e in presenza di segnalazioni o nuovi esiti analitici che modificano il quadro di rischio."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Documentazione tecnica",
+        "Stato"
+      ],
+      "rows": [
+        [
+          "Schemi e planimetrie",
+          "Disponibile / in attesa"
+        ]
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Annotazioni del tecnico"
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "Sopralluogo condotto in presenza del responsabile tecnico. La struttura presenta un ottimo livello complessivo di gestione e presidio del rischio idrico. Unica criticità impiantistica rilevata: il ramo morto di 4 metri derivato dalla colonna montante al piano 2 (ex tisaneria), che va sezionato a monte per eliminare il volume d'acqua stagnante."
+      ]
+    },
+    {
+      "kind": "label",
+      "text": "Motivazioni delle risposte non applicabili (N.A.)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Voce del sopralluogo",
+        "Motivazione della non applicabilità"
+      ],
+      "rows": [
+        [
+          "FR.IA.1 · Se è utilizzato il sistema d'umidificazione dell'aria con l'utilizzo dell'acqua allo stato liquido, è presente un sistema di disinfezione od una procedura equivalente finalizzata al mantenimento di idonee condizioni d'igiene di tale acqua d'umidificazione?",
+          "Umidificazione UTA ad acqua liquida assente (umidificazione a vapore)."
+        ]
+      ],
+      "widths": [
+        43,
+        57
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Voce non applicabile",
+        "Condizioni per il riesame"
+      ],
+      "rows": [
+        [
+          "FR.IA.1 (Umidificazione UTA ad acqua liquida)",
+          "Qualora l'ente gestore decida in futuro di installare sezioni di umidificazione adiabatica o bagnamento pacchi su una qualsiasi delle UTA della struttura."
+        ]
+      ],
+      "widths": [
+        30,
+        70
+      ]
+    },
+    {
+      "kind": "signatures",
+      "people": [
+        {
+          "role": "Tecnico incaricato",
+          "name": "Dott. Alessandro Bianchi",
+          "date": "2026-10-27",
+          "url": "data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"50\"><path d=\"M10,35 Q40,5 90,25 T170,15\" stroke=\"%230f172a\" stroke-width=\"2\" fill=\"none\"/></svg>"
+        },
+        {
+          "role": "Referente in sede per presa d’atto",
+          "name": "Ing. Marco Rossi",
+          "date": "2026-10-27",
+          "url": "data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"50\"><path d=\"M10,25 Q60,40 110,15 T180,30\" stroke=\"%230f172a\" stroke-width=\"2\" fill=\"none\"/></svg>"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "14.1",
+      "text": "Allegato 1 · Registro di autocontrollo",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La struttura dichiara di tenere il registro di igiene e manutenzione. Risulta documentata la consegna dei registri di manutenzione."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il registro prevede una riga per ciascun controllo eseguito. La registrazione comprende il punto di controllo, il valore rilevato con la relativa unità di misura o l’esito della verifica, le eventuali anomalie e il riferimento al rapporto di intervento, se disponibile."
+    },
+    {
+      "kind": "note",
+      "text": "Le schede relative ai controlli proposti sono utilizzabili previa conferma del tecnico. Per i controlli già registrati non è necessaria una seconda annotazione."
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Punto di consegna, filtrazione e trattamento acqua · Filtro autopulente 50 µm, disconnettore e disinfezione automatica resine\nPulizia/controlavaggio settimanale filtro e rigenerazione automatica con salamoia disinfettata."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Mensile / semestrale   /   Incaricato — Ing. Marco Rossi (Resp. Tecnico / GIDI)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Centrale termica e accumuli/bollitori ACS · Mantenimento stoccaggio ≥ 60 °C, spurgo settimanale fondo e disinfezione termica/chimica\nControllo sonda superiore/fondo bollitore, spurgo valvola di fondo e trattamento biossido di cloro in linea."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Settimanale (spurgo) / Mensile (T °C)   /   Incaricato — Ing. Marco Rossi (Resp. Tecnico / GIDI)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Colonne montanti Ala Est/Ovest e valvole di bilanciamento · Pompa ricircolo continua H24 e valvole di taratura termostatica di colonna\nRicircolo continuo con controllo mensile temperature ai collettori di ritorno."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Mensile (temperature) / Trimestrale (campionamento)   /   Incaricato — Ing. Marco Rossi (GIDI)"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Rami morti e terminali a scarso utilizzo · Procedura settimanale di flussaggio 15–20 min con registrazione\nFlussaggio sistematico ACS/AFS dei terminali a scarso utilizzo con annotazione data e operatore."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Settimanale   /   Incaricato — Squadra Manutenzione Interna"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Docce, soffioni, rompigetto e gruppi termostatici (TMV) · Decalcificazione trimestrale terminali e manutenzione semestrale TMV\nSmontaggio, disincrostazione e sostituzione periodica filtri/soffioni; test fail-safe e taratura TMV a 40 °C."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Trimestrale (terminali) / Semestrale (TMV)   /   Incaricato — Manutentore Qualificato / GIDI"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 76
+    },
+    {
+      "kind": "label",
+      "text": "Unità Trattamento Aria (UTA) senza umidificazione ad acqua liquida · Pulizia e sanificazione semestrale vasche condensa e controllo sifoni\nIspezione visiva semestrale delle vasche di raccolta condensa e pulizia filtri UTA."
+    },
+    {
+      "kind": "note",
+      "text": "Misura indicata dal tecnico   /   Periodicità — Semestrale   /   Incaricato — Ditta Manutenzione Impianti HVAC"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Distribuzione · Verifica del punto di consegna e aggiornamento dello schema di rete"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — A ogni modifica   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Serbatoi AFS · Ispezione delle protezioni e registrazione della pulizia dei serbatoi"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Annuale   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Accumuli ACS · Ispezione del fondo e registrazione dello spurgo, ove praticabile"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Accumuli ACS · Verifica della disinfezione o della misura alternativa documentata"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Semestrale   /   Incaricato — Tecnico qualificato"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Ricircolo ACS · Controllo delle pompe e misura della temperatura di ritorno di ciascuna colonna"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Scambiatori · Ispezione degli scambiatori e registrazione degli interventi di pulizia"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Annuale   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Filtri · Verifica della presenza di sedimenti e della perdita di carico"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Addolcitori · Controllo del ciclo di rigenerazione e della durezza dell’acqua in uscita"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Disinfezione · Verifica del dosaggio e del disinfettante residuo nei punti di controllo"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — In funzione del trattamento   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Temperature · Misura della temperatura in punti rappresentativi dei circuiti serviti"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Terminali · Ispezione e decalcificazione dei terminali"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Trimestrale   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Miscelatori termostatici · Controllo della taratura e dei dispositivi di sicurezza"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Punti a uso saltuario · Registrazione dei flussaggi previsti dalla procedura della struttura"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — In funzione dell’utilizzo   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Unità di trattamento dell’aria · Ispezione delle sezioni a contatto con acqua e condensa"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Riuniti odontoiatrici · Verifica delle condizioni igieniche e della manutenzione dei circuiti idrici"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Personale incaricato"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Irrigazione · Ispezione del circuito e degli ugelli"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Alla riattivazione e durante l’uso   /   Incaricato — Manutentore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Campionamento · Verifica dei prelievi per la ricerca di Legionella e acquisizione dei referti di laboratorio"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — Secondo il programma di campionamento (§ 6.3)   /   Incaricato — Referente e laboratorio"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 64
+    },
+    {
+      "kind": "label",
+      "text": "Riesame · Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano"
+    },
+    {
+      "kind": "note",
+      "text": "Proposta da confermare   /   Periodicità — A ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "14.3",
+      "text": "Allegato 2 · Matrice di congruenza",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per ciascun componente la matrice confronta i rilievi e le misure di sopralluogo con i fattori di rischio e i controlli associati. I codici identificano le voci delle schede di sopralluogo."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Rilievo",
+        "Misura",
+        "Fattori di rischio",
+        "Controllo associato",
+        "Coerenza"
+      ],
+      "rows": [
+        [
+          "Portata ai terminali",
+          "A8",
+          "8.2",
+          "FR.AF.3 · FR.AC.4",
+          "Verifica della portata",
+          "Dati coerenti"
+        ],
+        [
+          "Disinfettante residuo",
+          "C1 – C10",
+          "8.7",
+          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "Controllo del dosaggio e del residuo",
+          "Dati coerenti"
+        ],
+        [
+          "Filtri",
+          "C1 – C3",
+          "8.3",
+          "FR.AF.3 · FR.AC.4",
+          "Pulizia e sostituzione filtri",
+          "Dati coerenti"
+        ],
+        [
+          "Flussaggi",
+          "D5 – D6",
+          "8.5",
+          "FR.AF.3 · FR.AC.4",
+          "Flussaggio ricircoli e punti poco utilizzati",
+          "Dati coerenti"
+        ],
+        [
+          "Accumuli ACS",
+          "sez. 3.2 + rilievi B2 – B5, B12 – B14",
+          "8.1 · 8.7",
+          "FR.AC.1 · FR.AC.2 · FR.AC.7",
+          "Spurgo · disinfezione accumuli",
+          "Dati coerenti"
+        ],
+        [
+          "Serbatoi AFS",
+          "sez. 3.1 + rilievi A9 – A10",
+          "8.1",
+          "FR.AF.1 · FR.AF.6",
+          "Pulizia serbatoi AFS",
+          "Dati coerenti"
+        ],
+        [
+          "Rete di ricircolo ACS",
+          "rilievi ricircolo B7 – B8, B11",
+          "8.6",
+          "FR.AC.4 · FR.AC.6",
+          "Verifica del bilanciamento",
+          "Dati coerenti"
+        ],
+        [
+          "Scambiatori",
+          "rilievi scambiatori B9",
+          "8.7",
+          "FR.AC.6 · FR.AC.7",
+          "Ispezione e pulizia scambiatori",
+          "Dati coerenti"
+        ],
+        [
+          "Addolcitori",
+          "C4 – C6",
+          "8.3 · 8.7",
+          "FR.AC.6",
+          "Rigenerazione · disinfezione resine",
+          "Dati coerenti"
+        ],
+        [
+          "Terminali",
+          "D1 – D5",
+          "—",
+          "FR.AF.3 · FR.AC.4",
+          "Pulizia e decalcificazione terminali",
+          "Dati coerenti"
+        ],
+        [
+          "Temperature",
+          "sez. 4 + B4 – B6, B8",
+          "8.1",
+          "FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7",
+          "Monitoraggio e registrazione temperature",
+          "Dati coerenti"
+        ],
+        [
+          "Rami morti e linee a limitato utilizzo",
+          "A6, B11, D5",
+          "8.5",
+          "FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5",
+          "Intercettazione rami morti",
+          "Dati coerenti"
+        ],
+        [
+          "UTA e umidificazione",
+          "rilievi aeraulici E1 – E6",
+          "8.7",
+          "FR.IA.1 · FR.IA.2",
+          "Ispezione e sanificazione UTA",
+          "Dati coerenti"
+        ],
+        [
+          "Torri evaporative",
+          "rilievi torri E7 – E9",
+          "8.7",
+          "FR.TC.1 · FR.TC.2 · FR.TC.3",
+          "Trattamento · pulizia stagionale",
+          "Dati coerenti"
+        ],
+        [
+          "Altri impianti idrici presenti",
+          "E10 – E11",
+          "—",
+          "FR.RO · FR.PI · FR.VI · FR.IR · FR.FO",
+          "Riga dedicata per ciascun impianto presente",
+          "Dati coerenti"
+        ],
+        [
+          "Gestione e documentazione",
+          "F1 – F11",
+          "—",
+          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "Tenuta del registro · revisione annuale",
+          "Dati coerenti"
+        ]
+      ],
+      "widths": [
+        18,
+        17,
+        10,
+        19,
+        20,
+        16
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "L’esito riguarda esclusivamente la coerenza dei dati registrati. Non costituisce un’attestazione di conformità dell’impianto. Il giudizio sul rischio è riportato al § 8.2."
+    }
+  ]
+}

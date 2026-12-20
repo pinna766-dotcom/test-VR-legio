@@ -7,13 +7,13 @@ import {
   createInitialChecklistData,
   evaluateCrossConsistencyChecks
 } from './vracu.logic';
-import { buildWordReportModel } from './vracu.word-model';
+import { buildFinalReport } from './vracu.final-report';
 
 /**
  * Test di regressione della relazione.
  *
- * Genera il modello della relazione Word (stessi contenuti usati anche da PDF e HTML)
- * per il fascicolo demo e per un fascicolo vuoto e lo confronta con un'istantanea approvata.
+ * Genera la relazione in 14 capitoli (stessi contenuti per anteprima, Word e PDF)
+ * per il fascicolo demo e per un fascicolo vuoto e la confronta con un'istantanea approvata.
  * Se una modifica cambia il testo della relazione, il test fallisce e mostra le differenze:
  * se il cambiamento è voluto, rigenerare le istantanee con `npx vitest run -u` e rileggerle.
  */
@@ -41,17 +41,17 @@ function stable<T>(value: T): T {
 
 test('relazione del fascicolo demo: contenuto invariato', async () => {
   const data = createDemoChecklistData();
-  const model = buildWordReportModel(data, DEFAULT_ALERT_THRESHOLDS);
+  const model = buildFinalReport(data, DEFAULT_ALERT_THRESHOLDS);
   await expect(JSON.stringify(stable(model), null, 2)).toMatchFileSnapshot(
-    './__snapshots__/relazione-demo.model.json'
+    './__snapshots__/relazione-14cap-demo.json'
   );
 });
 
 test('relazione di un fascicolo vuoto: contenuto invariato', async () => {
   const data = createInitialChecklistData();
-  const model = buildWordReportModel(data, DEFAULT_ALERT_THRESHOLDS);
+  const model = buildFinalReport(data, DEFAULT_ALERT_THRESHOLDS);
   await expect(JSON.stringify(stable(model), null, 2)).toMatchFileSnapshot(
-    './__snapshots__/relazione-vuota.model.json'
+    './__snapshots__/relazione-14cap-vuota.json'
   );
 });
 
@@ -69,7 +69,7 @@ test('esiti di rischio e controlli di coerenza del fascicolo demo: invariati', a
 
 test('la relazione è deterministica a parità di dati', () => {
   const data = createDemoChecklistData();
-  const first = JSON.stringify(buildWordReportModel(data, DEFAULT_ALERT_THRESHOLDS));
-  const second = JSON.stringify(buildWordReportModel(data, DEFAULT_ALERT_THRESHOLDS));
+  const first = JSON.stringify(buildFinalReport(data, DEFAULT_ALERT_THRESHOLDS));
+  const second = JSON.stringify(buildFinalReport(data, DEFAULT_ALERT_THRESHOLDS));
   expect(second).toBe(first);
 });

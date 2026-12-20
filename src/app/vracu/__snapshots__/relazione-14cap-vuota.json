@@ -1,0 +1,1329 @@
+{
+  "title": "Valutazione del rischio per le acque destinate al consumo umano nelle reti interne",
+  "subtitle": "Rischio di legionellosi e piano di autocontrollo",
+  "tagline": "Documento tecnico redatto dai rilievi di sopralluogo · 01/12/2026",
+  "organization": "",
+  "structure": "Denominazione non indicata",
+  "address": "",
+  "date": "2026-12-01",
+  "details": [
+    [
+      "Codice documento",
+      "VRACU"
+    ],
+    [
+      "Data e orario del sopralluogo",
+      "01/12/2026"
+    ],
+    [
+      "Committente",
+      "Non indicato"
+    ],
+    [
+      "Tecnico incaricato",
+      "Non indicato"
+    ],
+    [
+      "Referente in sede",
+      "Non indicato"
+    ]
+  ],
+  "notices": [
+    "D.Lgs. 18/2023 e D.Lgs. 102/2025 · D.Lgs. 81/2008 · Linee guida del 7 maggio 2015 · Rapporti ISTISAN 22/32",
+    "Documento in bozza. I dati, le valutazioni e le sottoscrizioni sono soggetti alla verifica del tecnico incaricato."
+  ],
+  "draft": true,
+  "footer": "VRACU   /   Rischio di legionellosi e piano di autocontrollo",
+  "contents": [
+    {
+      "kind": "heading",
+      "id": "1",
+      "text": "1 · Premessa",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "2",
+      "text": "2 · Impianti, componenti e condizioni di rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "2.1",
+      "text": "2.1 · Fattori generali di rischio legati a impianti e componenti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "3",
+      "text": "3 · Complesso oggetto di valutazione",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "4",
+      "text": "4 · Valutazione preliminare con la lista di controllo dell’Allegato 12",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "4.1",
+      "text": "4.1 · Attribuzione del livello di rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5",
+      "text": "5 · Descrizione degli impianti",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.1",
+      "text": "5.1 · Impianto idrosanitario",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.2",
+      "text": "5.2 · Altri impianti e circuiti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6",
+      "text": "6 · Campionamento e riscontri analitici",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.1",
+      "text": "6.1 · Campionamento Legionella",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.2",
+      "text": "6.2 · Temperature e parametri rilevati",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "6.3",
+      "text": "6.3 · Programma di campionamento",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "7",
+      "text": "7 · Interventi in funzione delle concentrazioni",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8",
+      "text": "8 · Analisi del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.1",
+      "text": "8.1 · Componenti, stato corretto, stato di fatto e azioni correttive",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.2",
+      "text": "8.2 · Esito della valutazione",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.3",
+      "text": "8.3 · Analisi storica degli eventi",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.4",
+      "text": "8.4 · Azioni da intraprendere e priorità",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "9",
+      "text": "9 · Comunicazione del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "10",
+      "text": "10 · Piano di autocontrollo",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "11",
+      "text": "11 · Normativa di riferimento",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "12",
+      "text": "12 · Legionella, aspetti generali",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "12.1",
+      "text": "12.1 · Il protocollo di controllo del rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "13",
+      "text": "13 · Misure generali per componente",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "14",
+      "text": "14 · Allegati",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "heading",
+      "id": "14.1",
+      "text": "Allegato 1 · Registro di autocontrollo",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "heading",
+      "id": "14.3",
+      "text": "Allegato 2 · Matrice di congruenza",
+      "sub": false,
+      "annex": true
+    }
+  ],
+  "blocks": [
+    {
+      "kind": "heading",
+      "id": "1",
+      "text": "1 · Premessa",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La presente relazione valuta il rischio di esposizione a Legionella e la sicurezza dell’acqua destinata al consumo umano nelle reti di distribuzione interna della struttura in esame. La valutazione si basa sui dati raccolti durante il sopralluogo del 01/12/2026."
+    },
+    {
+      "kind": "paragraph",
+      "text": "I dati disponibili non consentono di stabilire se il rischio di legionellosi sia già stato valutato."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Alla data di redazione non sono disponibili risultati per la ricerca di Legionella."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Profilo",
+        "Riferimento normativo",
+        "Documento tecnico"
+      ],
+      "rows": [
+        [
+          "Rischio di legionellosi",
+          "D.Lgs. 81/2008, Titolo X",
+          "Linee guida del 7 maggio 2015, Allegato 12"
+        ],
+        [
+          "Acqua destinata al consumo umano",
+          "D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025",
+          "Rapporti ISTISAN 22/32"
+        ]
+      ],
+      "widths": [
+        30,
+        34,
+        36
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "2",
+      "text": "2 · Impianti, componenti e condizioni di rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione considera le condizioni che favoriscono la proliferazione di Legionella nell’acqua, la formazione di aerosol e la suscettibilità delle persone esposte. L’analisi segue il percorso dell’acqua dal punto di ingresso nell’edificio ai punti di erogazione."
+    },
+    {
+      "kind": "heading",
+      "id": "2.1",
+      "text": "2.1 · Fattori generali di rischio legati a impianti e componenti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.2.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Fattori di rischio potenziali"
+      ],
+      "rows": [
+        [
+          "Rete di distribuzione",
+          "Un ricambio insufficiente favorisce il ristagno. La vicinanza delle condotte e un isolamento termico inadeguato possono causare il riscaldamento dell’acqua fredda e il raffreddamento dell’acqua calda."
+        ],
+        [
+          "Terminali di erogazione",
+          "Le incrostazioni e il biofilm possono trattenere microrganismi nei rompigetto e nei soffioni. Durante l’erogazione si possono formare goccioline inalabili."
+        ]
+      ],
+      "widths": [
+        25,
+        75
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "La tabella sintetizza i fattori generali di rischio richiamati dalle Linee guida per la prevenzione e il controllo della legionellosi (2015) e dal rapporto ISTISAN 22/32. I capitoli 5 e 8 riportano le condizioni rilevate presso la struttura."
+    },
+    {
+      "kind": "heading",
+      "id": "3",
+      "text": "3 · Complesso oggetto di valutazione",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La denominazione della struttura non è riportata nella documentazione di sopralluogo."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Elemento",
+        "Dati della struttura"
+      ],
+      "rows": [
+        [
+          "Tipologia",
+          "Non indicata"
+        ],
+        [
+          "Periodo di esercizio",
+          "Non verificato"
+        ],
+        [
+          "Condizioni al momento del sopralluogo",
+          "Non documentate"
+        ],
+        [
+          "Circuito esaminato",
+          "Non indicato"
+        ],
+        [
+          "Locali prioritari",
+          "Non verificato"
+        ],
+        [
+          "Utenza fragile",
+          "Non verificato"
+        ],
+        [
+          "Locali sanitari",
+          "Non verificato"
+        ],
+        [
+          "Reparti critici, acque termali o vasche per il parto",
+          "Non verificato"
+        ],
+        [
+          "Referente in sede",
+          "Nominativo non indicato"
+        ],
+        [
+          "Gestore della distribuzione idrica interna (GIDI)",
+          "Dati non disponibili"
+        ],
+        [
+          "Documenti consegnati",
+          "Nessuna consegna documentata"
+        ],
+        [
+          "Rilievi fotografici",
+          "Non verificato"
+        ],
+        [
+          "Classificazione della struttura (Allegato VIII)",
+          "Classificazione in attesa di verifica tecnica"
+        ],
+        [
+          "Precedente valutazione del rischio di legionellosi",
+          "Non verificato"
+        ],
+        [
+          "Piano di gestione adottato",
+          "Non verificato"
+        ],
+        [
+          "Campionamenti precedenti",
+          "Non verificato"
+        ],
+        [
+          "Registro di igiene e manutenzione",
+          "Non verificato"
+        ]
+      ],
+      "widths": [
+        33,
+        67
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "4",
+      "text": "4 · Valutazione preliminare con la lista di controllo dell’Allegato 12",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.4",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione preliminare si basa sulla lista di controllo dell’Allegato 12 alle Linee guida del 7 maggio 2015. Per ciascun impianto si assegna un punto a ogni risposta «No» e zero punti a ogni risposta «Sì». Le voci non applicabili (N.A.) sono escluse dal calcolo. In presenza di voci non verificate, il livello di rischio definitivo non è attribuibile."
+    },
+    {
+      "kind": "heading",
+      "id": "4.1",
+      "text": "4.1 · Attribuzione del livello di rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.4.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La lista di controllo non contiene risposte verificabili per le voci applicabili. Non è possibile attribuire un livello di rischio."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Impianto",
+        "Sì",
+        "No",
+        "N.A.",
+        "Voci non verificate",
+        "Livello",
+        "Fattori con risposta «No»"
+      ],
+      "rows": [
+        [
+          "Acqua fredda sanitaria (FR.AF)",
+          "0",
+          "0",
+          "0",
+          "6",
+          "Livello definitivo non attribuibile",
+          "—"
+        ],
+        [
+          "Acqua calda sanitaria (FR.AC)",
+          "0",
+          "0",
+          "0",
+          "7",
+          "Livello definitivo non attribuibile",
+          "—"
+        ],
+        [
+          "Torri evaporative (FR.TC)",
+          "0",
+          "0",
+          "0",
+          "3",
+          "Livello definitivo non attribuibile",
+          "—"
+        ],
+        [
+          "Impianti aeraulici (FR.IA)",
+          "0",
+          "0",
+          "0",
+          "2",
+          "Livello definitivo non attribuibile",
+          "—"
+        ],
+        [
+          "Altri impianti idrici",
+          "0",
+          "0",
+          "0",
+          "5",
+          "Livello definitivo non attribuibile",
+          "—"
+        ]
+      ],
+      "widths": [
+        25,
+        6,
+        6,
+        7,
+        12,
+        22,
+        22
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "Il livello di rischio si riferisce al singolo impianto. Il capitolo 8 esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo."
+    },
+    {
+      "kind": "heading",
+      "id": "5",
+      "text": "5 · Descrizione degli impianti",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "heading",
+      "id": "5.1",
+      "text": "5.1 · Impianto idrosanitario",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La fonte di approvvigionamento dell’acqua fredda sanitaria (AFS) non è documentata."
+    },
+    {
+      "kind": "paragraph",
+      "text": "La modalità di produzione dell’acqua calda sanitaria (ACS) non risulta verificata."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Caratteristiche",
+        "Riscontro"
+      ],
+      "rows": [
+        [
+          "Serbatoi AFS",
+          "Non verificato",
+          "—"
+        ],
+        [
+          "Condotte AFS",
+          "Presenza di piombo",
+          "Non verificato"
+        ],
+        [
+          "Condotte ACS",
+          "Presenza di piombo",
+          "Non verificato"
+        ],
+        [
+          "Bollitori e accumuli ACS",
+          "Non verificato",
+          "—"
+        ],
+        [
+          "Ricircolo ACS",
+          "Non verificato",
+          "—"
+        ],
+        [
+          "Disinfezione",
+          "Non verificato",
+          "—"
+        ],
+        [
+          "Materiali e biocidi",
+          "ReMaF",
+          "Conformità DM 174 · Non verificato\nArchiviazione per 5 anni · Non verificato"
+        ]
+      ],
+      "widths": [
+        23,
+        36,
+        41
+      ]
+    },
+    {
+      "kind": "bullets",
+      "items": []
+    },
+    {
+      "kind": "heading",
+      "id": "5.2",
+      "text": "5.2 · Altri impianti e circuiti",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.5.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Impianto",
+        "Presenza",
+        "Dettagli"
+      ],
+      "rows": [
+        [
+          "Torri evaporative",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Impianti aeraulici",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Riuniti odontoiatrici",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Piscine",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Vasche idromassaggio",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Irrigazione",
+          "Non verificato",
+          ""
+        ],
+        [
+          "Fontane",
+          "Non verificato",
+          ""
+        ]
+      ],
+      "widths": [
+        32,
+        25,
+        43
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "6",
+      "text": "6 · Campionamento e riscontri analitici",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Gli eventuali risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento del prelievo e vanno interpretati alla luce dei rilievi in sito."
+    },
+    {
+      "kind": "heading",
+      "id": "6.1",
+      "text": "6.1 · Campionamento Legionella",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La documentazione disponibile non riporta punti di prelievo né risultati per la ricerca di Legionella. In assenza di dati analitici non è possibile escludere la presenza del batterio."
+    },
+    {
+      "kind": "heading",
+      "id": "6.2",
+      "text": "6.2 · Temperature e parametri rilevati",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per i punti di controllo non sono disponibili valori numerici di temperatura."
+    },
+    {
+      "kind": "heading",
+      "id": "6.3",
+      "text": "6.3 · Programma di campionamento",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.6.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La descrizione degli impianti è incompleta. Il numero e la frequenza dei prelievi restano da confermare."
+    },
+    {
+      "kind": "heading",
+      "id": "7",
+      "text": "7 · Interventi in funzione delle concentrazioni",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.7",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione. Il § 8.2 riporta l’esito della valutazione del rischio."
+    },
+    {
+      "kind": "heading",
+      "id": "8",
+      "text": "8 · Analisi del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "heading",
+      "id": "8.1",
+      "text": "8.1 · Componenti, stato corretto, stato di fatto e azioni correttive",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Le verifiche riportate non documentano esiti positivi o negativi sui componenti. Il confronto con le condizioni di riferimento resta incompleto."
+    },
+    {
+      "kind": "heading",
+      "id": "8.2",
+      "text": "8.2 · Esito della valutazione",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.2",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "I dati della lista di controllo non consentono di attribuire un livello di rischio agli impianti."
+    },
+    {
+      "kind": "label",
+      "text": "Sicurezza della rete idrica interna · Rapporti ISTISAN 22/32"
+    },
+    {
+      "kind": "paragraph",
+      "text": "La documentazione disponibile non riporta eventi pericolosi da sottoporre a valutazione per la rete idrica interna."
+    },
+    {
+      "kind": "note",
+      "text": "Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo."
+    },
+    {
+      "kind": "heading",
+      "id": "8.3",
+      "text": "8.3 · Analisi storica degli eventi",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Le informazioni disponibili non consentono di ricostruire la cronologia degli eventi."
+    },
+    {
+      "kind": "heading",
+      "id": "8.4",
+      "text": "8.4 · Azioni da intraprendere e priorità",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.4",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili."
+    },
+    {
+      "kind": "heading",
+      "id": "9",
+      "text": "9 · Comunicazione del rischio",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.9",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Si raccomanda alla direzione della struttura di informare il personale e gli addetti alla manutenzione sulle eventuali criticità, sulle precauzioni da adottare e sui recapiti per le segnalazioni."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Ogni segnalazione dovrebbe riportare la data, il punto interessato e la descrizione dell’anomalia. In caso di limitazioni d’uso, è opportuno comunicare agli utenti interessati le restrizioni previste, i tempi e le condizioni per la ripresa del servizio."
+    },
+    {
+      "kind": "heading",
+      "id": "10",
+      "text": "10 · Piano di autocontrollo",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.10",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "L’adozione del piano di gestione è da verificare. Prima dell’attuazione occorre confermare il programma delle attività, la periodicità e gli incarichi."
+    },
+    {
+      "kind": "paragraph",
+      "text": "I dati disponibili non consentono di definire i controlli per i singoli impianti. A tal fine occorre completare il censimento e individuare i punti di verifica."
+    },
+    {
+      "kind": "paragraph",
+      "text": "L’Allegato 1 contiene le schede per la registrazione dei controlli."
+    },
+    {
+      "kind": "heading",
+      "id": "11",
+      "text": "11 · Normativa di riferimento",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.11",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Riferimento",
+        "Ambito di applicazione"
+      ],
+      "rows": [
+        [
+          "D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025",
+          "Qualità delle acque destinate al consumo umano e gestione dei rischi nei sistemi di distribuzione interni."
+        ],
+        [
+          "D.Lgs. 81/2008, Titolo X",
+          "Valutazione dell’esposizione dei lavoratori agli agenti biologici, compresi i batteri del genere Legionella."
+        ],
+        [
+          "Accordo Stato-Regioni del 7 maggio 2015",
+          "Linee guida per la prevenzione e il controllo della legionellosi. Gli allegati 12 e 13 riguardano la valutazione e le misure di controllo."
+        ],
+        [
+          "Rapporti ISTISAN 22/32",
+          "Indirizzi tecnici per valutare e gestire la sicurezza dell’acqua nelle reti interne degli edifici."
+        ]
+      ],
+      "widths": [
+        35,
+        65
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "12",
+      "text": "12 · Legionella, aspetti generali",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.12",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "I batteri del genere Legionella sono presenti negli ambienti acquatici e possono colonizzare le reti idriche degli edifici. L’inalazione di aerosol contaminato può causare la legionellosi. Le persone anziane, immunodepresse o affette da patologie croniche presentano un rischio maggiore di sviluppare forme gravi."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il ristagno dell’acqua, la temperatura e la presenza di depositi con biofilm possono influire sulla proliferazione di Legionella. Ciascun risultato analitico si riferisce al punto e al momento del prelievo. La valutazione del rischio considera anche le modalità di utilizzo dell’impianto e le caratteristiche delle persone esposte."
+    },
+    {
+      "kind": "heading",
+      "id": "12.1",
+      "text": "12.1 · Il protocollo di controllo del rischio",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.12.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "bullets",
+      "items": [
+        "La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili (capitoli da 4 a 8).",
+        "La gestione comprende la programmazione dei controlli, la registrazione degli esiti e la verifica dell’efficacia degli interventi.",
+        "In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ai destinatari individuati nel capitolo 9."
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "13",
+      "text": "13 · Misure generali per componente",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.13",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Le informazioni disponibili non consentono di individuare misure preventive specifiche. Occorre verificare la presenza dei componenti e le relative modalità di utilizzo."
+    },
+    {
+      "kind": "heading",
+      "id": "14",
+      "text": "14 · Allegati",
+      "sub": false,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Allegato",
+        "Contenuto",
+        "Descrizione"
+      ],
+      "rows": [
+        [
+          "1",
+          "Registro di autocontrollo",
+          "Schede per la registrazione dei controlli previsti dal piano di autocontrollo."
+        ],
+        [
+          "2",
+          "Matrice di congruenza",
+          "Verifica della coerenza tra i rilievi, i fattori di rischio e le misure di controllo."
+        ]
+      ],
+      "widths": [
+        14,
+        33,
+        53
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La valutazione richiede un riesame in caso di modifiche agli impianti, alle condizioni di esercizio o alle caratteristiche della popolazione esposta. Il riesame è inoltre previsto dopo interventi di bonifica e in presenza di segnalazioni o nuovi esiti analitici che modificano il quadro di rischio."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Documentazione tecnica",
+        "Stato"
+      ],
+      "rows": [
+        [
+          "Schemi e planimetrie",
+          "Disponibilità non documentata"
+        ]
+      ]
+    },
+    {
+      "kind": "signatures",
+      "people": [
+        {
+          "role": "Tecnico incaricato",
+          "name": "",
+          "date": "",
+          "url": ""
+        },
+        {
+          "role": "Referente in sede per presa d’atto",
+          "name": "",
+          "date": "",
+          "url": ""
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "14.1",
+      "text": "Allegato 1 · Registro di autocontrollo",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14.1",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "La disponibilità di un registro di igiene e manutenzione resta da verificare."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il registro prevede una riga per ciascun controllo eseguito. La registrazione comprende il punto di controllo, il valore rilevato con la relativa unità di misura o l’esito della verifica, le eventuali anomalie e il riferimento al rapporto di intervento, se disponibile."
+    },
+    {
+      "kind": "label",
+      "text": "Componente e operazione ________________________________________"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Data",
+        "Punto di controllo e valore o esito",
+        "Operatore",
+        "Note",
+        "Firma"
+      ],
+      "rows": [
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ],
+        [
+          "",
+          "\n",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "widths": [
+        15,
+        30,
+        19,
+        21,
+        15
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "14.3",
+      "text": "Allegato 2 · Matrice di congruenza",
+      "sub": false,
+      "annex": true
+    },
+    {
+      "kind": "editorial",
+      "key": "final.14.3",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Per ciascun componente la matrice confronta i rilievi e le misure di sopralluogo con i fattori di rischio e i controlli associati. I codici identificano le voci delle schede di sopralluogo."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Componente",
+        "Rilievo",
+        "Misura",
+        "Fattori di rischio",
+        "Controllo associato",
+        "Coerenza"
+      ],
+      "rows": [
+        [
+          "Portata ai terminali",
+          "A8",
+          "8.2",
+          "FR.AF.3 · FR.AC.4",
+          "Verifica della portata",
+          "Dati insufficienti"
+        ],
+        [
+          "Disinfettante residuo",
+          "C1 – C10",
+          "8.7",
+          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "Controllo del dosaggio e del residuo",
+          "Dati insufficienti"
+        ],
+        [
+          "Filtri",
+          "C1 – C3",
+          "8.3",
+          "FR.AF.3 · FR.AC.4",
+          "Pulizia e sostituzione filtri",
+          "Dati insufficienti"
+        ],
+        [
+          "Flussaggi",
+          "D5 – D6",
+          "8.5",
+          "FR.AF.3 · FR.AC.4",
+          "Flussaggio ricircoli e punti poco utilizzati",
+          "Dati insufficienti"
+        ],
+        [
+          "Accumuli ACS",
+          "sez. 3.2 + rilievi B2 – B5, B12 – B14",
+          "8.1 · 8.7",
+          "FR.AC.1 · FR.AC.2 · FR.AC.7",
+          "Spurgo · disinfezione accumuli",
+          "Dati insufficienti"
+        ],
+        [
+          "Serbatoi AFS",
+          "sez. 3.1 + rilievi A9 – A10",
+          "8.1",
+          "FR.AF.1 · FR.AF.6",
+          "Pulizia serbatoi AFS",
+          "Dati insufficienti"
+        ],
+        [
+          "Rete di ricircolo ACS",
+          "rilievi ricircolo B7 – B8, B11",
+          "8.6",
+          "FR.AC.4 · FR.AC.6",
+          "Verifica del bilanciamento",
+          "Dati insufficienti"
+        ],
+        [
+          "Scambiatori",
+          "rilievi scambiatori B9",
+          "8.7",
+          "FR.AC.6 · FR.AC.7",
+          "Ispezione e pulizia scambiatori",
+          "Dati insufficienti"
+        ],
+        [
+          "Addolcitori",
+          "C4 – C6",
+          "8.3 · 8.7",
+          "FR.AC.6",
+          "Rigenerazione · disinfezione resine",
+          "Dati insufficienti"
+        ],
+        [
+          "Terminali",
+          "D1 – D5",
+          "—",
+          "FR.AF.3 · FR.AC.4",
+          "Pulizia e decalcificazione terminali",
+          "Dati insufficienti"
+        ],
+        [
+          "Temperature",
+          "sez. 4 + B4 – B6, B8",
+          "8.1",
+          "FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7",
+          "Monitoraggio e registrazione temperature",
+          "Dati insufficienti"
+        ],
+        [
+          "Rami morti e linee a limitato utilizzo",
+          "A6, B11, D5",
+          "8.5",
+          "FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5",
+          "Intercettazione rami morti",
+          "Dati insufficienti"
+        ],
+        [
+          "UTA e umidificazione",
+          "rilievi aeraulici E1 – E6",
+          "8.7",
+          "FR.IA.1 · FR.IA.2",
+          "Ispezione e sanificazione UTA",
+          "Dati insufficienti"
+        ],
+        [
+          "Torri evaporative",
+          "rilievi torri E7 – E9",
+          "8.7",
+          "FR.TC.1 · FR.TC.2 · FR.TC.3",
+          "Trattamento · pulizia stagionale",
+          "Dati insufficienti"
+        ],
+        [
+          "Altri impianti idrici presenti",
+          "E10 – E11",
+          "—",
+          "FR.RO · FR.PI · FR.VI · FR.IR · FR.FO",
+          "Riga dedicata per ciascun impianto presente",
+          "Dati insufficienti"
+        ],
+        [
+          "Gestione e documentazione",
+          "F1 – F11",
+          "—",
+          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "Tenuta del registro · revisione annuale",
+          "Dati insufficienti"
+        ]
+      ],
+      "widths": [
+        18,
+        17,
+        10,
+        19,
+        20,
+        16
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "L’esito riguarda esclusivamente la coerenza dei dati registrati. Non costituisce un’attestazione di conformità dell’impianto. Il giudizio sul rischio è riportato al § 8.2."
+    }
+  ]
+}
