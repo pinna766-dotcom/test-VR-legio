@@ -133,7 +133,7 @@ export interface VracuPersistenceBackend {
   getAssessment(surveyId: string): Promise<StoredAssessmentRecord | null>;
   getAllAssessments(): Promise<StoredAssessmentRecord[]>;
   putAssessment(record: StoredAssessmentRecord): Promise<void>;
-  commitAssessment(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: { markActive?: boolean; enqueueSync?: boolean }): Promise<void>;
+  commitAssessment(record: StoredAssessmentRecord, assets: StoredMediaAsset[], options: { markActive?: boolean; enqueueSync?: boolean }, keepMediaKeys?: string[]): Promise<void>;
   deleteAssessment(surveyId: string): Promise<void>;
   clearAssessments(): Promise<void>;
 
@@ -442,6 +442,92 @@ export function stripHeavyMediaForLocalStorageFallback(survey: VracuChecklistDat
   return dehydratedSurvey;
 }
 
+/**
+ * Copia leggera per la copia di sicurezza in localStorage quando IndexedDB è attivo:
+ * niente foto e firme (restano in IndexedDB come riferimenti) e niente file Word/PDF
+ * delle revisioni emesse (restano in IndexedDB). Evita di serializzare decine di MB a ogni modifica.
+ */
+export function buildLightLocalStorageMirror(survey: VracuChecklistData): VracuChecklistData {
+  const light = stripHeavyMediaForLocalStorageFallback(survey);
+  if (light.issuedRevisions?.length) {
+    light.issuedRevisions = light.issuedRevisions.map((revision) => ({
+      ...revision,
+      wordBase64: '',
+      pdfBase64: undefined
+    }));
+  }
+  return light;
+}
+
+function mediaKeyFromReference(value: unknown): string | null {
+  return typeof value === 'string' && value.startsWith(IDB_ASSET_PREFIX) ? value.slice(IDB_ASSET_PREFIX.length) : null;
+}
+
+/** Chiavi dei file in IndexedDB a cui il fascicolo fa ancora riferimento (foto e firme non ricaricate). */
+export function collectReferencedMediaKeys(survey: VracuChecklistData): string[] {
+  const keys = new Set<string>();
+  for (const photo of survey.photos || []) {
+    const key = mediaKeyFromReference(photo?.dataUrl);
+    if (key) keys.add(key);
+  }
+  for (const value of [survey.firme?.tecnicoFirmaDataUrl, survey.firme?.referenteFirmaDataUrl]) {
+    const key = mediaKeyFromReference(value);
+    if (key) keys.add(key);
+  }
+  return Array.from(keys);
+}
+
+/**
+ * Se il fascicolo in memoria proviene dalla copia leggera (foto, firme o documenti emessi
+ * sostituiti da riferimenti), recupera i contenuti completi dalla versione salvata in IndexedDB.
+ * Restituisce lo stesso oggetto se non c'è nulla da recuperare.
+ */
+export function restoreStrippedContent(current: VracuChecklistData, stored: VracuChecklistData | null | undefined): VracuChecklistData {
+  if (!stored || !current.surveyId || current.surveyId !== stored.surveyId) return current;
+  let changed = false;
+
+  const storedPhotos = new Map((stored.photos || []).filter(Boolean).map((photo) => [photo.id, photo]));
+  const photos = (current.photos || []).map((photo) => {
+    if (!photo || !mediaKeyFromReference(photo.dataUrl)) return photo;
+    const full = storedPhotos.get(photo.id);
+    if (full && isDataUrl(full.dataUrl)) {
+      changed = true;
+      return { ...photo, dataUrl: full.dataUrl };
+    }
+    return photo;
+  });
+
+  let firme = current.firme;
+  if (firme && stored.firme) {
+    const tecnico = mediaKeyFromReference(firme.tecnicoFirmaDataUrl) && isDataUrl(stored.firme.tecnicoFirmaDataUrl)
+      ? stored.firme.tecnicoFirmaDataUrl : firme.tecnicoFirmaDataUrl;
+    const referente = mediaKeyFromReference(firme.referenteFirmaDataUrl) && isDataUrl(stored.firme.referenteFirmaDataUrl)
+      ? stored.firme.referenteFirmaDataUrl : firme.referenteFirmaDataUrl;
+    if (tecnico !== firme.tecnicoFirmaDataUrl || referente !== firme.referenteFirmaDataUrl) {
+      changed = true;
+      firme = { ...firme, tecnicoFirmaDataUrl: tecnico, referenteFirmaDataUrl: referente };
+    }
+  }
+
+  const storedRevisions = new Map((stored.issuedRevisions || []).map((revision) => [revision.id, revision]));
+  const issuedRevisions = current.issuedRevisions?.map((revision) => {
+    const full = storedRevisions.get(revision.id);
+    if (!full) return revision;
+    const needsWord = !revision.wordBase64 && !!full.wordBase64;
+    const needsPdf = !revision.pdfBase64 && !!full.pdfBase64;
+    if (!needsWord && !needsPdf) return revision;
+    changed = true;
+    return {
+      ...revision,
+      wordBase64: needsWord ? full.wordBase64 : revision.wordBase64,
+      pdfBase64: needsPdf ? full.pdfBase64 : revision.pdfBase64
+    };
+  });
+
+  if (!changed) return current;
+  return { ...current, photos, firme, ...(issuedRevisions ? { issuedRevisions } : {}) };
+}
+
 // ---------------------------------------------------------------------------
 // SYNC QUEUE COALESCING & PURE HELPERS
 // ---------------------------------------------------------------------------
@@ -633,8 +719,10 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
   async commitAssessment(
     record: StoredAssessmentRecord,
     assets: StoredMediaAsset[],
-    options: { markActive?: boolean; enqueueSync?: boolean }
+    options: { markActive?: boolean; enqueueSync?: boolean },
+    keepMediaKeys: string[] = []
   ): Promise<void> {
+    const keep = new Set(keepMediaKeys);
     const db = await this.getDb();
     const tx = db.transaction([IDB_STORES.ASSESSMENTS, IDB_STORES.MEDIA, IDB_STORES.META, IDB_STORES.SYNC_QUEUE], 'readwrite');
     const complete = idbTxComplete(tx);
@@ -645,7 +733,7 @@ export class BrowserIndexedDbBackend implements VracuPersistenceBackend {
         idbRequestToPromise(media.index('surveyId').getAllKeys(IDBKeyRange.only(record.surveyId))),
         options.enqueueSync ? idbRequestToPromise(queue.getAll()) as Promise<SyncQueueEntry[]> : []
       ]);
-      for (const key of oldKeys) media.delete(key);
+      for (const key of oldKeys) if (!keep.has(String(key))) media.delete(key);
       for (const asset of assets) media.put(asset);
       tx.objectStore(IDB_STORES.ASSESSMENTS).put(record);
       if (options.markActive) tx.objectStore(IDB_STORES.META).put({ key: 'activeSurveyId', value: record.surveyId, updatedAt: record.updatedAt });
@@ -858,9 +946,11 @@ export class InMemoryVracuBackend implements VracuPersistenceBackend {
   async commitAssessment(
     record: StoredAssessmentRecord,
     assets: StoredMediaAsset[],
-    options: { markActive?: boolean; enqueueSync?: boolean }
+    options: { markActive?: boolean; enqueueSync?: boolean },
+    keepMediaKeys: string[] = []
   ): Promise<void> {
-    void this.replaceMediaForSurvey(record.surveyId, assets);
+    const kept = keepMediaKeys.map((key) => this.media.get(key)).filter((asset): asset is StoredMediaAsset => !!asset);
+    void this.replaceMediaForSurvey(record.surveyId, [...kept, ...assets]);
     this.assessments.set(record.surveyId, record);
     if (options.markActive) await this.putMeta('activeSurveyId', record.surveyId);
     if (options.enqueueSync) {
@@ -1001,10 +1091,12 @@ export class VracuOfflineRepository {
     const nowIso = options.nowIso || survey.lastSavedTimestamp || new Date().toISOString();
     const existing = survey.surveyId ? await this.backend.getAssessment(survey.surveyId) : null;
 
-    const extracted = extractMediaAssetsFromSurvey(
-      { ...survey, lastSavedTimestamp: nowIso },
-      nowIso
-    );
+    // Se il fascicolo arriva dalla copia leggera, recupera i documenti emessi già salvati.
+    const complete = restoreStrippedContent({ ...survey, lastSavedTimestamp: nowIso }, existing?.data);
+    const extracted = extractMediaAssetsFromSurvey(complete, nowIso);
+    // Foto e firme ancora come riferimento: i file restano in IndexedDB e non vanno cancellati.
+    const incomingKeys = new Set(extracted.assets.map((a) => a.assetKey));
+    const keepMediaKeys = collectReferencedMediaKeys(extracted.dehydratedSurvey).filter((key) => !incomingKeys.has(key));
     const jsonSize = new TextEncoder().encode(JSON.stringify(extracted.dehydratedSurvey)).length;
     const mediaBytes = extracted.assets.reduce((acc, item) => acc + item.byteSize, 0);
 
@@ -1020,12 +1112,12 @@ export class VracuOfflineRepository {
       photosCount: extracted.photosCount,
       hasTecnicoSignature: extracted.hasTecnicoSignature,
       hasReferenteSignature: extracted.hasReferenteSignature,
-      mediaKeys: extracted.assets.map((a) => a.assetKey),
+      mediaKeys: [...extracted.assets.map((a) => a.assetKey), ...keepMediaKeys],
       estimatedBytes: jsonSize + mediaBytes,
       data: extracted.dehydratedSurvey
     };
 
-    await this.backend.commitAssessment(record, extracted.assets, options);
+    await this.backend.commitAssessment(record, extracted.assets, options, keepMediaKeys);
 
     return record;
   }

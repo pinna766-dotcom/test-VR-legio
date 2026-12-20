@@ -109,6 +109,8 @@ import {
   createBrowserOfflineRepository,
   OfflineStorageStats,
   stripHeavyMediaForLocalStorageFallback,
+  buildLightLocalStorageMirror,
+  restoreStrippedContent,
   SyncQueueEntry,
   SyncQueueRunResult,
   VracuOfflineRepository
@@ -230,6 +232,7 @@ export class VracuService {
   private autoSaveTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSavedJsonHash = '';
+  private lastStorageStatsRefresh = 0;
 
   toggleSection(sectionId: string): void {
     this.collapsedSections.update((prev) => ({
@@ -695,6 +698,13 @@ export class VracuService {
           this.lastSavedJsonHash = JSON.stringify(target);
           this.saveStatus.set('saved');
         }
+      } else if (this.userEditedBeforeIdbHydration) {
+        // The user started typing on the lightweight localStorage copy: bring back photos,
+        // signatures and issued documents from IndexedDB so the next save does not drop them.
+        const current = this.data();
+        const stored = current.surveyId ? this.hydratedSurveysMap.get(current.surveyId) : null;
+        const restored = restoreStrippedContent(current, stored);
+        if (restored !== current) this.data.set(restored);
       }
 
       this.archiveRevision.update((v) => v + 1);
@@ -914,7 +924,11 @@ export class VracuService {
           if (this.lastSavedTimestamp() === timestamp) this.saveStatus.set('saved');
           const queue = await this.offlineRepo.getSyncQueue();
           this.pendingSyncQueue.set(queue);
-          await this.refreshOfflineStorageStats(false);
+          // Storage estimate is costly: refresh it at most every 30 s during autosave.
+          if (Date.now() - this.lastStorageStatsRefresh > 30_000) {
+            this.lastStorageStatsRefresh = Date.now();
+            await this.refreshOfflineStorageStats(false);
+          }
         } catch (idbErr) {
           console.warn('IndexedDB save failed:', idbErr);
           if (this.lastSavedTimestamp() === timestamp) this.saveStatus.set('error');
@@ -922,13 +936,18 @@ export class VracuService {
       });
     }
 
-    // 2. Secondary synchronous localStorage mirror (falls back to media-stripped mirror if 5MB quota is exceeded)
+    // 2. Secondary synchronous localStorage mirror.
+    // With IndexedDB active the mirror is lightweight (no photos, signatures or issued Word/PDF):
+    // serializing the full survey at every keystroke made typing sluggish on tablets.
     const jsonStr = JSON.stringify(payload);
     this.lastSavedJsonHash = jsonStr;
     let localStorageOk = false;
     if (window.localStorage) {
       try {
-        window.localStorage.setItem(LOCAL_STORAGE_KEY, jsonStr);
+        window.localStorage.setItem(
+          LOCAL_STORAGE_KEY,
+          this.offlineRepo.isSupported ? JSON.stringify(buildLightLocalStorageMirror(payload)) : jsonStr
+        );
         localStorageOk = true;
       } catch (err: unknown) {
         if (this.isQuotaExceeded(err)) {

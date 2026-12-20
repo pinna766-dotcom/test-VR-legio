@@ -1,12 +1,14 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
+  buildLightLocalStorageMirror,
   buildOfflineExportBundle,
   coalesceSyncQueueEntry,
   extractMediaAssetsFromSurvey,
   IDB_ASSET_PREFIX,
   InMemoryVracuBackend,
   rehydrateSurveyWithMedia,
+  restoreStrippedContent,
   VracuOfflineRepository
 } from './vracu.indexeddb';
 import { createDemoChecklistData } from './vracu.logic';
@@ -255,4 +257,56 @@ test('coalesceSyncQueueEntry & buildOfflineExportBundle preserve complete offlin
   assert.equal(bundle.pendingSyncQueue.length, 1);
   assert.equal(bundle.surveys['survey-bundle-1'].photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
   assert.equal(bundle.surveys['survey-bundle-1'].firme.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+});
+
+test('la copia leggera in localStorage non contiene foto, firme né documenti emessi', () => {
+  const survey = {
+    ...createSurveyWithMedia('survey-light-1'),
+    issuedRevisions: [{
+      id: 'rev-1', number: 1, issuedAt: '2026-12-02T10:00:00.000Z', technician: 'Tecnico', ruleset: 'r',
+      thresholds: {} as never, checks: [], snapshot: {} as never, wordBase64: 'V09SRA==', pdfBase64: 'UERG', pdfSha256: 'abc'
+    }]
+  } as VracuChecklistData;
+  const light = buildLightLocalStorageMirror(survey);
+  const json = JSON.stringify(light);
+  assert.ok(!json.includes('data:image'));
+  assert.equal(light.issuedRevisions?.[0].wordBase64, '');
+  assert.equal(light.issuedRevisions?.[0].pdfBase64, undefined);
+  assert.equal(light.issuedRevisions?.[0].pdfSha256, 'abc');
+  assert.equal(survey.issuedRevisions?.[0].wordBase64, 'V09SRA==', 'l’originale non viene modificato');
+});
+
+test('salvare la copia leggera non cancella foto, firme e documenti emessi già in IndexedDB', async () => {
+  const repo = new VracuOfflineRepository(new InMemoryVracuBackend());
+  const full = {
+    ...createSurveyWithMedia('survey-light-2'),
+    issuedRevisions: [{
+      id: 'rev-1', number: 1, issuedAt: '2026-12-02T10:00:00.000Z', technician: 'Tecnico', ruleset: 'r',
+      thresholds: {} as never, checks: [], snapshot: {} as never, wordBase64: 'V09SRA==', pdfBase64: 'UERG'
+    }]
+  } as VracuChecklistData;
+  await repo.saveAssessment(full, { nowIso: '2026-12-02T10:00:00.000Z' });
+
+  // L'utente modifica la copia leggera prima che IndexedDB sia caricato, e viene salvata.
+  const light = buildLightLocalStorageMirror(full);
+  light.general = { ...light.general, note: 'modifica fatta subito' } as VracuChecklistData['general'];
+  await repo.saveAssessment(light, { nowIso: '2026-12-02T10:05:00.000Z' });
+
+  const loaded = await repo.loadAssessment('survey-light-2');
+  assert.ok(loaded);
+  assert.equal(loaded.photos?.length, 2);
+  assert.equal(loaded.photos?.[0].dataUrl, SAMPLE_JPEG_DATA_URL);
+  assert.equal(loaded.firme?.tecnicoFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(loaded.issuedRevisions?.[0].wordBase64, 'V09SRA==');
+  assert.equal(loaded.issuedRevisions?.[0].pdfBase64, 'UERG');
+});
+
+test('restoreStrippedContent recupera i contenuti completi in memoria', () => {
+  const full = createSurveyWithMedia('survey-light-3');
+  const light = buildLightLocalStorageMirror(full);
+  const restored = restoreStrippedContent(light, full);
+  assert.equal(restored.photos?.[1].dataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(restored.firme?.referenteFirmaDataUrl, SAMPLE_PNG_DATA_URL);
+  assert.equal(restoreStrippedContent(full, full), full);
+  assert.equal(restoreStrippedContent(light, { ...full, surveyId: 'altro' }), light);
 });
