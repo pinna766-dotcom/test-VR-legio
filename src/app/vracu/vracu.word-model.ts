@@ -1,5 +1,6 @@
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { includesReportSection } from './vracu-report-sections';
+import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
@@ -1584,7 +1585,8 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
       metodoRisultatoIntro: [
         'La valutazione di supporto tecnico si articola su due livelli integrati.',
         'Fattori di Rischio dell’Allegato 12 delle Linee Guida 7 maggio 2015, calcolati separatamente per impianto.',
-        'Matrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato). Si applica a ciascun evento pericoloso con verifica documentale e strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.'
+        'Matrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato). Si applica a ciascun evento pericoloso con verifica documentale e strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.',
+        ...((data.threeStageRiskNodes || []).some((n) => !n?.isExample && n?.propostaAutomatica) ? ISTISAN_AUTO_CRITERIA : [])
       ].join('\n'),
       istisanSummary: {
         probabilita: istisan.probabilitaEffettiva,
