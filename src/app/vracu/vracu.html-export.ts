@@ -1,3 +1,4 @@
+import { materialsLabel, REMAF_LABEL } from './vracu.norme';
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { isDocumentedLeadSample } from './vracu-report-samples';
 import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
@@ -327,7 +328,7 @@ ${included('congruence') ? `
 ${included('structure') ? `
     <!-- Sezione 1 & 2 Dati Generali e Struttura -->
     <div class="card">
-      <div class="card-title">${numbers.get('structure')}. Dati Descrittivi della Struttura e ReMaF</div>
+      <div class="card-title">${numbers.get('structure')}. Dati Descrittivi della Struttura, Materiali e ReMaF</div>
       <div class="grid-3">
         <div class="info-item"><div class="info-label">Tipologia Struttura</div><div class="info-val">${htmlText(priorityInfo.tipologiaStrutturaLabel)}</div></div>
         <div class="info-item"><div class="info-label">Classe Normativa (All. VIII)</div><div class="info-val">${htmlText(priorityInfo.classeLabel)} · ${priorityInfo.confermataDaTecnico ? 'Verificata' : 'Da confermare'}</div></div>
@@ -343,8 +344,8 @@ ${included('structure') ? `
         <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${htmlText(data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile']))}</div></div>
         <div class="info-item"><div class="info-label">Sistema di Disinfezione</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.sistemaDisinfezione, na['sistemaDisinfezione']))}${htmlText(data.structure.sistemaDisinfezione === 'SI' ? ` (Dosaggio: ${data.structure.dosaggioDisinfezione === 'automatico' ? 'Automatico' : data.structure.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(data.structure.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : '')}</div></div>
         ${included('structure-remaf') ? `
-        <div class="info-item"><div class="info-label">ReMaF: D.M. 174/2004</div><div class="info-val">${htmlText(data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (Conforme DM 174/2004)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (Non conforme)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174']))}</div></div>
-        <div class="info-item"><div class="info-label">ReMaF: Biocida / Conservazione 5a</div><div class="info-val">${htmlText(data.structure.remfa?.tipoBiocida || '—')} · Archivio: ${htmlText(formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']))}</div></div>
+        <div class="info-item"><div class="info-label">${htmlText(materialsLabel(data.general?.dataSopralluogo))}</div><div class="info-val">${htmlText(data.structure.remfa?.conformitaDm174 === 'SI' ? 'Sì (conformi)' : data.structure.remfa?.conformitaDm174 === 'NO' ? 'No (non conformi)' : formatFourStateLabel(data.structure.remfa?.conformitaDm174, na['conformitaDm174']))}</div></div>
+        <div class="info-item"><div class="info-label">${htmlText(REMAF_LABEL)} / Archivio 5 anni</div><div class="info-val">${htmlText(data.structure.remfa?.tipoBiocida || '—')} · Archivio: ${htmlText(formatFourStateLabel(data.structure.remfa?.archiviazione5Anni, na['archiviazione5Anni']))}</div></div>
         ` : ''}
         <div class="info-item"><div class="info-label">Verifica Piombo (Pb) AFS/ACS</div><div class="info-val">AFS: ${htmlText(formatLeadPipeLabel(data.coldWater.presenzaTubazioniPiombo, na['cw_piombo']))} · ACS: ${htmlText(formatLeadPipeLabel(data.hotWater.presenzaTubazioniPiombo, na['hw_piombo']))} (Epoca: ${htmlText(data.coldWater.epocaCostruzioneEdificio || 'Non verificata')})</div></div>
       </div>

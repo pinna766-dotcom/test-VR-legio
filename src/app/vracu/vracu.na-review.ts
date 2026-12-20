@@ -60,8 +60,8 @@ export function collectNaResponses(data: VracuChecklistData): NaResponse[] {
     treatment(s.dosaggioDisinfezione, 'dosaggioDisinfezione', 'Dosaggio del disinfettante', 'field-structure-disinfezione');
     treatment(s.controlloAutomaticoDisinfezione, 'controlloAutomaticoDisinfezione', 'Controllo automatico della disinfezione', 'field-structure-disinfezione');
   }
-  treatment(s.remfa?.conformitaDm174, 'conformitaDm174', 'Conformità ReMaF al D.M. 174/2004', 'field-structure-remfa');
-  treatment(s.remfa?.archiviazione5Anni, 'archiviazione5Anni', 'Archiviazione quinquennale ReMaF', 'field-structure-remfa');
+  treatment(s.remfa?.conformitaDm174, 'conformitaDm174', 'Conformità dei materiali a contatto (D.M. 174/2004 · art. 10 D.Lgs. 18/2023)', 'field-structure-remfa');
+  treatment(s.remfa?.archiviazione5Anni, 'archiviazione5Anni', 'Archiviazione quinquennale delle dichiarazioni di conformità', 'field-structure-remfa');
 
   const water = group(2, 'sec-3', '5.1');
   water(c.presenzaTubazioniPiombo, 'cw_piombo', 'Tubazioni in piombo AFS', 'field-cw-piombo');

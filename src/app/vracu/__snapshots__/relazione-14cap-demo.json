@@ -918,9 +918,14 @@
           "Dosaggio · automatico\nScheda di sicurezza · Sì\nControllo automatico · Sì"
         ],
         [
-          "Materiali e biocidi",
-          "ReMaF · PT5",
-          "Conformità DM 174 · Sì\nArchiviazione per 5 anni · Sì"
+          "Materiali a contatto (D.M. 174/2004)",
+          "Conformità dei materiali a contatto con l’acqua",
+          "Sì\nArchiviazione delle dichiarazioni per 5 anni · Sì"
+        ],
+        [
+          "Reagenti e biocidi dosati (ReMaF, art. 11 D.Lgs. 18/2023)",
+          "PT5",
+          "—"
         ]
       ],
       "widths": [
@@ -2707,7 +2712,11 @@
       "rows": [
         [
           "D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025",
-          "Qualità delle acque destinate al consumo umano e gestione dei rischi nei sistemi di distribuzione interni."
+          "Qualità delle acque destinate al consumo umano. L’art. 9 e l’Allegato VIII disciplinano la valutazione e la gestione del rischio nei sistemi di distribuzione interni e le classi di priorità degli edifici."
+        ],
+        [
+          "D.Lgs. 18/2023, Allegato I, Parte D",
+          "Parametri per i sistemi di distribuzione interni: Legionella con valore di parametro inferiore a 1.000 UFC/L e piombo."
         ],
         [
           "D.Lgs. 81/2008, Titolo X",
@@ -2722,8 +2731,24 @@
           "Indirizzi tecnici per valutare e gestire la sicurezza dell’acqua nelle reti interne degli edifici."
         ],
         [
+          "UNI EN ISO 11731",
+          "Metodo di prova per la ricerca e la conta di Legionella nei campioni d’acqua."
+        ],
+        [
+          "D.M. 174/2004 (abrogato dal 31/12/2026, D.Lgs. 18/2023 art. 25 c. 1-bis)",
+          "Materiali a contatto con l’acqua destinata al consumo umano. Dal 31/12/2026 si applicano l’art. 10 del D.Lgs. 18/2023 e i Regolamenti delegati (UE) 2024/367–371."
+        ],
+        [
           "D.M. 7 febbraio 2012, n. 25",
           "Apparecchiature per il trattamento dell’acqua destinata al consumo umano."
+        ],
+        [
+          "D.Lgs. 18/2023, art. 11 e Allegato IX",
+          "Reagenti chimici e materiali filtranti (ReMaF) impiegati nel trattamento dell’acqua."
+        ],
+        [
+          "Regolamento (UE) 528/2012",
+          "Immissione sul mercato e uso dei biocidi impiegati per la disinfezione dell’acqua."
         ]
       ],
       "widths": [

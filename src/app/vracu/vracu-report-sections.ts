@@ -21,7 +21,7 @@ export const WORD_REPORT_SECTIONS = [
 
 export const TECH_REPORT_SECTIONS = [
   { id: 'general', label: 'Dati generali e GIDI', formats: 'PDF · HTML · Stampa' },
-  { id: 'structure', label: 'Identificazione della struttura e ReMaF', formats: 'PDF · HTML · Stampa' },
+  { id: 'structure', label: 'Identificazione della struttura, materiali e ReMaF', formats: 'PDF · HTML · Stampa' },
   { id: 'plants', label: 'Dati identificativi degli impianti', formats: 'PDF' },
   { id: 'factors', label: 'Lista dei fattori di rischio FR', formats: 'PDF · HTML' },
   { id: 'risk-summary', label: 'Sintesi dei livelli di rischio', formats: 'PDF · HTML · Stampa' },
@@ -134,7 +134,7 @@ const TECH_REPORT_SUBSECTIONS = {
     { id: 'general-gidi', label: 'Gestore della Distribuzione Idrica Interna (GIDI)' },
     { id: 'general-note', label: 'Nota integrativa sul sopralluogo' }
   ],
-  structure: [{ id: 'structure-remaf', label: 'ReMaF e materiali a contatto con l’acqua' }],
+  structure: [{ id: 'structure-remaf', label: 'Materiali a contatto (art. 10) e ReMaF (art. 11)' }],
   plants: [
     { id: 'plants-afs-materials', label: 'Materiali delle condutture AFS' },
     { id: 'plants-acs-materials', label: 'Materiali delle condutture ACS' }

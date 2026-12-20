@@ -377,7 +377,7 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   const panel = page.getByRole('dialog', { name: 'Sezioni del report HTML e della stampa' });
   await matrix.getByRole('button', { name: 'Sezioni HTML e stampa' }).click();
   await panel.getByRole('checkbox', { name: 'Matrice di congruenza e controlli incrociati' }).uncheck();
-  await panel.getByRole('checkbox', { name: /Identificazione della struttura e ReMaF/ }).uncheck();
+  await panel.getByRole('checkbox', { name: /Identificazione della struttura, materiali e ReMaF/ }).uncheck();
   await panel.getByLabel('Sottosezioni: Annotazioni finali e firme').click();
   await panel.getByRole('checkbox', { name: 'Sottoscrizioni', exact: true }).uncheck();
   await panel.getByRole('button', { name: 'Fatto' }).click();
@@ -399,7 +399,7 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   await report.getByTitle(/Esporta file HTML autonomo/).click();
   const finalHtml = await readFile(await (await htmlResult).path(), 'utf8');
   expect(finalHtml).not.toContain('report-congruence');
-  expect(finalHtml).not.toContain('Dati Descrittivi della Struttura e ReMaF');
+  expect(finalHtml).not.toContain('Dati Descrittivi della Struttura, Materiali e ReMaF');
   expect(finalHtml).toContain('Chiusura, Firme e Presa d');
   expect(finalHtml).not.toContain('Presa d\'Atto</div>\n          <div class="info-val">');
   expect(finalHtml).toContain('2. Sintesi dei Livelli di Rischio');

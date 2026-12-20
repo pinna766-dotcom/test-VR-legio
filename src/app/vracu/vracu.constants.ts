@@ -1038,10 +1038,10 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     category: 'speciali',
     categoryLabel: 'Materiali & Impianti Speciali',
     title: 'Piano sostituzione condutture in piombo o tratti zincati corrosi',
-    description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi al D.M. 174/2004.',
+    description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi all’art. 10 del D.Lgs. 18/2023 (D.M. 174/2004 fino al 31/12/2026).',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 60–180 giorni',
-    defaultEvidenza: 'Progetto sostituzione, certificati DM 174/2004 e rianalisi Pb'
+    defaultEvidenza: 'Progetto sostituzione, dichiarazioni di conformità dei materiali e rianalisi Pb'
   },
   {
     id: 'AC-SPEC-02',
@@ -1079,11 +1079,11 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     id: 'AC-GEST-02',
     category: 'gestione',
     categoryLabel: 'Gestione, PSA & Analisi',
-    title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale ReMaF (5 anni)',
-    description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni DM 174/2004 e rapporti di prova).',
+    title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale delle dichiarazioni (5 anni)',
+    description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni di conformità di materiali e ReMaF e dei rapporti di prova).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 15 giorni',
-    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale ReMaF'
+    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale delle conformità'
   },
   {
     id: 'AC-GEST-03',

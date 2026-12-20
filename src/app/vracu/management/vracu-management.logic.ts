@@ -791,10 +791,10 @@ export function extractNonConformitiesRegister(
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
-        title: 'Materiali a contatto con l\'acqua non conformi (D.M. 174/2004 / ReMaF)',
+        title: 'Materiali a contatto con l\'acqua non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023)',
         detail: survey.structure.remfa.noteReMaF?.trim() || 'Rilevata non conformità sui materiali a contatto con acque potabili.',
         severity: 'ALTA',
-        normativeOrTechnicalBasis: 'D.M. 174/2004 e D.Lgs. 18/2023 (mod. D.Lgs. 102/2025 — ReMaF)'
+        normativeOrTechnicalBasis: 'D.Lgs. 18/2023 art. 10 (mod. D.Lgs. 102/2025); D.M. 174/2004 fino al 31/12/2026'
       });
     }
     if (survey.structure?.remfa?.archiviazione5Anni === 'NO') {
@@ -804,8 +804,8 @@ export function extractNonConformitiesRegister(
         source: 'REQUISITI_DOCUMENTALI_SEZ_2',
         sourceLabel: 'Requisiti Documentali e ReMaF (Sez. 2)',
         sourceSectionId: 'sec-2',
-        title: 'Archiviazione quinquennale ReMaF / dichiarazioni di conformità non garantita',
-        detail: survey.structure.remfa.noteReMaF?.trim() || 'Mancata garanzia di conservazione per almeno 5 anni della documentazione ReMaF e fatture.',
+        title: 'Archiviazione quinquennale delle dichiarazioni di conformità non garantita',
+        detail: survey.structure.remfa.noteReMaF?.trim() || 'Mancata garanzia di conservazione per almeno 5 anni della documentazione di conformità (materiali e ReMaF) e fatture.',
         severity: 'MEDIA',
         normativeOrTechnicalBasis: 'D.Lgs. 18/2023 (mod. D.Lgs. 102/2025) — Conservazione documentazione 5 anni'
       });

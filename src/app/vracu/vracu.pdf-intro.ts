@@ -1,3 +1,4 @@
+import { materialsLabel, REMAF_LABEL } from './vracu.norme';
 import { PDF_TITLES, included } from './vracu.sections';
 import { inspectionLimits, operatingConditions, preliminaryOutcome, previousAssessment } from './vracu.adaptive-text';
 import { VRACU_SCHEMA } from './vracu.constants';
@@ -195,9 +196,12 @@ function installations(w: PdfWriter, data: VracuChecklistData) {
         'Scheda di sicurezza · ' + formatFourStateLabel(s.schedaSicurezzaDisponibile, na['schedaSicurezzaDisponibile']),
         'Controllo automatico · ' + formatFourStateLabel(s.controlloAutomaticoDisinfezione, na['controlloAutomaticoDisinfezione'])].join('\n') : '—']
   ];
-  if (s.remfa) rows.push(['Materiali e biocidi', join('ReMaF', s.remfa.tipoBiocida),
-    'Conformità DM 174 · ' + formatFourStateLabel(s.remfa.conformitaDm174, na['conformitaDm174']) +
-    '\nArchiviazione per 5 anni · ' + formatFourStateLabel(s.remfa.archiviazione5Anni, na['archiviazione5Anni'])]);
+  if (s.remfa) {
+    rows.push([materialsLabel(data.general?.dataSopralluogo), 'Conformità dei materiali a contatto con l’acqua',
+      formatFourStateLabel(s.remfa.conformitaDm174, na['conformitaDm174']) +
+      '\nArchiviazione delle dichiarazioni per 5 anni · ' + formatFourStateLabel(s.remfa.archiviazione5Anni, na['archiviazione5Anni'])]);
+    if (s.remfa.tipoBiocida && s.remfa.tipoBiocida !== 'NESSUNO') rows.push([REMAF_LABEL, s.remfa.tipoBiocida, '—']);
+  }
   w.table(['Componente', 'Caratteristiche', 'Riscontro'], rows, [23, 36, 41]);
   const limits = inspectionLimits(data);
   if (limits.length) w.bullets(limits);

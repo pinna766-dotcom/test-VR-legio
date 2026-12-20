@@ -1,3 +1,4 @@
+import { materialsReference } from './vracu.norme';
 import { PDF_TITLES, included } from './vracu.sections';
 import { registerStatus } from './vracu.adaptive-text';
 import type { PdfWriter } from './vracu.pdf-writer';
@@ -164,12 +165,18 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
 
   w.chapter(11, PDF_TITLES['11']);
   w.table(['Riferimento', 'Ambito di applicazione'], [
-    ['D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025', 'Qualità delle acque destinate al consumo umano e gestione dei rischi nei sistemi di distribuzione interni.'],
+    ['D.Lgs. 18/2023, modificato dal D.Lgs. 102/2025', 'Qualità delle acque destinate al consumo umano. L’art. 9 e l’Allegato VIII disciplinano la valutazione e la gestione del rischio nei sistemi di distribuzione interni e le classi di priorità degli edifici.'],
+    ['D.Lgs. 18/2023, Allegato I, Parte D', 'Parametri per i sistemi di distribuzione interni: Legionella con valore di parametro inferiore a 1.000 UFC/L e piombo.'],
     ['D.Lgs. 81/2008, Titolo X', 'Valutazione dell’esposizione dei lavoratori agli agenti biologici, compresi i batteri del genere Legionella.'],
     ['Accordo Stato-Regioni del 7 maggio 2015', 'Linee guida per la prevenzione e il controllo della legionellosi. Gli allegati 12 e 13 riguardano la valutazione e le misure di controllo.'],
     ['Rapporti ISTISAN 22/32', 'Indirizzi tecnici per valutare e gestire la sicurezza dell’acqua nelle reti interne degli edifici.'],
+    ['UNI EN ISO 11731', 'Metodo di prova per la ricerca e la conta di Legionella nei campioni d’acqua.'],
+    materialsReference(data.general?.dataSopralluogo),
     ...(data.structure.sistemaDisinfezione === 'SI' || data.filtriRows.some(r => r.tipo) || proposed.some(r => ['Filtri', 'Addolcitori'].includes(r.component))
-      ? [['D.M. 7 febbraio 2012, n. 25', 'Apparecchiature per il trattamento dell’acqua destinata al consumo umano.']] : [])
+      ? [['D.M. 7 febbraio 2012, n. 25', 'Apparecchiature per il trattamento dell’acqua destinata al consumo umano.']] : []),
+    ...(data.structure.sistemaDisinfezione === 'SI' || ['PT4', 'PT5', 'ENTRAMBI'].includes(data.structure.remfa?.tipoBiocida ?? '')
+      ? [['D.Lgs. 18/2023, art. 11 e Allegato IX', 'Reagenti chimici e materiali filtranti (ReMaF) impiegati nel trattamento dell’acqua.'],
+        ['Regolamento (UE) 528/2012', 'Immissione sul mercato e uso dei biocidi impiegati per la disinfezione dell’acqua.']] : [])
   ], [35, 65]);
 
   w.chapter(12, PDF_TITLES['12']);

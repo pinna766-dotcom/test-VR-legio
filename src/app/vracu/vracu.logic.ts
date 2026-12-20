@@ -747,7 +747,7 @@ export function calculateIstisanRisk(
   }
 
   if (data.structure?.remfa?.conformitaDm174 === 'NO') {
-    criticalPointsChim.push('Materiali a contatto non conformi al D.M. 174/2004 (rischio cessione)');
+    criticalPointsChim.push('Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)');
   }
   if (data.structure?.remfa?.archiviazione5Anni === 'NO') {
     criticalPointsGest.push(
