@@ -1249,7 +1249,7 @@ export function buildWordReportModel(data: VracuChecklistData, thresholds = DEFA
     });
     risultati.push({
       idCampione: sampleId,
-      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte B',
+      parametroMetodo: 'Piombo (Pb) — D.Lgs. 18/2023 Allegato I Parte D',
       risultatoUnita: pb.valoreRilevatoUgL ? `${pb.valoreRilevatoUgL} (${pbDerived || 'in attesa'})` : 'In attesa di referto',
       dataRapporto: 'Non registrata',
       rapportoProva: pb.noteAzioni || pbLabel

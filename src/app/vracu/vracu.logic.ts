@@ -1079,7 +1079,7 @@ export function calculateIstisanRisk(
     },
     {
       id: 'chimico',
-      title: 'Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parte B)',
+      title: 'Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parti B e D)',
       description: 'Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.',
       score: criticalPointsChim.length,
       level: chimLevel,
@@ -7570,7 +7570,7 @@ export function calculateSamplingPointsPlan(
       titolo: 'Monitoraggio chimico Piombo (Pb) — Separato da Legionella (indicativo)',
       formula: '2 punti indicativi (consegna + terminale potabile a primo getto/RDT; numero definitivo a cura del tecnico/GIDI)',
       punti: puntiPiomboConsigliati,
-      riferimentoNormativo: 'D.Lgs. 18/2023 (All. I Parte B, All. VIII) · ISTISAN 22/32',
+      riferimentoNormativo: 'D.Lgs. 18/2023 (All. I Parte D, All. VIII) · ISTISAN 22/32',
       obbligatorio: false
     });
   }
