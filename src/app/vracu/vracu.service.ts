@@ -91,7 +91,7 @@ import {
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
 import { updateNaReason } from './vracu.na-review';
-import { reportOutline } from './vracu.final-report';
+import { buildFinalReport, type FinalReport, reportOutline } from './vracu.final-report';
 import { IS_STANDALONE_HTML } from '../standalone-html';
 import type { ExcelExportOptions } from './vracu.excel';
 import { generateStandaloneHtml } from './vracu.html-export';
@@ -2527,7 +2527,32 @@ export class VracuService {
   readonly sectionItems = computed(() => reportOutline(this.data(), this.alertThresholds()));
   readonly sectionExcluded = computed(() => effectiveExclusions(this.sectionItems(), this.data().pdfExcluded));
   readonly isReportExtract = computed(() => isExtract(this.sectionItems(), this.sectionExcluded()));
-  readonly reviewRequest = signal<'PDF' | 'Word' | 'review' | null>(null);
+  readonly reviewRequest = signal<'PDF' | 'Word' | 'Stampa' | 'review' | null>(null);
+  readonly printPending = signal<FinalReport | null>(null);
+  readonly finalReport = computed(() => buildFinalReport(this.data(), this.alertThresholds()));
+  // Each selection or text edit creates one new snapshot. Reuse its exact
+  // page breaks and images across the preview and both export formats.
+  private readonly layoutRetry = signal(0);
+  readonly finalLayout = computed(() => {
+    this.layoutRetry();
+    const report = this.finalReport();
+    return import('./vracu.print-layout').then(async ({ layoutReport }) =>
+      ({ report, pages: await layoutReport(report) }));
+  });
+
+  retryLayout(): void { this.layoutRetry.update(n => n + 1); }
+
+  requestReportPrint(): void {
+    this.reviewRequest.set('Stampa');
+  }
+
+  confirmReportPrint(): void {
+    if (this.reviewRequest() !== 'Stampa' || !this.canExportReport('PDF')) return;
+    this.reviewRequest.set(null);
+    this.isReportPreviewModalOpen.set(false);
+    this.isWordPreviewModalOpen.set(true);
+    this.printPending.set(this.finalReport());
+  }
   readonly finalReview = computed(() => reviewFinalReport(this.data(), this.alertThresholds()));
 
   setFinalReason(id: string, reason: string): void {
@@ -2571,20 +2596,20 @@ export class VracuService {
   async confirmReportDownload(format: 'PDF' | 'Word'): Promise<void> {
     if (!this.reviewRequest() || !this.canExportReport(format === 'PDF' ? 'PDF' : 'Word (.docx)')) return;
     const survey = this.data();
-    const thresholds = this.alertThresholds();
     const name = survey.general.denominazione.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 90);
     const base = ['VRACU_Relazione', name, survey.general.dataSopralluogo,
       this.isReportExtract() && 'Estratto', this.finalReview().draft && 'Bozza'].filter(Boolean).join('_');
     const filename = base + (format === 'PDF' ? '.pdf' : '.docx');
     this.reviewRequest.set(null);
     try {
+      const { report, pages } = await this.finalLayout();
       if (format === 'PDF') {
-        const { generateVracuPdf } = await import('./vracu.pdf');
-        const doc = await generateVracuPdf(survey, thresholds);
+        const { pdfFromPages } = await import('./vracu.pdf');
+        const doc = await pdfFromPages(report, pages);
         doc.save(filename);
       } else {
-        const { generateVracuWordDoc } = await import('./vracu.docx');
-        const blob = await generateVracuWordDoc(survey, thresholds);
+        const { wordFromPages } = await import('./vracu.docx');
+        const blob = await wordFromPages(report, pages);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

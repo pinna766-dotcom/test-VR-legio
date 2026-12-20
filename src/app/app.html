@@ -267,9 +267,9 @@
                 <mat-icon class="text-sm! text-sky-600">visibility</mat-icon>
                 <span>Scheda integrale del sopralluogo · A4</span>
               </button>
-              <button type="button" (click)="closeStrumenti(); printReport()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
+              <button type="button" (click)="closeStrumenti(); vracuService.requestReportPrint()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <mat-icon class="text-sm! text-slate-600">print</mat-icon>
-                <span>Stampa scheda integrale · A4</span>
+                <span>Stampa relazione finale · A4</span>
               </button>
               <button type="button" (click)="closeStrumenti(); vracuService.isCloudModalOpen.set(true)" class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs hover:bg-slate-100 text-left transition cursor-pointer">
                 <span class="flex items-center gap-2.5">

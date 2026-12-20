@@ -12,12 +12,16 @@ Il server usa la porta 4000 per impostazione predefinita. Il server di sviluppo 
 
 ## Relazione finale e verifica
 
-Apri **Relazione finale** nel sopralluogo. Le caselle dei capitoli, delle sottosezioni e delle tabelle valgono per anteprima, Word e PDF. Le scelte restano associate al fascicolo. La scheda integrale A4 rimane una stampa separata del sopralluogo.
+Apri **Relazione finale** nel sopralluogo. Le caselle dei capitoli, delle sottosezioni e delle tabelle valgono per anteprima, stampa A4, Word e PDF. Le scelte restano associate al fascicolo.
 
 1. Scegli le sezioni. La numerazione dei capitoli rimane stabile negli estratti. Le tabelle disponibili dipendono dai rilievi. Le motivazioni nel capitolo 14 rispettano anche l’esclusione della sezione di origine.
-2. Apri **Verifica finale**. La stessa schermata appare prima dei due download. Completa le motivazioni N.A. e controlla titolo, priorità, responsabile, termine ed evidenza richiesta per le azioni prescritte nel § 8.4. Le modifiche aggiornano i dati del sopralluogo.
+2. Apri **Verifica finale**. La stessa schermata appare prima della stampa e dei due download. Completa le motivazioni N.A. e controlla titolo, priorità, responsabile, termine ed evidenza richiesta per le azioni prescritte nel § 8.4. Le modifiche aggiornano i dati del sopralluogo.
 3. Controlla gli avvisi e l’anteprima. Le incoerenze bloccanti impediscono lo scaricamento. In caso di dati essenziali mancanti, errori, motivazioni o azioni incomplete, firme escluse o prescrizioni selezionate ma escluse, i file sono contrassegnati come bozza. La verifica automatica non certifica la conformità e non sostituisce il giudizio del tecnico.
 4. Allega i referti originali del laboratorio separatamente. La relazione conserva i risultati registrati e non produce un prospetto da compilare per i rapporti di prova.
+
+In **Anteprima** seleziona **Modifica testi** oppure un titolo, salva la modifica e controlla le pagine aggiornate. **Stampa A4**, **Scarica Word** e **Scarica PDF** usano la stessa impaginazione, compresi sommario, tabelle e numeri di pagina. Lo zoom dell’anteprima riguarda solo lo schermo. Per stampare da Chrome scegli carta A4 e scala 100%. La **Scheda integrale del sopralluogo** rimane una stampa separata.
+
+Il DOCX è modificabile. L’editor Word e le impostazioni della stampante possono variare leggermente la resa dei caratteri. Per conservare le posizioni esatte di testi e immagini usa il PDF.
 
 I testi automatici usano regole locali sui dati rilevati. Il tecnico deve ricontrollare eventuali riferimenti nei testi personalizzati dopo avere cambiato le sezioni. In caso di importazione da vecchie versioni, la scelta relativa al prospetto eliminato non viene trasferita a un altro allegato.
 

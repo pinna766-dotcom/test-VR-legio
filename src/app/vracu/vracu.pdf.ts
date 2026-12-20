@@ -1,33 +1,25 @@
 import { jsPDF } from 'jspdf';
-import { buildFinalReport, printableImage } from './vracu.final-report';
+import { buildFinalReport, type FinalReport } from './vracu.final-report';
 import { registerInterPdfFont } from './vracu.pdf-fonts';
-import { ReportLayout } from './vracu.pdf-writer';
+import { drawReportPages } from './vracu.pdf-writer';
+import { layoutReport } from './vracu.print-layout';
+import { sheet, type PrintPage } from './vracu.print-model';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 
 export { reportOutline as pdfOutline } from './vracu.final-report';
 
 export async function generateVracuPdf(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): Promise<jsPDF> {
   const report = buildFinalReport(data, thresholds);
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
-  const w = new ReportLayout(doc, await registerInterPdfFont(doc));
+  return pdfFromPages(report, await layoutReport(report));
+}
+
+export async function pdfFromPages(report: FinalReport, pages: PrintPage[]): Promise<jsPDF> {
+  if (!pages.length) throw new Error('Seleziona almeno un capitolo della relazione.');
+  const doc = new jsPDF({
+    orientation: 'portrait', unit: 'pt', format: [sheet.width, sheet.height],
+    compress: true, putOnlyUsedFonts: true
+  });
   doc.setProperties({ title: 'VRACU · ' + report.structure, subject: report.title, creator: 'VR Legio' });
-  w.cover(report);
-  for (const b of report.blocks) {
-    switch (b.kind) {
-      case 'heading': w.heading(b.text, b.sub, b.annex); break;
-      case 'editorial':
-      case 'paragraph': w.paragraph(b.text); break;
-      case 'note': w.note(b.text); break;
-      case 'label': w.label(b.text); break;
-      case 'bullets': w.bullets(b.items); break;
-      case 'table': w.table(b.headers, b.rows, b.widths); break;
-      case 'ensure': w.ensure(b.height); break;
-      case 'photo': w.photo(b.number, b.title, await printableImage(b.url), b.caption); break;
-      case 'signatures':
-        w.signatures(await Promise.all(b.people.map(async p => ({ ...p, url: await printableImage(p.url) }))));
-        break;
-    }
-  }
-  w.finish(report.structure, report.date, report.footer, report.draft);
+  drawReportPages(doc, await registerInterPdfFont(doc), pages);
   return doc;
 }

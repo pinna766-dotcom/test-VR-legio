@@ -1,0 +1,24 @@
+button { cursor: pointer }
+button:disabled { opacity: .45; cursor: default }
+dialog::backdrop { background: rgb(15 23 42 / 65%) }
+@media screen {
+  .sheets { width: min(100%, 210mm); margin-inline: auto }
+  .sheets.enlarged { width: 294mm }
+  app-print-page { margin-bottom: 20px; box-shadow: 0 3px 12px rgb(0 0 0 / 22%) }
+}
+@media print {
+  .viewport, .print-report, .sheets {
+    display: block !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+  }
+  .sheets.blocked { display: none !important }
+  app-print-page {
+    display: block; width: 209.9mm; margin: 0 auto; break-inside: avoid;
+    page: vracu-final;
+  }
+  app-print-page + app-print-page { break-before: page }
+}

@@ -50,6 +50,7 @@ async function reportModules(t) {
         export { createDemoChecklistData } from './vracu.logic';
         export { buildFinalReport, reportOutline } from './vracu.final-report';
         export { toggleReportItem } from './vracu.sections';
+        export { layoutReport } from './vracu.print-layout';
         export { generateVracuWordDoc } from './vracu.docx';
         export { generateVracuPdf } from './vracu.pdf';
       `
@@ -61,7 +62,20 @@ async function reportModules(t) {
 
 const normalize = text => text.replace(/\s+/gu, ' ').trim();
 
-async function checkWord(blob, titles) {
+// The preview and PDF position the bullet as a mark. Word uses a text glyph.
+// Ignore spacing introduced by forced line breaks, but compare all values in order.
+const compact = text => text.replace(/[\s•]/gu, '');
+const anchor = heading => 'VRACU_' + heading.id.replaceAll('.', '_');
+
+function pageBody(page) {
+  return page.items.map(item => {
+    if (item.kind === 'text') return item.lines.join('') + (item.right || '');
+    if (item.kind === 'table') return item.rows.flatMap(row => row.cells.flatMap(cell => cell.lines)).join('');
+    return '';
+  }).join('');
+}
+
+async function checkWord(blob, titles, layout) {
   const xml = unzipSync(new Uint8Array(await blob.arrayBuffer()))['word/document.xml'];
   const { document } = new JSDOM(strFromU8(xml), { contentType: 'application/xml' }).window;
   const elements = tag => Array.from(document.getElementsByTagNameNS('*', tag));
@@ -72,15 +86,58 @@ async function checkWord(blob, titles) {
   assert.deepEqual(headings.map(text), titles, 'Intestazioni Word');
   assert.deepEqual(elements('hyperlink').map(text), titles, 'Indice Word');
   assert.equal(elements('bookmarkStart').length, titles.length, 'Segnalibri Word');
+  const toc = layout.flatMap(page => page.items.filter(item => item.toc));
+  const links = elements('hyperlink').map(n => n.getAttribute('w:anchor'));
+  assert.deepEqual(links, toc.map(item => anchor(item.toc)), 'Destinazioni dei link Word');
+  const references = elements('fldSimple').filter(n => n.getAttribute('w:instr')?.trim().startsWith('PAGEREF '));
+  assert.deepEqual(references.map(n => [normalize(n.getAttribute('w:instr')), text(n)]),
+    toc.map(item => ['PAGEREF ' + anchor(item.toc), item.right]), 'Campi e numeri del sommario Word');
+
+  // Inspect real paragraph page breaks, including breaks immediately before a table.
+  const body = [''];
+  const bookmarks = [];
+  const first = (node, tag) => node.getElementsByTagNameNS('*', tag)[0];
+  assert.deepEqual(references.map(field => [
+    Number(first(field, 'sz')?.getAttribute('w:val')) / 2,
+    first(field, 'color')?.getAttribute('w:val'),
+    !!first(field, 'b') && first(field, 'b').getAttribute('w:val') !== 'false'
+  ]), toc.map(item => [item.size, item.color, item.bold]), 'Stile dei numeri di pagina nel sommario Word');
+  for (const paragraph of paragraphs) {
+    if (first(paragraph, 'pageBreakBefore')) body.push('');
+    const bookmark = first(paragraph, 'bookmarkStart');
+    if (bookmark) bookmarks.push([bookmark.getAttribute('w:name'), String(body.length)]);
+    body[body.length - 1] += Array.from(paragraph.getElementsByTagNameNS('*', 't'), n => n.textContent).join('');
+  }
+  assert.equal(body.length, layout.length, 'Pagine esplicite Word');
+  assert.deepEqual(bookmarks, toc.map(item => [anchor(item.toc), item.right]), 'Pagine dei segnalibri Word');
+  for (const p of layout) {
+    assert.equal(compact(body[p.number - 1]), compact(pageBody(p)), 'Contenuto Word a pagina ' + p.number);
+  }
+  const images = layout.flatMap(p => p.items).reduce((count, item) => {
+    if (item.kind === 'photo') return count + 1;
+    if (item.kind !== 'table') return count;
+    return count + item.rows.flatMap(row => row.cells).filter(cell => cell.image).length;
+  }, 0);
+  assert.equal(elements('drawing').length, images, 'Immagini Word');
   return paragraphs.map(text).join(' ');
 }
 
-function checkPdf(pdf, titles) {
-  const text = execFileSync('pdftotext', ['-layout', '-', '-'], {
-    input: Buffer.from(pdf.output('arraybuffer')), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']
+function checkPdf(pdf, titles, layout) {
+  const input = Buffer.from(pdf.output('arraybuffer'));
+  const extract = mode => execFileSync('pdftotext', [mode, '-', '-'], {
+    input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']
   });
+  // Raw order follows table cells, so adjacent columns cannot interleave.
+  const raw = extract('-raw').replace(/\f$/u, '').split('\f');
+  assert.equal(raw.length, layout.length, 'Numero di pagine PDF');
+  for (const p of layout) {
+    const header = p.number === 1 ? '' : p.header + 'RELAZIONE TECNICA';
+    const expected = header + pageBody(p) + p.footer + p.pagination;
+    assert.equal(compact(raw[p.number - 1]), compact(expected), 'Contenuto PDF a pagina ' + p.number);
+  }
+  const text = extract('-layout');
   const pages = text.split('\f');
-  const index = [...pages[1].matchAll(/^\s*((?:Allegato |\d+).*? · .*?)\s{2,}(\d+)\s*$/gmu)];
+  const index = layout.filter(p => p.kind === 'index').flatMap(p => [...pages[p.number - 1].matchAll(/^\s*((?:Allegato |\d+).*? · .*?)\s{2,}(\d+)\s*$/gmu)]);
   assert.deepEqual(index.map(m => normalize(m[1])), titles, 'Indice PDF');
   for (const [, title, page] of index) {
     assert.ok(normalize(pages[Number(page) - 1]).includes(normalize(title)), title + ' a pagina ' + page);
@@ -96,9 +153,11 @@ test('Word e PDF generati dai medesimi rilievi', async t => {
   });
 
   async function check(data, expected, absent) {
-    const titles = api.buildFinalReport(data).contents.map(h => normalize(h.text));
-    const word = await checkWord(await api.generateVracuWordDoc(data), titles);
-    const pdf = checkPdf(await api.generateVracuPdf(data), titles);
+    const report = api.buildFinalReport(data);
+    const layout = await api.layoutReport(report);
+    const titles = report.contents.map(h => normalize(h.text));
+    const word = await checkWord(await api.generateVracuWordDoc(data), titles, layout);
+    const pdf = checkPdf(await api.generateVracuPdf(data), titles, layout);
     for (const [format, text] of Object.entries({ word, pdf })) {
       for (const value of expected) assert.ok(text.includes(value), format + ' senza ' + value);
       for (const value of absent) assert.ok(!text.includes(value), format + ' include ' + value);
@@ -141,6 +200,15 @@ test('Word e PDF generati dai medesimi rilievi', async t => {
       'NotaCapitolo', 'NotaSezione', '7 · Interventi in funzione', '8.3 · Analisi storica',
       'Portata singola', 'Firme del sopralluogo'
     ]);
+  });
+
+  await t.test('Testo personalizzato e motivazione distribuiti su più pagine', async () => {
+    const data = api.createDemoChecklistData();
+    const lines = label => Array.from({ length: 135 }, (_, n) => label + (n + 1)).join('\n');
+    data.reportTextOverrides = { report: { 'header.title': 'TitoloVerifica02', 'final.1': lines('NotaTecnica') } };
+    data.frAnswers['FR.IA.1'] = { risposta: 'NA', note: lines('Motivazione') };
+    data.pdfExcluded = ['5', '7', '14.1'];
+    await check(data, ['TitoloVerifica02', 'NotaTecnica135', 'Motivazione135'], ['Allegato 1 · Registro']);
   });
 
   await t.test('Riattivazione della sola tabella delle portate', async () => {

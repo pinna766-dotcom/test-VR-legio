@@ -292,3 +292,23 @@ app-report-preview-modal {
     page-break-inside: avoid;
   }
 }
+
+/* The final report already includes its own margins and running headers.
+   Keep the general survey sheet's print rules separate. */
+@page vracu-final { size: A4 portrait; margin: 0 }
+@media print {
+  html:has(app-word-preview-modal),
+  body:has(app-word-preview-modal),
+  .variation1-wrapper:has(app-word-preview-modal),
+  app-word-preview-modal {
+    page: vracu-final;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  .variation1-wrapper:has(app-word-preview-modal) > :not(app-word-preview-modal) { display: none !important }
+}

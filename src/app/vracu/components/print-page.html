@@ -1,0 +1,81 @@
+@let p = page();
+<svg xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="viewBox" role="group" [attr.aria-label]="p.pagination"
+     [attr.font-family]="font" [attr.font-size]="running" [attr.fill]="'#' + color.muted">
+  @if (p.number > 1) {
+    <g role="link" tabindex="0" aria-label="Torna al sommario"
+       (click)="jump.emit('indice')" (keydown.enter)="jump.emit('indice')"
+       (keydown.space)="$event.preventDefault(); jump.emit('indice')">
+      <text [attr.x]="sheet.left" [attr.y]="grid.headerBaseline">{{p.header}}</text>
+      <text [attr.x]="right" [attr.y]="grid.headerBaseline" text-anchor="end" font-weight="700" [attr.fill]="'#' + color.title">RELAZIONE TECNICA</text>
+      <line [attr.x1]="sheet.left" [attr.x2]="right" [attr.y1]="grid.headerRule" [attr.y2]="grid.headerRule" [attr.stroke]="'#' + color.rule" [attr.stroke-width]="grid.ruleWidth" />
+    </g>
+  }
+  @for (item of items(); track $index) {
+    @switch (item.kind) {
+      @case ('text') {
+        @let key = editKey(item);
+        @let first = item.y + baseline(item.lineHeight, item.size);
+        <g [attr.id]="item.heading ? 'doc-cap-' + item.heading.id : null"
+           [attr.data-toc]="item.toc?.id" [attr.data-edit]="key"
+           [attr.tabindex]="item.toc || key ? 0 : null" [attr.role]="item.toc ? 'link' : key ? 'button' : null"
+           [attr.aria-label]="item.toc ? 'Vai a ' + item.toc.text + ', pagina ' + item.right : key ? 'Modifica ' + item.lines.join(' ') : null"
+           [attr.font-size]="item.size" [attr.font-weight]="item.bold ? 700 : 400" [attr.fill]="'#' + item.color"
+           (click)="activate(item, $event)" (keydown.enter)="activate(item, $event)" (keydown.space)="activate(item, $event)">
+          @if (item.toc) {
+            <rect [attr.x]="item.x" [attr.y]="item.y" [attr.width]="right - item.x" [attr.height]="item.height" fill="transparent" />
+          }
+          @if (item.bullet) {
+            <circle [attr.cx]="item.x - grid.bulletIndent" [attr.cy]="item.y + item.lineHeight / 2" [attr.r]="grid.bulletRadius" />
+          }
+          @for (line of item.lines; track $index) {
+            <text [attr.x]="item.x" [attr.y]="first + $index * item.lineHeight">{{line}}</text>
+          }
+          @if (item.right) {
+            <text [attr.x]="right" [attr.y]="first" text-anchor="end" [attr.font-size]="item.rightSize ?? item.size"
+                  [attr.fill]="'#' + (item.toc ? item.color : color.muted)"
+                  [attr.font-weight]="(item.toc ? item.bold : p.kind === 'cover') ? 700 : 400">{{item.right}}</text>
+          }
+        </g>
+      }
+      @case ('rule') {
+        <line [attr.x1]="sheet.left" [attr.x2]="right" [attr.y1]="item.y" [attr.y2]="item.y"
+              [attr.stroke]="'#' + (item.strong ? color.title : color.rule)" [attr.stroke-width]="item.strong ? grid.strongRuleWidth : grid.ruleWidth" />
+      }
+      @case ('table') {
+        @let offset = sheet.padY + baseline(item.lineHeight, item.size);
+        <g role="table" [attr.font-size]="item.size">
+          @for (row of item.rows; track $index) {
+            <g role="row" [attr.fill]="'#' + (row.header ? color.title : color.ink)">
+              @for (cell of row.cells; track $index) {
+                <g [attr.role]="row.header ? 'columnheader' : 'cell'" [attr.font-weight]="cell.bold ? 700 : 400">
+                  <rect [attr.x]="cell.x" [attr.y]="row.y" [attr.width]="cell.width" [attr.height]="row.height"
+                        [attr.fill]="'#' + row.fill" [attr.stroke]="'#' + color.rule" [attr.stroke-width]="grid.cellBorderWidth" />
+                  @for (line of cell.lines; track $index) {
+                    <text [attr.x]="cell.x + sheet.padX" [attr.y]="row.y + offset + $index * item.lineHeight">{{line}}</text>
+                  }
+                  @if (cell.image; as image) {
+                    <image [attr.href]="image.url" [attr.x]="cell.x + (cell.width - image.width) / 2"
+                           [attr.y]="row.y + sheet.padY + cell.lines.length * item.lineHeight"
+                           [attr.width]="image.width" [attr.height]="image.height" role="img" aria-label="Firma" />
+                  }
+                </g>
+              }
+            </g>
+          }
+        </g>
+      }
+      @case ('photo') {
+        <image [attr.href]="item.url" [attr.x]="(sheet.width - item.width) / 2" [attr.y]="item.y"
+               [attr.width]="item.width" [attr.height]="item.height" role="img" [attr.aria-label]="item.alt" />
+      }
+    }
+  }
+  <line [attr.x1]="sheet.left" [attr.x2]="right" [attr.y1]="grid.footerRule" [attr.y2]="grid.footerRule"
+        [attr.stroke]="'#' + color.rule" [attr.stroke-width]="grid.ruleWidth" />
+  <g role="button" tabindex="0" data-edit="footer.text" aria-label="Modifica piè di pagina"
+     (click)="edit.emit('footer.text')" (keydown.enter)="edit.emit('footer.text')"
+     (keydown.space)="$event.preventDefault(); edit.emit('footer.text')">
+    <text [attr.x]="sheet.left" [attr.y]="grid.footerBaseline">{{p.footer}}</text>
+  </g>
+  <text [attr.x]="right" [attr.y]="grid.footerBaseline" text-anchor="end">{{p.pagination}}</text>
+</svg>

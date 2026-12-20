@@ -21,3 +21,10 @@ Il controllo sullo ZIP confronta il file HTML con la copia scaricabile e verific
 2. In **Strumenti** carica i dati demo RSA. Escludi un capitolo e una sottosezione di un altro capitolo. Esporta la scheda JSON.
 3. Riapri il file HTML, importa la copia e verifica che la selezione sia rimasta invariata. Esporta Word e PDF. Controlla indice, titoli, motivazioni N.A. e azioni prescritte in entrambi i documenti.
 4. Su smartphone apri la versione web tramite HTTPS e attendi l’attivazione del service worker. Riaprila in modalità aereo e ripeti il controllo della selezione su una scheda demo. Verifica il ripristino della connettività prima di provare la sincronizzazione cloud.
+
+## Confronto delle pagine A4
+
+1. In **Anteprima** modifica il titolo in copertina, inserisci un testo di due righe nel capitolo 3 e cambia il piè di pagina. Salva ciascuna modifica. Escludi i paragrafi 8.3 e 14.1 e annota il numero aggiornato di pagine.
+2. Ingrandisci la vista, scegli **Stampa A4** e conferma nella verifica finale. In Chrome salva la stampa in PDF su carta A4 a scala 100% senza intestazioni aggiuntive del browser.
+3. Dalla stessa anteprima scarica il PDF e il DOCX. Apri il DOCX in visualizzazione di stampa. Confronta il totale delle pagine, i rimandi del sommario, i testi modificati, la ripetizione delle intestazioni delle tabelle e le firme. Le sezioni escluse devono essere assenti sia dal sommario sia dal corpo della relazione.
+4. Ripeti la stampa da **Strumenti** con **Stampa relazione finale**. Controlla che l’output contenga la stessa relazione, senza comandi dell’app o moduli di compilazione.

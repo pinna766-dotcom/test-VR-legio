@@ -1,0 +1,64 @@
+@let count = pages().length;
+<div role="dialog" aria-modal="true" aria-label="Anteprima relazione finale"
+  class="print-report fixed inset-0 z-50 flex flex-col bg-slate-800">
+  <header class="shrink-0 flex flex-wrap gap-2 items-center justify-between bg-brand-950 text-white p-3 print:hidden">
+    <strong class="text-sm">Relazione finale · A4 @if (count) { · {{count}} pagine }</strong>
+    <div class="flex flex-wrap gap-2 items-center text-xs font-bold">
+      <button type="button" class="p-2" [disabled]="!count" (click)="jump('indice')">Sommario</button>
+      <button type="button" class="p-2" (click)="zoom.set(zoom() === 100 ? 140 : 100)">{{zoom() === 100 ? 'Ingrandisci' : 'Adatta'}}</button>
+      <button type="button" class="px-3 py-2.5 rounded-lg border border-white/40" [disabled]="!count"
+        (click)="s.requestReportPrint()">Stampa A4</button>
+      <button type="button" class="px-3 py-2.5 bg-brand-700 rounded-lg"
+        [disabled]="!count" (click)="s.exportWordDocx()">Scarica Word</button>
+      <button type="button" class="px-3 py-2.5 bg-emerald-700 rounded-lg"
+        [disabled]="!count" (click)="s.exportPdf()">Scarica PDF</button>
+      <button type="button" class="p-2.5 rounded-lg border border-white/40" (click)="closeModal.emit()">Chiudi</button>
+    </div>
+  </header>
+  <div class="viewport flex-1 overflow-auto p-2 sm:p-5">
+    <div class="max-w-4xl mx-auto mb-3 print:hidden">
+      <app-report-sections [inPreview]="true" />
+      @if (s.sectionCount()) {
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-white text-xs">
+          <span>Seleziona il titolo di una sezione per aggiungere un testo alla relazione.</span>
+          <button type="button" class="py-2 px-3 rounded-lg bg-white/10 font-semibold" (click)="edit('header.title')">Modifica testi</button>
+        </div>
+      }
+      @if (failed()) {
+        <p role="alert" class="bg-white rounded-lg p-4 mt-4">Impossibile impaginare la relazione.
+          <button type="button" class="underline" (click)="s.retryLayout()">Riprova</button>
+        </p>
+      } @else if (s.sectionCount() && !count) {
+        <p role="status" class="text-white text-center py-10">Preparazione delle pagine A4…</p>
+      }
+    </div>
+    <article class="sheets" [class.blocked]="s.hasDeliveryBlockers()" [class.enlarged]="zoom() > 100">
+      @for (page of pages(); track page.number) {
+        <app-print-page [page]="page" [attr.data-page]="page.number"
+          [attr.id]="page.number === 1 ? 'doc-cover' : page.kind === 'index' ? 'doc-indice' : null"
+          (jump)="jump($event)" (edit)="edit($event)" />
+      }
+    </article>
+    @if (s.hasDeliveryBlockers() || !count) {
+      <p class="hidden print:block">Stampa non disponibile. Verifica le sezioni selezionate e i controlli di consegna.</p>
+    }
+  </div>
+  <dialog #editor aria-label="Modifica testi della relazione" class="m-auto w-[94vw] max-w-2xl p-5 rounded-2xl text-sm text-slate-800 print:hidden">
+    <label class="block font-bold">Modifica testi
+      <select class="mt-2 block w-full border rounded-lg p-2" [value]="field()?.key" (change)="edit($any($event.target).value)">
+        @for (entry of fields(); track entry.key) {
+          <option [value]="entry.key" [selected]="entry.key === field()?.key">{{entry.label}}</option>
+        }
+      </select>
+    </label>
+    <textarea #textarea aria-label="Testo della relazione" rows="6" class="w-full my-3 p-3 border rounded-lg text-base"
+      placeholder="Inserisci il testo da riportare in Word e PDF" (keydown.control.enter)="save()"></textarea>
+    <div class="flex items-center flex-wrap gap-3">
+      @if (field(); as current) {
+        @if (customized(current)) { <button type="button" class="underline" (click)="save(true)">Ripristina testo</button> }
+      }
+      <button type="button" class="ml-auto p-2" (click)="editor.close()">Annulla</button>
+      <button type="button" class="bg-brand-800 rounded-lg p-3 font-semibold text-white" (click)="save()">Salva modifica</button>
+    </div>
+  </dialog>
+</div>
