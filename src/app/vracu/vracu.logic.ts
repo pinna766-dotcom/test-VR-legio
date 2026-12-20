@@ -4962,11 +4962,25 @@ export function recalculateSurveyForAlertThresholds(
   return { updatedData, notifications };
 }
 
+export type Sez9Esito = 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato';
+
+export const SEZ9_ESITO_LABELS: Record<Sez9Esito, string> = {
+  rilevato: 'rilevato',
+  rilevato_parte: 'rilevato in parte',
+  non_rilevabile: 'non rilevabile',
+  non_presente: 'componente non presente',
+  non_verificato: 'non verificato'
+};
+
 export interface ComponentStatoDiFattoContext {
   componentId: string;
   componentTitle: string;
   statoCorretto: string;
-  suggestedEsito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato';
+  suggestedEsito: Sez9Esito;
+  /** Esito per cui è scritto il paragrafo: quello scelto dal tecnico o, se manca, quello suggerito. */
+  esitoTesto: Sez9Esito;
+  /** Incoerenze tra l'esito scelto e i dati raccolti, da mostrare al tecnico (non vanno nella relazione). */
+  warnings: string[];
   sez7NoItems: { cod: string; domanda: string; rilievo: string }[];
   sez7SiItems: { cod: string; domanda: string; rilievo: string }[];
   sez8Measurements: string[];
@@ -4998,7 +5012,8 @@ function trimFinalStop(text: string): string {
 
 export function buildComponentStatoDiFattoContext(
   data: VracuChecklistData,
-  componentId: string
+  componentId: string,
+  esito?: Sez9Esito | ''
 ): ComponentStatoDiFattoContext {
   const compDef = VRACU_SCHEMA.section9.find((c) => c.id === componentId);
   if (!compDef) {
@@ -5184,60 +5199,126 @@ export function buildComponentStatoDiFattoContext(
     suggestedEsito = 'rilevato_parte';
   }
 
-  // Build formal deterministic paragraph for § 8.1 of the VRACU
+  // Il testo segue l'esito scelto dal tecnico; senza scelta, quello suggerito dai dati.
+  const esitoTesto: Sez9Esito = esito || suggestedEsito;
+  const name = `"${compDef.title}"`;
+  const frList = compDef.frCodes.join(', ');
+  // Note scritte dal tecnico in sopralluogo, anche sulle voci conformi o non applicabili.
+  const sez7Note = (cod: string) => trimFinalStop(data.sez7Answers[cod]?.rilievoStatoDiFatto || '');
+  const frNote = (code: string) => trimFinalStop(data.frAnswers[code]?.note || '');
+  const positiveNotes = [
+    ...sez7Codes.filter((cod) => data.sez7Answers[cod]?.risposta === 'SI' && sez7Note(cod)).map((cod) => `${sez7Note(cod)} (voce ${cod})`),
+    ...compDef.frCodes.filter((c) => data.frAnswers[c]?.risposta === 'SI' && frNote(c)).map((c) => `${frNote(c)} (${c})`)
+  ];
+  const naNotes = [
+    ...sez7Codes.filter((cod) => data.sez7Answers[cod]?.risposta === 'NA' && sez7Note(cod)).map((cod) => `${sez7Note(cod)} (voce ${cod})`),
+    ...compDef.frCodes.filter((c) => data.frAnswers[c]?.risposta === 'NA' && frNote(c)).map((c) => `${frNote(c)} (${c})`)
+  ];
+  const details: string[] = [];
+  if (positiveNotes.length > 0) {
+    details.push(`Riscontri conformi annotati in sopralluogo: ${positiveNotes.join('; ')}.`);
+  }
+  if (sez7NoItems.length > 0) {
+    const noDetails = sez7NoItems.map((item) => {
+      const observed = data.sez7Answers[item.cod]?.rilievoStatoDiFatto?.trim();
+      return observed
+        ? `${trimFinalStop(observed)} (voce ${item.cod})`
+        : `esito negativo della verifica «${trimFinalStop(item.domanda)}» (voce ${item.cod})`;
+    });
+    details.push(`Difformità rilevate in sopralluogo: ${noDetails.join('; ')}.`);
+  }
+  if (sez8Measurements.length > 0) {
+    details.push(`Misure e riscontri di campo: ${sez8Measurements.map(trimFinalStop).join('; ')}.`);
+  }
+  if (surveyItems.length > 0) {
+    details.push(`Dal rilievo della rete (Sez. 3.5): ${surveyItems.map((i) => trimFinalStop(i.text)).join('; ')}.`);
+  }
+  if (naNotes.length > 0) {
+    details.push(`Voci non applicabili, con la motivazione annotata: ${naNotes.join('; ')}.`);
+  }
+  if (frNoItems.length > 0) {
+    const frDetails = frNoItems.map((f) => {
+      const note = data.frAnswers[f.code]?.note?.trim();
+      return note ? `${f.code} (${trimFinalStop(note)})` : f.code;
+    });
+    details.push(
+      `Fattori di rischio dell'Allegato 12 con esito negativo: ${frDetails.join('; ')}. L'adeguamento e il relativo monitoraggio sono riportati nel piano di autocontrollo.`
+    );
+  }
+  const deviations = sez7NoItems.length > 0 || frNoItems.length > 0 || surveyCritical;
+  const unverifiedSez7 = sez7Codes
+    .filter((cod) => isUnverifiedState(data.sez7Answers[cod]?.risposta))
+    .map((cod) => {
+      const def = VRACU_SCHEMA.section7.find((i) => i.cod === cod);
+      const why = sez7Note(cod);
+      const label = def ? `«${trimFinalStop(def.domanda)}» (voce ${cod})` : `voce ${cod}`;
+      return why ? `${label}: ${why}` : label;
+    });
+
   const parts: string[] = [];
-  if (suggestedEsito === 'non_presente') {
-    parts.push(
-      `In sede di sopralluogo tecnico si accerta che il componente "${compDef.title}" non è presente o non è applicabile nell'impianto idrico/aeraulico a servizio della struttura (fattori correlati ${compDef.fattoriFrCorrelati} impostati a N.A.).`
-    );
-  } else if (suggestedEsito === 'non_verificato') {
-    parts.push(
-      `Componente "${compDef.title}" allo stato NON VERIFICATO: non risultano ancora registrate evidenze ispettive (Sez. 7), fattori di rischio (Sez. 5) o misure strumentali (Sez. 8) sufficienti a formulare un giudizio di conformità o non conformità.`
-    );
-  } else {
-    if (sez7NoItems.length === 0 && frNoItems.length === 0 && !surveyCritical) {
-      if (sez7UnverifiedCount > 0 || frUnverifiedCount > 0) {
-        parts.push(
-          `In sede di ispezione parziale sul componente "${compDef.title}", le voci finora verificate risultano conformi, mentre restano ${sez7UnverifiedCount} voci ispettive (Sez. 7) e ${frUnverifiedCount} fattori di rischio (Sez. 5) ancora da verificare.`
-        );
-      } else {
-        parts.push(
-          `In sede di ispezione visiva, verifica documentale e rilievo strumentale per il componente "${compDef.title}", tutte le voci verificate risultano allineate ai requisiti tecnici e normativi (D.Lgs. 18/2023 e Linee Guida 7 maggio 2015).`
-        );
+  const warnings: string[] = [];
+  switch (esitoTesto) {
+    case 'non_presente':
+      parts.push(
+        `Il componente ${name} non è presente nell'impianto idrico/aeraulico a servizio della struttura${frList ? `: i fattori di rischio correlati (${frList}) non sono applicabili` : ''}.`
+      );
+      if (naNotes.length > 0) parts.push(`Annotazioni del sopralluogo: ${naNotes.join('; ')}.`);
+      if (hasAnyPositiveEvidence || sez7NoItems.length > 0 || frNoItems.length > 0) {
+        warnings.push('hai indicato «componente non presente», ma per questo componente risultano rilievi o misure registrati: controlla l\'esito.');
       }
-    } else {
+      break;
+    case 'non_verificato':
       parts.push(
-        `L'ispezione tecnica e le misure eseguite sul componente "${compDef.title}" hanno evidenziato scostamenti rispetto allo stato corretto di riferimento (${compDef.fattoriFrCorrelati}).`
+        `Il componente ${name} non è stato verificato nel corso del presente sopralluogo. In assenza di verifica${frList ? ` i fattori di rischio correlati (${frList})` : ' i fattori di rischio correlati'} restano da valutare e non possono essere considerati conformi: la verifica va programmata nel prossimo sopralluogo.`
       );
-    }
-
-    if (sez7NoItems.length > 0) {
-      const noDetails = sez7NoItems.map((item) => {
-        const observed = data.sez7Answers[item.cod]?.rilievoStatoDiFatto?.trim();
-        return observed
-          ? `${trimFinalStop(observed)} (voce ${item.cod})`
-          : `esito negativo della verifica «${trimFinalStop(item.domanda)}» (voce ${item.cod})`;
-      });
-      parts.push(`Difformità rilevate in sopralluogo: ${noDetails.join('; ')}.`);
-    }
-
-    if (sez8Measurements.length > 0) {
-      parts.push(`Misure e riscontri di campo: ${sez8Measurements.map(trimFinalStop).join('; ')}.`);
-    }
-
-    if (surveyItems.length > 0) {
-      parts.push(`Dal rilievo della rete (Sez. 3.5): ${surveyItems.map((i) => trimFinalStop(i.text)).join('; ')}.`);
-    }
-
-    if (frNoItems.length > 0) {
-      const frDetails = frNoItems.map((f) => {
-        const note = data.frAnswers[f.code]?.note?.trim();
-        return note ? `${f.code} (${trimFinalStop(note)})` : f.code;
-      });
+      {
+        const why = [
+          ...sez7Codes.filter((cod) => isUnverifiedState(data.sez7Answers[cod]?.risposta) && sez7Note(cod)).map((cod) => `${sez7Note(cod)} (voce ${cod})`),
+          ...compDef.frCodes.filter((c) => isUnverifiedState(data.frAnswers[c]?.risposta) && frNote(c)).map((c) => `${frNote(c)} (${c})`)
+        ];
+        if (why.length > 0) parts.push(`Annotazioni del sopralluogo: ${why.join('; ')}.`);
+      }
+      if (hasAnyPositiveEvidence || sez7NoItems.length > 0 || frNoItems.length > 0) {
+        warnings.push(`hai indicato «non verificato», ma i dati raccolti indicano «${SEZ9_ESITO_LABELS[suggestedEsito]}».`);
+      }
+      break;
+    case 'non_rilevabile':
       parts.push(
-        `Fattori di rischio dell'Allegato 12 con esito negativo: ${frDetails.join('; ')}. L'adeguamento e il relativo monitoraggio sono riportati nel piano di autocontrollo.`
+        `Il componente ${name} è presente, ma in sopralluogo non è stato possibile rilevarlo direttamente (componente non accessibile o privo di punti di ispezione e di misura).`
       );
-    }
+      if (details.length > 0) {
+        parts.push('Sono disponibili soltanto i riscontri indiretti di seguito riportati.', ...details);
+      }
+      parts.push(
+        `In mancanza di un rilievo diretto il rischio associato${frList ? ` ai fattori ${frList}` : ''} non può essere escluso: occorre rendere il componente ispezionabile o acquisire la documentazione tecnica e le registrazioni di manutenzione.`
+      );
+      break;
+    case 'rilevato_parte':
+      parts.push(`Il componente ${name} è stato rilevato solo in parte.`);
+      if (unverifiedSez7.length > 0) {
+        parts.push(`Non è stato possibile verificare: ${unverifiedSez7.join('; ')}.`);
+      }
+      parts.push(
+        deviations
+          ? `Nelle parti ispezionate sono stati riscontrati scostamenti rispetto allo stato corretto di riferimento.`
+          : `Le parti ispezionate risultano conformi allo stato corretto di riferimento.`
+      );
+      parts.push(...details);
+      parts.push('Il giudizio è limitato alle parti ispezionate; le parti non rilevate vanno completate nel prossimo sopralluogo.');
+      break;
+    default:
+      parts.push(
+        deviations
+          ? `Il componente ${name} è stato rilevato in sopralluogo, con ispezione visiva, verifica documentale e misure di campo, e presenta scostamenti rispetto allo stato corretto di riferimento${frList ? ` (${frList})` : ''}.`
+          : `Il componente ${name} è stato rilevato in sopralluogo, con ispezione visiva, verifica documentale e misure di campo: le voci verificate risultano allineate ai requisiti tecnici e normativi (D.Lgs. 18/2023 e Linee Guida 7 maggio 2015).`
+      );
+      parts.push(...details);
+      if (sez7UnverifiedCount > 0 || frUnverifiedCount > 0) {
+        warnings.push(`hai indicato «rilevato», ma restano ${sez7UnverifiedCount} voci di Sez. 7 e ${frUnverifiedCount} fattori di Sez. 5 non verificati: forse è «rilevato in parte».`);
+      }
+      if (!hasAnyPositiveEvidence && !deviations) {
+        warnings.push('hai indicato «rilevato», ma per questo componente non risultano rilievi o misure registrati.');
+      }
   }
 
   return {
@@ -5250,6 +5331,8 @@ export function buildComponentStatoDiFattoContext(
     sez8Measurements,
     frNoItems,
     surveyItems,
+    esitoTesto,
+    warnings,
     deterministicParagraph: parts.join(' ')
   };
 }

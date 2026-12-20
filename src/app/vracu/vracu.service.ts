@@ -46,6 +46,8 @@ import {
   areAlertThresholdsDefault,
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
+  SEZ9_ESITO_LABELS,
+  type Sez9Esito,
   buildRecommendedCorrectiveActions,
   calculateDisinfectionKinetics,
   calculateIstisanRisk,
@@ -209,7 +211,7 @@ export class VracuService {
   readonly isGeneratingAllComponents = signal<boolean>(false);
   readonly isGeneratingCap5 = signal<boolean>(false);
   /** Testo generato in attesa di conferma, quando il campo contiene già un testo diverso. */
-  readonly generatedProposal = signal<{ target: string; text: string } | null>(null);
+  readonly generatedProposal = signal<{ target: string; text: string; esito?: Sez9Esito } | null>(null);
 
   // IndexedDB Offline Persistence & Sync Queue State
   readonly offlineRepo: VracuOfflineRepository = createBrowserOfflineRepository();
@@ -3925,24 +3927,36 @@ export class VracuService {
   }
 
   // --- AI & DETERMINISTIC GENERATOR FOR § 8.1 ("STATO DI FATTO") IN SECTION 9 ---
+  /** Esito con cui generare il testo: quello scelto; «non verificato» (valore iniziale) cede a quello suggerito dai dati. */
+  private esitoForGeneration(data: VracuChecklistData, componentId: string): { esito: Sez9Esito; changed: boolean } {
+    const current = data.sez9Components[componentId]?.esito || '';
+    const suggested = buildComponentStatoDiFattoContext(data, componentId).suggestedEsito;
+    if (!current) return { esito: suggested, changed: false };
+    if (current === 'non_verificato' && suggested !== 'non_verificato') return { esito: suggested, changed: true };
+    return { esito: current, changed: false };
+  }
+
   async generateStatoDiFattoForComponent(componentId: string, onlyIfEmpty = false): Promise<'written' | 'proposed' | 'kept'> {
     const current = this.data();
     const existing = current.sez9Components[componentId]?.statoDiFatto?.trim() || '';
     if (onlyIfEmpty && existing) return 'kept';
-    const ctx = buildComponentStatoDiFattoContext(current, componentId);
+    const { esito, changed } = this.esitoForGeneration(current, componentId);
+    const ctx = buildComponentStatoDiFattoContext(current, componentId, esito);
     this.generatingComponentId.set(componentId);
 
     try {
       let finalParagraph = ctx.deterministicParagraph;
       let usedAi = false;
 
-      if (this.isOnline()) {
+      // Per «non presente» e «non verificato» il testo è una dichiarazione fissa: l'IA non aggiunge nulla.
+      if (this.isOnline() && esito !== 'non_presente' && esito !== 'non_verificato') {
         try {
           const res = await fetch('/api/ai/generate-stato-di-fatto', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               ...ctx,
+              esitoLabel: SEZ9_ESITO_LABELS[esito],
               strutturaDenominazione: current.general.denominazione,
               strutturaTipologia: current.structure.tipologia
             })
@@ -3960,19 +3974,54 @@ export class VracuService {
       }
 
       const currentComp = this.data().sez9Components[componentId];
-      const nextEsito = currentComp?.esito || ctx.suggestedEsito;
       const latest = currentComp?.statoDiFatto?.trim() || '';
-      if (latest && latest !== finalParagraph.trim()) {
+      const notes = [
+        changed ? `esito impostato a «${SEZ9_ESITO_LABELS[esito]}» in base ai dati raccolti` : '',
+        ...ctx.warnings
+      ].filter(Boolean);
+      const tail = notes.length ? ` Nota: ${notes.join(' ')}` : '';
+      if (latest && latest !== finalParagraph.trim() && !this.isGeneratedStatoDiFatto(this.data(), componentId, latest)) {
         if (onlyIfEmpty) return 'kept';
-        this.generatedProposal.set({ target: componentId, text: finalParagraph });
-        this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.`);
+        this.generatedProposal.set({ target: componentId, text: finalParagraph, esito });
+        this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.${tail}`);
         return 'proposed';
       }
-      this.updateSez9Component(componentId, nextEsito, finalParagraph);
-      if (!onlyIfEmpty) this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.`);
+      this.updateSez9Component(componentId, esito, finalParagraph);
+      if (!onlyIfEmpty || notes.length) {
+        this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" (${SEZ9_ESITO_LABELS[esito]}) generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.${tail}`);
+      }
       return 'written';
     } finally {
       this.generatingComponentId.set(null);
+    }
+  }
+
+  /** Il testo coincide con uno dei paragrafi generati in automatico (per qualsiasi esito): non l'ha scritto il tecnico. */
+  private isGeneratedStatoDiFatto(data: VracuChecklistData, componentId: string, text: string): boolean {
+    const t = text.trim();
+    return (Object.keys(SEZ9_ESITO_LABELS) as Sez9Esito[]).some(
+      (e) => buildComponentStatoDiFattoContext(data, componentId, e).deterministicParagraph.trim() === t
+    );
+  }
+
+  /**
+   * Scelta dell'esito in Sez. 9: il testo generato in automatico segue l'esito.
+   * Se il campo è vuoto o contiene ancora un testo generato, viene riscritto; se l'ha scritto il tecnico,
+   * il nuovo testo è proposto sotto, senza toccare il suo.
+   */
+  selectSez9Esito(componentId: string, esito: Sez9Esito): void {
+    const before = this.data();
+    const text = before.sez9Components[componentId]?.statoDiFatto?.trim() || '';
+    const wasGenerated = !text || this.isGeneratedStatoDiFatto(before, componentId, text);
+    this.updateSez9Component(componentId, esito, before.sez9Components[componentId]?.statoDiFatto);
+    const ctx = buildComponentStatoDiFattoContext(this.data(), componentId, esito);
+    const warn = ctx.warnings.length ? ` Nota: ${ctx.warnings.join(' ')}` : '';
+    if (wasGenerated) {
+      this.updateSez9Component(componentId, esito, ctx.deterministicParagraph);
+      if (text || warn) this.showSaveNotification(`Stato di fatto di "${ctx.componentTitle}" riscritto per l'esito «${SEZ9_ESITO_LABELS[esito]}».${warn}`);
+    } else {
+      this.generatedProposal.set({ target: componentId, text: ctx.deterministicParagraph, esito });
+      this.showSaveNotification(`"${ctx.componentTitle}": esito «${SEZ9_ESITO_LABELS[esito]}». Il tuo testo è stato conservato; il testo per questo esito è sotto, da confermare.${warn}`);
     }
   }
 
@@ -4055,8 +4104,8 @@ export class VracuService {
       this.data.update((d) => ({ ...d, descrizioneLiberaImpianto: merge(d.descrizioneLiberaImpianto || '') }));
     } else {
       const comp = this.data().sez9Components[proposal.target];
-      const suggested = buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
-      this.updateSez9Component(proposal.target, comp?.esito || suggested, merge(comp?.statoDiFatto || ''));
+      const esito = proposal.esito || comp?.esito || buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
+      this.updateSez9Component(proposal.target, esito, merge(comp?.statoDiFatto || ''));
     }
     this.generatedProposal.set(null);
   }
