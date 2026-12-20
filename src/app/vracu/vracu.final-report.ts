@@ -12,7 +12,9 @@ import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
-import { renumberHeading, reorderBlocks, reportNumbering, resolveReportOrder, sec, withNumbering } from './vracu.report-order';
+import {
+  renumberHeading, renumberText, reorderBlocks, reportNumbering, resolveReportOrder, sec, withNumbering
+} from './vracu.report-order';
 
 
 export interface Signer { role: string; name: string; date: string; url: string }
@@ -78,7 +80,7 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
   const annotations = resolveReportText(data.reportTextOverrides, 'report', 'sez10.annotazioni', data.annotazioniLibere || '');
   if (annotations.trim() && w.include('14.note', 'Annotazioni del tecnico')) {
     w.label('Annotazioni del tecnico');
-    w.bullets([annotations]);
+    w.bullets([renumberText(annotations)]);
   }
   const reasons = collectNaResponses(data).filter(item => included(data.pdfExcluded, item.reportId));
   if (reasons.length && w.include('14.motivazioni', 'Motivazioni delle risposte N.A.')) {
@@ -192,10 +194,10 @@ export function buildFinalReport(
     if (!visible) return;
     blocks.push({ kind: 'heading', id, text: renumberHeading(id, text), sub, annex });
     for (const [key, value] of previous) {
-      if (previousTopic(key) === id) push({ kind: 'editorial', key, text: value, legacy: true });
+      if (previousTopic(key) === id) push({ kind: 'editorial', key, text: renumberText(value), legacy: true });
     }
     const key = 'final.' + id;
-    push({ kind: 'editorial', key, text: resolveReportText(data.reportTextOverrides, 'report', key, ''), legacy: false });
+    push({ kind: 'editorial', key, text: renumberText(resolveReportText(data.reportTextOverrides, 'report', key, '')), legacy: false });
   }
   withNumbering(numbering, () => writeBody({
     include: id => included(data.pdfExcluded, id),

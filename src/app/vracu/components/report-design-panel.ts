@@ -133,7 +133,7 @@ type Tab = 'profili' | 'stile' | 'ordine';
               }
             }
             @case ('ordine') {
-              <p class="text-xs text-slate-600">Premessa e Allegati restano al loro posto. Spostando un capitolo o un sottocapitolo, numeri, sommario e rimandi interni (§) si aggiornano in anteprima, Word e PDF. I testi che hai scritto a mano non vengono modificati: controlla eventuali numeri citati.</p>
+              <p class="text-xs text-slate-600">Premessa e Allegati restano al loro posto. Spostando un capitolo o un sottocapitolo, numeri, sommario e rimandi interni (§) si aggiornano in anteprima, Word e PDF. Anche nei testi scritti a mano i rimandi come «§ 8.2» o «capitolo 7» seguono il nuovo ordine; i riferimenti a norme e linee guida (es. «§ 5.4.2 del Rapporto ISTISAN») restano come scritti. Nei campi del sopralluogo scrivi i numeri della relazione standard.</p>
               <ol class="divide-y divide-slate-100 border-y border-slate-200">
                 @for (ch of chapters(); track ch.id) {
                   <li class="py-1.5">

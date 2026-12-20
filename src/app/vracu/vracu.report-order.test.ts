@@ -3,7 +3,8 @@ import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import { buildFinalReport, reportOutline } from './vracu.final-report';
 import { createDemoChecklistData } from './vracu.logic';
 import {
-  isDefaultReportOrder, moveInOrder, num, orderedOutline, reportNumbering, resolveReportOrder, withNumbering
+  canonicalReferences, isDefaultReportOrder, mapReferences, moveInOrder, num, orderedOutline, reportNumbering,
+  resolveReportOrder, withNumbering
 } from './vracu.report-order';
 
 const data = createDemoChecklistData();
@@ -75,5 +76,38 @@ describe('ordine dei capitoli della relazione', () => {
     expect(items[2]).toMatch(/^3 · Valutazione preliminare/);
     expect(items[3]).toMatch(/^4 · Complesso/);
     expect(withNumbering(new Map(), () => num('8.2'))).toBe('8.2');
+  });
+});
+
+describe('rimandi nei testi scritti dal tecnico', () => {
+  const swap = new Map([['7', '8'], ['8', '7'], ['7.2', '8.2'], ['8.2', '7.2'], ['5', '5']]);
+
+  test('aggiorna § e «capitolo N» della relazione', () => {
+    expect(mapReferences('Vedi § 8.2 e il capitolo 7; i capitoli 5, 7 e 8 restano validi.', swap))
+      .toBe('Vedi § 7.2 e il capitolo 8; i capitoli 5, 8 e 7 restano validi.');
+  });
+
+  test('non tocca i riferimenti a norme, linee guida e ISTISAN', () => {
+    const text = 'Come da § 7.2 delle Linee guida 2015, Rapporto ISTISAN 22/32 § 8.2, capitolo 7 del D.Lgs. 18/2023 e § 8.2.1.';
+    expect(mapReferences(text, swap)).toBe(text);
+  });
+
+  test('il testo salvato resta nella numerazione standard e si riallinea a ogni ordine', () => {
+    const printed = 'Le azioni del § 7.2 derivano dal capitolo 8.';
+    const stored = canonicalReferences(printed, swap);
+    expect(stored).toBe('Le azioni del § 8.2 derivano dal capitolo 7.');
+    expect(mapReferences(stored, swap)).toBe(printed);
+  });
+
+  test('un testo di sezione segue lo spostamento del capitolo in Word, PDF e anteprima', () => {
+    const order = moveInOrder(outline, undefined, '', '8', -1);
+    const moved = {
+      ...data, reportOrder: order,
+      reportTextOverrides: { ...data.reportTextOverrides, report: { ...data.reportTextOverrides?.report, 'final.3': 'Si rimanda al § 8.2 e al capitolo 8.' } }
+    };
+    const printed = reportNumbering(outline, order).get('8');
+    const block = buildFinalReport(moved, DEFAULT_ALERT_THRESHOLDS).blocks.find(b => b.kind === 'editorial' && b.key === 'final.3');
+    expect(printed).toBe('7');
+    expect(block && 'text' in block ? block.text : '').toBe('Si rimanda al § 7.2 e al capitolo 7.');
   });
 });

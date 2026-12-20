@@ -110,7 +110,7 @@ import { ReportSections } from './report-sections';
                   <app-editable-report-text [label]="b.legacy ? 'Testo personalizzato precedente' : 'Integrazione della sezione'"
                     [value]="b.text" [isCustomized]="b.legacy || custom(b.key)" [hideEmptyInPrint]="true"
                     placeholder="+ Aggiungi testo alla sezione"
-                    (valueChange)="s.setReportTextOverride(b.legacy ? 'word' : 'report', b.key, $event)"
+                    (valueChange)="s.setFinalReportText(b.legacy ? 'word' : 'report', b.key, $event)"
                     (resetValue)="s.resetReportTextOverride(b.legacy ? 'word' : 'report', b.key)" />
                 }
                 @case ('paragraph') { <p class="whitespace-pre-line">{{b.text}}</p> }

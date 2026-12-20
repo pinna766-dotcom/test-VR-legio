@@ -97,7 +97,9 @@ import { reviewFinalReport } from './vracu.final-check';
 import { updateNaReason } from './vracu.na-review';
 import { reportOutline } from './vracu.final-report';
 import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
-import { isDefaultReportOrder, moveInOrder, orderedOutline } from './vracu.report-order';
+import {
+  canonicalReferences, isDefaultReportOrder, moveInOrder, orderedOutline, reportNumbering
+} from './vracu.report-order';
 import {
   BUILT_IN_REPORT_PROFILES, parseReportProfiles, profileFromSurvey, REPORT_PROFILES_STORAGE_KEY, type ReportProfile
 } from './vracu.report-profiles';
@@ -4152,6 +4154,15 @@ export class VracuService {
       ...d,
       reportTextOverrides: setReportTextOverrideValue(d.reportTextOverrides, scope, key, value, defaultText)
     }));
+  }
+
+  /**
+   * A text edited in the final report preview shows the printed numbering: it is stored with the default numbering,
+   * so its § and chapter references stay right after any later change of order.
+   */
+  setFinalReportText(scope: ReportTextScope, key: string, value: string): void {
+    const numbering = reportNumbering(this.sectionItems(), this.data().reportOrder);
+    this.setReportTextOverride(scope, key, canonicalReferences(value, numbering));
   }
 
   resetReportTextOverride(scope: ReportTextScope, key: string): void {

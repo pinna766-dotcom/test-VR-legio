@@ -177,3 +177,40 @@ export function orderedOutline(outline: readonly ReportSection[], order?: Report
     })
     .map(({ item }) => ({ ...item, title: renumberHeading(item.id, item.title) })));
 }
+
+// A number next to these words points to an external source (Linee guida § 5.5, ISTISAN § 5.4.2, D.Lgs. art. 9…).
+const external = /(ISTISAN|Linee guida|\bLG\b|UNI|EN ISO|D\.\s?Lgs|D\.\s?M\.|Decreto|Regolamento|Reg\.|Direttiva|Allegato|All\.|Accordo|Rapport)/i;
+const externalAfter = /^[\d.]*\s*(?:delle?|dell[’']|del|degli|dei|di)\s+(?:Linee|Rapport|D\.?\s?Lgs|D\.?\s?M|Allegat|norma|UNI|ISTISAN|Decreto|Reg|Diretti|Accordo)/i;
+
+function isExternal(text: string, start: number, end: number): boolean {
+  const sentenceStart = Math.max(text.lastIndexOf('\n', start), text.lastIndexOf('. ', start));
+  const before = text.slice(Math.max(sentenceStart, start - 40), start);
+  return external.test(before) || externalAfter.test(text.slice(end, end + 40).replace(/^\s+/, ''));
+}
+
+/**
+ * Rewrite the report's own references (§ 8.2, «capitolo 7», «capitoli 5 e 8») in a text written by the technician.
+ * `map` goes from one numbering to another; only ids present in it change, and references to laws,
+ * guidelines or ISTISAN reports are left as written.
+ */
+export function mapReferences(text: string, map: ReadonlyMap<string, string>): string {
+  if (!map.size || !text) return text;
+  const swap = (id: string) => map.get(id) ?? id;
+  return text
+    .replace(/§\s?(\d+(?:\.\d+)?)(?![\d.]*\d)/g, (match, id: string, offset: number) =>
+      map.has(id) && !isExternal(text, offset, offset + match.length) ? match.replace(id, swap(id)) : match)
+    .replace(/\b([Cc]apitol[oi]\s+)(\d+(?:(?:\s*,\s*|\s+e\s+)\d+)*)(?![.\d]*\d)/g, (match, word: string, list: string, offset: number) => {
+      if (isExternal(text, offset, offset + match.length)) return match;
+      return word + list.replace(/\d+/g, (n: string) => (map.has(n) ? swap(n) : n));
+    });
+}
+
+/** Printed numbers in a text written while a custom order is shown → numbers of the default order. */
+export function canonicalReferences(text: string, map: ReadonlyMap<string, string>): string {
+  return mapReferences(text, new Map([...map].map(([from, to]) => [to, from])));
+}
+
+/** Renumber a technician's text with the numbering of the report being written. */
+export function renumberText(text: string): string {
+  return active?.size ? mapReferences(text, active) : text;
+}
