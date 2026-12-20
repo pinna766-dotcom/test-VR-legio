@@ -97,6 +97,9 @@ async function checkWord(blob, titles, layout) {
   const body = [''];
   const bookmarks = [];
   const first = (node, tag) => node.getElementsByTagNameNS('*', tag)[0];
+  assert.deepEqual(references.map(field => first(field.parentNode, 'pStyle')?.getAttribute('w:val')),
+    toc.map(item => item.toc.sub ? 'VRAcuContentsSection' : 'VRAcuContentsChapter'),
+    'Stile per il ricalcolo dei numeri di pagina nel sommario Word');
   assert.deepEqual(references.map(field => [
     Number(first(field, 'sz')?.getAttribute('w:val')) / 2,
     first(field, 'color')?.getAttribute('w:val'),

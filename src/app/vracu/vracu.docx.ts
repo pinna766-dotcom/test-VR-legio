@@ -19,6 +19,7 @@ const border = { style: BorderStyle.SINGLE, size: 4, color: c.rule };
 const rightTab = { type: TabStopType.RIGHT, position: width };
 const language = { value: 'it-IT' };
 const anchor = (id: string) => 'VRACU_' + id.replaceAll('.', '_');
+const contentsStyle = (sub: boolean) => sub ? 'VRAcuContentsSection' : 'VRAcuContentsChapter';
 
 function spacing(height: number, before = 0) {
   return { before: twips(before), after: 0, line: twips(height), lineRule: LineRuleType.EXACT };
@@ -105,6 +106,7 @@ function paragraph(item: PrintText, before: number, pageBreakBefore: boolean, co
     children.push(item.toc ? new ContentsPageNumber(item.toc.id, value) : value);
   }
   return new Paragraph({
+    style: item.toc ? contentsStyle(item.toc.sub) : undefined,
     heading: item.heading ? (item.heading.sub ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1) : undefined,
     pageBreakBefore, keepNext: false, keepLines: false, widowControl: false,
     indent: { left, hanging: item.bullet ? left : undefined }, tabStops: tabs,
@@ -153,6 +155,12 @@ export async function wordFromPages(report: FinalReport, pages: PrintPage[]): Pr
   const fonts = files ? [{ name: font, data: files.regular as Buffer,
     bold: files.bold as Buffer, italic: files.italic as Buffer }] : [];
   const heading = (size: number) => ({ run: { font, size: size * 2, bold: true, color: c.title } });
+  // Editors that recalculate PAGEREF on opening use the paragraph style
+  // instead of the cached run's formatting for the new page number.
+  const paragraphStyles = [false, true].map(sub => ({
+    id: contentsStyle(sub), name: sub ? 'Sommario sezioni' : 'Sommario capitoli',
+    run: { font, size: (sub ? pt.subIndex : pt.index) * 2, bold: !sub, color: sub ? c.muted : c.ink }
+  }));
   const footer = new Footer({ children: [new Paragraph({
     border: { top: { ...border, space: 4 } }, tabStops: [rightTab], spacing: spacing(11),
     children: [
@@ -169,7 +177,7 @@ export async function wordFromPages(report: FinalReport, pages: PrintPage[]): Pr
         accent1: c.title, accent2: c.ink, accent3: c.muted, accent4: c.rule,
         accent5: c.head, accent6: c.alternate, hyperlink: c.ink, followedHyperlink: c.ink }
     },
-    styles: { default: {
+    styles: { paragraphStyles, default: {
       document: { run: { font, size: pt.body * 2, color: c.ink, language },
         paragraph: { spacing: { before: 0, after: 0 } } },
       title: heading(pt.title), heading1: heading(pt.chapter), heading2: heading(pt.section),
