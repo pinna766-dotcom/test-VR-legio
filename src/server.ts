@@ -7,6 +7,7 @@ import {
 import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import {join} from 'node:path';
+import { isAiRequestAllowed, maskStructureName, unmaskStructureName } from './app/vracu/vracu.ai-guard';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -19,11 +20,24 @@ app.use('/api/surveys', (_req, res) => {
   res.status(503).json({ success: false, error: 'Sincronizzazione cloud disattivata. Usa il salvataggio locale o il backup.' });
 });
 
-app.use(express.json({ limit: '50mb' }));
+app.use('/api/ai', express.json({ limit: '1mb' }));
+
+/** True se questa richiesta può usare il fornitore IA (vedi vracu.ai-guard.ts). */
+function aiAllowed(req: express.Request): boolean {
+  return isAiRequestAllowed({
+    remoteAddress: req.socket.remoteAddress,
+    forwardedFor: req.headers['x-forwarded-for'],
+    allowRemoteEnv: process.env['VRACU_AI_ALLOW_REMOTE']
+  });
+}
 
 // --- AI GENERATION ENDPOINTS (@google/genai) FOR § 8.1 STATO DI FATTO AND CAPITOLO 5 ---
 app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
   try {
+    const body = req.body || {};
+    const strutturaDenominazione = typeof body.strutturaDenominazione === 'string' ? body.strutturaDenominazione : '';
+    const deterministicParagraph = typeof body.deterministicParagraph === 'string' ? body.deterministicParagraph : '';
+    // Il nome del cliente non viene inviato al fornitore IA.
     const {
       componentTitle,
       statoCorretto,
@@ -32,13 +46,12 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
       sez7NoItems = [],
       sez7SiItems = [],
       sez8Summary = [],
-      deterministicParagraph = '',
-      strutturaDenominazione = '',
       strutturaTipologia = ''
-    } = req.body || {};
+    } = maskStructureName(body, strutturaDenominazione);
+    const maskedParagraph = maskStructureName(deterministicParagraph, strutturaDenominazione);
 
     const apiKey = process.env['GEMINI_API_KEY'];
-    if (!apiKey) {
+    if (!apiKey || !aiAllowed(req)) {
       res.json({
         success: true,
         text: deterministicParagraph,
@@ -55,7 +68,7 @@ app.post('/api/ai/generate-stato-di-fatto', async (req, res) => {
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella e Sicurezza Idrica (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015 All. 12, Rapporti ISTISAN 22/32).
 Devi redigere il paragrafo tecnico formale dello "Stato di fatto" per il § 8.1 del documento VRACU/DVR Legionella relativo al seguente componente impiantistico:
 
-- Struttura: ${strutturaDenominazione || 'Struttura in esame'} (${strutturaTipologia || 'Utenza idrica'})
+- Struttura: [STRUTTURA] (${strutturaTipologia || 'Utenza idrica'})
 - Componente (§ 8.1 VRACU): ${componentTitle}
 - Fattori di Rischio (FR) correlati: ${fattoriFrCorrelati}
 - Stato Corretto di Riferimento: ${statoCorretto}
@@ -71,7 +84,7 @@ ${Array.isArray(sez7SiItems) && sez7SiItems.length > 0 ? sez7SiItems.map((x: str
 ${Array.isArray(sez8Summary) && sez8Summary.length > 0 ? sez8Summary.map((x: string) => '  • ' + x).join('\n') : '  • Nessuna misura strumentale fuori soglia o specifica associata.'}
 
  Sintesi deterministica di base:
-"${deterministicParagraph}"
+"${maskedParagraph}"
 
 ISTRUZIONI TASSATIVE:
 1. Scrivi UN UNICO paragrafo tecnico formale in lingua italiana (massimo 4-6 frasi dense e rigorose), pronto da incollare senza riscrittura nel § 8.1 del VRACU.
@@ -84,7 +97,8 @@ ISTRUZIONI TASSATIVE:
       contents: prompt
     });
 
-    const generatedText = response.text?.trim() || deterministicParagraph;
+    const aiText = response.text?.trim();
+    const generatedText = aiText ? unmaskStructureName(aiText, strutturaDenominazione) : deterministicParagraph;
     res.json({
       success: true,
       text: generatedText,
@@ -103,15 +117,15 @@ ISTRUZIONI TASSATIVE:
 
 app.post('/api/ai/generate-capitolo-5', async (req, res) => {
   try {
-    const {
-      deterministicText = '',
-      strutturaDenominazione = '',
-      strutturaTipologia = '',
-      classePriorita = ''
-    } = req.body || {};
+    const body = req.body || {};
+    const strutturaDenominazione = typeof body.strutturaDenominazione === 'string' ? body.strutturaDenominazione : '';
+    const deterministicText = typeof body.deterministicText === 'string' ? body.deterministicText : '';
+    const { strutturaTipologia = '', classePriorita = '' } = body;
+    // Il nome del cliente non viene inviato al fornitore IA.
+    const maskedText = maskStructureName(deterministicText, strutturaDenominazione);
 
     const apiKey = process.env['GEMINI_API_KEY'];
-    if (!apiKey) {
+    if (!apiKey || !aiAllowed(req)) {
       res.json({
         success: true,
         text: deterministicText,
@@ -128,10 +142,10 @@ app.post('/api/ai/generate-capitolo-5', async (req, res) => {
     const prompt = `Sei un Biologo ed Esperto Tecnico in Valutazione del Rischio Legionella (D.Lgs. 18/2023, D.Lgs. 102/2025, Linee Guida 7 maggio 2015, Rapporti ISTISAN 22/32).
 Redigi il testo tecnico formale e completo per il "Capitolo 5 – Descrizione Tecnica degli Impianti Idrici e Aeraulici" del VRACU/DVR Legionella, partendo dalla seguente base informativa rilevata in sopralluogo:
 
-Struttura: ${strutturaDenominazione || 'Struttura in esame'} (${strutturaTipologia || 'Utenza'}, Classe ${classePriorita || 'Prioritaria'})
+Struttura: [STRUTTURA] (${strutturaTipologia || 'Utenza'}, Classe ${classePriorita || 'Prioritaria'})
 
 Dati tecnici strutturati rilevati:
-${deterministicText}
+${maskedText}
 
 ISTRUZIONI TASSATIVE:
 1. Mantieni tutti i dati numerici, i materiali, i volumi, le temperature di esercizio, i rami morti e le caratteristiche dei circuiti AFS, ACS, ricircolo, torri evaporative e UTA presenti nella base informativa, rielaborandoli in una prosa tecnica autorevole e formale pronta per il Capitolo 5 del DVR Legionella.
@@ -142,7 +156,8 @@ ISTRUZIONI TASSATIVE:
       contents: prompt
     });
 
-    const generatedText = response.text?.trim() || deterministicText;
+    const aiText = response.text?.trim();
+    const generatedText = aiText ? unmaskStructureName(aiText, strutturaDenominazione) : deterministicText;
     res.json({
       success: true,
       text: generatedText,
