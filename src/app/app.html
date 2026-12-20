@@ -3873,7 +3873,7 @@
             <label class="font-bold text-slate-900 block text-sm">
               3.5 · Descrizione libera dell'impianto (per il cap. 5 del VRACU)
             </label>
-            <span class="text-stone-500 block">Sviluppo della rete, ubicazione dei componenti, disconnessioni, utenze servite, locali prioritari, anomalie riscontrate.</span>
+            <span class="text-stone-500 block">Va nel capitolo 5 della relazione (§ 5.2, «Osservazioni del tecnico sugli impianti»). Il pulsante scrive lo sviluppo della rete dai dati raccolti (consegna, centrali, colonne, tratti a ristagno, miscelatori) senza ripetere la tabella.</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button
@@ -3885,7 +3885,7 @@
               <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isGeneratingCap5()">
                 {{ vracuService.isGeneratingCap5() ? 'autorenew' : 'auto_awesome' }}
               </mat-icon>
-              <span>{{ vracuService.isGeneratingCap5() ? 'Generazione Capitolo 5 in corso...' : 'Genera Capitolo 5 da Dati Impianto (AI)' }}</span>
+              <span>{{ vracuService.isGeneratingCap5() ? 'Generazione in corso...' : 'Genera descrizione della rete' }}</span>
             </button>
             <button
               type="button"
@@ -3902,9 +3902,20 @@
           rows="5"
           [value]="vracuService.data().descrizioneLiberaImpianto"
           (input)="updateDescrizioneLibera($any($event.target).value)"
-          placeholder="Inserisci la descrizione tecnica dettagliata per il capitolo 5 del VRACU oppure clicca su 'Genera Capitolo 5 da Dati Impianto (AI)'..."
+          placeholder="Sviluppo della rete, ubicazione dei componenti e osservazioni. Puoi partire da 'Genera descrizione della rete'..."
           class="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-slate-900 focus:outline-hidden"
         ></textarea>
+              @if (vracuService.generatedProposal()?.target === 'cap5') {
+                <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 space-y-2">
+                  <p class="font-semibold text-amber-900">Testo generato dai rilievi: il tuo testo sopra non è stato toccato.</p>
+                  <p class="whitespace-pre-line text-stone-800 leading-relaxed">{{ vracuService.generatedProposal()?.text }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('replace')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold cursor-pointer">Sostituisci il mio testo</button>
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('append')" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Aggiungi in coda</button>
+                    <button type="button" (click)="vracuService.discardGeneratedProposal()" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Scarta</button>
+                  </div>
+                </div>
+              }
       </div>
       }
     </section>
@@ -7452,7 +7463,7 @@
               <mat-icon class="text-sm! w-4! h-4! leading-none!" [class.animate-spin]="vracuService.isGeneratingAllComponents()">
                 {{ vracuService.isGeneratingAllComponents() ? 'autorenew' : 'auto_awesome' }}
               </mat-icon>
-              <span>{{ vracuService.isGeneratingAllComponents() ? 'Compilazione 13 schede in corso...' : 'Genera Tutti i 13 Stati di Fatto da Rilievi' }}</span>
+              <span>{{ vracuService.isGeneratingAllComponents() ? 'Compilazione in corso...' : 'Genera gli stati di fatto mancanti' }}</span>
             </button>
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200">
               13 Componenti
@@ -7599,6 +7610,17 @@
                 [class.border-red-400]="isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5)"
                 [class.border-stone-300]="!(isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5))"
               ></textarea>
+              @if (vracuService.generatedProposal()?.target === comp.id) {
+                <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 space-y-2">
+                  <p class="font-semibold text-amber-900">Testo generato dai rilievi: il tuo testo sopra non è stato toccato.</p>
+                  <p class="whitespace-pre-line text-stone-800 leading-relaxed">{{ vracuService.generatedProposal()?.text }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('replace')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold cursor-pointer">Sostituisci il mio testo</button>
+                    <button type="button" (click)="vracuService.applyGeneratedProposal('append')" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Aggiungi in coda</button>
+                    <button type="button" (click)="vracuService.discardGeneratedProposal()" class="px-2.5 py-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 rounded-lg font-semibold cursor-pointer">Scarta</button>
+                  </div>
+                </div>
+              }
               @if (isFlaggedFr && (!cState?.statoDiFatto || cState.statoDiFatto.trim().length < 5)) {
                 <span class="text-[10px] text-red-600 font-medium block">
                   Attenzione: Sezione con FR a «NO». È bloccante per la vigilanza compilare lo stato di fatto!

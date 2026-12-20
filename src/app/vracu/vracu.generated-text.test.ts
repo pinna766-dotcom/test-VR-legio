@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import { VRACU_SCHEMA } from './vracu.constants';
+import { internalPlantCodes } from './vracu.labels';
+import {
+  buildCapitolo5DeterministicText,
+  buildComponentStatoDiFattoContext,
+  createDemoChecklistData,
+  createInitialChecklistData
+} from './vracu.logic';
+import { buildFinalReport } from './vracu.final-report';
+
+/**
+ * I testi generati dai pulsanti "Genera descrizione della rete" e "Genera stato di fatto"
+ * finiscono nella relazione firmata: non devono contenere codici interni né dichiarare
+ * "Non verificato" un dato che il tecnico ha indicato.
+ */
+const codes = internalPlantCodes();
+
+function generatedTexts(data = createDemoChecklistData()): string[] {
+  return [
+    buildCapitolo5DeterministicText(data),
+    ...VRACU_SCHEMA.section9.map(c => buildComponentStatoDiFattoContext(data, c.id).deterministicParagraph)
+  ];
+}
+
+test('i testi generati non contengono codici interni', () => {
+  for (const text of [...generatedTexts(), ...generatedTexts(createInitialChecklistData())]) {
+    for (const code of codes) expect(text, code).not.toContain(code);
+    expect(text).not.toMatch(/->|\[[A-F]\d+\]/);
+  }
+});
+
+test('la descrizione della rete riporta i valori indicati, non "Non verificato"', () => {
+  const demo = createDemoChecklistData();
+  const text = buildCapitolo5DeterministicText(demo);
+  expect(demo.structure.dosaggioDisinfezione).toBe('automatico');
+  expect(text).toContain('con dosaggio automatico');
+  expect(text).toContain('collegati in parallelo');
+  expect(text).toContain('bollitore ad accumulo');
+  expect(text).not.toMatch(/Non verificato/i);
+  expect(text).not.toMatch(/CAPITOLO 5/);
+});
+
+test('la descrizione della rete dichiara il limite quando mancano gli schemi idraulici', () => {
+  const demo = createDemoChecklistData();
+  demo.sez7Answers['A2'] = { risposta: 'NO', rilievoStatoDiFatto: '' };
+  expect(buildCapitolo5DeterministicText(demo)).toMatch(/^Non sono disponibili schemi idraulici aggiornati/);
+});
+
+test('la relazione resta priva di codici interni anche dopo aver usato i generatori', () => {
+  const demo = createDemoChecklistData();
+  demo.descrizioneLiberaImpianto = buildCapitolo5DeterministicText(demo);
+  for (const c of VRACU_SCHEMA.section9) {
+    demo.sez9Components[c.id] = {
+      ...demo.sez9Components[c.id],
+      statoDiFatto: buildComponentStatoDiFattoContext(demo, c.id).deterministicParagraph
+    };
+  }
+  const report = JSON.stringify(buildFinalReport(demo));
+  for (const code of codes) expect(report, code).not.toContain(code);
+});

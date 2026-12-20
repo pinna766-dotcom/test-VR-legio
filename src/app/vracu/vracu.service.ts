@@ -198,6 +198,8 @@ export class VracuService {
   readonly generatingComponentId = signal<string | null>(null);
   readonly isGeneratingAllComponents = signal<boolean>(false);
   readonly isGeneratingCap5 = signal<boolean>(false);
+  /** Testo generato in attesa di conferma, quando il campo contiene già un testo diverso. */
+  readonly generatedProposal = signal<{ target: string; text: string } | null>(null);
 
   // IndexedDB Offline Persistence & Sync Queue State
   readonly offlineRepo: VracuOfflineRepository = createBrowserOfflineRepository();
@@ -3757,8 +3759,10 @@ export class VracuService {
   }
 
   // --- AI & DETERMINISTIC GENERATOR FOR § 8.1 ("STATO DI FATTO") IN SECTION 9 ---
-  async generateStatoDiFattoForComponent(componentId: string): Promise<void> {
+  async generateStatoDiFattoForComponent(componentId: string, onlyIfEmpty = false): Promise<'written' | 'proposed' | 'kept'> {
     const current = this.data();
+    const existing = current.sez9Components[componentId]?.statoDiFatto?.trim() || '';
+    if (onlyIfEmpty && existing) return 'kept';
     const ctx = buildComponentStatoDiFattoContext(current, componentId);
     this.generatingComponentId.set(componentId);
 
@@ -3789,12 +3793,18 @@ export class VracuService {
         }
       }
 
-      const currentComp = current.sez9Components[componentId];
+      const currentComp = this.data().sez9Components[componentId];
       const nextEsito = currentComp?.esito || ctx.suggestedEsito;
+      const latest = currentComp?.statoDiFatto?.trim() || '';
+      if (latest && latest !== finalParagraph.trim()) {
+        if (onlyIfEmpty) return 'kept';
+        this.generatedProposal.set({ target: componentId, text: finalParagraph });
+        this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.`);
+        return 'proposed';
+      }
       this.updateSez9Component(componentId, nextEsito, finalParagraph);
-      this.showSaveNotification(
-        `Stato di fatto per "${ctx.componentTitle}" generato (${usedAi ? 'AI + Rilievi Sez. 7/8' : 'Sintesi Deterministica Sez. 7/8'})!`
-      );
+      if (!onlyIfEmpty) this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.`);
+      return 'written';
     } finally {
       this.generatingComponentId.set(null);
     }
@@ -3803,10 +3813,18 @@ export class VracuService {
   async generateAllStatiDiFatto(): Promise<void> {
     this.isGeneratingAllComponents.set(true);
     try {
+      let written = 0;
+      let kept = 0;
       for (const comp of VRACU_SCHEMA.section9) {
-        await this.generateStatoDiFattoForComponent(comp.id);
+        const outcome = await this.generateStatoDiFattoForComponent(comp.id, true);
+        if (outcome === 'written') written++;
+        else kept++;
       }
-      this.showSaveNotification('Generati tutti i 13 paragrafi "Stato di Fatto" per il § 8.1 del VRACU!');
+      this.showSaveNotification(
+        kept
+          ? `Stato di fatto generato per ${written} componenti. ${kept} testi già scritti sono rimasti invariati: per rigenerarli usa il pulsante del singolo componente.`
+          : `Stato di fatto generato per tutti i ${written} componenti.`
+      );
     } finally {
       this.isGeneratingAllComponents.set(false);
     }
@@ -3846,16 +3864,39 @@ export class VracuService {
         }
       }
 
+      const existing = this.data().descrizioneLiberaImpianto?.trim() || '';
+      if (existing && existing !== finalText.trim()) {
+        this.generatedProposal.set({ target: 'cap5', text: finalText });
+        this.showSaveNotification('Il testo che hai scritto è stato conservato. La descrizione generata è sotto, da confermare.');
+        return;
+      }
       this.data.update((d) => ({
         ...d,
         descrizioneLiberaImpianto: finalText
       }));
-      this.showSaveNotification(
-        `Capitolo 5 generato con successo dai dati impianto (${usedAi ? 'Redazione AI @google/genai' : 'Compilazione Deterministica'})!`
-      );
+      this.showSaveNotification(`Descrizione della rete generata dai dati del sopralluogo${usedAi ? ' e riformulata con IA' : ''}. Rileggila prima di emettere la relazione.`);
     } finally {
       this.isGeneratingCap5.set(false);
     }
+  }
+
+  /** Applica il testo generato in attesa: lo sostituisce a quello esistente o lo aggiunge in coda. */
+  applyGeneratedProposal(mode: 'replace' | 'append'): void {
+    const proposal = this.generatedProposal();
+    if (!proposal) return;
+    const merge = (existing: string) => (mode === 'append' && existing.trim() ? `${existing.trimEnd()}\n\n${proposal.text}` : proposal.text);
+    if (proposal.target === 'cap5') {
+      this.data.update((d) => ({ ...d, descrizioneLiberaImpianto: merge(d.descrizioneLiberaImpianto || '') }));
+    } else {
+      const comp = this.data().sez9Components[proposal.target];
+      const suggested = buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
+      this.updateSez9Component(proposal.target, comp?.esito || suggested, merge(comp?.statoDiFatto || ''));
+    }
+    this.generatedProposal.set(null);
+  }
+
+  discardGeneratedProposal(): void {
+    this.generatedProposal.set(null);
   }
 
   // --- CHECK-LIST MANUTENZIONE TMV E MISCELATORI (SEZ. 8-TER) ---
