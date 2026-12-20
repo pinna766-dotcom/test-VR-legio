@@ -44,17 +44,16 @@ import {
   evaluateSampleConformity,
   evaluateSection11MatrixRow,
   formatControlEffectivenessLabel,
-  formatFourStateLabel,
   formatLegionellaLimitLabel,
   getDefaultLegionellaLimit,
   getIstisanLevelDisplayLabel,
   getIstisanLevelShortCode,
   INCOMPLETE_EVALUATION_MESSAGE,
-  isNaState,
   isUnverifiedState,
   normalizeLeadPipeState,
   resolveLeadNormativeCriterion
 } from './vracu/vracu.logic';
+import { formatFourStateLabel, isNaState } from './vracu/vracu.labels';
 import { GuideModal } from './vracu/components/guide-modal';
 import { DiagnosticModal } from './vracu/components/diagnostic-modal';
 import { SignaturePad } from './vracu/components/signature-pad';

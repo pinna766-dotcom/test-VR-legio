@@ -1,9 +1,14 @@
 import { included, PDF_TITLES } from './vracu.sections';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
-  calculateIstisanRisk, formatControlEffectivenessLabel, formatFourStateLabel, formatImprovementStatusLabel,
-  getIstisanLevelDisplayLabel, isUnverifiedState, recalculateThreeStageNode
+  calculateIstisanRisk,
+  formatControlEffectivenessLabel,
+  formatImprovementStatusLabel,
+  getIstisanLevelDisplayLabel,
+  isUnverifiedState,
+  recalculateThreeStageNode
 } from './vracu.logic';
+import { formatFourStateLabel } from './vracu.labels';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { missingActionFields, prescribedActions } from './vracu.prescriptions';
