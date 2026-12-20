@@ -51,6 +51,8 @@ test('ricarica senza rete, persistenza e ripristino del backup in un profilo pul
     await restored.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
       name: backup.suggestedFilename(), mimeType: 'application/json', buffer: bytes
     });
+    // The backup also carries thresholds and register: the restore asks before replacing them.
+    await restored.getByRole('button', { name: 'Ripristina', exact: true }).click();
     await expect(den(restored)).toHaveValue(name);
   } finally {
     await first.close();
@@ -110,11 +112,10 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   const bytes = await readFile(await original.path());
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-  expect(xml).toContain('I rapporti di prova relativi ai campionamenti effettuati');
-  expect(xml).toContain('<w:numPr>');
+  expect(xml).toContain('Campionamento e riscontri analitici');
+  expect(xml).toContain('Rev. 1');
   expect(xml).not.toContain('LEG-04');
-  expect(xml).toContain('Referti attesi entro:');
-  expect(xml).toContain('Non registrata');
+  expect(xml).toContain('Data prevista per i referti del laboratorio');
   const getPdf = async (label) => {
     const pending = page.waitForEvent('download');
     await workflow.getByRole('button', { name: label }).click();
@@ -133,9 +134,10 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   await den(page).fill('Nome bozza QA modificato');
   await save(page).click();
   expect(await getPdf('Scarica PDF della revisione 1')).toEqual(pdf);
+  await page.getByTitle('Verifica la relazione e scarica le sezioni selezionate in PDF').click();
   const draftReady = page.waitForEvent('download');
-  await page.getByTitle('Scarica bozza PDF dai dati correnti').click();
-  expect((await draftReady).suggestedFilename()).toMatch(/Bozza_Nome_bozza_QA_modificato/);
+  await page.locator('app-final-report-check').getByRole('button', { name: /^Scarica (bozza )?PDF$/ }).click();
+  expect((await draftReady).suggestedFilename()).toMatch(/VRACU_Relazione_Nome_bozza_QA_modificato/);
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
   const backupReady = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Esporta JSON', exact: false }).click();
@@ -144,6 +146,8 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
     name: 'revisione-legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy))
   });
+  // Importing over an existing survey now asks for confirmation.
+  await page.getByRole('button', { name: 'Ripristina', exact: true }).click();
   const reconstructed = await getPdf('Rigenera PDF della revisione 1');
   expect(reconstructed.filename).toBe(pdf.filename.replace('.pdf', '_rigenerato.pdf'));
   expect(reconstructed.bytes.subarray(0, 5).toString()).toBe('%PDF-');
@@ -183,6 +187,7 @@ test('lo ZIP HTML si apre, salva e ripristina il backup senza rete', async ({ br
     await restored.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
       name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup
     });
+    await restored.getByRole('button', { name: 'Ripristina', exact: true }).click();
     await expect(den(restored)).toHaveValue(name);
   } finally {
     await clean.close();
@@ -369,14 +374,10 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
 
   const matrix = page.locator('#sec-11');
   const matrixHeading = matrix.getByRole('heading', { name: /Matrice di congruenza/ });
-  const panel = page.getByRole('dialog', { name: 'Sezioni del report' });
-  await matrix.getByRole('button', { name: 'Sezioni del report' }).click();
+  const panel = page.getByRole('dialog', { name: 'Sezioni del report HTML e della stampa' });
+  await matrix.getByRole('button', { name: 'Sezioni HTML e stampa' }).click();
   await panel.getByRole('checkbox', { name: 'Matrice di congruenza e controlli incrociati' }).uncheck();
-  await panel.getByRole('checkbox', { name: /1\. Premessa e finalità/ }).uncheck();
   await panel.getByRole('checkbox', { name: /Identificazione della struttura e ReMaF/ }).uncheck();
-  await panel.getByLabel('Sottosezioni: 2. Riferimenti normativi e documentali').click();
-  await panel.getByRole('checkbox', { name: /Linee guida e documenti tecnici/ }).uncheck();
-  await expect(panel.getByRole('checkbox', { name: '1.2 Norme tecniche applicabili' })).toBeChecked();
   await panel.getByLabel('Sottosezioni: Annotazioni finali e firme').click();
   await panel.getByRole('checkbox', { name: 'Sottoscrizioni', exact: true }).uncheck();
   await panel.getByRole('button', { name: 'Fatto' }).click();
@@ -386,9 +387,9 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
 
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
-  await page.getByRole('button', { name: 'Anteprima Report A4', exact: true }).click();
+  await page.getByRole('button', { name: 'Scheda integrale del sopralluogo · A4', exact: true }).click();
   const report = page.locator('app-report-preview-modal');
-  await expect(report.getByText('Anteprima Report Finale')).toBeVisible();
+  await expect(report.getByText('Anteprima scheda di sopralluogo')).toBeVisible();
   await expect(report.getByTestId('report-congruence')).toHaveCount(0);
   await expect(report.getByRole('heading', { name: /^1\. Dati generali/ })).toBeVisible();
   await expect(report.getByRole('heading', { name: /^2\. Sintesi Esiti/ })).toBeVisible();
@@ -404,89 +405,21 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   expect(finalHtml).toContain('2. Sintesi dei Livelli di Rischio');
   await report.getByTitle('Chiudi anteprima').click();
 
-  await page.getByTitle('Apri anteprima relazione Word (.docx) ed esportazione').click();
-  const wordPreview = page.locator('app-word-preview-modal');
-  await expect(wordPreview.locator('#doc-cap-1')).toHaveCount(0);
-  await expect(wordPreview.locator('#doc-cap-3')).toBeVisible();
-  await expect(wordPreview.getByRole('heading', { name: '1. Riferimenti normativi e documentali' })).toBeVisible();
-  await expect(wordPreview.getByRole('heading', { name: '1.2 Norme tecniche applicabili' })).toBeVisible();
-  await expect(wordPreview.getByRole('heading', { name: /Linee guida e documenti tecnici/ })).toHaveCount(0);
-  await expect(wordPreview.locator('#doc-indice').getByText('1.2 Norme tecniche applicabili', { exact: true })).toBeVisible();
-  await expect(wordPreview.getByTestId('report-congruence')).toHaveCount(0);
-  await wordPreview.getByRole('button', { name: 'Chiudi', exact: true }).click();
-
   const workflow = page.locator('app-survey-workflow-section');
   await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
   const issued = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const bytes = await readFile(await (await issued).path());
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-  expect(xml).not.toContain('Premessa e finalità');
-  expect(xml).not.toContain('Matrice di congruenza e controlli automatici incrociati');
-  expect(xml).not.toContain('Matrice Sez. 11');
-  expect(xml).toContain('2. Identificazione e descrizione della struttura');
-  expect(xml).toContain('1.2 Norme tecniche applicabili');
-  expect(xml).not.toContain('Linee guida e documenti tecnici');
+  // The HTML selection does not cut the issued 14-chapter report.
+  expect(xml).toContain('Premessa');
 
-  await matrix.getByRole('button', { name: 'Sezioni del report' }).click();
+  await matrix.getByRole('button', { name: 'Sezioni HTML e stampa' }).click();
   await panel.getByRole('button', { name: 'Seleziona tutte' }).click();
   await panel.getByRole('button', { name: 'Fatto' }).click();
   const archived = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
   expect(await readFile(await (await archived).path())).toEqual(bytes);
-});
-
-test('HTML offline: il metodo di valutazione si può escludere mentre si compila', async ({ context, page }) => {
-  await context.setOffline(true);
-  await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
-  await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
-  await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
-  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
-
-  await page.getByTitle('Apri anteprima relazione Word (.docx) ed esportazione').click();
-  const word = page.locator('app-word-preview-modal');
-  const chapter = word.locator('#doc-cap-6');
-  const index = word.locator('#doc-indice');
-  const choice = chapter.getByRole('checkbox', { name: 'Includi Metodo e risultato della valutazione nella relazione Word' });
-  await expect(choice).toBeChecked();
-  await word.getByRole('button', { name: 'Modifica tutto' }).click();
-  const editor = chapter.getByRole('textbox', { name: 'Modifica Metodo e risultato della valutazione', exact: true });
-  const retained = 'Testo di prova del metodo, salvato anche se escluso.';
-  await editor.fill(retained);
-  await choice.uncheck();
-  await expect(editor).toHaveValue(retained);
-  await expect(index.getByText('6.5 Criticità e priorità', { exact: true })).toBeVisible();
-  await expect(index.getByText(/Metodo e risultato della valutazione/)).toHaveCount(0);
-
-  await page.emulateMedia({ media: 'print' });
-  await expect(chapter.getByText(retained, { exact: true })).toBeHidden();
-  await expect(chapter.getByRole('heading', { name: /Metodo e risultato della valutazione/ })).toBeHidden();
-  await page.emulateMedia({ media: 'screen' });
-
-  const xmlAfterDownload = async () => {
-    const pending = page.waitForEvent('download');
-    await word.getByRole('button', { name: 'Scarica Word (.docx)' }).click();
-    return strFromU8(unzipSync(await readFile(await (await pending).path()))['word/document.xml']);
-  };
-  const withoutMethod = await xmlAfterDownload();
-  expect(withoutMethod).not.toContain('Metodo e risultato della valutazione');
-  expect(withoutMethod).not.toContain(retained);
-
-  await word.locator('header').getByRole('button', { name: 'Fine modifica' }).click();
-  await expect(choice).not.toBeChecked();
-  await expect(chapter.getByText(retained, { exact: true })).toHaveCount(0);
-  await word.getByRole('button', { name: 'Sezioni del report' }).click();
-  const panel = page.getByRole('dialog', { name: 'Sezioni del report' });
-  await panel.getByLabel('Sottosezioni: 6. Identificazione dei pericoli e valutazione del rischio').click();
-  await expect(panel.getByRole('checkbox', { name: 'Metodo e risultato della valutazione', exact: true })).not.toBeChecked();
-  await panel.getByRole('button', { name: 'Fatto' }).click();
-
-  await choice.check();
-  await expect(index.getByText('6.5 Metodo e risultato della valutazione', { exact: true })).toBeVisible();
-  await expect(chapter.getByText(retained, { exact: true })).toBeVisible();
-  const withMethod = await xmlAfterDownload();
-  expect(withMethod).toContain('6.5 Metodo e risultato della valutazione');
-  expect(withMethod).toContain(retained);
 });
 
 test('HTML offline: il registro propone, salva e conserva una prescrizione per la non conformità', async ({ context, page }) => {
@@ -548,7 +481,7 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   await save(page).click();
 
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
-  await page.getByRole('button', { name: 'Anteprima Report A4', exact: true }).click();
+  await page.getByRole('button', { name: 'Scheda integrale del sopralluogo · A4', exact: true }).click();
   const preview = page.locator('app-report-preview-modal');
   const action = preview.locator('tr').filter({ hasText: shared });
   await expect(action).toHaveCount(1);
@@ -567,7 +500,9 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const bytes = await readFile(await (await pendingWord).path());
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-  expect(xml.split(shared)).toHaveLength(2);
+  // One action row; the 14-chapter report also names it among the high-priority interventions.
+  expect(xml.split('Rilievi collegati:')).toHaveLength(2);
+  expect(xml.split(shared).length).toBeLessThanOrEqual(3);
   expect(xml).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
   await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
 

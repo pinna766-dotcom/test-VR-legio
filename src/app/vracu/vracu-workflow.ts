@@ -31,6 +31,7 @@ export function surveyRevisionSnapshot(data: VracuChecklistData): IssuedSurveyRe
   delete snapshot.issuedRevisions;
   delete snapshot.reviewRequestedAt;
   delete snapshot.lastSavedTimestamp;
+  delete snapshot.localSaveRevision; // save counter, not content
   return JSON.parse(JSON.stringify(snapshot));
 }
 

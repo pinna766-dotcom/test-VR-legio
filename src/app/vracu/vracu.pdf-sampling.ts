@@ -68,6 +68,13 @@ function reading(raw?: string, lod?: number | null, loq?: number | null): string
   return lines(raw?.trim() || 'Dato non disponibile', lod ? `LoD ${numberIt(lod)}` : '', loq ? `LoQ ${numberIt(loq)}` : '');
 }
 
+// Results imported from a lab CSV keep the reference to the original test report.
+function labReport(r: ParsedLegionellaSampleReading['row']): string {
+  const source = r.labResultSource;
+  if (!source?.reportId) return '';
+  return `Rapporto di prova ${source.reportId}` + (source.reportDate ? ` del ${reportDate(source.reportDate)}` : '');
+}
+
 function legionellaRow(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEvaluation): string[] {
   const r = p.row;
   const critical = ev.tabellaApplicata === 'CRITICI_PARTO_ACQUA';
@@ -93,7 +100,7 @@ function legionellaRow(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEval
     lines(words(r.tipologiaPrelievo), words(r.configurazione)),
     r.tempPrelievo || '—',
     r.parametroRicercato ? parameters[r.parametroRicercato] : '—',
-    reading(p.rawValue, p.lod, p.loq),
+    lines(reading(p.rawValue, p.lod, p.loq), labReport(r)),
     lines(limit, result ? words(result) : 'Esito non disponibile')
   ];
 }
