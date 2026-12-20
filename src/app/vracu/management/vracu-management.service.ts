@@ -40,14 +40,12 @@ import {
   NonConformityStatus,
   SurveyComparisonDelta
 } from './vracu-management.types';
-import {
-  exportClientSummaryToExcel,
-  exportClientSummaryToHtml,
-  exportManagementHistoryToExcel
-} from './vracu-management.excel';
 
 const MANAGEMENT_STORE_KEY = 'vracu_management_store_v1';
 const MAX_AUDIT_ENTRIES = 300;
+
+// ExcelJS si carica solo al primo export del gestionale.
+const loadManagementExports = () => import('./vracu-management.excel');
 
 @Injectable({
   providedIn: 'root'
@@ -816,7 +814,7 @@ export class VracuManagementService {
 
   async exportAllHistoryExcel(): Promise<void> {
     try {
-      const filename = await exportManagementHistoryToExcel({
+      const filename = await (await loadManagementExports()).exportManagementHistoryToExcel({
         generatedAtIso: new Date().toISOString(),
         metrics: this.dashboardMetrics(),
         clients: this.clients(),
@@ -847,7 +845,7 @@ export class VracuManagementService {
     const report = this.buildClientReport(clientId);
     if (!report) return;
     try {
-      const filename = await exportClientSummaryToExcel(report);
+      const filename = await (await loadManagementExports()).exportClientSummaryToExcel(report);
       this.recordAudit({
         category: 'ESPORTAZIONE',
         action: 'Report cliente Excel',
@@ -861,11 +859,11 @@ export class VracuManagementService {
     }
   }
 
-  exportClientHtml(clientId: string): void {
+  async exportClientHtml(clientId: string): Promise<void> {
     const report = this.buildClientReport(clientId);
     if (!report) return;
     try {
-      const filename = exportClientSummaryToHtml(report);
+      const filename = (await loadManagementExports()).exportClientSummaryToHtml(report);
       this.recordAudit({
         category: 'ESPORTAZIONE',
         action: 'Report cliente HTML stampabile',

@@ -96,10 +96,8 @@ import {
   surveyRevisionSnapshot
 } from './vracu-workflow';
 import { previewLabImport } from './vracu-lab-import';
-import { generateVracuPdf } from './vracu.pdf';
-import { generateVracuWordDoc } from './vracu.docx';
 import { IS_STANDALONE_HTML } from '../standalone-html';
-import { downloadVracuExcel, ExcelExportOptions } from './vracu.excel';
+import type { ExcelExportOptions } from './vracu.excel';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
   resetScopeReportTextOverrides,
@@ -122,6 +120,11 @@ const ARCHIVE_STORAGE_KEY = 'vracu_surveys_archive_v1';
 const ALERT_THRESHOLDS_STORAGE_KEY = 'vracu_alert_thresholds_v1';
 const SURVEY_PREFIX = 'vracu_survey_';
 const MAX_SNAPSHOTS = 15;
+
+// Le librerie Word, PDF ed Excel pesano circa metà dell'app: si caricano solo al primo export.
+const loadPdf = () => import('./vracu.pdf');
+const loadWord = () => import('./vracu.docx');
+const loadExcel = () => import('./vracu.excel');
 
 @Injectable({
   providedIn: 'root'
@@ -2527,7 +2530,7 @@ export class VracuService {
     }
     try {
       const data = this.reportData();
-      const doc = await generateVracuPdf(data, this.alertThresholds());
+      const doc = await (await loadPdf()).generateVracuPdf(data, this.alertThresholds());
       const filename = `VRACU_Bozza_${data.general.denominazione.replace(/[^a-zA-Z0-9]/g, '_') || 'Report'}_${data.general.dataSopralluogo || 'senza_data'}.pdf`;
       doc.save(filename);
       this.showSaveNotification(`Bozza PDF dei dati correnti generata: ${filename}`);
@@ -2571,8 +2574,8 @@ export class VracuService {
     try {
       const revisions = current.issuedRevisions ?? [];
       const metadata = { number: (revisions.at(-1)?.number ?? 0) + 1, technician, issuedAt: new Date().toISOString() };
-      const word = await generateVracuWordDoc(snapshot, thresholds, checks, metadata);
-      const pdf = await generateVracuPdf(snapshot, thresholds, metadata);
+      const word = await (await loadWord()).generateVracuWordDoc(snapshot, thresholds, checks, metadata);
+      const pdf = await (await loadPdf()).generateVracuPdf(snapshot, thresholds, metadata);
       const wordBuffer = await word.arrayBuffer();
       const pdfBuffer = pdf.output('arraybuffer');
       const wordBase64 = this.revisionDocumentBase64(wordBuffer);
@@ -2641,7 +2644,7 @@ export class VracuService {
         this.downloadArchivedDocument(revision.pdfBase64, filename + '.pdf', 'application/pdf');
       } else {
         // Old revisions have an archived snapshot but no original PDF.
-        const pdf = await generateVracuPdf(revision.snapshot, revision.thresholds, revision, true);
+        const pdf = await (await loadPdf()).generateVracuPdf(revision.snapshot, revision.thresholds, revision, true);
         pdf.save(filename + '_rigenerato.pdf');
       }
     } catch (error) {
@@ -2730,7 +2733,7 @@ export class VracuService {
       return;
     }
     try {
-      const blob = await generateVracuWordDoc(this.reportData(), this.alertThresholds());
+      const blob = await (await loadWord()).generateVracuWordDoc(this.reportData(), this.alertThresholds());
       const filename = `Valutazione_Rischio_Legionella_${(this.data().general.denominazione || 'Report').replace(/[^a-zA-Z0-9]/g, '_')}.docx`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2750,7 +2753,7 @@ export class VracuService {
 
   async exportExcel(options: ExcelExportOptions = {}): Promise<void> {
     try {
-      const filename = await downloadVracuExcel(this.data(), options);
+      const filename = await (await loadExcel()).downloadVracuExcel(this.data(), options);
       const tipo = options.asTemplate ? 'Modello vuoto' : 'Sopralluogo';
       const formato = options.format === 'ods' ? 'OpenDocument (.ods)' : 'Excel (.xlsx)';
       this.showSaveNotification(`${tipo} esportato con successo per ${formato}: ${filename}`);
