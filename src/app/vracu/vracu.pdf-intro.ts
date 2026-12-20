@@ -9,6 +9,9 @@ import {
 import { resolveReportText } from './vracu.report-text';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
+import {
+  BASIS_LABELS, columnLabel, hasPlantSurveyData, NETWORK_LABELS, pointsOfUseText, ZONE_USE_LABELS, zoneLabel
+} from './vracu.plant-survey';
 import type { ColdWaterSystem, VracuChecklistData } from './vracu.types';
 
 const join = (...values: (string | false | null | undefined)[]) => values.filter(Boolean).join(' · ');
@@ -207,6 +210,7 @@ function installations(w: PdfWriter, data: VracuChecklistData) {
   if (limits.length) w.bullets(limits);
   const generators = h.compartiGeneratori.filter(r => r.compartoEdificio || r.generatore || r.utenzeServite);
   if (generators.length && w.include?.('5.1.generatori', 'Generatori e utenze servite') !== false) w.table(['Comparto', 'Generatore', 'Utenze servite'], generators.map(r => [r.compartoEdificio, r.generatore, r.utenzeServite]), [25, 42, 33]);
+  networkSurvey(w, data);
   if (h.terminaliPriviACS === 'presenti') w.paragraph('Risultano terminali privi di alimentazione ACS. ' + (h.terminaliPriviQualiQuanti || 'Il numero e l’ubicazione non sono indicati.'));
   const changes = (system: typeof c | typeof h, circuit: string, key: string) => {
     const title = 'Modifiche alla rete ' + circuit + ' negli ultimi 12 mesi';
@@ -230,6 +234,43 @@ function installations(w: PdfWriter, data: VracuChecklistData) {
   if (data.descrizioneLiberaImpianto?.trim() && w.include?.('5.2.note', 'Osservazioni del tecnico sugli impianti') !== false) {
     w.label('Osservazioni del tecnico sugli impianti');
     w.bullets([data.descrizioneLiberaImpianto]);
+  }
+}
+
+/** Rilievo strutturato della rete (ISTISAN 22/32 § 5.4.2): consegna, colonne, zone e punti d'uso, connessioni. */
+function networkSurvey(w: PdfWriter, data: VracuChecklistData) {
+  const s = data.rilievoImpianto;
+  if (!s || !hasPlantSurveyData(s) || w.include?.('5.1.rilievo', 'Rilievo della rete') === false) return;
+  const na = data.naMotivi || {};
+  const yes = (v: string, label: string) => v === 'SI' ? label : '';
+  w.label('Rilievo della rete');
+  if (s.baseRilievo) w.paragraph('Base del rilievo: ' + BASIS_LABELS[s.baseRilievo] + '.');
+  const c = s.consegna;
+  const delivery = join(c.ubicazione, yes(c.contatore, 'Contatore'), yes(c.valvolaNonRitorno, 'Valvola di non ritorno'),
+    yes(c.pressurizzazione, 'Pressurizzazione'), c.valvolaNonRitorno === 'NO' && 'Valvola di non ritorno assente', c.note);
+  if (delivery) w.paragraph('Punto di consegna: ' + delivery + '.');
+  const generator = (id: string) => data.hotWater.compartiGeneratori.find(r => r.id === id);
+  if (s.colonne.length) {
+    w.table(['Colonna', 'Alimentazione', 'Edificio e piani serviti', 'Note'], s.colonne.map(col => [
+      columnLabel(col) + (col.linea === 'ACS' ? '\n' + (col.ricircolata === 'SI' ? 'Ricircolata' : col.ricircolata === 'NO' ? 'Senza ricircolo' : 'Ricircolo ' + formatFourStateLabel(col.ricircolata, na['ricircolata']).toLowerCase()) : ''),
+      col.linea === 'ACS' ? (generator(col.generatoreId)?.compartoEdificio || generator(col.generatoreId)?.generatore || '—') : 'Rete AFS',
+      join(col.edificio, col.pianiServiti && 'Piani ' + col.pianiServiti) || '—',
+      col.note || '—'
+    ]), [20, 26, 30, 24]);
+  }
+  if (s.zone.length) {
+    const columnCode = (id: string) => s.colonne.find(col => col.id === id)?.codice || '';
+    w.table(['Zona', 'Uso', 'Colonne', 'Punti d’uso e dispositivi'], s.zone.map(z => [
+      zoneLabel(z),
+      join(z.uso && ZONE_USE_LABELS[z.uso], z.utenzaFragile && 'Utenza fragile') || '—',
+      z.colonneIds.map(columnCode).filter(Boolean).join(', ') || '—',
+      [pointsOfUseText(z), yes(z.rompigetto, 'Rompigetto installati'), yes(z.filtriPuntoUso, 'Filtri al punto d’uso'), z.note].filter(Boolean).join('\n') || '—'
+    ]), [26, 18, 16, 40]);
+  }
+  if (s.connessioni.length) {
+    w.table(['Rete collegata', 'Descrizione', 'Antiriflusso'], s.connessioni.map(x => [
+      NETWORK_LABELS[x.rete], x.descrizione || '—', formatFourStateLabel(x.antiriflusso)
+    ]), [30, 45, 25]);
   }
 }
 

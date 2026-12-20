@@ -72,6 +72,7 @@ import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
 import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
+import { PlantSurveySection } from './vracu/components/plant-survey-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
@@ -107,6 +108,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     SettingsModal,
     SamplingCalculatorSection,
     TmvChecklistSection,
+    PlantSurveySection,
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,

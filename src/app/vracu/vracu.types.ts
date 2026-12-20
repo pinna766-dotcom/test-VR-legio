@@ -1,3 +1,4 @@
+import type { PlantSurvey } from './vracu.plant-survey';
 import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
@@ -1049,6 +1050,9 @@ export interface VracuChecklistData {
 
   // Check-list verifica manutenzione valvole termostatiche (TMV) e miscelatori (Sez. 8-ter)
   tmvAudit?: TmvAuditData;
+
+  // Rilievo strutturato della rete: consegna, colonne, zone e punti d'uso, connessioni (ISTISAN 22/32 § 5.4.2)
+  rilievoImpianto?: PlantSurvey;
 
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;

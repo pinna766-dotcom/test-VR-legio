@@ -1,3 +1,4 @@
+import { normalizePlantSurvey } from './vracu.plant-survey';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
@@ -1774,6 +1775,7 @@ export class VracuService {
         ? { ...data.samplingCalculator.overridePuntiTecnico }
         : {}
     };
+    data.rilievoImpianto = normalizePlantSurvey(data.rilievoImpianto);
     const defaultTmv = createDefaultTmvAuditData();
     const rawTmv = data.tmvAudit;
     if (!rawTmv) {

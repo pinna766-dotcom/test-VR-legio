@@ -960,6 +960,125 @@
       ]
     },
     {
+      "kind": "label",
+      "text": "Rilievo della rete"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Base del rilievo: schemi idraulici disponibili ma non aggiornati, integrati dal sopralluogo."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Punto di consegna: Pozzetto esterno carrabile lato Via Roma · Contatore · Valvola di non ritorno · Pressurizzazione · Autoclave a valle dei serbatoi AFS nel vano tecnico interrato."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Colonna",
+        "Alimentazione",
+        "Edificio e piani serviti",
+        "Note"
+      ],
+      "rows": [
+        [
+          "AF1 AFS",
+          "Rete AFS",
+          "Edificio Principale · Piani PT-2",
+          "—"
+        ],
+        [
+          "C1 Nord ACS\nRicircolata",
+          "Edificio Principale",
+          "Edificio Principale · Piani PT-2",
+          "—"
+        ],
+        [
+          "C2 Sud ACS\nRicircolata",
+          "Edificio Principale",
+          "Edificio Principale · Piani PT-2",
+          "—"
+        ],
+        [
+          "C3 Est ACS\nSenza ricircolo",
+          "Padiglione Est",
+          "Padiglione Est · Piani PT",
+          "Distribuzione diretta dal boiler"
+        ]
+      ],
+      "widths": [
+        20,
+        26,
+        30,
+        24
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Zona",
+        "Uso",
+        "Colonne",
+        "Punti d’uso e dispositivi"
+      ],
+      "rows": [
+        [
+          "Edificio Principale · PT · Cucina e bagni assistiti",
+          "uso continuo · Utenza fragile",
+          "AF1, C1 Nord, C2 Sud",
+          "6 lavabi, 2 docce, 3 lavelli, 2 lavastoviglie\nRompigetto installati"
+        ],
+        [
+          "Edificio Principale · P1 · Degenza protetta",
+          "uso continuo · Utenza fragile",
+          "AF1, C1 Nord, C2 Sud",
+          "30 lavabi, 30 docce, 30 bidet\nRompigetto installati"
+        ],
+        [
+          "Edificio Principale · P2 · Degenza",
+          "uso continuo · Utenza fragile",
+          "AF1, C1 Nord, C2 Sud",
+          "30 lavabi, 30 docce, 30 bidet\nRompigetto installati\nEx tisaneria dismessa con stacco cieco"
+        ],
+        [
+          "Padiglione Est · PT · Uffici e spogliatoi",
+          "uso intermittente",
+          "C3 Est",
+          "8 lavabi, 6 docce\nDocce spogliatoi usate solo nei cambi turno"
+        ]
+      ],
+      "widths": [
+        26,
+        18,
+        16,
+        40
+      ]
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Rete collegata",
+        "Descrizione",
+        "Antiriflusso"
+      ],
+      "rows": [
+        [
+          "rete antincendio",
+          "Stacco rete idranti dal collettore AFS",
+          "Sì"
+        ],
+        [
+          "rete irrigua",
+          "Rubinetto esterno giardino",
+          "Non verificato"
+        ]
+      ],
+      "widths": [
+        30,
+        45,
+        25
+      ]
+    },
+    {
       "kind": "bullets",
       "items": [
         "Dichiarazioni di conformità materiali conformi a DM 174/2004 archiviate digitalmente per 5 anni.",

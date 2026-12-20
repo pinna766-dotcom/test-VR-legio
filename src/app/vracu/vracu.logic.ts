@@ -1,5 +1,13 @@
 import { plantLabelText, type PlantLabelKind } from './vracu.labels';
 import {
+  NETWORK_LABELS,
+  ZONE_USE_LABELS,
+  columnLabel,
+  hasPlantSurveyData,
+  pointsOfUseText,
+  zoneLabel
+} from './vracu.plant-survey';
+import {
   AlertThresholdsPreferences,
   ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
@@ -4502,6 +4510,33 @@ export function createDemoChecklistData(): VracuChecklistData {
   demoTmv.noteGenerali = 'Tutte le valvole termostatiche risultano censite, tarate a 40 °C e sottoposte a test fail-safe semestrale.';
   data.tmvAudit = demoTmv;
 
+  data.rilievoImpianto = {
+    baseRilievo: 'schemi_non_aggiornati',
+    consegna: {
+      ubicazione: 'Pozzetto esterno carrabile lato Via Roma',
+      contatore: 'SI',
+      valvolaNonRitorno: 'SI',
+      pressurizzazione: 'SI',
+      note: 'Autoclave a valle dei serbatoi AFS nel vano tecnico interrato'
+    },
+    colonne: [
+      { id: 'col-afs-1', codice: 'AF1', linea: 'AFS', ricircolata: 'NA', generatoreId: '', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: '', note: '' },
+      { id: 'col-acs-n', codice: 'C1 Nord', linea: 'ACS', ricircolata: 'SI', generatoreId: 'gen-1', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: 'rec-1', note: '' },
+      { id: 'col-acs-s', codice: 'C2 Sud', linea: 'ACS', ricircolata: 'SI', generatoreId: 'gen-1', edificio: 'Edificio Principale', pianiServiti: 'PT-2', ricircoloRowId: 'rec-2', note: '' },
+      { id: 'col-acs-e', codice: 'C3 Est', linea: 'ACS', ricircolata: 'NO', generatoreId: 'gen-2', edificio: 'Padiglione Est', pianiServiti: 'PT', ricircoloRowId: '', note: 'Distribuzione diretta dal boiler' }
+    ],
+    zone: [
+      { id: 'zona-pt', edificio: 'Edificio Principale', piano: 'PT', nome: 'Cucina e bagni assistiti', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 6, doccia: 2, lavello: 3, lavastoviglie: 2 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-4', 'tmv-demo-2'], note: '' },
+      { id: 'zona-p1', edificio: 'Edificio Principale', piano: 'P1', nome: 'Degenza protetta', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 30, doccia: 30, bidet: 30 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-3', 'tmv-demo-1'], note: '' },
+      { id: 'zona-p2', edificio: 'Edificio Principale', piano: 'P2', nome: 'Degenza', uso: 'continuo', utenzaFragile: true, colonneIds: ['col-afs-1', 'col-acs-n', 'col-acs-s'], puntiUso: { lavabo: 30, doccia: 30, bidet: 30 }, rompigetto: 'SI', filtriPuntoUso: 'NO', rilieviIds: ['temp-2', 'dead-1'], note: 'Ex tisaneria dismessa con stacco cieco' },
+      { id: 'zona-est', edificio: 'Padiglione Est', piano: 'PT', nome: 'Uffici e spogliatoi', uso: 'intermittente', utenzaFragile: false, colonneIds: ['col-acs-e'], puntiUso: { lavabo: 8, doccia: 6 }, rompigetto: 'NON_VERIFICATO', filtriPuntoUso: 'NO', rilieviIds: [], note: 'Docce spogliatoi usate solo nei cambi turno' }
+    ],
+    connessioni: [
+      { id: 'conn-1', rete: 'antincendio', descrizione: 'Stacco rete idranti dal collettore AFS', antiriflusso: 'SI' },
+      { id: 'conn-2', rete: 'irrigazione', descrizione: 'Rubinetto esterno giardino', antiriflusso: 'NON_VERIFICATO' }
+    ]
+  };
+
   data.istisanAssessment = calculateIstisanRisk(data);
   data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
   data.samplingCalculator = {
@@ -5230,7 +5265,14 @@ export function buildCapitolo5DeterministicText(data: VracuChecklistData): strin
   const docs = g.documentazioneConsegnata;
   const sources = [docs?.schemiIdraulici && 'gli schemi idraulici', docs?.planimetrie && 'le planimetrie'].filter(Boolean) as string[];
   const a2 = sez7('A2')?.risposta;
-  if (a2 === 'NO') {
+  const survey = hasPlantSurveyData(data.rilievoImpianto) ? data.rilievoImpianto : undefined;
+  if (survey?.baseRilievo) {
+    paragraphs.push(survey.baseRilievo === 'schemi_aggiornati'
+      ? 'Lo sviluppo della rete descritto di seguito è ricostruito dagli schemi idraulici aggiornati, verificati in sopralluogo.'
+      : survey.baseRilievo === 'schemi_non_aggiornati'
+      ? 'Gli schemi idraulici disponibili non sono aggiornati: lo sviluppo della rete descritto di seguito li integra con quanto rilevato in sopralluogo e va verificato all’aggiornamento degli schemi.'
+      : 'Non sono disponibili schemi idraulici della rete interna: lo sviluppo della rete descritto di seguito è ricostruito dal solo sopralluogo e va verificato quando gli schemi saranno disponibili.');
+  } else if (a2 === 'NO') {
     paragraphs.push(`Non sono disponibili schemi idraulici aggiornati della rete interna (voce A2)${note('A2') ? `: ${note('A2')}` : ''}. Lo sviluppo della rete descritto di seguito è ricostruito dal solo sopralluogo e va verificato quando gli schemi saranno disponibili.`);
   } else if (a2 === 'SI' || sources.length) {
     paragraphs.push(`Lo sviluppo della rete descritto di seguito è ricostruito in sopralluogo e confrontato con ${sources.length ? sources.join(' e ') + ' consegnati' : 'gli schemi idraulici disponibili'}.`);
@@ -5244,7 +5286,20 @@ export function buildCapitolo5DeterministicText(data: VracuChecklistData): strin
   supply.push(fonte
     ? `Fonte di approvvigionamento: ${fonte}${g.circuitoSpecificare ? ` (${trimFinalStop(g.circuitoSpecificare)})` : ''}.`
     : 'La fonte di approvvigionamento non è stata rilevata.');
-  if (note('A1')) supply.push(`Punto di consegna: ${note('A1')}.`);
+  const delivery = survey?.consegna;
+  const deliveryDetails = delivery ? [
+    delivery.ubicazione.trim() && trimFinalStop(delivery.ubicazione),
+    delivery.contatore === 'SI' && 'contatore presente',
+    delivery.contatore === 'NO' && 'contatore non individuato',
+    delivery.valvolaNonRitorno === 'SI' && 'valvola di non ritorno installata',
+    delivery.valvolaNonRitorno === 'NO' && 'valvola di non ritorno assente',
+    delivery.pressurizzazione === 'SI' && 'gruppo di pressurizzazione presente'
+  ].filter(Boolean) : [];
+  const deliveryNote = delivery?.note.trim() ? `${trimFinalStop(delivery.note)}.` : '';
+  if (deliveryDetails.length || deliveryNote) {
+    supply.push([deliveryDetails.length ? `Punto di consegna: ${deliveryDetails.join(', ')}.` : 'Punto di consegna:', deliveryNote].filter(Boolean).join(' '));
+  }
+  else if (note('A1')) supply.push(`Punto di consegna: ${note('A1')}.`);
   else if (sez7('A1')?.risposta === 'NO') supply.push('Il punto di consegna non è risultato individuato o accessibile (voce A1).');
   const a11 = sez7('A11')?.risposta;
   if (a11 === 'SI') supply.push(`Al punto di consegna è installato il disconnettore${note('A11') ? ` (${note('A11')})` : ''}.`);
@@ -5316,6 +5371,54 @@ export function buildCapitolo5DeterministicText(data: VracuChecklistData): strin
     network.push(`Aree servite con utenza da tutelare: ${trimFinalStop(s.localiPrioritariQuali)}.`);
   }
   if (network.length) paragraphs.push(network.join(' '));
+
+  // Rilievo strutturato: colonne, zone e punti d'uso, connessioni con reti non potabili
+  if (survey) {
+    const generatorName = (id: string) => {
+      const gen = (hw.compartiGeneratori || []).find((r) => r.id === id);
+      return gen ? trimFinalStop(gen.compartoEdificio || gen.generatore || '') : '';
+    };
+    const columns = survey.colonne.map((c) => {
+      const details = [
+        c.linea === 'ACS' && c.ricircolata === 'SI' && 'ricircolata',
+        c.linea === 'ACS' && c.ricircolata === 'NO' && 'senza ricircolo',
+        c.generatoreId && generatorName(c.generatoreId) && `centrale ACS ${generatorName(c.generatoreId)}`,
+        c.edificio.trim() && trimFinalStop(c.edificio),
+        c.pianiServiti.trim() && `piani ${trimFinalStop(c.pianiServiti)}`
+      ].filter(Boolean);
+      return `${columnLabel(c)}${details.length ? ` (${details.join(', ')})` : ''}`;
+    });
+    if (columns.length) paragraphs.push(`Colonne montanti rilevate: ${list(columns)}.`);
+
+    const zones = survey.zone.map((z) => {
+      const served = z.colonneIds
+        .map((id) => survey.colonne.find((c) => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => !!c)
+        .map((c) => c.codice.trim() || c.linea)
+        .filter(Boolean);
+      const details = [
+        z.uso && ZONE_USE_LABELS[z.uso],
+        z.utenzaFragile && 'utenza fragile',
+        served.length && `colonne ${served.join(', ')}`,
+        pointsOfUseText(z),
+        z.rompigetto === 'SI' && 'rompigetto installati',
+        z.filtriPuntoUso === 'SI' && 'filtri al punto d’uso installati',
+        z.note.trim() && trimFinalStop(z.note)
+      ].filter(Boolean);
+      return `${zoneLabel(z)}${details.length ? `: ${details.join(', ')}` : ''}`;
+    });
+    if (zones.length) paragraphs.push(`Zone servite e punti d’uso: ${list(zones)}.`);
+    const lowUse = survey.zone.filter((z) => z.uso === 'intermittente' || z.uso === 'stagionale');
+    if (lowUse.length) {
+      paragraphs.push(`Sono a rischio di ristagno per uso non continuativo: ${lowUse.map(zoneLabel).join(', ')}.`);
+    }
+
+    const links = survey.connessioni.map((x) => {
+      const backflow = x.antiriflusso === 'SI' ? 'con dispositivo antiriflusso' : x.antiriflusso === 'NO' ? 'senza dispositivo antiriflusso' : 'dispositivo antiriflusso non verificato';
+      return `${NETWORK_LABELS[x.rete]}${x.descrizione.trim() ? ` (${trimFinalStop(x.descrizione)})` : ''}, ${backflow}`;
+    });
+    if (links.length) paragraphs.push(`Connessioni della rete potabile con altre reti: ${list(links)}.`);
+  }
 
   // Dispositivi ai punti d'uso
   const tmv = data.tmvAudit;

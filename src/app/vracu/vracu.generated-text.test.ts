@@ -37,12 +37,13 @@ test('la descrizione della rete riporta i valori indicati, non "Non verificato"'
   expect(text).toContain('con dosaggio automatico');
   expect(text).toContain('collegati in parallelo');
   expect(text).toContain('bollitore ad accumulo');
-  expect(text).not.toMatch(/Non verificato/i);
+  expect(text).not.toMatch(/dosaggio: Non verificato|collegamento: Non verificato/i);
   expect(text).not.toMatch(/CAPITOLO 5/);
 });
 
 test('la descrizione della rete dichiara il limite quando mancano gli schemi idraulici', () => {
   const demo = createDemoChecklistData();
+  demo.rilievoImpianto = undefined;
   demo.sez7Answers['A2'] = { risposta: 'NO', rilievoStatoDiFatto: '' };
   expect(buildCapitolo5DeterministicText(demo)).toMatch(/^Non sono disponibili schemi idraulici aggiornati/);
 });
@@ -58,4 +59,27 @@ test('la relazione resta priva di codici interni anche dopo aver usato i generat
   }
   const report = JSON.stringify(buildFinalReport(demo));
   for (const code of codes) expect(report, code).not.toContain(code);
+});
+
+test('la base del rilievo indicata nel rilievo strutturato prevale', () => {
+  const demo = createDemoChecklistData();
+  demo.rilievoImpianto!.baseRilievo = 'solo_sopralluogo';
+  expect(buildCapitolo5DeterministicText(demo)).toMatch(/^Non sono disponibili schemi idraulici della rete interna/);
+});
+
+test('il rilievo strutturato entra nella descrizione della rete e nel capitolo 5', () => {
+  const demo = createDemoChecklistData();
+  const text = buildCapitolo5DeterministicText(demo);
+  expect(text).toContain('Colonne montanti rilevate: AF1 AFS');
+  expect(text).toContain('C3 Est ACS (senza ricircolo, centrale ACS Padiglione Est');
+  expect(text).toContain('30 lavabi, 30 docce, 30 bidet');
+  expect(text).toContain('rete irrigua (Rubinetto esterno giardino), dispositivo antiriflusso non verificato');
+  const report = JSON.stringify(buildFinalReport(demo));
+  expect(report).toContain('Rilievo della rete');
+  expect(report).toContain('Base del rilievo: schemi idraulici disponibili ma non aggiornati');
+});
+
+test('un rilievo vuoto non aggiunge nulla al capitolo 5', () => {
+  const blank = createInitialChecklistData();
+  expect(JSON.stringify(buildFinalReport(blank))).not.toContain('Rilievo della rete');
 });
