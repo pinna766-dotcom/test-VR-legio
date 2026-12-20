@@ -119,12 +119,12 @@ test('una nuova proposta non sovrascrive i punteggi confermati né i testi del t
 });
 
 test('la relazione dichiara i criteri solo se ci sono eventi proposti dai dati', async () => {
-  const { buildWordReportModel } = await import('./vracu.word-model');
+  const { buildFinalReport } = await import('./vracu.final-report');
+  const reportText = (data: ReturnType<typeof base>) => JSON.stringify(buildFinalReport(data).blocks);
   const d = base();
-  const before = buildWordReportModel(d).cap6.metodoRisultatoIntro;
-  expect(before).not.toContain('Criteri di assegnazione');
+  expect(reportText(d)).not.toContain('Criteri di assegnazione');
   d.threeStageRiskNodes = applyIstisanAutoProposals(d).nodes;
-  expect(buildWordReportModel(d).cap6.metodoRisultatoIntro).toContain('Criteri di assegnazione dei punteggi adottati dal valutatore');
+  expect(reportText(d)).toContain('Criteri di assegnazione dei punteggi adottati dal valutatore');
 });
 
 test('gli eventi proposti hanno il nome del componente', () => {

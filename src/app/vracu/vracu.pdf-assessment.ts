@@ -5,6 +5,7 @@ import {
   getIstisanLevelDisplayLabel, isUnverifiedState, recalculateThreeStageNode
 } from './vracu.logic';
 import { pdfPlants } from './vracu.pdf-intro';
+import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
@@ -196,6 +197,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   if (nodes.length) {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.intro',
       'Per ciascun evento pericoloso, la rivalutazione del rischio tiene conto delle misure di controllo documentate. Il rischio atteso è una stima riferita allo scenario successivo agli interventi. Il punteggio è espresso come prodotto della probabilità (P) per la gravità (G).'));
+    // Criteria are stated only when at least one event comes from the automatic proposal.
+    if (nodes.some(n => n.propostaAutomatica)) w.bullets([...ISTISAN_AUTO_CRITERIA]);
     w.table(['Evento pericoloso', 'Iniziale', 'Misura e verifica', 'Rivalutato', 'Atteso'], nodes.map(n => [
       [n.nomeNodo, n.eventoPericoloso].filter(Boolean).join('\n'),
       score(n.rischioIniziale, n.livelloIniziale),
