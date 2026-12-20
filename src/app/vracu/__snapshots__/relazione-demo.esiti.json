@@ -98,8 +98,6 @@
       "rischioTmvLabel": "Rischio TMV Basso (Manutenzione Conforme)",
       "deltaProbPoints": 0,
       "bumpGravityToFive": false,
-      "suggestedThreeStageP0": 2,
-      "suggestedThreeStageC": 3,
       "bioImpacts": [],
       "fisImpacts": [],
       "gestImpacts": [],
