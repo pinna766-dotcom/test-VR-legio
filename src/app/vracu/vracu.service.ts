@@ -114,6 +114,7 @@ import {
   OfflineStorageStats,
   isIdbAssetRef,
   stripHeavyMediaForLocalStorageFallback,
+  buildLightLocalStorageMirror,
   SyncQueueEntry,
   SyncQueueRunResult,
   VracuOfflineRepository
@@ -128,6 +129,16 @@ const ARCHIVE_STORAGE_KEY = 'vracu_surveys_archive_v1';
 const ALERT_THRESHOLDS_STORAGE_KEY = 'vracu_alert_thresholds_v1';
 const SURVEY_PREFIX = 'vracu_survey_';
 const MAX_SNAPSHOTS = 15;
+
+/**
+ * Issued Word/PDF files are already in IndexedDB and never change: keep them out of the
+ * synchronous localStorage copy, which is rewritten at every pause while typing.
+ * The repository takes them back from the stored record when this copy is saved again.
+ */
+function withoutIssuedDocuments<T extends VracuChecklistData>(survey: T): T {
+  if (!survey.issuedRevisions?.length) return survey;
+  return { ...survey, issuedRevisions: survey.issuedRevisions.map(revision => ({ ...revision, wordBase64: '', pdfBase64: undefined })) };
+}
 
 @Injectable({
   providedIn: 'root'
@@ -937,7 +948,7 @@ export class VracuService {
     // are written only after IndexedDB has committed the actual media.
     let recoverySaved = false;
     try {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(withoutIssuedDocuments(payload)));
       recoverySaved = true;
     } catch (error) {
       if (this.isQuotaExceeded(error)) this.pruneOldSnapshots(5);
@@ -956,7 +967,7 @@ export class VracuService {
           try {
             const previous = JSON.parse(window.localStorage.getItem(LOCAL_STORAGE_KEY) || 'null');
             if (!(previous?.localSaveRevision > payload.localSaveRevision)) {
-              window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(stripHeavyMediaForLocalStorageFallback(payload)));
+              window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildLightLocalStorageMirror(payload)));
             }
           } catch {
             // The committed assessment is already complete in IndexedDB.
@@ -1545,7 +1556,7 @@ export class VracuService {
     this.lastSavedTimestamp.set(payload.lastSavedTimestamp);
     this.saveStatus.set('saved');
     try {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(stripHeavyMediaForLocalStorageFallback(payload)));
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildLightLocalStorageMirror(payload)));
     } catch {
       // The active fascicle and its media are already committed.
     }

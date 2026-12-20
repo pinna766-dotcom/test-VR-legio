@@ -522,6 +522,92 @@ export function stripHeavyMediaForLocalStorageFallback(survey: VracuChecklistDat
   return dehydratedSurvey;
 }
 
+/**
+ * Copia leggera per la copia di sicurezza in localStorage quando IndexedDB è attivo:
+ * niente foto e firme (restano in IndexedDB come riferimenti) e niente file Word/PDF
+ * delle revisioni emesse (restano in IndexedDB). Evita di serializzare decine di MB a ogni modifica.
+ */
+export function buildLightLocalStorageMirror(survey: VracuChecklistData): VracuChecklistData {
+  const light = stripHeavyMediaForLocalStorageFallback(survey);
+  if (light.issuedRevisions?.length) {
+    light.issuedRevisions = light.issuedRevisions.map((revision) => ({
+      ...revision,
+      wordBase64: '',
+      pdfBase64: undefined
+    }));
+  }
+  return light;
+}
+
+function mediaKeyFromReference(value: unknown): string | null {
+  return typeof value === 'string' && value.startsWith(IDB_ASSET_PREFIX) ? value.slice(IDB_ASSET_PREFIX.length) : null;
+}
+
+/** Chiavi dei file in IndexedDB a cui il fascicolo fa ancora riferimento (foto e firme non ricaricate). */
+export function collectReferencedMediaKeys(survey: VracuChecklistData): string[] {
+  const keys = new Set<string>();
+  for (const photo of survey.photos || []) {
+    const key = mediaKeyFromReference(photo?.dataUrl);
+    if (key) keys.add(key);
+  }
+  for (const value of [survey.firme?.tecnicoFirmaDataUrl, survey.firme?.referenteFirmaDataUrl]) {
+    const key = mediaKeyFromReference(value);
+    if (key) keys.add(key);
+  }
+  return Array.from(keys);
+}
+
+/**
+ * Se il fascicolo in memoria proviene dalla copia leggera (foto, firme o documenti emessi
+ * sostituiti da riferimenti), recupera i contenuti completi dalla versione salvata in IndexedDB.
+ * Restituisce lo stesso oggetto se non c'è nulla da recuperare.
+ */
+export function restoreStrippedContent(current: VracuChecklistData, stored: VracuChecklistData | null | undefined): VracuChecklistData {
+  if (!stored || !current.surveyId || current.surveyId !== stored.surveyId) return current;
+  let changed = false;
+
+  const storedPhotos = new Map((stored.photos || []).filter(Boolean).map((photo) => [photo.id, photo]));
+  const photos = (current.photos || []).map((photo) => {
+    if (!photo || !mediaKeyFromReference(photo.dataUrl)) return photo;
+    const full = storedPhotos.get(photo.id);
+    if (full && isDataUrl(full.dataUrl)) {
+      changed = true;
+      return { ...photo, dataUrl: full.dataUrl };
+    }
+    return photo;
+  });
+
+  let firme = current.firme;
+  if (firme && stored.firme) {
+    const tecnico = mediaKeyFromReference(firme.tecnicoFirmaDataUrl) && isDataUrl(stored.firme.tecnicoFirmaDataUrl)
+      ? stored.firme.tecnicoFirmaDataUrl : firme.tecnicoFirmaDataUrl;
+    const referente = mediaKeyFromReference(firme.referenteFirmaDataUrl) && isDataUrl(stored.firme.referenteFirmaDataUrl)
+      ? stored.firme.referenteFirmaDataUrl : firme.referenteFirmaDataUrl;
+    if (tecnico !== firme.tecnicoFirmaDataUrl || referente !== firme.referenteFirmaDataUrl) {
+      changed = true;
+      firme = { ...firme, tecnicoFirmaDataUrl: tecnico, referenteFirmaDataUrl: referente };
+    }
+  }
+
+  const storedRevisions = new Map((stored.issuedRevisions || []).map((revision) => [revision.id, revision]));
+  const issuedRevisions = current.issuedRevisions?.map((revision) => {
+    const full = storedRevisions.get(revision.id);
+    if (!full) return revision;
+    const needsWord = !revision.wordBase64 && !!full.wordBase64;
+    const needsPdf = !revision.pdfBase64 && !!full.pdfBase64;
+    if (!needsWord && !needsPdf) return revision;
+    changed = true;
+    return {
+      ...revision,
+      wordBase64: needsWord ? full.wordBase64 : revision.wordBase64,
+      pdfBase64: needsPdf ? full.pdfBase64 : revision.pdfBase64
+    };
+  });
+
+  if (!changed) return current;
+  return { ...current, photos, firme, ...(issuedRevisions ? { issuedRevisions } : {}) };
+}
+
 // ---------------------------------------------------------------------------
 // SYNC QUEUE COALESCING & PURE HELPERS
 // ---------------------------------------------------------------------------
@@ -1181,6 +1267,8 @@ export class VracuOfflineRepository {
     const nowIso = options.nowIso || survey.lastSavedTimestamp || new Date().toISOString();
     const existing = survey.surveyId ? await this.backend.getAssessment(survey.surveyId) : null;
 
+    // A light localStorage copy has no issued Word/PDF files: take them back from the stored record.
+    survey = restoreStrippedContent(survey, existing?.data);
     const extracted = extractMediaAssetsFromSurvey(
       { ...survey, lastSavedTimestamp: nowIso },
       nowIso
