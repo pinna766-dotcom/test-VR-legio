@@ -86,7 +86,6 @@ test('un rilievo vuoto non aggiunge nulla al capitolo 5', () => {
 
 test('la relazione non contiene più lo schema funzionale generato', () => {
   const report = buildFinalReport(createDemoChecklistData());
-  expect(report.blocks.some(b => b.kind === 'figure')).toBe(false);
   expect(JSON.stringify(report)).not.toContain('Schema funzionale');
 });
 

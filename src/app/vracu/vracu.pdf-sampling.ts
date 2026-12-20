@@ -1,11 +1,18 @@
 import { PDF_TITLES, included } from './vracu.sections';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
-  calculateLeadAssessment, calculateSamplingPointsPlan, evaluateAnalyticalResultsForSurvey,
-  evaluateCriticalWardAndWaterBirth, evaluateSampleConformity, evaluateTmvMaintenance,
-  formatFourStateLabel, getDefaultLegionellaLimit, isUnverifiedState,
-  parseAnalyticalReading, parseThresholdConstraintFromLimitString
+  calculateLeadAssessment,
+  calculateSamplingPointsPlan,
+  evaluateAnalyticalResultsForSurvey,
+  evaluateCriticalWardAndWaterBirth,
+  evaluateSampleConformity,
+  evaluateTmvMaintenance,
+  getDefaultLegionellaLimit,
+  isUnverifiedState,
+  parseAnalyticalReading,
+  parseThresholdConstraintFromLimitString
 } from './vracu.logic';
+import { formatFourStateLabel } from './vracu.labels';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
 import { chapterRef, sec } from './vracu.report-order';

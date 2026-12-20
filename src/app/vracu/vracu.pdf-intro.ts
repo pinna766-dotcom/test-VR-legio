@@ -3,9 +3,13 @@ import { PDF_TITLES, included } from './vracu.sections';
 import { inspectionLimits, operatingConditions, preliminaryOutcome, previousAssessment } from './vracu.adaptive-text';
 import { VRACU_SCHEMA } from './vracu.constants';
 import {
-  calculatePlantRisk, evaluateStructurePriorityClassification, formatFourStateLabel, formatLeadPipeLabel,
-  isUnverifiedState, LEGACY_CLASS_MIGRATION
+  calculatePlantRisk,
+  evaluateStructurePriorityClassification,
+  formatLeadPipeLabel,
+  isUnverifiedState,
+  LEGACY_CLASS_MIGRATION
 } from './vracu.logic';
+import { formatFourStateLabel } from './vracu.labels';
 import { resolveReportText } from './vracu.report-text';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';

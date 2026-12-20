@@ -470,15 +470,6 @@ export type AnalyticalInterpretationStatus =
   | 'NON_INTERPRETABILE'
   | 'DATO_MANCANTE';
 
-export type AnalyticalVerificationState =
-  | 'SI'
-  | 'NO'
-  | 'NON_VERIFICATO'
-  | 'NON_APPLICABILE'
-  | 'DATO_MANCANTE'
-  | 'IN_ATTESA'
-  | 'NON_INTERPRETABILE';
-
 export type AnalyticalLegacyStatus =
   | 'EMPTY'
   | 'IN_ATTESA'

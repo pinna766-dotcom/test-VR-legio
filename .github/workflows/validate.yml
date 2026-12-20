@@ -1,5 +1,5 @@
 name: Verifica VR-Legio
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -9,10 +9,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       NG_BUILD_MAX_WORKERS: 2
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -23,6 +26,18 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build:html
+      # Controlli sul file HTML generato e sul testo dei PDF: girano solo su Linux (servono poppler-utils).
+      - if: runner.os == 'Linux'
+        name: Prepara la lettura dei PDF
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+      - if: runner.os == 'Linux'
+        run: npm run test:cloud
+      - if: runner.os == 'Linux'
+        run: node --test scripts/relazione.integration.test.mjs
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
       - if: runner.os == 'Windows'

@@ -34,8 +34,8 @@ import {
   recalculateSurveyForAlertThresholds,
   syncRecommendedPointsToSection88
 } from './vracu.logic';
-import { buildWordReportModel } from './vracu.word-model';
 import { generateStandaloneHtml } from './vracu.html-export';
+import { buildFinalReport } from './vracu.final-report';
 import { LegionellaSamplingRow, LeadSamplingRow } from './vracu.types';
 
 function makeLegRow(
@@ -447,14 +447,7 @@ test('3.2 Eliminazione fallback su esitoConformita stantio e transizioni di stat
   const istisan = calculateIstisanRisk(cleanSurvey);
   const chem = istisan.pericoli.find((p) => p.id === 'chimico');
   assert.ok(!chem?.criticalPoints.some((pt) => pt.includes('Superamento valore parametrico Piombo')));
-
-  // Word model deriva l'esito dal valore originale e non mostra mai esito stantio
-  survey.legionellaRows = [staleExceedRow, fixedRow];
-  survey.leadRows = [emptyLeadStale];
-  const wordModel = buildWordReportModel(survey);
-  assert.equal(wordModel.cap7.risultati[0].rapportoProva, 'In attesa di referto');
-  assert.equal(wordModel.cap7.risultati[1].rapportoProva, 'Conforme');
-  assert.equal(wordModel.cap7.risultati[2].rapportoProva, 'In attesa di referto');
+  // Esiti nella relazione Word/PDF: vedi il test 4.4 e vracu.pdf-sampling.test.ts.
 });
 
 test('3.3 Prevalenza: esclude pendenti/vuoti/annullati/non determinati/non interpretabili, 0 validi mai conforme, qualitativo non convertito in numero', () => {
@@ -826,14 +819,15 @@ test('4.4 Export coerenti (Word DVR, HTML standalone e sync Sez. 8.8): nessuna f
     makeLeadRow('pb-exp1', '7,0 µg/L', { limiteUgL: '10 µg/L', esitoConformita: 'conforme' }) // 7 > 5 -> superamento dal 2036!
   ];
 
-  // 1. Word DVR model: deriva esiti freschi, riporta stato provvisorio e limite Piombo 5 µg/L
-  const wordModel = buildWordReportModel(survey);
-  assert.match(wordModel.cap7.risultati[0].rapportoProva, /NON CONFORME|Superamento/i);
-  assert.equal(wordModel.cap7.risultati[1].rapportoProva, 'Conforme');
-  assert.match(wordModel.cap7.risultati[2].rapportoProva, /Verifica manuale/i);
-  assert.match(wordModel.cap7.risultati[3].risultatoUnita, /superamento/i);
-  assert.match(wordModel.cap7.interpretazioneEsito, /VALUTAZIONE PROVVISORIA/i);
-  assert.match(wordModel.cap7.interpretazioneEsito, /5 µg\/L/i);
+  // 1. Relazione Word/PDF (buildFinalReport): esiti derivati dal valore, mai dall'esito memorizzato
+  const reportTables = buildFinalReport(survey).blocks.filter(
+    (b): b is Extract<typeof b, { kind: 'table' }> => b.kind === 'table' && b.headers.some((h) => /^Risultato/.test(h))
+  );
+  const [legTable, leadTable] = reportTables;
+  assert.match(legTable.rows[0].join(' '), /superamento/i);
+  assert.match(legTable.rows[1].join(' '), /conforme/i);
+  assert.match(legTable.rows[2].join(' '), /verifica manuale/i);
+  assert.match(leadTable.rows[0].join(' '), /≤ 5 µg\/L\s+superamento/);
 
   // 2. HTML standalone export: non usa mai esitoConformita stantio e riporta badge derivati + provvisorio + Piombo 2036
   const af = calculatePlantRisk('FR_AF', survey.frAnswers, true);

@@ -8,9 +8,9 @@ import { isDocumentedLeadSample, isDocumentedLegionellaSample } from '../vracu-r
 import { VRACU_SCHEMA } from '../vracu.constants';
 import {
   formatControlEffectivenessLabel,
-  formatFourStateLabel,
   getIstisanLevelShortCode
 } from '../vracu.logic';
+import { formatFourStateLabel } from '../vracu.labels';
 import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
 import {
   countReportTextOverrides,

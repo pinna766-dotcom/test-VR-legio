@@ -15,11 +15,11 @@ import {
   evaluateSampleConformity,
   evaluateStructurePriorityClassification,
   evaluateTmvMaintenance,
-  formatFourStateLabel,
   formatLeadPipeLabel,
   getDefaultLegionellaLimit,
   isUnverifiedState
 } from './vracu.logic';
+import { formatFourStateLabel } from './vracu.labels';
 
 export interface ExcelExportOptions {
   /**

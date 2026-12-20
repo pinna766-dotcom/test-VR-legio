@@ -1,4 +1,4 @@
-import { plantLabelText, type PlantLabelKind } from './vracu.labels';
+import { formatFourStateLabel, plantLabel } from './vracu.labels';
 import {
   NETWORK_LABELS,
   ZONE_USE_LABELS,
@@ -216,10 +216,6 @@ export function isUnverifiedState(val: unknown): boolean {
   );
 }
 
-export function isNaState(val: unknown): boolean {
-  return val === 'NA' || val === 'na' || val === 'N.A.' || val === 'NON_PREVISTO';
-}
-
 export function normalizeLeadPipeState(
   val: unknown
 ): 'accertata' | 'sospetta' | 'esclusa' | 'NA' | 'NON_VERIFICATO' {
@@ -237,21 +233,6 @@ export function formatLeadPipeLabel(val: unknown, naMotivo?: string): string {
   if (norm === 'esclusa') return 'No — Esclusa';
   if (norm === 'NA') return naMotivo?.trim() ? `N.A. (${naMotivo.trim()})` : 'N.A.';
   return 'Non verificato';
-}
-
-export function formatFourStateLabel(val: unknown, naMotivo?: string): string {
-  if (val === 'SI' || val === 'presente') return 'Sì';
-  if (val === 'NO' || val === 'assente' || val === 'nessuno') return 'No';
-  if (isNaState(val)) {
-    if (val === 'NON_PREVISTO') return 'N.A. (Non previsto)';
-    return naMotivo?.trim() ? `N.A. (${naMotivo.trim()})` : 'N.A.';
-  }
-  return 'Non verificato';
-}
-
-/** Etichetta leggibile di un valore a scelta degli impianti (mai il codice interno). */
-export function plantLabel(kind: PlantLabelKind, value: unknown, naMotivo?: string): string {
-  return plantLabelText(kind, value) ?? formatFourStateLabel(value, naMotivo);
 }
 
 function classifyAllegato12Threshold(
@@ -1368,16 +1349,6 @@ export function evaluateMaterialBiocideCompatibility(
   }
 
   return result;
-}
-
-export function getThreeStageRiskLevel(
-  pOrScore: number | null | undefined,
-  g?: number | null
-): IstisanRiskLevel {
-  if (typeof g === 'number') {
-    return classifyIstisanMatrixCell(pOrScore, g);
-  }
-  return 'INCOMPLETO';
 }
 
 export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageRiskNode {

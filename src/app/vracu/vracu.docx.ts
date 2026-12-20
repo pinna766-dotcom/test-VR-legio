@@ -208,12 +208,6 @@ export async function generateVracuWordDoc(
             children: [await image(b.url, 640, 305, 'Immagine non riproducibile. Verificare il file originale.')] }),
           para(b.caption));
         break;
-      case 'figure':
-        body.push(para(b.title, pt.label, c.title, true),
-          new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true,
-            children: [await image(b.url, 640, Math.min(820, Math.round(640 * b.aspect)), 'Immagine non riproducibile.', 2000)] }),
-          para(b.caption, pt.note, c.muted));
-        break;
       case 'signatures': body.push(para('Firme del sopralluogo', pt.label, c.title, true), await signatures(b.people)); break;
       case 'ensure': break; // Word paginates using keepNext, keepLines and repeating headers.
     }

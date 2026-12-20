@@ -98,7 +98,7 @@ const LABELS = {
 export type PlantLabelKind = keyof typeof LABELS;
 
 /** Etichetta leggibile del valore, oppure undefined per SI/NO/NA/non verificato e vuoto. */
-export function plantLabelText(kind: PlantLabelKind, value: unknown): string | undefined {
+function plantLabelText(kind: PlantLabelKind, value: unknown): string | undefined {
   const map = LABELS[kind] as Record<string, string>;
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(map, value) ? map[value] : undefined;
 }
@@ -106,4 +106,24 @@ export function plantLabelText(kind: PlantLabelKind, value: unknown): string | u
 /** Tutti i codici interni che non devono comparire nei testi della relazione. */
 export function internalPlantCodes(): string[] {
   return Object.values(LABELS).flatMap(map => Object.keys(map)).filter(code => /[_A-Z]/.test(code) && code.length > 4);
+}
+
+/** Valori che indicano "non applicabile" (incluso NON_PREVISTO). */
+export function isNaState(val: unknown): boolean {
+  return val === 'NA' || val === 'na' || val === 'N.A.' || val === 'NON_PREVISTO';
+}
+
+export function formatFourStateLabel(val: unknown, naMotivo?: string): string {
+  if (val === 'SI' || val === 'presente') return 'Sì';
+  if (val === 'NO' || val === 'assente' || val === 'nessuno') return 'No';
+  if (isNaState(val)) {
+    if (val === 'NON_PREVISTO') return 'N.A. (Non previsto)';
+    return naMotivo?.trim() ? `N.A. (${naMotivo.trim()})` : 'N.A.';
+  }
+  return 'Non verificato';
+}
+
+/** Etichetta leggibile di un valore a scelta degli impianti (mai il codice interno). */
+export function plantLabel(kind: PlantLabelKind, value: unknown, naMotivo?: string): string {
+  return plantLabelText(kind, value) ?? formatFourStateLabel(value, naMotivo);
 }

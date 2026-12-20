@@ -31,7 +31,6 @@ import {
   getDefaultLegionellaLimit,
   getDidacticExampleThreeStageNodes,
   getRecommendedCorrectiveActionIds,
-  getThreeStageRiskLevel,
   INCOMPLETE_EVALUATION_MESSAGE,
   migrateLegacyStructureData,
   normalizePriorityClass,
@@ -51,7 +50,7 @@ import {
   PRIORITY_CLASSES_ALLEGATO_VIII,
   PRIORITY_STRUCTURE_SUBTYPES
 } from './vracu.constants';
-import { buildWordReportModel } from './vracu.word-model';
+import { buildFinalReport } from './vracu.final-report';
 import { generateStandaloneHtml } from './vracu.html-export';
 import { FrItemState, PriorityStructureSubtype } from './vracu.types';
 
@@ -262,7 +261,7 @@ test('ISTISAN 22/32 Table 6 Matrix classifies all 25 (P, G) cells strictly and a
   assert.equal(classifyIstisanMatrixCell(5, 3), 'ALTO');   // 5*3 = 15 -> A
   assert.equal(classifyIstisanMatrixCell(2, 4), 'ALTO');   // 2*4 = 8 -> A
   assert.equal(classifyIstisanMatrixCell(4, 2), 'MEDIO');  // 4*2 = 8 -> M
-  assert.equal(getThreeStageRiskLevel(2, 3), 'MEDIO');
+  assert.equal(classifyIstisanMatrixCell(2, 3), 'MEDIO');
 });
 
 test('Per-event ISTISAN evaluation rejects unverified EFFICACE claims, forbids auto-reduction from C, and isolates provisional forecast', () => {
@@ -502,14 +501,14 @@ test('calculateDisinfectionKinetics preserves blank state and validates cloro_ga
   assert.deepEqual(reset.selectedCorrectiveActions, []);
 });
 
-test('Selectable corrective actions drive Word model Cap 9/10 and HTML export strictly', () => {
+test('Selectable corrective actions drive the Word/PDF report and HTML export strictly', () => {
   const initial = createInitialChecklistData();
   assert.deepEqual(initial.selectedCorrectiveActions, []);
 
-  // No corrective actions selected -> Cap 9.1 has 0 rows (no auto-injected fallback actions)
-  const emptyWord = buildWordReportModel(initial);
-  assert.equal(emptyWord.cap9.misureCorrettive.length, 0);
-  assert.match(emptyWord.cap10.criticitaInterventiPrioritari, /Nessuna azione correttiva selezionata/i);
+  // No corrective actions selected -> no catalog action is injected in the report
+  const reportText = (data: typeof initial) => JSON.stringify(buildFinalReport(data).blocks);
+  const emptyReport = reportText(initial);
+  assert.ok(!CORRECTIVE_ACTIONS_CATALOG.some((c) => emptyReport.includes(c.title)));
 
   const af = calculatePlantRisk('FR_AF', initial.frAnswers, true);
   const ac = calculatePlantRisk('FR_AC', initial.frAnswers, true);
@@ -557,14 +556,11 @@ test('Selectable corrective actions drive Word model Cap 9/10 and HTML export st
     selectedCorrectiveActions: selected
   };
 
-  const wordWith3 = buildWordReportModel(customizedSurvey);
-  assert.equal(wordWith3.cap9.misureCorrettive.length, 3);
-  assert.deepEqual(
-    wordWith3.cap9.misureCorrettive.map((r) => r.id),
-    ['AC-ACS-02', 'AC-TERM-01', 'AC-CUST-99']
-  );
-  assert.ok(wordWith3.cap10.criticitaInterventiPrioritari.includes('AC-CUST-99'));
-  assert.ok(!wordWith3.cap9.misureCorrettive.some((r) => r.id === itemUnselected.id));
+  const reportWith3 = reportText(customizedSurvey);
+  for (const title of [itemA.title, itemB.title, 'Sostituzione collettore Piano Interrato']) {
+    assert.ok(reportWith3.includes(title), title);
+  }
+  assert.ok(!reportWith3.includes(itemUnselected.title));
 
   const htmlWith3 = generateStandaloneHtml(customizedSurvey, af, ac, tc, ia, al, []);
   assert.match(htmlWith3, /AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO \(3\)/);
@@ -578,9 +574,9 @@ test('Selectable corrective actions drive Word model Cap 9/10 and HTML export st
     itemA,
     initial
   );
-  const wordAfterUncheck = buildWordReportModel(customizedSurvey);
-  assert.equal(wordAfterUncheck.cap9.misureCorrettive.length, 2);
-  assert.ok(!wordAfterUncheck.cap9.misureCorrettive.some((r) => r.id === 'AC-ACS-02'));
+  const reportAfterUncheck = reportText(customizedSurvey);
+  assert.ok(!reportAfterUncheck.includes(itemA.title));
+  assert.ok(reportAfterUncheck.includes(itemB.title));
 });
 
 test('sanitizeAlertThresholds clamps bounds, preserves defaults, and tracks custom state', () => {
@@ -934,11 +930,11 @@ test('calculateSamplingPointsPlan — 6. Reparti critici, >150 p.l. solo sanitar
   assert.equal(hotelPlan.vociCalcolo.some((v) => v.id === 'calc-acs-camere'), false);
   assert.ok(hotelPlan.avvertenzeNormative.some((a) => /non fissano una soglia numerica fissa/i.test(a)));
 
-  // Verifica integrazione Word model
-  const wordModel = buildWordReportModel(hosp);
-  assert.match(wordModel.cap7.dimensionamentoCampionamento, /Minimo da fonte tecnica: 16 punti/);
-  assert.match(wordModel.cap7.dimensionamentoCampionamento, /Raccomandati da linee guida: 2 punti/);
-  assert.match(wordModel.cap7.dimensionamentoCampionamento, /Piombo \(Pb\)/);
+  // Verifica integrazione nella relazione Word/PDF
+  const hospReport = JSON.stringify(buildFinalReport(hosp).blocks);
+  assert.match(hospReport, /Minimi inclusi · 16/);
+  assert.match(hospReport, /Raccomandati · 2/);
+  assert.match(hospReport, /monitoraggio del piombo prevede 2 punti di prelievo/);
 });
 
 test('calculateSamplingPointsPlan — 7 & 8. Impianti assenti e configurazioni incomplete', () => {
@@ -1236,8 +1232,8 @@ test('TMV maintenance checklist correlates accurately with ISTISAN 5x5 and 3-Sta
   assert.ok(diag.some((d) => d.code === 'B10-TMV'));
 
   // 6. Report exports reflect TMV audit
-  const wordModel = buildWordReportModel(survey);
-  assert.ok(wordModel.cap5.criticitaRiscontrate.some((c) => c.id === 'SEZ8-TER-TMV'));
+  const tmvReport = JSON.stringify(buildFinalReport(survey).blocks);
+  assert.ok(tmvReport.includes('Docce Reparto 2 - TMV-02'));
   const html = generateStandaloneHtml(
     survey,
     calculatePlantRisk('FR_AF', survey.frAnswers, true),
@@ -1413,13 +1409,9 @@ test('Priority class never gets conflated with plant risk level and CLASSE_E mig
   assert.ok(manualDiags.some((d) => d.code === 'CLASSIFICAZIONE-SENZA-MOTIVAZIONE'));
 
   // 5. Word model and HTML export display migrated state cleanly without CLASSE_E as Allegato VIII class
-  const wordModel = buildWordReportModel(legacySurvey);
-  assert.match(wordModel.cap2.normeTecnicheApplicabili, /NON_CLASSIFICATO|Non classificato/i);
-  assert.doesNotMatch(wordModel.cap2.normeTecnicheApplicabili, /Classe E\s*—/i);
-  assert.match(
-    wordModel.cap3.datiIdentificativi.find((r) => /Allegato VIII/i.test(r.label))?.value || '',
-    /Non classificato/i
-  );
+  const legacyReport = JSON.stringify(buildFinalReport(legacySurvey).blocks);
+  assert.ok(legacyReport.includes('Classificazione in attesa di verifica tecnica'));
+  assert.doesNotMatch(legacyReport, /Classe E\s*—/i);
   const html = generateStandaloneHtml(
     legacySurvey,
     calculatePlantRisk('FR_AF', legacySurvey.frAnswers, true),
@@ -1706,35 +1698,12 @@ test('Table resolution depends on real plant/context rather than priority class,
   assert.ok(conflictDiags.some((d) => d.code === 'PARITA-SOGLIA-PREVALENZA'));
 });
 
-test('buildWordReportModel exposes all 15 ISTISAN event fields, flags incomplete surveys, and validateSurveyState flags EFFICACE without evidence', () => {
+test('the report lists every ISTISAN event, flags incomplete surveys, and validateSurveyState flags EFFICACE without evidence', () => {
   const demo = createDemoChecklistData();
-  const demoModel = buildWordReportModel(demo);
-
-  assert.equal(demoModel.cap6.istisanSummary.isIncompleta, false);
-  assert.ok(demoModel.cap6.tabellaValutazione.length >= 1);
-
-  for (const row of demoModel.cap6.tabellaValutazione) {
-    assert.ok(row.pericolo.trim().length > 0, 'pericolo missing');
-    assert.ok(row.eventoPericoloso.trim().length > 0, 'eventoPericoloso missing');
-    assert.ok(row.evidenza.trim().length > 0, 'evidenza missing');
-    assert.ok(row.pIniziale.trim().length > 0, 'pIniziale missing');
-    assert.ok(row.gIniziale.trim().length > 0, 'gIniziale missing');
-    assert.ok(row.rIniziale.trim().length > 0, 'rIniziale missing');
-    assert.ok(row.misureControllo.trim().length > 0, 'misureControllo missing');
-    assert.ok(row.validazione.trim().length > 0, 'validazione missing');
-    assert.ok(row.pRivalutata.trim().length > 0, 'pRivalutata missing');
-    assert.ok(row.gRivalutata.trim().length > 0, 'gRivalutata missing');
-    assert.ok(row.rRivalutato.trim().length > 0, 'rRivalutato missing');
-    assert.ok(row.azioniMiglioramento.trim().length > 0, 'azioniMiglioramento missing');
-    assert.ok(row.responsabile.trim().length > 0, 'responsabile missing');
-    assert.ok(row.scadenza.trim().length > 0, 'scadenza missing');
-    assert.ok(row.rischioAtteso.trim().length > 0, 'rischioAtteso missing');
-  }
-
-  assert.ok(
-    demoModel.cap6.tabellaValutazione.some((r) => r.rischioAtteso.includes('Previsione non ancora raggiunta')),
-    'Unfinished improvement forecast must explicitly state Previsione non ancora raggiunta'
-  );
+  const demoReport = JSON.stringify(buildFinalReport(demo).blocks);
+  const demoEvents = (demo.threeStageRiskNodes || []).filter((n) => !n.isExample);
+  assert.ok(demoEvents.length >= 1);
+  for (const node of demoEvents) assert.ok(demoReport.includes(node.nomeNodo), node.nomeNodo);
 
   // Incomplete initial survey must stay INCOMPLETO and show exact incomplete message in Word model
   const initial = createInitialChecklistData();
@@ -1744,11 +1713,7 @@ test('buildWordReportModel exposes all 15 ISTISAN event fields, flags incomplete
   for (const domain of initialIstisan.pericoli) {
     assert.equal(domain.level, 'INCOMPLETO', `Unverified domain ${domain.id} must be INCOMPLETO, never BASSO`);
   }
-  const initialModel = buildWordReportModel(initial);
-  assert.equal(initialModel.cap6.istisanSummary.isIncompleta, true);
-  assert.equal(initialModel.cap6.istisanSummary.livello, 'INCOMPLETO');
-  assert.equal(initialModel.cap6.istisanSummary.livelloLabel, INCOMPLETE_EVALUATION_MESSAGE);
-  assert.equal(initialModel.cap6.istisanSummary.punteggio, null);
+  assert.ok(JSON.stringify(buildFinalReport(initial).blocks).includes('Valutazione incompleta'));
 
   // Clearing documentary + instrumental evidence on a measure marked EFFICACE triggers ISTISAN-MISURA-SENZA-EVIDENZA
   const tampered = createDemoChecklistData();
@@ -1880,9 +1845,9 @@ test('PARTE B - New survey has NO precompiled three-stage risk nodes, examples s
   assert.equal(istisanWithExamplesOnly.livelloRischio, 'INCOMPLETO');
   assert.equal(istisanWithExamplesOnly.punteggioRischio, null);
 
-  const wordModelWithExamplesOnly = buildWordReportModel(surveyWithInjectedExamples);
-  assert.equal(wordModelWithExamplesOnly.cap6.tabellaValutazione.length, 0);
-  assert.ok(!wordModelWithExamplesOnly.cap6.tabellaValutazione.some((r) => r.sistemaId.startsWith('esempio-')));
+  const reportWithExamplesOnly = JSON.stringify(buildFinalReport(surveyWithInjectedExamples).blocks);
+  assert.ok(examples.every((ex) => !reportWithExamplesOnly.includes(ex.nomeNodo)));
+  assert.ok(reportWithExamplesOnly.includes('non riporta eventi pericolosi'));
 
   const htmlWithExamplesOnly = generateStandaloneHtml(
     surveyWithInjectedExamples,

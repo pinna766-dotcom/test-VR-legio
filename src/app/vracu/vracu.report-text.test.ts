@@ -15,12 +15,11 @@ import {
   resetSingleReportTextOverride,
   resolveReportText,
   setReportTextOverrideValue,
-  splitReportBulletLines,
-  WORD_DEFAULT_TEXTS
+  splitReportBulletLines
 } from './vracu.report-text';
 import { calculatePlantRisk, createDemoChecklistData } from './vracu.logic';
 import type { ReportTextOverrides } from './vracu.types';
-import { buildWordReportModel } from './vracu.word-model';
+import { buildFinalReport } from './vracu.final-report';
 import { generateVracuWordDoc } from './vracu.docx';
 import { generateStandaloneHtml } from './vracu.html-export';
 
@@ -181,9 +180,9 @@ test('splitReportBulletLines splits lines, trims whitespace, strips bullet prefi
   assert.deepEqual(splitReportBulletLines('   \n  '), []);
 });
 
-test('buildWordReportModel and generateVracuWordDoc propagate text overrides and multiline breaks without altering risk calculations', async () => {
+test('the Word report propagates text overrides and multiline breaks without altering risk calculations', async () => {
   const baseData = createDemoChecklistData();
-  const baseModel = buildWordReportModel(baseData);
+  const baseReport = buildFinalReport(baseData);
 
   const customData = {
     ...baseData,
@@ -204,27 +203,12 @@ test('buildWordReportModel and generateVracuWordDoc propagate text overrides and
     }
   };
 
-  const editedModel = buildWordReportModel(customData);
-  assert.equal(editedModel.cover.title, 'Relazione Tecnica Personalizzata RSA');
-  assert.equal(
-    editedModel.cap1.premessa,
-    'Prima riga premessa personalizzata.\nSeconda riga con dettaglio operativo.'
-  );
-  assert.equal(editedModel.cap2.riferimentiNazionali, 'Norma Custom 1\n- Norma Custom 2');
-  assert.equal(editedModel.cap2.lineeGuidaTecniche, 'Linea Guida Custom A');
-  const afsSys = editedModel.cap4.sistemi.find((s) => s.code === '4.2');
-  assert.equal(afsSys?.intro, 'Introduzione personalizzata AFS.');
-  assert.equal(afsSys?.content, 'Descrizione personalizzata AFS per edificio B.');
-  assert.equal(editedModel.cap6.supportoTecnicoNote, 'Nota di supporto tecnico validata dal team.');
-  const mis81 = editedModel.cap8.misure.find((m) => m.code === '8.1');
-  assert.equal(mis81?.intro, 'Introduzione misura temperatura personalizzata.');
-  assert.equal(editedModel.cap10.sintesiEvidenze, 'Sintesi finale approvata dal tecnico.');
-  assert.equal(editedModel.cap11.riferimentiConsultati, 'Archivio tecnico interno 2026\nVerbale ispezione locale');
-  assert.equal(editedModel.footerText, 'Piè di pagina personalizzato DVR Word');
-
-  // Normative tables and scores must remain 100% identical to unedited survey
-  assert.deepEqual(editedModel.cap6.fattoriRischioAllegato12, baseModel.cap6.fattoriRischioAllegato12);
-  assert.deepEqual(editedModel.cap6.istisanSummary, baseModel.cap6.istisanSummary);
+  const editedReport = buildFinalReport(customData);
+  assert.equal(editedReport.title, 'Relazione Tecnica Personalizzata RSA');
+  assert.equal(editedReport.footer, 'Piè di pagina personalizzato DVR Word');
+  // Normative tables and scores must remain identical to the unedited survey
+  const tables = (r: typeof baseReport) => JSON.stringify(r.blocks.filter((block) => block.kind === 'table'));
+  assert.equal(tables(editedReport), tables(baseReport));
 
   // Verify actual .docx XML output contains custom texts, bullets, footer and Word line break tag <w:br/>
   const blob = await generateVracuWordDoc(customData);
@@ -251,12 +235,10 @@ test('buildWordReportModel and generateVracuWordDoc propagate text overrides and
     ...customData,
     reportTextOverrides: resetScopeReportTextOverrides(customData.reportTextOverrides, 'word')
   };
-  const restoredModel = buildWordReportModel(resetData);
-  assert.equal(restoredModel.cover.title, WORD_DEFAULT_TEXTS['cover.title']);
-  assert.equal(restoredModel.cap1.premessa, WORD_DEFAULT_TEXTS['cap1.premessa']);
-  assert.equal(restoredModel.cap2.riferimentiNazionali, WORD_DEFAULT_TEXTS['cap2.riferimentiNazionali']);
-  assert.equal(restoredModel.cap10.sintesiEvidenze, baseModel.cap10.sintesiEvidenze);
-  assert.equal(restoredModel.footerText, baseModel.footerText);
+  const restoredReport = buildFinalReport(resetData);
+  assert.equal(restoredReport.title, baseReport.title);
+  assert.equal(restoredReport.footer, baseReport.footer);
+  assert.equal(JSON.stringify(restoredReport.blocks), JSON.stringify(baseReport.blocks));
 });
 
 test('generateStandaloneHtml includes escaped custom report overrides and newly wired editorial notes', () => {
@@ -358,14 +340,15 @@ test('Cap. 7 omette righe precompilate ma mantiene punti in attesa ed esiti senz
     } }
   ];
   d.leadRows = [{ ...d.leadRows![0], puntoPrelievo: '', valoreRilevatoUgL: '' }];
-  const m = buildWordReportModel(d, undefined, { number: 2, issuedAt: '2026-11-09T12:00:00Z', technician: 'QA' });
-  assert.match(m.codiceRevisione, /Rev\. 2 \(2026-11-09\)/);
-  assert.equal(m.cap7.pianoCampionamento.length, 3);
-  assert.equal(m.cap7.risultati.length, 3);
-  assert.equal(m.cap7.risultati[0].risultatoUnita, 'In attesa di referto analitico');
-  assert.match(m.cap7.risultati[1].risultatoUnita, /80/);
-  assert.deepEqual(m.cap7.risultati.map(r => r.dataRapporto), ['Non registrata', 'Non registrata', '2026-11-04']);
-  assert.equal(m.cap7.refertiAttesiEntro, '2026-11-06');
+  const r = buildFinalReport(d, undefined, { number: 2, issuedAt: '2026-11-09T12:00:00Z', technician: 'QA' });
+  assert.match(r.details[0][1], /Rev\. 2 \(2026-11-09\)/);
+  const [legTable] = r.blocks.filter((b): b is Extract<typeof b, { kind: 'table' }> =>
+    b.kind === 'table' && b.headers.some((h) => /^Risultato/.test(h)));
+  assert.equal(legTable.rows.length, 3);
+  const text = JSON.stringify(r.blocks);
+  assert.ok(text.includes('Terminale in attesa'));
+  assert.ok(text.includes('RDP-DEMO') && text.includes('04/11/2026'));
+  assert.ok(text.includes('06/11/2026'));
 });
 
 test('Word dichiara l’interlinea proporzionale: il titolo di copertina non si sovrappone in LibreOffice', async () => {

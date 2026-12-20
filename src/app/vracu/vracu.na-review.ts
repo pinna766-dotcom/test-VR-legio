@@ -1,5 +1,5 @@
 import { VRACU_SCHEMA } from './vracu.constants';
-import { isNaState } from './vracu.logic';
+import { isNaState } from './vracu.labels';
 import { observationReportId } from './vracu.pdf-assessment';
 import type { VracuChecklistData } from './vracu.types';
 
