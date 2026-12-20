@@ -875,6 +875,41 @@ export interface ThreeStageRiskNode {
   etichettaCompletezza?: string;
   /** Marcatore interno per gli esempi didattici: gli esempi non vanno mai inclusi nel DVR né nel Word. */
   isExample?: boolean;
+  /** Evento generato dai dati raccolti: id della regola di catalogo (vracu.istisan-auto.ts). */
+  sorgenteAutomatica?: string;
+  /** Punteggi proposti dall'app (ISTISAN 22/32 pag. 66: supporto, mai decisione). */
+  propostaAutomatica?: IstisanAutoProposal;
+  /** Conferma del tecnico: vale solo finché i valori confermati non cambiano. */
+  confermaTecnico?: IstisanTechnicianConfirmation;
+  /** Esito del controllo sulla proposta, calcolato da recalculateThreeStageNode. */
+  statoConfermaProposta?: 'NESSUNA_PROPOSTA' | 'DA_CONFERMARE' | 'CONFERMATA';
+  /** Campi in cui i valori attuali differiscono dalla proposta automatica. */
+  scostamentiProposta?: string[];
+}
+
+export interface IstisanAutoProposal {
+  generataIl: string;
+  p0: number;
+  g0: number;
+  giudizioEfficaciaMisura: ControlMeasureEffectiveness;
+  pRiv: number;
+  gRiv: number;
+  gAtt: number;
+  /** Una riga per ciascuna regola applicata, con la fonte (pagina ISTISAN o voce dei dati raccolti). */
+  regole: string[];
+}
+
+export interface IstisanTechnicianConfirmation {
+  /** Valori confermati: se cambiano, la conferma decade. */
+  p0: number | null;
+  g0: number | null;
+  giudizioEfficaciaMisura: ControlMeasureEffectiveness;
+  pRiv: number | null;
+  gRiv: number | null;
+  confermataIl: string;
+  confermataDa: string;
+  /** Obbligatoria se i valori confermati differiscono dalla proposta. */
+  motivazioneScostamento?: string;
 }
 
 export interface MaterialBiocideCompatibilityItem {
@@ -1147,8 +1182,6 @@ export interface TmvMaintenanceEvaluation {
   rischioTmvLabel: string;
   deltaProbPoints: number;
   bumpGravityToFive: boolean;
-  suggestedThreeStageP0: number;
-  suggestedThreeStageC: 1 | 2 | 3;
   bioImpacts: string[];
   fisImpacts: string[];
   gestImpacts: string[];

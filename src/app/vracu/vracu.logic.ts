@@ -1529,6 +1529,34 @@ export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageR
     if (!pAtt || !gAtt) missing.push('P e G attese post-miglioramento');
   }
 
+  // Proposta automatica (vracu.istisan-auto.ts): la conferma del tecnico è obbligatoria
+  // (ISTISAN 22/32 pag. 66) e decade se i valori confermati vengono modificati.
+  const proposta = node.propostaAutomatica;
+  const conferma = node.confermaTecnico;
+  const scostamentiProposta: string[] = [];
+  let statoConfermaProposta: ThreeStageRiskNode['statoConfermaProposta'] = 'NESSUNA_PROPOSTA';
+  if (proposta) {
+    if (p0 !== proposta.p0) scostamentiProposta.push('P iniziale');
+    if (g0 !== proposta.g0) scostamentiProposta.push('G iniziale');
+    if (giudizioEfficaciaMisura !== proposta.giudizioEfficaciaMisura) scostamentiProposta.push('Giudizio di efficacia');
+    if (pRiv !== proposta.pRiv) scostamentiProposta.push('P rivalutata');
+    if (gRiv !== proposta.gRiv) scostamentiProposta.push('G rivalutata');
+    const confermaValida =
+      !!conferma &&
+      !!conferma.confermataIl &&
+      conferma.p0 === p0 &&
+      conferma.g0 === g0 &&
+      conferma.giudizioEfficaciaMisura === giudizioEfficaciaMisura &&
+      conferma.pRiv === pRiv &&
+      conferma.gRiv === gRiv;
+    statoConfermaProposta = confermaValida ? 'CONFERMATA' : 'DA_CONFERMARE';
+    if (!confermaValida) {
+      missing.push('Conferma del tecnico sui punteggi proposti dai dati raccolti');
+    } else if (scostamentiProposta.length > 0 && !(conferma?.motivazioneScostamento || '').trim()) {
+      missing.push('Motivazione dello scostamento dalla proposta automatica');
+    }
+  }
+
   const valutazioneCompleta = missing.length === 0 && misuraValidazioneAvvisi.length === 0;
   const etichettaCompletezza = valutazioneCompleta ? 'COMPLETA' : INCOMPLETE_EVALUATION_MESSAGE;
 
@@ -1580,7 +1608,8 @@ export function recalculateThreeStageNode(node: ThreeStageRiskNode): ThreeStageR
     rischioAttesoNonAncoraRaggiunto,
     valutazioneCompleta,
     campiMancantiValutazione: missing,
-    etichettaCompletezza
+    etichettaCompletezza,
+    ...(proposta ? { statoConfermaProposta, scostamentiProposta } : {})
   };
 }
 
@@ -8267,8 +8296,6 @@ export function evaluateTmvMaintenance(
       rischioTmvLabel: presente === 'NO' ? 'TMV Assenti nella struttura' : 'TMV Non Applicabili (N.A.)',
       deltaProbPoints: 0,
       bumpGravityToFive: false,
-      suggestedThreeStageP0: 2,
-      suggestedThreeStageC: 3,
       bioImpacts: [],
       fisImpacts: [],
       gestImpacts: [],
@@ -8305,8 +8332,6 @@ export function evaluateTmvMaintenance(
       rischioTmvLabel: 'Da verificare',
       deltaProbPoints: 0,
       bumpGravityToFive: false,
-      suggestedThreeStageP0: 3,
-      suggestedThreeStageC: 2,
       bioImpacts: [],
       fisImpacts: [],
       gestImpacts: [],
@@ -8331,16 +8356,6 @@ export function evaluateTmvMaintenance(
     rischioTmvLivello = 'NON_VERIFICATO';
     rischioTmvLabel = 'Verifica TMV parziale (voci ancora non verificate)';
   }
-
-  const suggestedThreeStageP0 =
-    rischioTmvLivello === 'ALTO'
-      ? 5
-      : rischioTmvLivello === 'MEDIO'
-      ? 3
-      : 2;
-
-  const suggestedThreeStageC: 1 | 2 | 3 =
-    rischioTmvLivello === 'ALTO' ? 1 : rischioTmvLivello === 'MEDIO' ? 2 : 3;
 
   const recommendedSet = new Set<string>();
   const chk = tmv.checklist || {};
@@ -8389,8 +8404,6 @@ export function evaluateTmvMaintenance(
     rischioTmvLabel,
     deltaProbPoints,
     bumpGravityToFive,
-    suggestedThreeStageP0,
-    suggestedThreeStageC,
     bioImpacts,
     fisImpacts,
     gestImpacts,
