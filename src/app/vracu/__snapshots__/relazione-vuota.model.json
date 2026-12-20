@@ -1,0 +1,589 @@
+{
+  "codiceRevisione": "VRACU-survey-1796115600000-000d5 / Bozza",
+  "footerText": "Relazione tecnica Legionella • VRACU-survey-1796115600000-000d5 / Bozza · Dati di sopralluogo VRACU",
+  "cover": {
+    "eyebrow": "VRACU / DOCUMENTO TECNICO",
+    "title": "Valutazione e gestione del rischio Legionella",
+    "subtitle": "Relazione tecnica",
+    "tagline": "Documento tecnico redatto dai rilievi di sopralluogo VRACU",
+    "naturaDocumento": "Relazione tecnica di valutazione e gestione del rischio Legionella. Non costituisce, da sola, il Documento di Valutazione dei Rischi (DVR) del datore di lavoro ai sensi del D.Lgs. 81/2008."
+  },
+  "indice": {
+    "notaMetodologica": "I campi e le tabelle della presente relazione sono popolati dinamicamente dai dati verificati in sede di sopralluogo VRACU. Le checklist di campo supportano la raccolta dati ma non sostituiscono il giudizio tecnico del professionista incaricato."
+  },
+  "metadataRows": [
+    {
+      "label": "Struttura",
+      "value": "[DA COMPILARE · denominazione struttura]"
+    },
+    {
+      "label": "Sede oggetto della valutazione",
+      "value": "[DA COMPILARE · indirizzo completo]"
+    },
+    {
+      "label": "Committente / gestore",
+      "value": "[DA COMPILARE · ragione sociale]"
+    },
+    {
+      "label": "Tecnico incaricato",
+      "value": "[DA COMPILARE · nominativo tecnico]"
+    },
+    {
+      "label": "Data sopralluogo / redazione",
+      "value": "2026-12-01"
+    },
+    {
+      "label": "Codice e revisione",
+      "value": "VRACU-survey-1796115600000-000d5 / Bozza"
+    }
+  ],
+  "cap1": {
+    "premessa": "La relazione documenta la valutazione del rischio di esposizione a Legionella negli impianti esaminati. Si basa sulle osservazioni del sopralluogo, sui documenti messi a disposizione e sui risultati analitici disponibili. Individua le criticità, descrive le misure di controllo già adottate e indica gli interventi da programmare. Le conclusioni si riferiscono agli impianti e alle condizioni riportati nella relazione.",
+    "scopo": "La valutazione considera le condizioni che possono favorire la presenza e la moltiplicazione di Legionella e la sua diffusione attraverso aerosol o altre modalità pertinenti ai sistemi esaminati. Le conclusioni sono riferite alle evidenze raccolte alla data indicata e alla metodologia esplicitata nel capitolo 6.",
+    "campoApplicazione": "La valutazione riguarda la struttura in esame.\n\nL’acqua è fornita tramite circuito idrico principale.\n\nImpianti compresi nel perimetro del sopralluogo\nImpianto Acqua Fredda Sanitaria (AFS)\nImpianto Acqua Calda Sanitaria (ACS)\nRete di ricircolo ACS",
+    "obiettivi": "Gli obiettivi sono descrivere i sistemi rilevanti, individuare pericoli ed eventi pericolosi, valutare le misure di controllo, definire priorità e azioni gestionali e indicare le condizioni che rendono necessario aggiornare la valutazione.",
+    "destinatariResponsabilita": "Committente / Gestore: Non indicato.\nReferente di struttura in sito: Non indicato.\nGestore della Distribuzione Idrica Interna (GIDI, ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025): Non formalizzato (Ruolo da formalizzare).\nRedazione tecnica e rilievo: Tecnico incaricato.",
+    "distinzioneDvr": "Questa relazione riguarda la gestione del rischio Legionella della struttura e dei suoi impianti. Il DVR previsto dal D.Lgs. 81/2008 è un documento distinto, la cui elaborazione compete al datore di lavoro e che deve valutare i rischi per la salute e sicurezza dei lavoratori, compresi quelli biologici quando pertinenti."
+  },
+  "cap2": {
+    "intro": "I riferimenti seguenti costituiscono la base generale della valutazione. Le disposizioni applicabili sono state verificate rispetto alla specifica struttura e classificazione.",
+    "riferimentiNazionali": "Accordo tra Governo, Regioni e Province autonome del 7 maggio 2015, “Linee guida per la prevenzione ed il controllo della legionellosi”.\nD.Lgs. 9 aprile 2008, n. 81, in particolare gli obblighi generali di valutazione dei rischi e il Titolo X relativo agli agenti biologici.\nD.Lgs. 23 febbraio 2023, n. 18, concernente la qualità delle acque destinate al consumo umano, come modificato e integrato dal D.Lgs. 19 giugno 2025, n. 102.",
+    "lineeGuidaTecniche": "Istituto Superiore di Sanità, Rapporti ISTISAN 22/32, linee guida per valutazione e gestione del rischio per la sicurezza dell’acqua nei sistemi di distribuzione idrici interni.\nDisposizioni tecniche regionali e locali applicabili alla tipologia di impianto e attività.",
+    "normeTecnicheApplicabili": "Classificazione edificio (D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025, Allegato VIII): Da classificare (selezionare Classe A–D Allegato VIII o stato interno Non prioritario).\nTipologia: Tipologia non ancora specificata.\n\nLa Classe di Priorità dell'edificio (Allegato VIII D.Lgs. 18/2023 e D.Lgs. 102/2025) individua gli obblighi e le raccomandazioni gestionali della struttura, ma NON va confusa né sostituita con il livello di rischio effettivo dell'impianto (Allegato 12 LG 2015 / matrice ISTISAN 22/32), che resta oggetto di valutazione tecnica del professionista.\n\nSoglie microbiologiche di riferimento: Tabella 6 — Impianti Idrici a Rischio Legionellosi (Siti Civili e Industriali) (LG 2015 pag. 36: fasce ≤ 100, 101–1.000, 1.001–10.000 (<20% / >20% assenza casi), > 10.000 UFC/L. Escluse strutture sanitarie, termali e UTA.).\n\nReMaF (D.M. 174/2004): conformità dichiarata Non verificato.\nBiocidi autorizzati Reg. (UE) 528/2012: non specificato / da verificare.\n\nDisconnessione idraulica (D.M. 25/2012, UNI EN 1717, UNI EN 12729): verifica punto di consegna A11 = Non verificato.",
+    "documentazioneEsaminata": [
+      {
+        "documento": "Schemi idraulici aggiornati della rete interna",
+        "dataRevisione": "Mancante / non consegnato",
+        "esitoRiferimento": "Non disponibile · Rilievo Sez. 7 A2: Non verificato"
+      },
+      {
+        "documento": "Planimetrie generali e dislocazione impianti",
+        "dataRevisione": "Mancante / non consegnato",
+        "esitoRiferimento": "Richiesta integrazione al Gestore"
+      },
+      {
+        "documento": "Registri d’igiene, spurghi e manutenzione impianti",
+        "dataRevisione": "Non consegnato",
+        "esitoRiferimento": "Registro igiene Sez. 2: Non verificato · Rilievo F2: Non verificato"
+      },
+      {
+        "documento": "Rapporti di prova analitici precedenti (Legionella / potabilità)",
+        "dataRevisione": "Non consegnati",
+        "esitoRiferimento": "Campionamenti pregressi: Non verificato · Rilievo F3: Non verificato"
+      },
+      {
+        "documento": "Precedente valutazione del rischio Legionella / DVR",
+        "dataRevisione": "Assente / non consegnato",
+        "esitoRiferimento": "Valutazione pregressa: Non verificato · Piano gestione: Non verificato"
+      },
+      {
+        "documento": "Manuali d’uso e manutenzione apparecchiature / schede sicurezza biocidi",
+        "dataRevisione": "Non consegnati",
+        "esitoRiferimento": "SDS biocidi disponibili: Non verificato"
+      }
+    ],
+    "applicabilita": "La valutazione per la sicurezza dell’acqua ai sensi del D.Lgs. 18/2023 (ISTISAN 22/32) e la valutazione della legionellosi hanno ambiti connessi ma non automaticamente coincidenti: i relativi adempimenti sono trattati in modo distinto e complementare."
+  },
+  "cap3": {
+    "datiIdentificativi": [
+      {
+        "label": "Denominazione / ragione sociale",
+        "value": "Non specificata"
+      },
+      {
+        "label": "Indirizzo e sede",
+        "value": "Non specificato"
+      },
+      {
+        "label": "Tipologia attività & Classe Allegato VIII",
+        "value": "Tipologia non ancora specificata · Da classificare (selezionare Classe A–D Allegato VIII o stato interno Non prioritario) (da confermare)"
+      },
+      {
+        "label": "Proprietà / gestione (Committente)",
+        "value": "Non specificata"
+      },
+      {
+        "label": "Referente della struttura",
+        "value": "Non specificato"
+      }
+    ],
+    "attivitaEdificio": "Struttura classificata come \"Tipologia non ancora specificata\" (Da classificare (selezionare Classe A–D Allegato VIII o stato interno Non prioritario), riferimento D.Lgs. 18/2023 come modificato dal D.Lgs. 102/2025, Allegato VIII).\nEpoca prevalente di costruzione / rifacimento dell’impianto idrico: non ancora verificata.\nPresenza di tubazioni o raccordi in piombo su rete AFS: non ancora verificata in sopralluogo.\nPresenza di tubazioni in piombo su rete ACS: non ancora verificata.\nPresenza di locali sanitari interni all’immobile: informazione non ancora verificata.\nCoerenza affollamento/destinazione d’uso (F9): Non verificato.",
+    "utentiVulnerabilita": "Profilo di vulnerabilità dell’utenza: informazione non ancora verificata.\nPresenza di reparti critici o vasche parto in acqua: non ancora verificata.\nPresenza di locali prioritari (All. VIII D.Lgs. 18/2023): non ancora verificata.",
+    "modalitaUtilizzo": "Periodo di esercizio della struttura: non ancora verificato.\n\nProcedure note per periodi di inutilizzo/chiusura (F10): Non verificato.",
+    "organizzazioneResponsabilita": [
+      {
+        "funzione": "Gestione della struttura (Committente)",
+        "responsabile": "Da definire",
+        "compito": "Approvazione Piano, risorse, DVR D.Lgs. 81/2008",
+        "recapito": "—"
+      },
+      {
+        "funzione": "Gestore Distribuzione Idrica Interna (GIDI)",
+        "responsabile": "Non designato",
+        "compito": "Obblighi D.Lgs. 18/2023",
+        "recapito": "—"
+      },
+      {
+        "funzione": "Referente piano Legionella / Impianti",
+        "responsabile": "Non indicato",
+        "compito": "Coordinamento verifiche, flussaggi e registrazioni",
+        "recapito": "In sede"
+      }
+    ]
+  },
+  "cap4": {
+    "intro": "La descrizione seguente dettaglia origine, trattamento, produzione, accumulo, distribuzione e punti d’uso dell’acqua nonché gli impianti tecnologici pertinenti.",
+    "regolaSistemiAssentiNote": "Per ciascun sottoparagrafo: se il sistema è presente, è descritto con evidenze e identificativi; se non è presente, è mantenuta la sezione con dicitura \"Non applicabile\"; se non verificato, è indicato \"Dato non disponibile / da verificare\".",
+    "sistemi": [
+      {
+        "code": "4.1",
+        "title": "4.1 Approvvigionamento idrico",
+        "intro": "Fonte di approvvigionamento, punto di consegna, eventuali serbatoi, trattamenti, sistemi di pressurizzazione e documentazione disponibile.",
+        "content": "Alimentazione idrica da fonte non ancora verificata.\nAccessibilità punto di consegna (A1): Non verificato.\nDisconnettore idraulico al punto di consegna (A11): Non verificato.\nSistema di disinfezione in continuo dell’acqua potabile: Non verificato.",
+        "status": "presente"
+      },
+      {
+        "code": "4.2",
+        "title": "4.2 Acqua fredda sanitaria (AFS)",
+        "intro": "Configurazione della rete, serbatoi, materiali, coibentazione, temperature e punti significativi.",
+        "content": "Rete AFS con condutture in Materiale non specificato / misto.\nSerbatoi di accumulo AFS: Dato non disponibile / da verificare in successivo approfondimento tecnico.\nAssenza di tratti esterni, esposti o non coibentati (A4): Non verificato.\nSeparazione o coibentazione rispetto alle tubazioni calde (A5): Non verificato.\nModifiche negli ultimi 12 mesi: Non verificato.",
+        "status": "presente"
+      },
+      {
+        "code": "4.3",
+        "title": "4.3 Acqua calda sanitaria (ACS)",
+        "intro": "Schema funzionale, produzione, distribuzione, ricircolo, terminali e zone servite.",
+        "content": "Rete di distribuzione ACS realizzata in Materiale non specificato / misto.\nTerminali privi di erogazione ACS: Non verificato.\nModifiche agli impianti ACS negli ultimi 12 mesi: Non verificato.",
+        "status": "presente"
+      },
+      {
+        "code": "4.4",
+        "title": "4.4 Produzione e accumulo ACS",
+        "intro": "Tipologia e identificativi dei generatori e accumuli; capacità, regolazioni, manutenzioni e accessibilità.",
+        "content": "Modalità di produzione prevalente: non ancora verificata.\nComparto: generatore n.d. (utenze: n.d.).\nAccumuli/bollitori ACS: Dato non disponibile / da verificare in successivo approfondimento tecnico.\nValvola di fondo accessibile (B2): Non verificato.\nPresa temperatura sul fondo (B4): Non verificato.",
+        "status": "presente"
+      },
+      {
+        "code": "4.5",
+        "title": "4.5 Distribuzione e ricircolo",
+        "intro": "Collettori, circuiti, rami, bilanciamento, tratti inutilizzati e caratteristiche di ritorno.",
+        "content": "Rete di ricircolo ACS: Non verificato.\nIn funzione al sopralluogo: Non verificato.\nPompa ricircolo: non verificata.\nValvole di bilanciamento: non verificate.\nPortata complessiva: n.d. l/min.\nColonne di ritorno misurate: 8.\nTratti critici / rami morti censiti (Sez. 8.5): 8.",
+        "status": "da_verificare"
+      },
+      {
+        "code": "4.6",
+        "title": "4.6 Terminali di erogazione",
+        "intro": "Docce, rubinetti e altri punti d’uso; tipologia, ubicazione, frequenza d’uso e dispositivi rompigetto.",
+        "content": "Pulizia rompigetto (Sez. 7, D1): Non verificato.\nDocce/soffioni (D2): Non verificato.\nRegistro pulizia trimestrale (D3): Non verificato.\nTerminali elettronici (D4): Non verificato.\nCensimento utenze a scarso utilizzo (D5): Non verificato.\nMisure di portata eseguite su 8 terminali campione.",
+        "status": "presente"
+      },
+      {
+        "code": "4.7",
+        "title": "4.7 Raffreddamento e torri evaporative",
+        "intro": "Torri, condensatori evaporativi, umidificatori o sistemi analoghi, solo se presenti; descrivere il circuito e i controlli.",
+        "content": "Dato non disponibile / da verificare in successivo approfondimento tecnico.",
+        "status": "da_verificare"
+      },
+      {
+        "code": "4.8",
+        "title": "4.8 Altri impianti e apparecchiature",
+        "intro": "Piscine e vasche, fontane, apparecchiature sanitarie o altri sistemi che possono generare aerosol, se pertinenti.",
+        "content": "UTA da verificare.\nAltri impianti speciali non ancora completamente verificati: Dato non disponibile / da verificare in successivo approfondimento tecnico.",
+        "status": "da_verificare"
+      }
+    ]
+  },
+  "cap5": {
+    "dataModalita": [
+      {
+        "label": "Data e orario",
+        "value": "2026-12-01 · dalle — alle —"
+      },
+      {
+        "label": "Tecnico/i presenti",
+        "value": "—"
+      },
+      {
+        "label": "Referenti accompagnatori",
+        "value": "—"
+      },
+      {
+        "label": "Aree accessibili / non accessibili",
+        "value": "Accesso regolare salvo limitazioni:\nPORTATA AI TERMINALI (non_verificato)\nCLOROCOPERTURA E DISINFETTANTE RESIDUO (non_verificato)\nFILTRI ACQUA (non_verificato)\nFLUSSAGGI (non_verificato)\nACCUMULI DI ACQUA CALDA SANITARIA (non_verificato)\nRETE DI RICIRCOLO ACS (non_verificato)\nSCAMBIATORI (non_verificato)\nADDOLCITORI (non_verificato)\nTERMINALI E PUNTI DI EROGAZIONE (non_verificato)\nTEMPERATURE (non_verificato)\nRAMI MORTI E LINEE A LIMITATO UTILIZZO (non_verificato)\nUTA E SEZIONE DI UMIDIFICAZIONE (non_verificato)\nTORRI EVAPORATIVE E CONDENSATORI EVAPORATIVI (non_verificato)"
+      },
+      {
+        "label": "Metodo e strumenti",
+        "value": "Ispezione visiva diretta, verifica documentale e misure strumentali in sito (termometro, flussimetro, fotometro, manometro, kit durezza)"
+      }
+    ],
+    "documentazioneAcquisita": "Documentazione visionata e consegnata: nessun documento consegnato in sito.\nDocumentazione mancante o da integrare: Schemi idraulici, Registri manutenzione, Rapporti di prova precedenti, Precedente DVR/DVRL, Manuali uso/manutenzione, Planimetrie.",
+    "verificheVisiveImpiantistiche": "Le 66 voci di controllo ispettivo/documentale (Sez. 7) risultano tutte nello stato \"Non verificato\".\nNessuna anomalia può essere esclusa prima dell’accertamento in sito.",
+    "rilieviStrumentali": [],
+    "rilieviStrumentaliVuoto": "Nessuna misura strumentale registrata in Sezione 8 al momento della generazione.",
+    "condizioniEsercizio": "Stato operativo ordinario non specificato.",
+    "evidenzeFotografiche": "Documentazione fotografica: stato non ancora verificato.",
+    "criticitaRiscontrate": [],
+    "criticitaVuoto": "Nessuna criticità bloccante o non conformità rilevata nelle sezioni 5, 7 e 8.5."
+  },
+  "cap6": {
+    "inquadramentoPericolo": "Legionella può moltiplicarsi in sistemi idrici in condizioni favorevoli (25–42 °C, stasi idrica, presenza di biofilm/sedimenti) e raggiungere le persone soprattutto tramite inalazione di aerosol contaminato.",
+    "sistemiPuntiRischio": "Sistemi esaminati nel perimetro\nImpianto Acqua Fredda Sanitaria (AFS)\nImpianto Acqua Calda Sanitaria (ACS)\nRete di ricircolo ACS",
+    "fattoriRischioAllegato12": [
+      {
+        "impianto": "Acqua Fredda Sanitaria (FR.AF)",
+        "si": 0,
+        "no": 0,
+        "na": 0,
+        "nonVerificato": 6,
+        "completamentoPercentuale": 0,
+        "codiciNo": "Nessuno sulle voci verificate (incompleto)",
+        "livelloProvvisorio": "—",
+        "livelloDefinitivoImpossibile": true,
+        "motivoImpossibilita": "Impossibile attribuire un livello definitivo: 6 su 6 voci applicabili risultano in stato «Non verificato».",
+        "esito": "Non verificato — livello non attribuibile"
+      },
+      {
+        "impianto": "Acqua Calda Sanitaria (FR.AC)",
+        "si": 0,
+        "no": 0,
+        "na": 0,
+        "nonVerificato": 7,
+        "completamentoPercentuale": 0,
+        "codiciNo": "Nessuno sulle voci verificate (incompleto)",
+        "livelloProvvisorio": "—",
+        "livelloDefinitivoImpossibile": true,
+        "motivoImpossibilita": "Impossibile attribuire un livello definitivo: 7 su 7 voci applicabili risultano in stato «Non verificato».",
+        "esito": "Non verificato — livello non attribuibile"
+      },
+      {
+        "impianto": "Torri Evaporative (FR.TC)",
+        "si": 0,
+        "no": 0,
+        "na": 0,
+        "nonVerificato": 3,
+        "completamentoPercentuale": 0,
+        "codiciNo": "Nessuno sulle voci verificate (incompleto)",
+        "livelloProvvisorio": "—",
+        "livelloDefinitivoImpossibile": true,
+        "motivoImpossibilita": "Impossibile attribuire un livello definitivo: presenza dell'impianto non ancora verificata.",
+        "esito": "Non verificato — livello non attribuibile"
+      },
+      {
+        "impianto": "Impianti Aeraulici / UTA (FR.IA)",
+        "si": 0,
+        "no": 0,
+        "na": 0,
+        "nonVerificato": 2,
+        "completamentoPercentuale": 0,
+        "codiciNo": "Nessuno sulle voci verificate (incompleto)",
+        "livelloProvvisorio": "—",
+        "livelloDefinitivoImpossibile": true,
+        "motivoImpossibilita": "Impossibile attribuire un livello definitivo: presenza dell'impianto non ancora verificata.",
+        "esito": "Non verificato — livello non attribuibile"
+      },
+      {
+        "impianto": "Altri Impianti Idrici (FR.ALTRI)",
+        "si": 0,
+        "no": 0,
+        "na": 0,
+        "nonVerificato": 5,
+        "completamentoPercentuale": 0,
+        "codiciNo": "Nessuno sulle voci verificate (incompleto)",
+        "livelloProvvisorio": "—",
+        "livelloDefinitivoImpossibile": true,
+        "motivoImpossibilita": "Impossibile attribuire un livello definitivo: presenza dell'impianto non ancora verificata.",
+        "esito": "Non verificato — livello non attribuibile"
+      }
+    ],
+    "misurePreventiveEsistenti": "Piano di gestione implementato: Non verificato.\nRegistro igiene: Non verificato.\nDisinfezione in continuo: Non verificato.",
+    "metodoRisultatoIntro": "La valutazione di supporto tecnico si articola su due livelli integrati.\nFattori di Rischio dell’Allegato 12 delle Linee Guida 7 maggio 2015, calcolati separatamente per impianto.\nMatrice semi-quantitativa P×G secondo Tabella 6 dei Rapporti ISTISAN 22/32 (livelli Basso, Medio, Alto, Elevato). Si applica a ciascun evento pericoloso con verifica documentale e strumentale delle misure esistenti, rivalutazione manuale del tecnico (senza abbattimenti automatici) e previsione separata post-miglioramento.",
+    "istisanSummary": {
+      "probabilita": null,
+      "gravita": null,
+      "punteggio": null,
+      "livello": "INCOMPLETO",
+      "livelloLabel": "VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO",
+      "giudizioSintetico": "VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO. Mancano evidenze, rilievi in sito o l'attribuzione completa per singolo evento pericoloso (P, G iniziali, valutazione misure con evidenze e rivalutazione P, G). Non è consentito classificare automaticamente l'impianto a rischio basso.",
+      "isIncompleta": true,
+      "motiviIncompletezza": [
+        "Sopralluogo non ancora compilato (struttura, fattori di rischio e rilievi risultano non verificati).",
+        "Nessun evento pericoloso censito nella tabella di valutazione ISTISAN 22/32."
+      ],
+      "worstEventSummary": "Nessun evento pericoloso valutato con punteggi P e G completi.",
+      "notaMetodologicaIstisan": "Supporto tecnico alla valutazione secondo la matrice semi-quantitativa P×G (Tabella 6, Rapporti ISTISAN 22/32: B=Basso, M=Medio, A=Alto, E=Elevato). Non applica riduzioni automatiche della probabilità né somme globali ponderate e non sostituisce il giudizio del professionista."
+    },
+    "tabellaValutazione": [],
+    "criticitaPriorita": "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm) (INCOMPLETO, 0 rilievi)\nDati microbiologici e termici non ancora verificati in sopralluogo\n\nPericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parte B) (INCOMPLETO, 0 rilievi)\nPresenza piombo e requisiti materiali ReMaF non ancora verificati\n\nPericolo Fisico e Stagnazione Idrica (ISTISAN 22/32) (INCOMPLETO, 0 rilievi)\nCondizioni di ristagno e accumuli idrici non ancora verificati\n\nPericolo Gestionale e Manutenzione (D.Lgs. 18/2023) (INCOMPLETO, 0 rilievi)\nPiano di autocontrollo, registro igiene e GIDI non ancora verificati",
+    "rischioResiduo": "VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO.\nSopralluogo non ancora compilato (struttura, fattori di rischio e rilievi risultano non verificati).\nNessun evento pericoloso censito nella tabella di valutazione ISTISAN 22/32.\nUn sopralluogo o evento incompleto non viene classificato automaticamente come rischio basso.\nCompletare evidenze e attribuzioni P/G prima della validazione tecnica definitiva.",
+    "supportoTecnicoNote": "Supporto tecnico alla valutazione secondo la matrice semi-quantitativa P×G (Tabella 6, Rapporti ISTISAN 22/32: B=Basso, M=Medio, A=Alto, E=Elevato). Non applica riduzioni automatiche della probabilità né somme globali ponderate e non sostituisce il giudizio del professionista.\nL’esito automatico non certifica autonomamente la sicurezza dell’impianto e deve essere verificato e validato dal professionista incaricato sulla base dell’intero quadro delle evidenze raccolte in sito."
+  },
+  "cap7": {
+    "finalita": "Le indagini analitiche integrano la valutazione del rischio e verificano l’efficacia delle misure di controllo; il campionamento non sostituisce la conoscenza dell’impianto né il piano di autocontrollo.",
+    "dimensionamentoCampionamento": "Piano di campionamento incompleto. La configurazione impiantistica della sezione 3 deve essere confermata.\nACS: presenza e configurazione impianto acqua calda sanitaria non ancora verificate (Sez. 3.B).\nAFS: presenza e configurazione impianto acqua fredda sanitaria non ancora verificate (Sez. 3.A).\nStruttura: tipologia edificio / classe di priorità D.Lgs. 18/2023 non ancora definita (Sez. 2).\nNessun minimo automatico attribuito fino alla verifica tecnica in campo.",
+    "pianoCampionamento": [],
+    "pianoCampionamentoVuoto": "Nessun punto di campionamento analitico inserito nel presente verbale.",
+    "metodoAnalitico": "Laboratorio incaricato: Laboratorio accreditato ACCREDIA (da specificare).\nLegionella spp. — Campionamento microbiologico secondo UNI EN ISO 11731. La modalità di prelievo è indicata per ogni punto.\nPiombo (Pb) — Determinazione chimica a primo getto secondo D.Lgs. 18/2023.",
+    "risultati": [],
+    "refertiAttesiEntro": "",
+    "risultatiVuoto": "Nessun rapporto di prova inserito nella tabella analitica.",
+    "rapportiProvaAllegati": "I rapporti di prova relativi ai campionamenti effettuati saranno allegati alla presente relazione non appena disponibili (Allegato G).",
+    "interpretazioneEsito": "Non sono disponibili risultati analitici riferibili al periodo della presente valutazione.\nIl campionamento microbiologico e chimico è da pianificare o confermare nel programma di autocontrollo.\nL’assenza di risultati non costituisce prova di assenza di Legionella.",
+    "assenzaDatiAnalitici": true,
+    "assenzaDatiAnaliticiNote": "Non sono disponibili risultati analitici riferibili al periodo della presente valutazione. L’assenza di referti non costituisce prova di assenza di Legionella."
+  },
+  "cap8": {
+    "intro": "Le misure sono definite in rapporto ai sistemi presenti, allo Stato di Fatto rilevato in Sezione 9 e alla valutazione motivata.",
+    "misure": [
+      {
+        "code": "8.1",
+        "title": "8.1 Misure preventive generali",
+        "intro": "Gestione dell’impianto secondo progetto e condizioni di esercizio previste; contenimento di ristagni, depositi e condizioni favorevoli alla proliferazione.",
+        "description": "PORTATA AI TERMINALI: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Portata sufficiente a generare, attraverso il flusso laminare, l'attrito utile a mitigare la formazione di biofilm: l'intervallo di riferimento adottato dal valutatore è di 5-7 litri al minuto. La misurazione va eseguita sia a rubinetto singolo sia in contemporaneità su più punti, per verificare che la rete regga il prelievo simultaneo.\nCLOROCOPERTURA E DISINFETTANTE RESIDUO: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Presenza di disinfettante residuo misurabile ai punti distali, in concentrazione compatibile con la potabilità. L'assenza di disinfettante residuo non è di per sé una non conformità, ma toglie una barriera: in impianti estesi, con molte utenze e temperature non governabili, l'installazione di stazioni di dosaggio in continuo è l'azione di controllo alternativa da prevedere. Il termine dipende dall'agente: si parla di clorocopertura soltanto quando il disinfettante è cloro o un cloroderivato, tipicamente in assenza di stazione di dosaggio, quando la barriera è quella residua dell'acquedotto. In presenza di una stazione di dosaggio che impiega altro agente — perossido, biossido di cloro, argento — il parametro da misurare è il residuo di quell'agente e la voce si compila come «disinfettante residuo», indicando l'agente.\nCinetica di disinfezione c×t (ipoclorito_sodio): c×t=6 mg·min/L, frazione attiva HClO=57.4% a pH 7.4. Parametri di disinfezione idonei: c x t = 6 mg*min/L con frazione attiva 57.4%. Mantenere la verifica settimanale.",
+        "applicabileText": "Responsabile: GIDI / Referente\nRegistrazione: Registro controlli giornalieri/mensili"
+      },
+      {
+        "code": "8.2",
+        "title": "8.2 Gestione e manutenzione",
+        "intro": "Programma manutentivo per componenti, serbatoi, accumuli, filtri e dispositivi, con registrazione degli interventi.",
+        "description": "FILTRI ACQUA: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Filtri ispezionabili, puliti e privi di sedimenti; controllo mensile con pulizia, sanificazione o sostituzione all'occorrenza; perdita di carico nei valori del costruttore; interventi registrati.\nADDOLCITORI: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Ciclo di rigenerazione e autodisinfezione sodica funzionante; catino del sale pulito e disinfettato; disinfezione annuale con prodotti idonei; durezza residua non inferiore a 15 °f e acqua non aggressiva; assenza di polifosfati; interventi e valori registrati.\nACCUMULI DI ACQUA CALDA SANITARIA: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Valvola di fondo accessibile e manovrabile; spurgo mensile di almeno un terzo del volume; disinfezione almeno semestrale, ovvero azione di controllo alternativa documentata; coibentazione integra; temperatura non inferiore a 60 °C nel punto più freddo.",
+        "applicabileText": "Responsabile: Manutentore qualificato\nRegistrazione: Registro d’igiene e schede intervento"
+      },
+      {
+        "code": "8.3",
+        "title": "8.3 Controllo delle temperature",
+        "intro": "Definire punti e modalità di misura, strumenti, frequenze e criteri di valutazione coerenti con il sistema e con i riferimenti applicabili.",
+        "description": "TEMPERATURE: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: ACS non inferiore a 60 °C nel punto più freddo degli accumuli e a 50 °C ai terminali e alla base delle colonne di ricircolo; AFS non superiore a 20 °C all'erogazione e allo stoccaggio; controllo e registrazione mensili, con attenzione al circuito AFS nel periodo primavera-estate-autunno.\nRETE DI RICIRCOLO ACS: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Rete presente, correttamente dimensionata e bilanciata, con pompe sempre in funzione; temperatura non inferiore a 50 °C alla base di ogni colonna; spurgo mensile delle intercettazioni sovrapompa; assenza di tratti ACS non ricircolati di lunghezza significativa.",
+        "applicabileText": "Frequenza: Mensile su accumuli, colonne di ricircolo e terminali sentinella\nSoglie: ACS ≥50°C (accumulo ≥60°C), AFS ≤20°C"
+      },
+      {
+        "code": "8.4",
+        "title": "8.4 Terminali e punti di erogazione",
+        "intro": "Definire pulizia, disincrostazione, verifica e gestione di terminali poco usati o con formazione di aerosol, inclusa la manutenzione delle valvole termostatiche miscelatrici (TMV).",
+        "description": "TERMINALI E PUNTI DI EROGAZIONE: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Rompigetto, soffioni e flessibili puliti e privi di incrostazioni, decalcificati e disinfettati trimestralmente; sostituzione semestrale dei rompigetto e delle guarnizioni; sostituzione dei componenti calcificati o anneriti; terminali elettronici censiti con filtri interni manutenuti.",
+        "applicabileText": "Pulizia e decalcificazione: trimestrali\nTaratura, pulizia filtri e test fail-safe TMV: almeno semestrali/annuali"
+      },
+      {
+        "code": "8.5",
+        "title": "8.5 Periodi di inutilizzo",
+        "intro": "Stabilire procedure per chiusure e riavvii, in funzione di durata, configurazione e condizioni dell’impianto.",
+        "description": "FLUSSAGGI: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Flussaggio periodico di almeno 15-20 minuti a settimana per ogni erogatore, caldo e freddo, eseguito prima dell'orario di apertura al pubblico e registrato, con attenzione particolare ai punti meno utilizzati, ai periodi di scarso utilizzo della struttura e agli erogatori risultati positivi.\nRAMI MORTI E LINEE A LIMITATO UTILIZZO: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Assenza di rami morti e di linee mai utilizzate su entrambi i circuiti; assenza di linee a limitato utilizzo, o loro compensazione mediante flussaggio programmato; tratti dismessi intercettati e sezionati il più a monte possibile, non semplicemente chiusi al terminale.",
+        "applicabileText": "Utenze a scarso utilizzo: flussaggio settimanale di 15–20 min\nRami morti: sezionamento a monte"
+      },
+      {
+        "code": "8.6",
+        "title": "8.6 Pulizia e disinfezione",
+        "intro": "Descrivere interventi, responsabilità, condizioni di sicurezza, parametri di controllo e verifiche di efficacia; evitare trattamenti generici non validati per il caso concreto.",
+        "description": "SCAMBIATORI: stato di fatto non ancora rilevato. Riferimento per lo stato corretto: Decalcificazione e sanificazione annuale; disconnessione idraulica a monte; disinfezione dell'impianto ACS dopo ogni intervento sullo scambiatore, secondo il capitolo 5.5 delle Linee guida 2015.",
+        "applicabileText": "Interventi eseguiti da ditta/personale qualificato con registrazione e verifica residui/efficacia"
+      },
+      {
+        "code": "8.7",
+        "title": "8.7 Monitoraggio e verifiche",
+        "intro": "Definire controlli documentali, tecnici e analitici pertinenti e modalità di riesame dei risultati.",
+        "description": "Riesame periodico delle registrazioni di autocontrollo/verifica igienico-sanitaria, delle misure di temperatura/disinfettante residuo e dei rapporti di prova microbiologici/chimici secondo le prescrizioni ISTISAN 22/32 e D.Lgs. 18/2023 (Da classificare (selezionare Classe A–D Allegato VIII o stato interno Non prioritario)).",
+        "applicabileText": "Responsabile: GIDI / Referente Legionella\nArchiviazione rapporti e registri: minimo 5 anni"
+      }
+    ]
+  },
+  "cap9": {
+    "misureCorrettive": [],
+    "nessunaAzioneCorrettivaNote": "Nessuna azione correttiva selezionata nella checklist delle azioni correttive; mantenere programma ordinario.",
+    "manutenzioneFrequenze": [
+      {
+        "attivitaParametro": "Verifica della portata",
+        "puntoSistema": "Portata ai terminali (Rif. A8)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.2)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Controllo del dosaggio e del residuo",
+        "puntoSistema": "Disinfettante residuo (Rif. C1 – C10)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Pulizia e sostituzione filtri",
+        "puntoSistema": "Filtri (Rif. C1 – C3)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.3)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Flussaggio ricircoli e punti poco utilizzati",
+        "puntoSistema": "Flussaggi (Rif. D5 – D6)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.5)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Spurgo · disinfezione accumuli",
+        "puntoSistema": "Accumuli ACS (Rif. sez. 3.2 + rilievi B2 – B5, B12 – B14)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.1 · 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Pulizia serbatoi AFS",
+        "puntoSistema": "Serbatoi AFS (Rif. sez. 3.1 + rilievi A9 – A10)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.1)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Verifica del bilanciamento",
+        "puntoSistema": "Rete di ricircolo ACS (Rif. rilievi ricircolo B7 – B8, B11)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.6)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Ispezione e pulizia scambiatori",
+        "puntoSistema": "Scambiatori (Rif. rilievi scambiatori B9)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Rigenerazione · disinfezione resine",
+        "puntoSistema": "Addolcitori (Rif. C4 – C6)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.3 · 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Pulizia e decalcificazione terminali",
+        "puntoSistema": "Terminali (Rif. D1 – D5)",
+        "frequenzaCriterio": "Verifica periodica / trimestrale-semestrale",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Monitoraggio e registrazione temperature",
+        "puntoSistema": "Temperature (Rif. sez. 4 + B4 – B6, B8)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.1)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Intercettazione rami morti",
+        "puntoSistema": "Rami morti e linee a limitato utilizzo (Rif. A6, B11, D5)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.5)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Ispezione e sanificazione UTA",
+        "puntoSistema": "UTA e umidificazione (Rif. rilievi aeraulici E1 – E6)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Trattamento · pulizia stagionale",
+        "puntoSistema": "Torri evaporative (Rif. rilievi torri E7 – E9)",
+        "frequenzaCriterio": "Secondo piano autocontrollo (rif. misura 8.7)",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Riga dedicata per ciascun impianto presente",
+        "puntoSistema": "Altri impianti idrici presenti (Rif. E10 – E11)",
+        "frequenzaCriterio": "Verifica periodica / trimestrale-semestrale",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      },
+      {
+        "attivitaParametro": "Tenuta del registro · revisione annuale",
+        "puntoSistema": "Gestione e documentazione (Rif. F1 – F11)",
+        "frequenzaCriterio": "Verifica periodica / trimestrale-semestrale",
+        "responsabile": "GIDI / Manutentore",
+        "registrazione": "Registro di igiene e manutenzione"
+      }
+    ],
+    "gestioneAnomalie": "In caso di anomalia termica (ACS < 50 °C o AFS > 20 °C), guasto delle pompe di ricircolo o esito analitico non conforme, il referente documenta l’evento nel Registro d’igiene.\nIl referente informa il GIDI e il committente.\nAttiva le misure immediate (flussaggio, blocco o filtrazione dei terminali ad alto rischio, shock termico o chimico).\nPianifica il campionamento di verifica di rientro.",
+    "responsabilita": "Responsabile generale dell’attuazione: GIDI / Gestore.\nReferente operativo in sito: Da designare.",
+    "registrazioniConservazione": "Conservare per almeno 5 anni presso la struttura i registri d’igiene, i rapporti di manutenzione e i certificati analitici.\nArchiviazione per 5 anni (ReMaF / D.Lgs. 18/2023): Non verificato."
+  },
+  "cap10": {
+    "sintesiEvidenze": "Sopralluogo eseguito il 2026-12-01 presso \"Struttura in esame\" da Tecnico incaricato.\nVerifiche ispettive e documentali (Sez. 7): 66 voci, di cui 0 anomalie.\nRilievi strumentali (Sez. 8): 0 rilievi.\nCheck-list TMV: Da verificare.\nCampionamento analitico: 0 punti.\nDocumentazione fotografica: 0 foto allegate.\nDiagnostica congruenza interna: 23 errori bloccanti e 1 avvertenze tecniche.",
+    "esitoValutazione": "VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO. Mancano evidenze, rilievi in sito o l'attribuzione completa per singolo evento pericoloso (P, G iniziali, valutazione misure con evidenze e rivalutazione P, G). Non è consentito classificare automaticamente l'impianto a rischio basso.\nLivello ISTISAN 22/32: VALUTAZIONE INCOMPLETA - NECESSARIA VERIFICA DEL TECNICO — da completare.\nAllegato 12 — AFS: Non verificato — livello non attribuibile.\nAllegato 12 — ACS: Non verificato — livello non attribuibile.",
+    "criticitaInterventiPrioritari": "Nessuna azione correttiva selezionata nel piano d'intervento; mantenere le misure ordinarie di autocontrollo e monitoraggio programmato.",
+    "aggiornamentoValutazione": "Riesame programmato annualmente o immediatamente in caso di modifiche impiantistiche, periodi di chiusura prolungati, anomalie analitiche o casi di legionellosi.\nUltimo aggiornamento registrato: 2026-12-01.",
+    "approvazione": {
+      "tecnicoNominativo": "[DA COMPILARE]",
+      "tecnicoData": "2026-12-01",
+      "tecnicoFirmaDataUrl": "",
+      "responsabileNominativo": "[DA COMPILARE]",
+      "responsabileData": "2026-12-01",
+      "responsabileFirmaDataUrl": ""
+    }
+  },
+  "cap11": {
+    "intro": "Elenco degli allegati disponibili e richiamati nella presente relazione tecnica:",
+    "allegati": [
+      {
+        "lettera": "A",
+        "allegato": "Scheda di sopralluogo VRACU",
+        "riferimentoData": "ID survey-1796115600000-000d5 · 2026-12-01",
+        "stato": "Allegato (generato da check list)"
+      },
+      {
+        "lettera": "B",
+        "allegato": "Inventario impianti e terminali",
+        "riferimentoData": "Sez. 3 & Sez. 8 (1 comparti)",
+        "stato": "Allegato"
+      },
+      {
+        "lettera": "C",
+        "allegato": "Schemi e planimetrie",
+        "riferimentoData": "—",
+        "stato": "Non disponibile"
+      },
+      {
+        "lettera": "D",
+        "allegato": "Tabelle rilievi strumentali",
+        "riferimentoData": "0 misure registrate",
+        "stato": "Da integrare"
+      },
+      {
+        "lettera": "E",
+        "allegato": "Schede o matrici di valutazione",
+        "riferimentoData": "Allegato 12 + ISTISAN 22/32 + Matrice Sez. 11",
+        "stato": "Allegato"
+      },
+      {
+        "lettera": "F",
+        "allegato": "Piano e verbali di campionamento",
+        "riferimentoData": "0 punti campionati",
+        "stato": "Non previsto / assente"
+      },
+      {
+        "lettera": "G",
+        "allegato": "Rapporti di prova",
+        "riferimentoData": "—",
+        "stato": "Non disponibile"
+      },
+      {
+        "lettera": "H",
+        "allegato": "Documentazione fotografica",
+        "riferimentoData": "0 immagini",
+        "stato": "Non allegata"
+      },
+      {
+        "lettera": "I",
+        "allegato": "Piano di monitoraggio e manutenzione",
+        "riferimentoData": "Non verificato",
+        "stato": "Non verificato"
+      },
+      {
+        "lettera": "L",
+        "allegato": "Registri interventi e azioni correttive",
+        "riferimentoData": "Non verificato",
+        "stato": "Non verificato"
+      }
+    ],
+    "riferimentiConsultati": "Ministero della Salute, Linee guida per la prevenzione ed il controllo della legionellosi (Accordo Stato-Regioni 7 maggio 2015).\nIstituto Superiore di Sanità, Rapporti ISTISAN 22/32.\nD.Lgs. 23 febbraio 2023, n. 18, D.Lgs. 19 giugno 2025, n. 102 e D.Lgs. 9 aprile 2008, n. 81."
+  }
+}
