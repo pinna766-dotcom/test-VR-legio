@@ -1,13 +1,13 @@
 import type { jsPDF } from 'jspdf';
 import { reportFont } from './vracu.report-style';
 
-interface InterFonts {
+interface ReportFontFiles {
   regular: Uint8Array;
   bold: Uint8Array;
   italic: Uint8Array;
 }
 
-let loading: Promise<InterFonts | null> | undefined;
+const loading = new Map<string, Promise<ReportFontFiles | null>>();
 
 async function fontFile(url: string) {
   const response = await fetch(url);
@@ -20,17 +20,27 @@ async function fontFile(url: string) {
   return bytes;
 }
 
-/** The standalone HTML build also inlines these three local resources. */
-export function loadReportFonts() {
-  loading ??= Promise.all([
-    fontFile('/assets/fonts/Inter-Regular.ttf'),
-    fontFile('/assets/fonts/Inter-Bold.ttf'),
-    fontFile('/assets/fonts/Inter-Italic.ttf')
-  ]).then(([regular, bold, italic]) => ({ regular, bold, italic })).catch(() => {
-    loading = undefined; // Retry after a temporarily unavailable asset.
-    return null;
-  });
-  return loading;
+/**
+ * `files` is the file prefix in /assets/fonts (Inter, SourceSerif4).
+ * The standalone HTML build inlines the same URLs, written literally below.
+ */
+export function loadReportFonts(files = 'Inter') {
+  const urls: Record<string, [string, string, string]> = {
+    Inter: ['/assets/fonts/Inter-Regular.ttf', '/assets/fonts/Inter-Bold.ttf', '/assets/fonts/Inter-Italic.ttf'],
+    SourceSerif4: ['/assets/fonts/SourceSerif4-Regular.ttf', '/assets/fonts/SourceSerif4-Bold.ttf',
+      '/assets/fonts/SourceSerif4-Italic.ttf']
+  };
+  const set = urls[files] ?? urls['Inter'];
+  const key = set[0];
+  let pending = loading.get(key);
+  if (!pending) {
+    pending = Promise.all(set.map(fontFile)).then(([regular, bold, italic]) => ({ regular, bold, italic })).catch(() => {
+      loading.delete(key); // Retry after a temporarily unavailable asset.
+      return null;
+    });
+    loading.set(key, pending);
+  }
+  return pending;
 }
 
 function base64(bytes: Uint8Array): string {
@@ -42,14 +52,16 @@ function base64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export async function registerInterPdfFont(doc: jsPDF): Promise<string> {
-  const fonts = await loadReportFonts();
+/** Returns the registered family, or Helvetica when the files cannot be loaded. */
+export async function registerReportPdfFont(doc: jsPDF, family = reportFont, files = 'Inter'): Promise<string> {
+  const fonts = await loadReportFonts(files);
   if (!fonts) return 'helvetica';
   for (const [style, bytes] of Object.entries(fonts)) {
-    const file = reportFont + '-' + style + '.ttf';
+    const file = files + '-' + style + '.ttf';
     doc.addFileToVFS(file, base64(bytes));
-    doc.addFont(file, reportFont, style === 'regular' ? 'normal' : style);
+    doc.addFont(file, family, style === 'regular' ? 'normal' : style);
   }
-  doc.setFont(reportFont, 'normal');
-  return reportFont;
+  doc.setFont(family, 'normal');
+  return family;
 }
+

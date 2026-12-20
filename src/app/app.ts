@@ -1,4 +1,5 @@
 import { ReportSectionsPanel } from './vracu/components/report-sections-panel';
+import { FieldQuickModeBar } from './vracu/components/field-quick-mode-bar';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
@@ -101,6 +102,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     UniversalPcModal,
     ReportPreviewModal,
     ReportSectionsPanel,
+    FieldQuickModeBar,
     WordPreviewModal,
     ReportSections,
     FinalReportCheck,
@@ -1295,6 +1297,31 @@ export class App {
   readonly isMobileNavOpen = signal<boolean>(false);
   readonly isStrumentiOpen = signal<boolean>(false);
   readonly isUncompiledBannerExpanded = signal<boolean>(false);
+
+  /** Field mode: Sez. 5 and Sez. 7 show only what is still to verify or to justify. */
+  readonly fieldQuickMode = signal(false);
+
+  showFrFactor(code: string): boolean {
+    if (!this.fieldQuickMode()) return true;
+    const answer = this.vracuService.data().frAnswers[code];
+    if (!answer || isUnverifiedState(answer.risposta)) return true;
+    return (answer.risposta === 'NO' || answer.risposta === 'NA') && !answer.note?.trim();
+  }
+
+  plantHasOpenFactors(factors: readonly { code: string }[]): boolean {
+    return factors.some(f => this.showFrFactor(f.code));
+  }
+
+  groupHasOpenItems(items: readonly { cod: string }[]): boolean {
+    return items.some(i => this.showSez7Item(i.cod));
+  }
+
+  showSez7Item(cod: string): boolean {
+    if (!this.fieldQuickMode()) return true;
+    const state = this.vracuService.data().sez7Answers[cod];
+    if (!state || isUnverifiedState(state.risposta)) return true;
+    return (state.risposta === 'NO' || state.risposta === 'NA') && !state.rilievoStatoDiFatto?.trim();
+  }
   readonly uncompiledFilter = signal<'all' | UncompiledCategory>('all');
 
   readonly filteredUncompiledFields = computed<UncompiledFieldItem[]>(() => {

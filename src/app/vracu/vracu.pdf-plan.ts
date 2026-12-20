@@ -3,6 +3,7 @@ import { PDF_TITLES, included } from './vracu.sections';
 import { registerStatus } from './vracu.adaptive-text';
 import type { PdfWriter } from './vracu.pdf-writer';
 import type { VracuChecklistData } from './vracu.types';
+import { chapterRef, sec } from './vracu.report-order';
 
 interface Operation {
   component: string;
@@ -111,7 +112,7 @@ function proposedControls(d: VracuChecklistData): Operation[] {
   }
   if (ops.length || d.legionellaRows.some(r => r.puntoPrelievo?.trim()))
     ops.push({ component: 'Campionamento', task: 'Verifica dei prelievi per la ricerca di Legionella e acquisizione dei referti di laboratorio',
-      frequency: 'Secondo il programma di campionamento' + (included(d.pdfExcluded, '6.3') ? ' (§ 6.3)' : ''), operator: 'Referente e laboratorio' });
+      frequency: 'Secondo il programma di campionamento' + (included(d.pdfExcluded, '6.3') ? ' (' + sec('6.3') + ')' : ''), operator: 'Referente e laboratorio' });
   if (ops.length || d.structure.pianoGestione === 'SI' || d.structure.registroIgiene === 'SI')
     ops.push({ component: 'Riesame', task: 'Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano',
       frequency: 'A ogni variazione rilevante', operator: 'Gestore e valutatore' });
@@ -161,7 +162,7 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
     w.paragraph('I dati disponibili non consentono di definire i controlli per i singoli impianti. A tal fine occorre completare il censimento e individuare i punti di verifica.');
   if (included(data.pdfExcluded, '14.1')) w.paragraph('L’Allegato 1 contiene le schede per la registrazione dei controlli.');
   if (data.selectedCorrectiveActions?.length && included(data.pdfExcluded, '8.4'))
-    w.paragraph('Gli interventi correttivi di cui al § 8.4 si documentano con rapporti separati.');
+    w.paragraph('Gli interventi correttivi di cui al ' + sec('8.4') + ' si documentano con rapporti separati.');
 
   w.chapter(11, PDF_TITLES['11']);
   w.table(['Riferimento', 'Ambito di applicazione'], [
@@ -188,9 +189,9 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
     (proposed.length && included(data.pdfExcluded, '10.proposte'));
   w.bullets([
     'La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili' + (assessment ? ' (capitoli da 4 a 8).' : '.'),
-    'La gestione comprende la programmazione dei controlli' + (controls ? ' (capitolo 10)' : '') + ', la registrazione degli esiti e la verifica dell’efficacia degli interventi.',
+    'La gestione comprende la programmazione dei controlli' + (controls ? ' (' + chapterRef('10') + ')' : '') + ', la registrazione degli esiti e la verifica dell’efficacia degli interventi.',
     'In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ' +
-      (included(data.pdfExcluded, '9') ? 'ai destinatari individuati nel capitolo 9.' : 'al personale e agli utenti interessati.')
+      (included(data.pdfExcluded, '9') ? 'ai destinatari individuati nel ' + chapterRef('9') + '.' : 'al personale e agli utenti interessati.')
   ]);
 
   w.chapter(13, PDF_TITLES['13']);

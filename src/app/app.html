@@ -810,6 +810,9 @@
 
         <app-report-sections id="survey-report" />
 
+        <app-field-quick-mode-bar [active]="fieldQuickMode()" (toggleMode)="fieldQuickMode.set(!fieldQuickMode())"
+          (next)="navigateToUncompiledField($event)" />
+
         <!-- ALERT CAMPI NON COMPILATI (Banner apribile in alto con lista cliccabile) -->
         @let uncompiledCounts = vracuService.uncompiledCategoryCounts();
         @if (uncompiledCounts.total > 0) {
@@ -4109,10 +4112,13 @@
 
             <!-- Table of Factors -->
             <div class="divide-y divide-stone-200 text-xs">
+              @if (fieldQuickMode() && !plantHasOpenFactors(plant.factors)) {
+                <p class="px-4 py-3 bg-emerald-50 text-emerald-900">Modalità rapida: le voci di questo impianto sono già verificate e motivate.</p>
+              }
               @for (factor of plant.factors; track factor.code) {
                 @let ansState = vracuService.data().frAnswers[factor.code];
                 <div class="p-4 hover:bg-stone-50/70 transition-colors"
-                     [id]="'fr-' + factor.code"
+                     [id]="'fr-' + factor.code" [class.hidden]="!showFrFactor(factor.code)"
                      [class.bg-red-50/30]="ansState?.risposta === 'NO'"
                      [class.bg-amber-50/30]="ansState?.risposta === 'NA'"
                      [class.bg-white]="ansState?.risposta === 'SI' || isUnverified(ansState?.risposta)">
@@ -5508,10 +5514,13 @@
           </div>
 
           <div class="divide-y divide-stone-200 text-xs">
+            @if (fieldQuickMode() && !groupHasOpenItems(group.items)) {
+              <p class="px-4 py-3 bg-emerald-50 text-emerald-900">Modalità rapida: le voci di questo gruppo sono già verificate.</p>
+            }
             @for (item of group.items; track item.cod) {
               @let state = vracuService.data().sez7Answers[item.cod];
               <div class="p-3.5 hover:bg-stone-50 transition-colors"
-                   [id]="'sez7-' + item.cod"
+                   [id]="'sez7-' + item.cod" [class.hidden]="!showSez7Item(item.cod)"
                    [class.bg-red-50/30]="state?.risposta === 'NO'"
                    [class.bg-amber-50/30]="state?.risposta === 'NA'">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">

@@ -96,6 +96,12 @@ import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES 
 import { reviewFinalReport } from './vracu.final-check';
 import { updateNaReason } from './vracu.na-review';
 import { reportOutline } from './vracu.final-report';
+import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
+import { isDefaultReportOrder, moveInOrder, orderedOutline } from './vracu.report-order';
+import {
+  BUILT_IN_REPORT_PROFILES, parseReportProfiles, profileFromSurvey, REPORT_PROFILES_STORAGE_KEY, type ReportProfile
+} from './vracu.report-profiles';
+import { applyQualityFix, qualityFixes, undoQualityFix, type QualityFix } from './vracu.quality-fixes';
 import { IS_STANDALONE_HTML } from '../standalone-html';
 import type { ExcelExportOptions } from './vracu.excel';
 import {
@@ -2819,6 +2825,108 @@ export class VracuService {
   toggleReportSection(id: string): void {
     this.setSections(toggleReportItem(this.sectionItems(), this.sectionExcluded(), id));
   }
+
+  // ── Stile, ordine e profili della relazione finale (anteprima, Word e PDF) ──
+  readonly reportStyle = computed(() => normalizeReportStyle(this.data().reportStyle));
+  readonly hasCustomReportStyle = computed(() => !isDefaultReportStyle(this.data().reportStyle));
+  readonly hasCustomReportOrder = computed(() => !isDefaultReportOrder(this.sectionItems(), this.data().reportOrder));
+  /** Sections in printed order with printed numbers. */
+  readonly orderedSectionItems = computed(() => orderedOutline(this.sectionItems(), this.data().reportOrder));
+
+  setReportStyle(patch: Partial<ReportStyle>): void {
+    this.data.update(data => {
+      const next = normalizeReportStyle({ ...normalizeReportStyle(data.reportStyle), ...patch });
+      if ('logo' in patch && !patch.logo) delete next.logo;
+      return { ...data, reportStyle: next };
+    });
+    this.flushAutoSave();
+  }
+
+  moveReportItem(parent: string, id: string, delta: number): void {
+    this.data.update(data => ({ ...data, reportOrder: moveInOrder(this.sectionItems(), data.reportOrder, parent, id, delta) }));
+    this.flushAutoSave();
+  }
+
+  resetReportOrder(): void {
+    this.data.update(data => {
+      const next = { ...data };
+      delete next.reportOrder;
+      return next;
+    });
+    this.flushAutoSave();
+  }
+
+  readonly userReportProfiles = signal<ReportProfile[]>(
+    typeof window !== 'undefined' && window.localStorage
+      ? parseReportProfiles(window.localStorage.getItem(REPORT_PROFILES_STORAGE_KEY)) : []);
+  readonly reportProfiles = computed(() => [...BUILT_IN_REPORT_PROFILES, ...this.userReportProfiles()]);
+
+  applyReportProfile(id: string): void {
+    const profile = this.reportProfiles().find(p => p.id === id);
+    if (!profile) return;
+    this.data.update(data => {
+      const logo = normalizeReportStyle(data.reportStyle).logo;
+      const next: VracuChecklistData = {
+        ...data, reportStyle: normalizeReportStyle({ ...profile.style, ...(logo ? { logo } : {}) }),
+        pdfExcluded: [...profile.excluded]
+      };
+      if (profile.order) next.reportOrder = profile.order;
+      else delete next.reportOrder;
+      return next;
+    });
+    this.flushAutoSave();
+    this.showSaveNotification('Profilo applicato: ' + profile.name + '. Stile, capitoli e ordine aggiornati.');
+  }
+
+  saveReportProfile(name: string): void {
+    const data = this.data();
+    const profile = profileFromSurvey(name, this.reportStyle(), this.sectionExcluded(),
+      this.hasCustomReportOrder() ? data.reportOrder : undefined);
+    this.persistReportProfiles([...this.userReportProfiles(), profile]);
+    this.showSaveNotification('Profilo salvato: ' + profile.name + '.');
+  }
+
+  deleteReportProfile(id: string): void {
+    this.persistReportProfiles(this.userReportProfiles().filter(p => p.id !== id));
+  }
+
+  private persistReportProfiles(list: ReportProfile[]): void {
+    this.userReportProfiles.set(list);
+    try {
+      window.localStorage?.setItem(REPORT_PROFILES_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      this.showSaveNotification('Profilo non salvato: spazio del browser esaurito.', 'error');
+    }
+  }
+
+  // ── Correzioni guidate prima della consegna ──
+  readonly qualityFixes = computed<QualityFix[]>(() => qualityFixes(this.data(), this.alertThresholds()));
+
+  /** Applies one proposal confirmed by the technician. The last one can be undone field by field. */
+  applyQualityFix(id: string): void {
+    const fix = this.qualityFixes().find(f => f.id === id);
+    if (!fix) return;
+    const before = this.data();
+    const next = applyQualityFix(before, fix);
+    if (next === before) return;
+    this.lastQualityFix.set(fix);
+    this.data.set(next);
+    this.flushAutoSave();
+    this.showSaveNotification('Correzione applicata: ' + fix.title + '.');
+  }
+
+  readonly lastQualityFix = signal<QualityFix | null>(null);
+
+  /** Restores the previous values, but only for fields the technician has not changed since. */
+  undoQualityFix(): void {
+    const fix = this.lastQualityFix();
+    if (!fix) return;
+    this.data.update(data => undoQualityFix(data, fix));
+    this.lastQualityFix.set(null);
+    this.flushAutoSave();
+    this.showSaveNotification('Correzione annullata: ' + fix.title + '.');
+  }
+
 
   private canExportReport(format: 'Word (.docx)' | 'PDF'): boolean {
     if (!this.sectionCount()) {

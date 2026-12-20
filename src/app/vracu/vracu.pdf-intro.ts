@@ -14,6 +14,7 @@ import {
 } from './vracu.plant-survey';
 import { buildNetworkDiagram, DIAGRAM_DISCLAIMER, svgDataUrl } from './vracu.network-diagram';
 import type { ColdWaterSystem, VracuChecklistData } from './vracu.types';
+import { chapterRef, num } from './vracu.report-order';
 
 const join = (...values: (string | false | null | undefined)[]) => values.filter(Boolean).join(' · ');
 const source = { rete_municipale: 'rete municipale', pozzo: 'pozzo', mista: 'alimentazione mista', '': '' };
@@ -59,7 +60,7 @@ function riskFactors(w: PdfWriter, data: VracuChecklistData) {
   }
   w.table(['Componente', 'Fattori di rischio potenziali'], factors, [25, 75]);
   const detail = included(data.pdfExcluded, '5.1') && included(data.pdfExcluded, '8.1')
-    ? ' I capitoli 5 e 8 riportano le condizioni rilevate presso la struttura.'
+    ? ' I capitoli ' + num('5') + ' e ' + num('8') + ' riportano le condizioni rilevate presso la struttura.'
     : ' Per valutare la rilevanza di ciascun fattore occorre considerare le condizioni di esercizio e i rilievi disponibili.';
   w.note('La tabella sintetizza i fattori generali di rischio richiamati dalle Linee guida per la prevenzione e il controllo della legionellosi (2015) e dal rapporto ISTISAN 22/32.' + detail);
 }
@@ -145,7 +146,7 @@ function preliminary(w: PdfWriter, data: VracuChecklistData) {
     ]), [25, 6, 6, 7, 12, 22, 22]);
   w.note(resolveReportText(data.reportTextOverrides, 'report', 'sez6.notaMetodologica',
     'Il livello di rischio si riferisce al singolo impianto.' + (included(data.pdfExcluded, '8.1')
-      ? ' Il capitolo 8 esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo.' : '')));
+      ? ' Il ' + chapterRef('8') + ' esamina le criticità riscontrate in relazione ai rilievi e alle misure di controllo.' : '')));
 }
 
 function materials(m: ColdWaterSystem['materialeCondutture']): string {

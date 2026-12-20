@@ -1,4 +1,5 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, output, viewChild } from '@angular/core';
+import { describeChange } from '../vracu.quality-fixes';
 import { VracuService } from '../vracu.service';
 
 @Component({
@@ -25,6 +26,7 @@ import { VracuService } from '../vracu.service';
 export class FinalReportCheck implements AfterViewInit {
   readonly s = inject(VracuService);
   readonly formats = ['Word', 'PDF'] as const;
+  readonly describe = describeChange;
   readonly goTo = output<{ sectionId: string; targetId?: string }>();
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('panel');
 

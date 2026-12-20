@@ -12,6 +12,7 @@ import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from './vracu.report-text';
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
+import { renumberHeading, reorderBlocks, reportNumbering, resolveReportOrder, sec, withNumbering } from './vracu.report-order';
 
 
 export interface Signer { role: string; name: string; date: string; url: string }
@@ -116,7 +117,7 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
           outcomes[result.status]];
       }), [18, 17, 10, 19, 20, 16]);
     w.note('L’esito riguarda esclusivamente la coerenza dei dati registrati. Non costituisce un’attestazione di conformità dell’impianto.' +
-      (included(data.pdfExcluded, '8.2') ? ' Il giudizio sul rischio è riportato al § 8.2.' : ''));
+      (included(data.pdfExcluded, '8.2') ? ' Il giudizio sul rischio è riportato al ' + sec('8.2') + '.' : ''));
   }
   if (photos.length && w.include('14.4')) {
     annex(2);
@@ -178,7 +179,8 @@ export const extractNotice = 'Estratto della relazione tecnica. La numerazione e
 export function buildFinalReport(
   data: VracuChecklistData, thresholds?: AlertThresholdsPreferences, issue?: SurveyIssueMetadata, reconstructed = false
 ) {
-  const outline = data.pdfExcluded?.length ? reportOutline(data, thresholds) : [];
+  const outline = data.pdfExcluded?.length || data.reportOrder ? reportOutline(data, thresholds) : [];
+  const numbering = reportNumbering(outline, data.reportOrder);
   const pdfExcluded = effectiveExclusions(outline, data.pdfExcluded);
   data = { ...data, pdfExcluded };
   const blocks: ReportBlock[] = [];
@@ -188,14 +190,14 @@ export function buildFinalReport(
   function heading(id: string, text: string, sub = false, annex = false) {
     visible = included(data.pdfExcluded, id);
     if (!visible) return;
-    blocks.push({ kind: 'heading', id, text, sub, annex });
+    blocks.push({ kind: 'heading', id, text: renumberHeading(id, text), sub, annex });
     for (const [key, value] of previous) {
       if (previousTopic(key) === id) push({ kind: 'editorial', key, text: value, legacy: true });
     }
     const key = 'final.' + id;
     push({ kind: 'editorial', key, text: resolveReportText(data.reportTextOverrides, 'report', key, ''), legacy: false });
   }
-  writeBody({
+  withNumbering(numbering, () => writeBody({
     include: id => included(data.pdfExcluded, id),
     chapter: (n, title) => heading(String(n), n + ' · ' + title),
     section: (id, title) => heading(id, id + ' · ' + title, true),
@@ -209,7 +211,8 @@ export function buildFinalReport(
     signatures: people => push({ kind: 'signatures', people }),
     photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption }),
     figure: (title, url, caption, aspect) => push({ kind: 'figure', title, url, caption, aspect })
-  }, data, thresholds);
+  }, data, thresholds));
+  if (numbering.size) blocks.splice(0, blocks.length, ...reorderBlocks(blocks, resolveReportOrder(outline, data.reportOrder)));
   const contents = blocks.filter((b): b is Heading => b.kind === 'heading');
   const g = data.general;
   const text = (key: string, fallback = '') => resolveReportText(data.reportTextOverrides, 'report', key, fallback);

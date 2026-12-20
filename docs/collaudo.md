@@ -77,3 +77,13 @@ Il controllo sullo ZIP confronta il file HTML con la copia scaricabile e verific
 2. In **Strumenti** carica i dati demo RSA. Escludi un capitolo e una sottosezione di un altro capitolo. Esporta la scheda JSON.
 3. Riapri il file HTML, importa la copia e verifica che la selezione sia rimasta invariata. Esporta Word e PDF. Controlla indice, titoli, motivazioni N.A. e azioni prescritte in entrambi i documenti.
 4. Su smartphone apri la versione web tramite HTTPS e attendi l’attivazione del service worker. Riaprila in modalità aereo e ripeti il controllo della selezione su una scheda demo. Verifica il ripristino della connettività prima di provare la sincronizzazione cloud.
+
+## Grafica, profili, ordine dei capitoli e correzioni guidate
+
+Le scelte si salvano nel sopralluogo (`reportStyle`, `reportOrder`) e valgono per anteprima, Word e PDF. I caratteri Inter e Source Serif 4 sono incorporati in entrambi i file. I profili salvati dal tecnico restano nel browser (`vracu-report-profiles`).
+
+1. In **Relazione finale · Anteprima** apri **Stile, profili e ordine dei capitoli**. Applica il profilo «Sintesi per la direzione» e scarica Word e PDF: stessi colori, carattere editoriale, copertina a fascia, dicitura «Riservato al committente» in copertina e nel piè di pagina; capitoli 2, 12 e 13 esclusi con la numerazione invariata.
+2. Carica un logo PNG e verifica che compaia in copertina in anteprima, Word e PDF.
+3. In **Ordine dei capitoli** sposta «Analisi del rischio» sopra «Interventi in funzione delle concentrazioni». Controlla sommario, titoli e rimandi interni (§ 7.2, § 7.4, «capitolo 8») in Word e PDF. «Capitolo 5.5 delle Linee guida» non deve cambiare. **Ripristina l’ordine originale** riporta la relazione identica a prima.
+4. Imposta FR.AC.6 = SÌ con una temperatura ACS di 42 °C: la **Verifica finale** mostra la correzione proposta con il valore prima e dopo. Applicala, verifica che il blocco scompaia, poi usa **Annulla**.
+5. Attiva **Modalità rapida sul campo**: in Sezione 5 e 7 restano solo le voci da verificare o da motivare; **Prossima** porta al campo mancante successivo.

@@ -9,6 +9,7 @@ import { missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
+import { sec } from './vracu.report-order';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
 import type {
   AlertThresholdsPreferences, IstisanRiskLevel, SelectedCorrectiveAction, Sez9ComponentState,
@@ -102,7 +103,7 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
   if (yes + no) {
     const result = no === 0 ? 'Nessuna delle verifiche con esito documentato ha dato risposta negativa.'
       : (no === 1 ? 'Una verifica ha dato' : no + ' verifiche hanno dato') + ' esito negativo.';
-    const method = included(data.pdfExcluded, '4.1') ? ' Il § 4.1 riporta il conteggio distinto dei fattori di rischio.' : '';
+    const method = included(data.pdfExcluded, '4.1') ? ' Il ' + sec('4.1') + ' riporta il conteggio distinto dei fattori di rischio.' : '';
     w.paragraph(`Verifiche riportate con esito documentato · ${yes + no}. ${result}${method}`);
   } else if (visible.length || !checks.length) {
     w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti. Il confronto con le condizioni di riferimento resta incompleto.');
@@ -133,7 +134,7 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     if (no.length) rows.push(['Fattori con risposta negativa', no.join(' · ')]);
     const selected = actions.filter(a => !a.isCustom && links[id]?.actions.includes(a.catalogId || a.id));
     if (selected.length && included(data.pdfExcluded, '8.4')) {
-      rows.push(['Azioni correttive (§ 8.4)', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
+      rows.push(['Azioni correttive (' + sec('8.4') + ')', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
     }
     if (w.include?.('8.1.' + id, title) !== false) w.table(['Componente', title], rows, [22, 78]);
   }
@@ -182,7 +183,7 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       plant.shortTitle, risk.provisionalLevelLabel || risk.levelLabel, risk.noCodes.join(' · ') || 'Nessuno tra quelli verificati'
     ]), [31, 39, 30]);
     if (plants.some(({ risk }) => !risk.isDefinitive)) {
-      const reference = included(data.pdfExcluded, '4.1') ? ' indicate al § 4.1' : '';
+      const reference = included(data.pdfExcluded, '4.1') ? ' indicate al ' + sec('4.1') : '';
       w.note(`Per gli impianti con livello di rischio provvisorio, il giudizio definitivo richiede il completamento delle verifiche${reference}.`);
     }
   } else {
@@ -293,7 +294,7 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     ]), [13, 39, 16, 13, 19]);
   } else {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
-      negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al § 8.1 richiedono una valutazione del tecnico.'
+      negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
         : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
   const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());

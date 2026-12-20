@@ -8,6 +8,7 @@ import {
 } from './vracu.logic';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
+import { chapterRef, sec } from './vracu.report-order';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
 import type {
   AlertThresholdsPreferences, AnalyticalTableEvaluation, LeadSamplingRow, ParsedAnalyticalReading, ParsedLegionellaSampleReading,
@@ -57,11 +58,11 @@ export function samplingSummary(data: VracuChecklistData): string {
   const summary = `Per la ricerca di Legionella ${valid === 1 ? 'è disponibile' : 'sono disponibili'} ${count}${valid < total ? ' su ' + total + ' registrazioni' : ''}.`;
   if (!includesEvaluation(data, plants)) return summary;
   if (evaluation.conflittoTabellaImpianto || plants.some(needsReview)) {
-    return `${summary} La valutazione analitica è provvisoria. Il capitolo 7 indica le verifiche necessarie.`;
+    return `${summary} La valutazione analitica è provvisoria. Il ${chapterRef('7')} indica le verifiche necessarie.`;
   }
   return plants.length === 1
     ? `${summary} La fascia di riferimento è «${plants[0].fasciaLabel}».`
-    : `${summary} Il capitolo 7 riporta gli esiti e le indicazioni di intervento per tipologia di impianto.`;
+    : `${summary} Il ${chapterRef('7')} riporta gli esiti e le indicazioni di intervento per tipologia di impianto.`;
 }
 
 function reading(raw?: string, lod?: number | null, loq?: number | null): string {
@@ -330,7 +331,7 @@ function reportWarning(text: string): string {
 function interventions(w: PdfWriter, data: VracuChecklistData, { evaluation, plants }: ReturnType<typeof groups>): void {
   w.chapter(7, PDF_TITLES['7']);
   if (!plants.length) {
-    const reference = included(data.pdfExcluded, '8.2') ? ' Il § 8.2 riporta l’esito della valutazione del rischio.' : '';
+    const reference = included(data.pdfExcluded, '8.2') ? ' Il ' + sec('8.2') + ' riporta l’esito della valutazione del rischio.' : '';
     w.paragraph('In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione.' + reference);
     return;
   }
@@ -438,7 +439,7 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
       : ` (${circuits.join(', ')})`;
     const result = analyticalResult ? 'I risultati disponibili sono confrontati con i rispettivi valori di riferimento.'
       : 'Le registrazioni disponibili non consentono di formulare un giudizio di conformità.';
-    const reference = analyticalResult && includesEvaluation(data, plants) ? ' Il capitolo 7 riporta la valutazione per tipologia di impianto.' : '';
+    const reference = analyticalResult && includesEvaluation(data, plants) ? ' Il ' + chapterRef('7') + ' riporta la valutazione per tipologia di impianto.' : '';
     w.paragraph(`La documentazione relativa alla ricerca di Legionella comprende ${entries}${detail}. ${result}${reference}`);
   }
   for (const ev of plants) {

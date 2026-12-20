@@ -33,7 +33,7 @@ import { VracuService } from '../vracu.service';
       </div>
       @if (open()) {
         <div class="border-t border-slate-200 px-4 py-3 text-sm">
-          <p class="text-slate-600 mb-3">Le scelte si salvano in questo sopralluogo e valgono per Word e PDF. La numerazione resta invariata. Le tabelle disponibili dipendono dai rilievi.</p>
+          <p class="text-slate-600 mb-3">Le scelte si salvano in questo sopralluogo e valgono per Word e PDF. Escludere un capitolo non cambia la numerazione degli altri. Le tabelle disponibili dipendono dai rilievi.</p>
           <input type="search" aria-label="Cerca capitolo o sottocapitolo" placeholder="Cerca per numero o titolo"
             class="w-full px-3 py-2 border border-slate-300 rounded-lg text-base" [value]="query()" (input)="query.set($any($event.target).value)">
           <div class="flex flex-wrap gap-x-4 text-emerald-800 font-bold py-1">
@@ -66,7 +66,7 @@ export class ReportSections {
   readonly query = signal('');
   readonly filtered = computed(() => {
     const term = this.query().trim().toLocaleLowerCase('it');
-    const items = this.service.sectionItems();
+    const items = this.service.orderedSectionItems();
     if (!term) return items;
     const matches = items.filter(s => s.title.toLocaleLowerCase('it').includes(term));
     return items.filter(s => matches.some(m => m.id === s.id ||

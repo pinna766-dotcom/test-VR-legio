@@ -1,3 +1,5 @@
+import type { ReportStyle } from './vracu.report-style';
+import type { ReportOrder } from './vracu.report-order';
 import type { PlantSurvey } from './vracu.plant-survey';
 import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
@@ -955,6 +957,10 @@ export interface UncompiledFieldItem {
 export interface VracuChecklistData {
   /** Shared by the preview, Word and PDF. Kept under its original key for saved surveys. */
   pdfExcluded?: string[];
+  /** Palette, font, density, cover and confidentiality of the final report (preview, Word and PDF). */
+  reportStyle?: ReportStyle;
+  /** Custom order of chapters 2–13 and of their sections. Numbering follows the order. */
+  reportOrder?: ReportOrder;
   /** Legacy 11-chapter selections have unrelated numbering. Retained for backup compatibility only. */
   wordExcluded?: string[];
   localSaveRevision?: number;

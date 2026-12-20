@@ -51,6 +51,34 @@
           }
         </details>
       }
+      @if (s.qualityFixes().length || s.lastQualityFix()) {
+        <section class="section" aria-labelledby="quality-fixes-title">
+          <h3 id="quality-fixes-title" class="font-bold text-base">Correzioni proposte · {{ s.qualityFixes().length }}</h3>
+          <p>Ogni proposta riallinea il sopralluogo alle misure già registrate. Controlla i valori e applica solo quelle che confermi: nulla cambia senza il tuo clic.</p>
+          @if (s.lastQualityFix(); as last) {
+            <p class="callout mt-2" role="status">Applicata: {{ last.title }}
+              <button type="button" class="link" (click)="s.undoQualityFix()">Annulla</button>
+            </p>
+          }
+          @for (fix of s.qualityFixes(); track fix.id) {
+            <div class="mt-2 rounded-xl p-3" [class.bg-red-50]="fix.blocking" [class.bg-slate-50]="!fix.blocking">
+              <p class="font-semibold">{{ fix.blocking ? 'Blocca la consegna · ' : '' }}{{ fix.title }}</p>
+              <ul class="list-disc pl-5 my-1">
+                @for (change of fix.changes; track $index) { <li>{{ describe(change) }}</li> }
+              </ul>
+              <details>
+                <summary class="text-xs">Motivo</summary>
+                <p class="text-xs pb-2">{{ fix.reason }}</p>
+              </details>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" class="px-3 py-2 rounded-lg bg-brand-800 text-white text-xs font-bold" [attr.data-fix]="fix.id"
+                  (click)="s.applyQualityFix(fix.id)">Applica la correzione</button>
+                <button type="button" class="link text-brand-800 text-xs" (click)="visit(fix.sectionId, fix.targetId)">Verifica nel sopralluogo</button>
+              </div>
+            </div>
+          }
+        </section>
+      }
       <section class="section">
         <h3 class="font-bold text-base">Risposte non applicabili (N.A.) · {{r.responses.length}}</h3>
         @if (r.responses.length) {
