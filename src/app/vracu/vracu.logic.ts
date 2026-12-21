@@ -3742,7 +3742,7 @@ export function createInitialChecklistData(): VracuChecklistData {
       id: `lead-${i + 1}`,
       puntoPrelievo: '',
       circuito: 'AFS',
-      tempoRistagnoOre: 'notturno (> 8h)',
+      tempoRistagnoOre: '',
       valoreRilevatoUgL: '',
       limiteUgL: '10 µg/L',
       esitoConformita: '',
@@ -3769,14 +3769,8 @@ export function createInitialChecklistData(): VracuChecklistData {
       gravita: undefined,
       motivo: ''
     },
-    disinfectionKinetics: calculateDisinfectionKinetics({
-      agenteDisinfettante: 'ipoclorito_sodio',
-      concentrazioneResiduo: 0.2,
-      tempoContattoMinuti: 30,
-      phRilevato: 7.4,
-      temperaturaAcqua: 20,
-      includiNelReport: true
-    }),
+    // Nessun valore tipico: concentrazione, tempo, pH e temperatura li scrive chi li misura.
+    disinfectionKinetics: calculateDisinfectionKinetics({ agenteDisinfettante: '', includiNelReport: true }),
     threeStageRiskNodes: createDefaultThreeStageNodes(),
     selectedCorrectiveActions: [],
     samplingCalculator: createDefaultSamplingCalculatorConfig(),
@@ -3789,119 +3783,55 @@ export function createInitialChecklistData(): VracuChecklistData {
   return data;
 }
 
+const STRUCTURAL_TEMPLATES: Record<VracuTemplateType, Partial<VracuChecklistData['structure']>> = {
+  sanitaria_rsa: {
+    tipologia: 'nosocomiale',
+    sottotipoPrioritario: 'sanitaria_con_ricovero',
+    classePrioritaProposta: 'CLASSE_A',
+    classePriorita: 'CLASSE_A',
+    classePrioritaConfermata: true,
+    classePrioritaMotivazione:
+      'Struttura sanitaria/socio-assistenziale in regime di ricovero (RSA / lungodegenza) ai sensi del D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII Classe A.',
+    penitenziarioDerogaClasseD: false,
+    tabellaRiferimento: 'TABELLA_11'
+  },
+  recettivo_hotel: {
+    tipologia: 'recettivo',
+    sottotipoPrioritario: 'ricettiva_alberghiera',
+    classePrioritaProposta: 'CLASSE_C',
+    classePriorita: 'CLASSE_C',
+    classePrioritaConfermata: true,
+    classePrioritaMotivazione:
+      'Struttura ricettiva alberghiera classificata in Classe C (D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII), indipendentemente dal numero di posti letto.',
+    penitenziarioDerogaClasseD: false,
+    tabellaRiferimento: 'TABELLA_6'
+  },
+  terziario_uffici: {
+    tipologia: 'collettivo',
+    sottotipoPrioritario: 'altra_collettiva',
+    classePrioritaProposta: 'CLASSE_D',
+    classePriorita: 'CLASSE_D',
+    classePrioritaConfermata: false,
+    classePrioritaMotivazione:
+      'Edificio direzionale ad uso collettivo: verificare se ricade tra le altre strutture ad uso collettivo (Classe D), se ospita mensa aziendale (Classe C) o se non prioritario ai sensi Allegato VIII.',
+    penitenziarioDerogaClasseD: false,
+    tabellaRiferimento: 'TABELLA_6'
+  }
+};
+
 export function applyStructuralTemplate(
   baseData: VracuChecklistData,
   templateType: VracuTemplateType
 ): VracuChecklistData {
   const updated: VracuChecklistData = JSON.parse(JSON.stringify(baseData));
 
-  if (templateType === 'sanitaria_rsa') {
-    updated.structure.tipologia = 'nosocomiale';
-    updated.structure.sottotipoPrioritario = 'sanitaria_con_ricovero';
-    updated.structure.classePrioritaProposta = 'CLASSE_A';
-    updated.structure.classePriorita = 'CLASSE_A';
-    updated.structure.classePrioritaConfermata = true;
-    updated.structure.classePrioritaMotivazione =
-      'Struttura sanitaria/socio-assistenziale in regime di ricovero (RSA / lungodegenza) ai sensi del D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII Classe A.';
-    updated.structure.penitenziarioDerogaClasseD = false;
-    updated.structure.tabellaRiferimento = 'TABELLA_11';
-    updated.structure.repartiCriticiPartoAcqua = 'SI';
-    updated.structure.remfa = {
-      conformitaDm174: 'SI',
-      tipoBiocida: 'PT5',
-      archiviazione5Anni: 'SI',
-      noteReMaF: 'Materiali certificati DM 174/2004 e documentazione conservata digitalmente'
-    };
-    updated.structure.periodoEsercizio = 'annuale';
-    updated.structure.localiPrioritari = 'SI';
-    updated.structure.localiPrioritariQuali = 'Reparti degenza, RSA, fisioterapia, ambulatori medici';
+  // Un modello fissa la classificazione che il tecnico sceglie scegliendolo. Impianti, documenti, materiali e
+  // registri vanno visti sul posto: qui restano come sono, perché un «Sì» mai verificato entrerebbe nella relazione.
+  const preset = STRUCTURAL_TEMPLATES[templateType];
+  updated.structure = { ...updated.structure, ...preset };
+  if (templateType === 'sanitaria_rsa' && (updated.structure.utenzaFragile || 'NON_VERIFICATO') === 'NON_VERIFICATO') {
+    // Il ricovero comporta utenza fragile per definizione della classe scelta.
     updated.structure.utenzaFragile = 'SI';
-    updated.structure.utenzaFragileQuale = 'Ospiti anziani, pazienti immunocompromessi e lungodegenti';
-    updated.structure.sistemaDisinfezione = 'SI';
-    updated.structure.dosaggioDisinfezione = 'automatico';
-    updated.structure.schedaSicurezzaDisponibile = 'SI';
-    updated.structure.controlloAutomaticoDisinfezione = 'SI';
-    updated.structure.pianoGestione = 'SI';
-    updated.structure.campionamentiEffettuati = 'SI';
-    updated.structure.registroIgiene = 'SI';
-    updated.coldWater.epocaCostruzioneEdificio = '1970_1999';
-    updated.coldWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.hotWater.epocaCostruzioneEdificio = '1970_1999';
-    updated.hotWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.hotWater.bollitoriAccumuloPresenti = 'SI';
-    updated.hotWater.bollitoriIsolati = 'SI';
-    updated.hotWater.reteRicircoloPresente = 'SI';
-    updated.hotWater.ricircoloInFunzione = 'SI';
-    updated.hotWater.disinfezioneSemestraleBollitori = 'SI';
-    if (!updated.descrizioneLiberaImpianto) {
-      updated.descrizioneLiberaImpianto = 'Struttura sanitaria/socio-assistenziale con ricovero / RSA: allacciamento da rete idrica municipale. Centrale termica con bollitori ad accumulo coibentati, rete di ricircolo continuo con disinfezione chimica in linea. Edificio prioritario Classe A (Allegato VIII) soggetto a PSA interno e Tabella 11 LG 2015.';
-    }
-  } else if (templateType === 'recettivo_hotel') {
-    updated.structure.tipologia = 'recettivo';
-    updated.structure.sottotipoPrioritario = 'ricettiva_alberghiera';
-    updated.structure.classePrioritaProposta = 'CLASSE_C';
-    updated.structure.classePriorita = 'CLASSE_C';
-    updated.structure.classePrioritaConfermata = true;
-    updated.structure.classePrioritaMotivazione =
-      'Struttura ricettiva alberghiera classificata in Classe C (D.Lgs. 18/2023 mod. D.Lgs. 102/2025, Allegato VIII), indipendentemente dal numero di posti letto.';
-    updated.structure.penitenziarioDerogaClasseD = false;
-    updated.structure.tabellaRiferimento = 'TABELLA_6';
-    updated.structure.repartiCriticiPartoAcqua = 'NO';
-    updated.structure.remfa = {
-      conformitaDm174: 'SI',
-      tipoBiocida: 'PT5',
-      archiviazione5Anni: 'SI',
-      noteReMaF: 'Schede tecniche e dichiarazioni fornitore archiviate'
-    };
-    updated.structure.periodoEsercizio = 'stagionale';
-    updated.structure.stagionaleDa = 'Aprile';
-    updated.structure.stagionaleA = 'Ottobre';
-    updated.structure.localiPrioritari = 'NO';
-    updated.structure.utenzaFragile = 'NO';
-    updated.structure.sistemaDisinfezione = 'SI';
-    updated.structure.dosaggioDisinfezione = 'automatico';
-    updated.coldWater.epocaCostruzioneEdificio = 'post_2000';
-    updated.coldWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.hotWater.epocaCostruzioneEdificio = 'post_2000';
-    updated.hotWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.hotWater.modalitaProduzione = 'bollitore_accumulo';
-    updated.hotWater.bollitoriAccumuloPresenti = 'SI';
-    updated.hotWater.bollitoriIsolati = 'SI';
-    updated.hotWater.reteRicircoloPresente = 'SI';
-    updated.hotWater.ricircoloInFunzione = 'SI';
-    if (!updated.descrizioneLiberaImpianto) {
-      updated.descrizioneLiberaImpianto = 'Struttura ricettiva alberghiera (Classe C Allegato VIII): rete ad anello con centrale termica a bollitori di accumulo ACS e anello di ricircolo continuo. Trattamento di addolcimento dell\'acqua sanitaria.';
-    }
-  } else if (templateType === 'terziario_uffici') {
-    updated.structure.tipologia = 'collettivo';
-    updated.structure.sottotipoPrioritario = 'altra_collettiva';
-    updated.structure.classePrioritaProposta = 'CLASSE_D';
-    updated.structure.classePriorita = 'CLASSE_D';
-    updated.structure.classePrioritaConfermata = false;
-    updated.structure.classePrioritaMotivazione =
-      'Edificio direzionale ad uso collettivo: verificare se ricade tra le altre strutture ad uso collettivo (Classe D), se ospita mensa aziendale (Classe C) o se non prioritario ai sensi Allegato VIII.';
-    updated.structure.penitenziarioDerogaClasseD = false;
-    updated.structure.tabellaRiferimento = 'TABELLA_6';
-    updated.structure.repartiCriticiPartoAcqua = 'NO';
-    updated.structure.remfa = {
-      conformitaDm174: 'SI',
-      tipoBiocida: 'PT5',
-      archiviazione5Anni: 'SI',
-      noteReMaF: 'Registro conformità impianti disponibile'
-    };
-    updated.structure.periodoEsercizio = 'annuale';
-    updated.structure.localiPrioritari = 'NO';
-    updated.structure.utenzaFragile = 'NO';
-    updated.coldWater.epocaCostruzioneEdificio = 'post_2000';
-    updated.coldWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.hotWater.epocaCostruzioneEdificio = 'post_2000';
-    updated.hotWater.presenzaTubazioniPiombo = 'esclusa';
-    updated.aeraulic.presente = 'SI';
-    updated.aeraulic.numeroUta = '2';
-    updated.aeraulic.umidificazioneAcquaLiquida = 'NO';
-    if (!updated.descrizioneLiberaImpianto) {
-      updated.descrizioneLiberaImpianto = 'Edificio direzionale ad uso collettivo / uffici: rete idrica ad uso sanitario con blocchi bagni di piano; impianto aeraulico con unità trattamento aria (UTA) senza umidificazione ad acqua liquida.';
-    }
   }
 
   // Recalculate ISTISAN assessment for the template
@@ -5379,14 +5309,7 @@ export function createBlankResetChecklistData(): VracuChecklistData {
   const blank = createInitialChecklistData();
   blank.general.dataSopralluogo = '';
   blank.structure.tabellaRiferimento = '';
-  blank.disinfectionKinetics = calculateDisinfectionKinetics({
-    agenteDisinfettante: '',
-    concentrazioneResiduo: 0,
-    tempoContattoMinuti: 0,
-    phRilevato: 7.0,
-    temperaturaAcqua: 20,
-    includiNelReport: false
-  });
+  blank.disinfectionKinetics = calculateDisinfectionKinetics({ agenteDisinfettante: '', includiNelReport: false });
   blank.tmvAudit = createDefaultTmvAuditData();
   blank.istisanAssessment = calculateIstisanRisk(blank);
   return blank;

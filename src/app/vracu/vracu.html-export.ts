@@ -732,7 +732,7 @@ ${included('lead') ? `
               <tr>
                 <td style="font-weight:600;">${htmlText(r.puntoPrelievo || '-')}</td>
                 <td>${htmlText(r.circuito || 'AFS')}</td>
-                <td>${htmlText(r.tempoRistagnoOre || 'notturno')}</td>
+                <td>${htmlText(r.tempoRistagnoOre || '—')}</td>
                 <td style="font-weight:700;color:${fg};">${htmlText(r.valoreRilevatoUgL || 'In attesa')}</td>
                 <td>${htmlText(lim)}</td>
                 <td style="text-align:center;">

@@ -161,6 +161,15 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
       'Elimina l’evento dalla matrice o correggi la presenza del componente.', [target('sec-6', 'sec-6', 'Matrice del rischio')], 'Sez. 3, 8 e 9 ↔ Matrice del rischio');
   }
 
+  // 5c. Le pratiche salvate con le versioni precedenti nascevano con una cinetica tipica già scritta (0,2 mg/L, 30 min, pH 7,4, 20 °C)
+  const k = d.disinfectionKinetics;
+  if (k?.includiNelReport && k.concentrazioneResiduo === 0.2 && k.tempoContattoMinuti === 30 && k.phRilevato === 7.4 && k.temperaturaAcqua === 20
+    && !(d.disinfettanteRows || []).some((r) => r.disinfettanteResiduo?.trim() || r.ph?.trim())) {
+    push('CINETICA-NON-MISURATA', 'Cinetica di disinfezione senza misure', false,
+      'La cinetica contiene i valori tipici proposti dalle versioni precedenti (0,2 mg/L, 30 min, pH 7,4, 20 °C), ma nella Sez. 8.4 non c’è alcuna misura di residuo o pH.',
+      'Scrivi i valori misurati oppure svuota i campi della cinetica.', [target('sec-8', 'sec-8-disinfettante', 'Cinetica di disinfezione')], 'Sez. 8.4');
+  }
+
   // 6. Azioni confermate su rilievi che non ci sono più
   const review = actionsToReview(d, thresholds);
   if (review.length) {

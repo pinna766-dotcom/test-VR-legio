@@ -1096,7 +1096,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
         const pbRow = ws.addRow([
           pb.puntoPrelievo || '—',
           pb.circuito || 'AFS',
-          pb.tempoRistagnoOre || 'notturno',
+          pb.tempoRistagnoOre || '',
           pb.valoreRilevatoUgL || '—',
           lim,
           formatOutcomeLabel(derivedPb),

@@ -573,11 +573,11 @@ import { EditableReportText } from './editable-report-text';
               <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs">
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2 tabular-nums text-[11px]">
                   <div><strong>Agente:</strong> {{ vracuService.data().disinfectionKinetics?.agenteDisinfettante }}</div>
-                  <div><strong>Concentrazione c:</strong> {{ vracuService.data().disinfectionKinetics?.concentrazioneResiduo ?? 'non misurata' }}@if (vracuService.data().disinfectionKinetics?.concentrazioneResiduo != null) { mg/L}</div>
-                  <div><strong>Tempo contatto t:</strong> {{ vracuService.data().disinfectionKinetics?.tempoContattoMinuti ?? 'non misurato' }}@if (vracuService.data().disinfectionKinetics?.tempoContattoMinuti != null) { min}</div>
+                  <div><strong>Concentrazione c:</strong> {{ vracuService.data().disinfectionKinetics?.concentrazioneResiduo ?? 'non misurata' }}@if (vracuService.data().disinfectionKinetics?.concentrazioneResiduo || vracuService.data().disinfectionKinetics?.concentrazioneResiduo === 0) { mg/L}</div>
+                  <div><strong>Tempo contatto t:</strong> {{ vracuService.data().disinfectionKinetics?.tempoContattoMinuti ?? 'non misurato' }}@if (vracuService.data().disinfectionKinetics?.tempoContattoMinuti || vracuService.data().disinfectionKinetics?.tempoContattoMinuti === 0) { min}</div>
                   <div><strong>Prodotto c × t:</strong> {{ vracuService.data().disinfectionKinetics?.datiMancanti ? 'non determinabile' : vracuService.data().disinfectionKinetics?.prodottoCt + ' mg·min/L' }}</div>
                   <div><strong>pH rilevato:</strong> {{ vracuService.data().disinfectionKinetics?.phRilevato ?? 'non misurato' }}</div>
-                  <div><strong>Temperatura acqua:</strong> {{ vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? 'non misurata' }}@if (vracuService.data().disinfectionKinetics?.temperaturaAcqua != null) { °C}</div>
+                  <div><strong>Temperatura acqua:</strong> {{ vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? 'non misurata' }}@if (vracuService.data().disinfectionKinetics?.temperaturaAcqua || vracuService.data().disinfectionKinetics?.temperaturaAcqua === 0) { °C}</div>
                   <div><strong>Frazione attiva (HClO):</strong> {{ vracuService.data().disinfectionKinetics?.datiMancanti ? 'non determinabile' : vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale + '%' }}</div>
                   <div><strong>Efficacia:</strong> {{ vracuService.data().disinfectionKinetics?.datiMancanti ? 'NON DETERMINABILE' : vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata ? 'NON IDONEA' : 'CONFORME' }}</div>
                 </div>
@@ -699,7 +699,7 @@ import { EditableReportText } from './editable-report-text';
                         <tr>
                           <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo?.trim() || 'Punto da identificare' }}</td>
                           <td class="p-1.5 text-center border-r border-slate-300 uppercase tabular-nums">{{ row.circuito }}</td>
-                          <td class="p-1.5 border-r border-slate-300">{{ row.tempoRistagnoOre || 'notturno' }}</td>
+                          <td class="p-1.5 border-r border-slate-300">{{ row.tempoRistagnoOre || '—' }}</td>
                           <td class="p-1.5 border-r border-slate-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
                           <td class="p-1.5 border-r border-slate-300 text-slate-600">{{ row.limiteUgL || leadEval.criterioNormativo.etichettaLimite }}</td>
                           <td class="p-1.5 text-center font-bold text-[10px]"

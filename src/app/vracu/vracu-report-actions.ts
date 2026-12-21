@@ -54,6 +54,10 @@ export function withConfirmedPrescriptions(
           action.responsabile = combine(action.responsabile, duplicate.responsabile);
           action.scadenza = combine(action.scadenza, duplicate.scadenza);
           action.evidenzaChiusura = combine(action.evidenzaChiusura, duplicate.evidenzaChiusura);
+          const check = combine(action.verificaEfficacia ?? '', duplicate.verificaEfficacia ?? '');
+          if (check) action.verificaEfficacia = check;
+          const origins = [...(action.origini ?? []), ...(duplicate.origini ?? [])];
+          if (origins.length) action.origini = origins.filter((o, i) => origins.findIndex((x) => x.key === o.key) === i);
           if (rank[duplicate.priorita] > rank[action.priorita]) action.priorita = duplicate.priorita;
           actions.splice(actions.indexOf(duplicate), 1);
         }

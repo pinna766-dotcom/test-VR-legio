@@ -1,5 +1,5 @@
 @let r = s.finalReview();
-@let blocked = r.blockers.length > 0 || !s.sectionCount();
+@let blocked = !s.sectionCount();
 <dialog #panel aria-labelledby="final-check-title" (cancel)="$event.preventDefault(); close()"
   class="m-auto w-[96vw] max-w-3xl max-h-[94dvh] rounded-2xl bg-white text-slate-800 shadow-xl print:hidden">
   <div class="flex flex-col max-h-[94dvh] text-sm">
@@ -13,6 +13,7 @@
     <div class="overflow-y-auto overscroll-contain px-4 sm:px-6 py-3 space-y-3 break-words">
       <p class="font-semibold" aria-live="polite">
         @if (blocked) { Esportazione sospesa }
+        @else if (r.blockers.length) { Bozza · Dati in contrasto: la relazione definitiva è bloccata }
         @else if (r.draft) { Bozza · Dati da completare o verificare }
         @else { {{ r.warnings.length ? 'Segnalazioni da esaminare' : 'Controlli automatici superati' }} · Resta necessaria la verifica del tecnico }
       </p>
@@ -23,7 +24,7 @@
       }
       @if (r.blockers.length) {
         <div class="bg-red-50 text-red-900 rounded-xl p-3">
-          <h3 class="font-bold">Incoerenze da risolvere prima dello scaricamento</h3>
+          <h3 class="font-bold">Incoerenze da risolvere prima della relazione definitiva</h3>
           @for (issue of r.blockers; track issue.id) {
             <button type="button" class="link block" (click)="visit(issue.sectionId, issue.targetId)">{{issue.message}}</button>
           }
@@ -137,6 +138,9 @@
               </label>
               <label class="sm:col-span-2">Evidenza da produrre per la chiusura
                 <input [value]="a.evidenzaChiusura || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {evidenzaChiusura: $any($event.target).value.trim()})">
+              </label>
+              <label class="sm:col-span-2">Verifica dell’efficacia
+                <input [value]="effectivenessCheck(a)" (change)="s.updateSelectedCorrectiveAction(a.id, {verificaEfficacia: $any($event.target).value.trim()})">
               </label>
             </div>
           </details>

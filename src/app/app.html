@@ -7437,7 +7437,7 @@
                       </select>
                     </td>
                     <td class="p-2">
-                      <input type="text" [value]="row.tempoRistagnoOre || 'notturno (> 8h)'" (input)="onLeadFieldChange(idx, 'tempoRistagnoOre', $any($event.target).value)" placeholder="es. 8h ristagno" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs" />
+                      <input type="text" [value]="row.tempoRistagnoOre" (input)="onLeadFieldChange(idx, 'tempoRistagnoOre', $any($event.target).value)" placeholder="es. 8h ristagno" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs" />
                     </td>
                     <td class="p-2">
                       <input type="text" [value]="row.valoreRilevatoUgL || ''" (input)="onLeadValueInput(idx, $event)" placeholder="es. 3.2" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs font-mono font-bold"

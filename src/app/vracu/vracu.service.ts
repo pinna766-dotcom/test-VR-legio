@@ -53,7 +53,6 @@ import {
   isGeneratedStatoDiFatto,
   SEZ9_ESITO_LABELS,
   type Sez9Esito,
-  buildRecommendedCorrectiveActions,
   calculateDisinfectionKinetics,
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -99,7 +98,7 @@ import {
   VRACU_SCHEMA
 } from './vracu.constants';
 import {
-  actionProposals, actionsToReview, createSelectedActionFromCatalog, forgetRejectedAction, isActionCovered, isActionRejected,
+  actionProposals, actionsToReview, createSelectedActionFromCatalog, forgetRejectedAction, isActionRejected,
   openActionProposals, reconfirmAction, rejectActionProposal
 } from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
@@ -3971,10 +3970,12 @@ export class VracuService {
   applyTemplate(templateType: VracuTemplateType): void {
     this.openConfirmModal({
       title: 'Applica Template Struttura',
-      message: 'Vuoi applicare questo modello preimpostato? Verranno impostati i parametri tipici di struttura (potrai comunque modificarli liberamente).',
+      message: 'Vuoi applicare questo modello preimpostato? Imposta tipologia, classe e tabella di riferimento. Impianti, documenti e misure già scritti restano invariati; quelli non verificati restano da verificare.',
       confirmLabel: 'Applica Template',
       onConfirm: () => {
-        const updated = applyStructuralTemplate(this.data(), templateType);
+        const before = this.data();
+        const templated = applyStructuralTemplate(before, templateType);
+        const updated = this.alignLegionellaLimits({ ...templated, structure: before.structure }, templated.structure);
         this.data.set(updated);
         this.isTemplateModalOpen.set(false);
         this.saveNow('manuale');
