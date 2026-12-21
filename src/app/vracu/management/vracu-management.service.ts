@@ -166,6 +166,7 @@ export class VracuManagementService {
 
   private persistStore(next: ManagementOverlayStore): void {
     this.store.set(next);
+    this.vracuService.noteManagementChanged();
     if (typeof window !== 'undefined') {
       if (this.vracuService.offlineRepo.isSupported) {
         void this.vracuService.offlineRepo.saveManagementStore(next).catch((err) => {
