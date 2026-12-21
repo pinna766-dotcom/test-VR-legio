@@ -2403,6 +2403,11 @@
                    placeholder="Motivazione N.A. valutazione precedente..."
                    class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
           }
+          <p id="review-frequency" class="pt-2 text-xs text-slate-700">
+            <strong>Revisione consigliata: {{ vracuService.reviewFrequency().label }}.</strong>
+            @if (vracuService.reviewFrequency().months) { Minimo: {{ vracuService.reviewFrequency().minimum }}. }
+            {{ vracuService.reviewFrequency().basis }}
+          </p>
         </div>
 
         <!-- Piano di gestione del rischio -->

@@ -2,8 +2,10 @@ import { materialsReference } from './vracu.norme';
 import { PDF_TITLES, included } from './vracu.sections';
 import { registerStatus } from './vracu.adaptive-text';
 import type { PdfWriter } from './vracu.pdf-writer';
-import type { VracuChecklistData } from './vracu.types';
+import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import { chapterRef, sec } from './vracu.report-order';
+import { calculateSamplingPointsPlan } from './vracu.logic';
+import { reviewFrequency } from './vracu.frequencies';
 
 interface Operation {
   component: string;
@@ -115,7 +117,7 @@ function proposedControls(d: VracuChecklistData): Operation[] {
       frequency: 'Secondo il programma di campionamento' + (included(d.pdfExcluded, '6.3') ? ' (' + sec('6.3') + ')' : ''), operator: 'Referente e laboratorio' });
   if (ops.length || d.structure.pianoGestione === 'SI' || d.structure.registroIgiene === 'SI')
     ops.push({ component: 'Riesame', task: 'Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano',
-      frequency: 'A ogni variazione rilevante', operator: 'Gestore e valutatore' });
+      frequency: reviewFrequency(d).months ? reviewFrequency(d).label + ' e a ogni variazione rilevante' : 'A ogni variazione rilevante', operator: 'Gestore e valutatore' });
   return ops;
 }
 
@@ -137,7 +139,25 @@ function communication(w: PdfWriter, d: VracuChecklistData): void {
     w.paragraph('Prima della riapertura è opportuno comunicare agli incaricati le verifiche previste per la rimessa in servizio e documentarne gli esiti.');
 }
 
-export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
+/** Cadenze consigliate per la revisione della valutazione e per la ricerca di Legionella. */
+function frequencies(w: PdfWriter, d: VracuChecklistData, thresholds?: AlertThresholdsPreferences): void {
+  if (w.include?.('10.frequenze', 'Frequenze consigliate di revisione e monitoraggio') === false) return;
+  const review = reviewFrequency(d);
+  const sampling = calculateSamplingPointsPlan(d, thresholds);
+  w.ensure(80); // Titolo e tabella restano sulla stessa pagina.
+  w.label('Frequenze consigliate di revisione e monitoraggio');
+  w.table(['Attività', 'Frequenza consigliata', 'Minimo indicato dalla fonte', 'Motivazione e riferimento'], [
+    ['Revisione della valutazione del rischio', review.label, review.minimum, review.basis],
+    ['Monitoraggio di Legionella', sampling.frequenzaMonitoraggio, sampling.frequenzaMinima, sampling.motivazioneFrequenza]
+  ], [21, 20, 17, 42]);
+  if (sampling.configurazioneIncompleta && !sampling.impiantiAssenti)
+    w.note('La frequenza del monitoraggio è provvisoria. La descrizione degli impianti va completata.');
+  w.paragraph('La revisione è anticipata in caso di modifiche agli impianti o alla tipologia di utenti e quando gli esiti analitici richiedono un intervento. La segnalazione di un possibile caso di legionellosi richiede una revisione urgente e un nuovo campionamento.');
+  if (['CLASSE_A', 'CLASSE_B', 'CLASSE_C', 'CLASSE_D'].includes(d.structure.classePriorita || ''))
+    w.note('Per gli edifici prioritari resta distinto il riesame almeno ogni 6 anni della valutazione e gestione del rischio dei sistemi di distribuzione interni, previsto dal D.Lgs. 18/2023, art. 6, c. 8.');
+}
+
+export function writePlan(w: PdfWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): void {
   communication(w, data);
   const recorded = recordedControls(data);
   const proposed = proposedControls(data);
@@ -147,6 +167,7 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData): void {
     : plan === 'NO' ? 'La struttura dichiara di non aver adottato un piano di gestione. Prima dell’avvio dei controlli occorre definirne la periodicità e individuare i responsabili.'
     : plan === 'NA' ? 'In sede di sopralluogo il piano di gestione è stato indicato come non applicabile. L’eventuale adozione delle misure richiede una verifica preliminare del loro campo di applicazione.'
     : 'L’adozione del piano di gestione è da verificare. Prima dell’attuazione occorre confermare il programma delle attività, la periodicità e gli incarichi.');
+  frequencies(w, data, thresholds);
   const table = (rows: Operation[]) => w.table(['Componente', 'Operazione', 'Periodicità', 'Incaricato'],
     rows.map(r => [r.component, r.task, r.frequency, r.operator]), [22, 40, 19, 19]);
   if (recorded.length && w.include?.('10.misure', 'Misure indicate dal tecnico') !== false) {

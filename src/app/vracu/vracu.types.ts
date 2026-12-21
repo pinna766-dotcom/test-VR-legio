@@ -1339,6 +1339,10 @@ export interface SamplingPointsPlan {
   tabellaApplicata: string;
   frequenzaMonitoraggio: string;
   motivazioneFrequenza: string;
+  /** Cadenza minima indicata dalla fonte, se esiste. */
+  frequenzaMinima: string;
+  /** Intervallo in mesi per lo scadenzario; null se non determinabile. */
+  frequenzaMesi: number | null;
   /** Righe inserite/pianificate nella tabella 8.8 (possono essere ancora in attesa di prelievo) */
   puntiInseritiSez88: number;
   /** Campioni effettivamente prelevati/eseguiti in Sez. 8.8 (con temperatura, valore rilevato o esito definitivo) */
