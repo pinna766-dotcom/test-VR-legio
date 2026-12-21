@@ -1,3 +1,4 @@
+import { CORRECTIVE_ACTIONS_CATALOG } from './vracu.constants';
 import type { CorrectiveActionPriority, SelectedCorrectiveAction, VracuChecklistData } from './vracu.types';
 
 const priorities: CorrectiveActionPriority[] = ['Alta / Urgente', 'Media', 'Ordinaria'];
@@ -9,6 +10,11 @@ export function prescribedActions(data: VracuChecklistData): SelectedCorrectiveA
     priorities.indexOf(a.priorita) - priorities.indexOf(b.priorita));
 }
 
+/** Criterio di efficacia: quello scritto nell'azione o, per le azioni salvate in precedenza, quello del catalogo. */
+export function effectivenessCheck(a: SelectedCorrectiveAction): string {
+  return a.verificaEfficacia?.trim() || CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === (a.catalogId || a.id))?.defaultVerifica || '';
+}
+
 export function missingActionFields(a: SelectedCorrectiveAction): string[] {
   const missing: string[] = [];
   if (!a.title?.trim()) missing.push('titolo');
@@ -16,5 +22,6 @@ export function missingActionFields(a: SelectedCorrectiveAction): string[] {
   if (!a.responsabile?.trim()) missing.push('responsabile');
   if (!a.scadenza?.trim()) missing.push('termine');
   if (!a.evidenzaChiusura?.trim()) missing.push('evidenza di chiusura');
+  if (!effectivenessCheck(a)) missing.push('verifica dell’efficacia');
   return missing;
 }

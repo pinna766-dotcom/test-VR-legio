@@ -6,7 +6,7 @@ import {
   RiskEvaluation,
   VracuChecklistData
 } from './vracu.types';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -18,8 +18,10 @@ import {
   formatLeadPipeLabel,
   getDefaultLegionellaLimit,
   isUnverifiedState
+  ,evaluateCrossConsistencyChecks, evaluateSection11MatrixRow
 } from './vracu.logic';
 import { formatFourStateLabel } from './vracu.labels';
+import { rowOutOfAlert } from './vracu.readings';
 
 export interface ExcelExportOptions {
   /**
@@ -885,9 +887,14 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
 
   // 8.1 Temperature
   addSubSectionTitle(ws, '8.1 · Temperature ai Punti di Controllo (Bersagli: ACS ≥ 50 °C · Fondo accumulo ≥ 60 °C · AFS ≤ 20 °C)', 7);
-  addTableHeader(ws, ['Punto di Controllo (Edificio - Piano - Locale - Terminale)', 'T ACS (°C)', 'T AFS (°C)', 'Tempo Scorr. (s)', 'Ora Rilievo', 'Esito ACS ≥ 50 °C', 'Esito AFS ≤ 20 °C'], PALETTE.tableHeaderBg);
+  addTableHeader(ws, ['Punto di Controllo (Edificio - Piano - Locale - Terminale)', 'T ACS (°C)', 'T AFS (°C)', 'Tempo Scorr. (s)', 'Ora Rilievo', 'Esito ACS', 'Esito AFS'], PALETTE.tableHeaderBg);
 
   const temps = data.temperatureRows;
+  const tempResult = (row: (typeof temps)[number] | undefined, circuit: 'ACS' | 'AFS'): string => {
+    if (!row || !(circuit === 'ACS' ? row.tempAcs : row.tempAfs)?.trim()) return '—';
+    const out = rowOutOfAlert(data, row, circuit, DEFAULT_ALERT_THRESHOLDS);
+    return out === null ? 'DA VERIFICARE' : out ? (circuit === 'ACS' ? 'SOTTO SOGLIA' : 'SOPRA SOGLIA') : 'CONFORME';
+  };
   for (let i = 0; i < Math.max(temps.length, 14); i++) {
     const t = temps[i];
     const row = ws.addRow([
@@ -896,8 +903,8 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       isTemplate ? '' : (t?.tempAfs || ''),
       isTemplate ? '' : (t?.tempoScorrimento || ''),
       isTemplate ? '' : (t?.oraRilievo || ''),
-      isTemplate ? '[ ] Conforme  [ ] Sotto soglia' : (t?.tempAcs ? (t.acsConforme ? 'CONFORME (≥50°C)' : 'SOTTO SOGLIA (<50°C)') : '—'),
-      isTemplate ? '[ ] Conforme  [ ] Sopra soglia' : (t?.tempAfs ? (t.afsConforme ? 'CONFORME (≤20°C)' : 'SOPRA SOGLIA (>20°C)') : '—')
+      isTemplate ? '[ ] Conforme  [ ] Sotto soglia' : tempResult(t, 'ACS'),
+      isTemplate ? '[ ] Conforme  [ ] Sopra soglia' : tempResult(t, 'AFS')
     ]);
     row.height = 20;
     row.eachCell({ includeEmpty: true }, (c, idx) => {
@@ -1218,26 +1225,12 @@ function buildSheet6NoteMatrice(wb: ExcelJS.Workbook, data: VracuChecklistData, 
   addSectionTitle(ws, 'SEZIONE 11 · MATRICE DI CONGRUENZA (Verifica prima di lasciare il sito)', 6, PALETTE.headerBg);
   addTableHeader(ws, ['Componente (§ 8.1)', 'Voce Rilievo', 'Misura (Sez. 8)', 'Fattori FR Alimentati', 'Piano Autocontrollo', 'Stato Congruenza'], PALETTE.tableHeaderBg);
 
+  const crossReport = evaluateCrossConsistencyChecks(data);
   for (const m of VRACU_SCHEMA.section11) {
-    const anyFrNo = m.frCodes.some((code) => data.frAnswers[code]?.risposta === 'NO');
-    const anySez7No = m.sez7Codes.some((cod) => data.sez7Answers[cod]?.risposta === 'NO');
-    const matchingSez9 = VRACU_SCHEMA.section9.find((c) => m.frCodes.some((fc) => c.frCodes.includes(fc)));
-    const sez9State = matchingSez9 ? data.sez9Components[matchingSez9.id] : null;
-    const anySez7Answered = m.sez7Codes.some((cod) => !isUnverifiedState(data.sez7Answers[cod]?.risposta));
-    const anyFrAnswered = m.frCodes.some((code) => !isUnverifiedState(data.frAnswers[code]?.risposta));
-
-    let congruenza = 'CONFORME';
-    let bg = PALETTE.riskGreenBg;
-    let fg = PALETTE.riskGreenText;
-    if ((anyFrNo && (!sez9State?.statoDiFatto || sez9State.statoDiFatto.trim().length < 5)) || (anyFrNo && !anySez7No && m.sez7Codes.length > 0)) {
-      congruenza = 'DISCORDANZA';
-      bg = PALETTE.riskRedBg;
-      fg = PALETTE.riskRedText;
-    } else if (!anySez7Answered && !anyFrAnswered) {
-      congruenza = 'DA VERIFICARE';
-      bg = PALETTE.badgeNaBg;
-      fg = PALETTE.badgeNaText;
-    }
+    const status = evaluateSection11MatrixRow(data, m, DEFAULT_ALERT_THRESHOLDS, crossReport).status;
+    const congruenza = { OK: 'DATI COERENTI', NON_COMPILATO: 'DA VERIFICARE', INCOERENZA: 'DISCORDANZA', DISCORDANZA: 'DISCORDANZA', BLOCCO: 'DISCORDANZA' }[status];
+    const [bg, fg] = status === 'OK' ? [PALETTE.riskGreenBg, PALETTE.riskGreenText]
+      : status === 'NON_COMPILATO' ? [PALETTE.badgeNaBg, PALETTE.badgeNaText] : [PALETTE.riskRedBg, PALETTE.riskRedText];
 
     const row = ws.addRow([
       m.componente,

@@ -12,6 +12,8 @@
  */
 import { parseLegionellaSampleReading, calculateLeadAssessment } from './vracu.analytical';
 import { buildComponentStatoDiFattoContext, createEmptyThreeStageNode, recalculateThreeStageNode } from './vracu.logic';
+import { formatMeasure, isAbove, isBelow } from './vracu.measure';
+import { temperatureReadings } from './vracu.readings';
 import type {
   ControlMeasureEffectiveness,
   IstisanAutoProposal,
@@ -69,10 +71,9 @@ function sez7(d: VracuChecklistData, cod: string): string {
 function fr(d: VracuChecklistData, code: string): string {
   return d.frAnswers?.[code]?.risposta || '';
 }
-function num(v: string | undefined): number | null {
-  const n = parseFloat(String(v ?? '').replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
-}
+/** Misure di 8.1 ai punti di erogazione e di rete: accumuli e colonne hanno criteri propri. */
+const networkReadings = (d: VracuChecklistData, circuit: 'ACS' | 'AFS') =>
+  temperatureReadings(d).filter((r) => r.table === '8.1' && r.circuit === circuit && r.kind !== 'accumulo' && r.kind !== 'ricircolo' && r.measure.value !== null);
 
 function componentPresent(d: VracuChecklistData, componentId: string): boolean {
   const manual = d.sez9Components?.[componentId]?.esito;
@@ -103,14 +104,14 @@ function docCheck(d: VracuChecklistData, codes: string[]): Pick<MeasureCheck, 'd
 }
 
 function tempCheck(d: VracuChecklistData, circuit: 'ACS' | 'AFS'): { state: 'ok' | 'ko' | 'none'; text: string } {
-  const vals = (d.temperatureRows || [])
-    .map((r) => ({ p: r.puntoControllo, t: num(circuit === 'ACS' ? r.tempAcs : r.tempAfs) }))
-    .filter((x) => x.t !== null) as { p: string; t: number }[];
-  if (vals.length === 0) return { state: 'none', text: '' };
-  const bad = vals.filter((x) => (circuit === 'ACS' ? x.t < 50 : x.t > 20));
+  const vals = networkReadings(d, circuit);
+  const out = (r: (typeof vals)[number]) => (circuit === 'ACS' ? isBelow(r.measure, 50) : isAbove(r.measure, 20));
+  const bad = vals.filter((r) => out(r) === true);
+  // «<60» rispetto a 50 non dice da che parte sta la misura: non prova né conformità né superamento.
+  if (vals.length === 0 || (!bad.length && vals.some((r) => out(r) === null))) return { state: 'none', text: '' };
   const soglia = circuit === 'ACS' ? '≥ 50 °C' : '≤ 20 °C';
   return bad.length > 0
-    ? { state: 'ko', text: `Sez. 8.1 temperature ${circuit}: ${bad.length}/${vals.length} punti fuori soglia ${soglia} (${bad.slice(0, 3).map((x) => `${x.p || 'punto'} ${x.t} °C`).join('; ')})` }
+    ? { state: 'ko', text: `Sez. 8.1 temperature ${circuit}: ${bad.length}/${vals.length} punti fuori soglia ${soglia} (${bad.slice(0, 3).map((x) => `${x.name} ${formatMeasure(x.measure)} °C`).join('; ')})` }
     : { state: 'ok', text: `Sez. 8.1 temperature ${circuit}: ${vals.length}/${vals.length} punti conformi ${soglia}` };
 }
 
@@ -191,7 +192,7 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
     circuito: 'ACS',
     misura: 'Ricircolo bilanciato e temperatura di erogazione ≥ 50 °C',
     descrizioneMisura: 'Rete di ricircolo in funzione e bilanciata, temperatura ≥ 50 °C alla base delle colonne e ai terminali (LG 2015).',
-    present: (d) => componentPresent(d, 'ricircolo_acs') || (d.temperatureRows || []).some((r) => num(r.tempAcs) !== null),
+    present: (d) => componentPresent(d, 'ricircolo_acs') || networkReadings(d, 'ACS').length > 0,
     structural: (d) => {
       const f: string[] = [];
       if (d.ricircoloNonPresente) f.push('rete ACS priva di ricircolo');
@@ -230,7 +231,7 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
     circuito: 'AFS',
     misura: 'Temperatura AFS ≤ 20 °C, separazione e coibentazione dalle tubazioni calde',
     descrizioneMisura: 'Mantenimento della temperatura di erogazione e stoccaggio AFS ≤ 20 °C (LG 2015) e coibentazione delle linee.',
-    present: (d) => (d.temperatureRows || []).some((r) => num(r.tempAfs) !== null) || ['A4', 'A5'].some((c) => sez7(d, c) !== '' && sez7(d, c) !== 'NA'),
+    present: (d) => networkReadings(d, 'AFS').length > 0 || ['A4', 'A5'].some((c) => sez7(d, c) !== '' && sez7(d, c) !== 'NA'),
     structural: (d) => {
       const f: string[] = [];
       if (fr(d, 'FR.AF.4') === 'NO') f.push('linee AFS esterne o scarsamente isolate (FR.AF.4)');
@@ -523,11 +524,47 @@ function hasValidConfirmation(n: ThreeStageRiskNode): boolean {
   return recalculateThreeStageNode(n).statoConfermaProposta === 'CONFERMATA';
 }
 
+const ruleTexts = (regole: string[]) => ({
+  motivazioneIniziale: regole.slice(0, 3).join(' '),
+  motivazioneGiudizioMisura: regole.find((r) => r.startsWith('Misura:')) || '',
+  motivazioneRivalutazione: regole.filter((r) => r.startsWith('P rivalutata') || r.startsWith('G rivalutata')).join(' ')
+});
+
+/** Tutti i testi che la proposta scrive nell'evento. */
+function generatedTexts(d: VracuChecklistData, def: EventDef, pr: EventProposal) {
+  return {
+    sistemaInteressato: def.sistema,
+    componente: def.componente,
+    pericolo: def.pericolo,
+    eventoPericoloso: def.evento,
+    descrizionePericolo: def.evento,
+    fontePericolo: def.fonte,
+    modalitaEsposizione: def.esposizione,
+    evidenzaIniziale: pr.evidenzaIniziale,
+    misuraControllo: def.misura,
+    descrizioneMisura: def.descrizioneMisura,
+    evidenzaDocumentaleMisura: pr.check.evidenzaDocumentale.join('; '),
+    evidenzaStrumentaleMisura: pr.check.evidenzaStrumentale.join('; '),
+    ultimaVerificaMisura: pr.check.strumentale !== 'none' || pr.check.documentale !== 'none' ? d.general?.dataSopralluogo || '' : '',
+    evidenzeRivalutazione: [...pr.check.evidenzaStrumentale, ...pr.check.evidenzaDocumentale].join('; '),
+    ...ruleTexts(pr.proposal.regole)
+  };
+}
+
+/** Eventi generati per un componente che oggi risulta assente. */
+export function eventsWithoutComponent(d: VracuChecklistData): ThreeStageRiskNode[] {
+  return (d.threeStageRiskNodes || []).filter((n) => {
+    const def = !n.isExample && ISTISAN_EVENT_CATALOG.find((x) => x.id === n.sorgenteAutomatica);
+    return !!def && !def.present(d);
+  });
+}
+
 /**
  * Applica le proposte ai nodi del sopralluogo.
  * - Crea un evento per ciascun componente presente che non lo ha ancora.
  * - Su eventi già proposti e NON confermati aggiorna punteggi e giudizio.
  * - Su eventi confermati aggiorna solo la proposta: se cambia, la differenza va motivata.
+ * - I testi generati e mai toccati seguono i dati finché l'evento non è confermato.
  * - I testi già scritti dal tecnico non vengono sovrascritti; gli eventi manuali non vengono toccati.
  */
 export function applyIstisanAutoProposals(
@@ -537,7 +574,6 @@ export function applyIstisanAutoProposals(
   const nodes = (d.threeStageRiskNodes || []).filter((n) => !n.isExample).map((n) => ({ ...n }));
   let created = 0;
   let updated = 0;
-  const fill = (cur: string | undefined, val: string) => ((cur || '').trim() ? cur! : val);
 
   for (const def of ISTISAN_EVENT_CATALOG) {
     if (!def.present(d)) continue;
@@ -553,30 +589,33 @@ export function applyIstisanAutoProposals(
     const n = nodes[idx];
     const confirmed = n.propostaAutomatica ? hasValidConfirmation(n) : false;
     const p = pr.proposal;
+    const texts = generatedTexts(d, def, pr);
+    const before: Record<string, string> = n.propostaAutomatica?.testi ?? (n.propostaAutomatica ? ruleTexts(n.propostaAutomatica.regole) : {});
+    const fill = (key: keyof typeof texts): string => {
+      const cur = n[key] || '';
+      return !cur.trim() || (!confirmed && cur === before[key]) ? texts[key] : cur;
+    };
     const next: ThreeStageRiskNode = {
       ...n,
-      sistemaInteressato: fill(n.sistemaInteressato, def.sistema),
-      componente: fill(n.componente, def.componente),
+      sistemaInteressato: fill('sistemaInteressato'),
+      componente: fill('componente'),
       nomeNodo: (n.nomeNodo || '').trim() && n.nomeNodo !== 'Evento pericoloso' ? n.nomeNodo : def.componente,
-      pericolo: fill(n.pericolo, def.pericolo),
-      eventoPericoloso: fill(n.eventoPericoloso, def.evento),
-      descrizionePericolo: fill(n.descrizionePericolo, def.evento),
-      fontePericolo: fill(n.fontePericolo, def.fonte),
-      modalitaEsposizione: fill(n.modalitaEsposizione, def.esposizione),
-      evidenzaIniziale: fill(n.evidenzaIniziale, pr.evidenzaIniziale),
-      motivazioneIniziale: fill(n.motivazioneIniziale, p.regole.slice(0, 3).join(' ')),
-      misuraControllo: fill(n.misuraControllo, def.misura),
-      descrizioneMisura: fill(n.descrizioneMisura, def.descrizioneMisura),
-      evidenzaDocumentaleMisura: fill(n.evidenzaDocumentaleMisura, pr.check.evidenzaDocumentale.join('; ')),
-      evidenzaStrumentaleMisura: fill(n.evidenzaStrumentaleMisura, pr.check.evidenzaStrumentale.join('; ')),
-      ultimaVerificaMisura: fill(
-        n.ultimaVerificaMisura,
-        pr.check.strumentale !== 'none' || pr.check.documentale !== 'none' ? d.general?.dataSopralluogo || '' : ''
-      ),
-      motivazioneGiudizioMisura: fill(n.motivazioneGiudizioMisura, p.regole.find((r) => r.startsWith('Misura:')) || ''),
-      motivazioneRivalutazione: fill(n.motivazioneRivalutazione, p.regole.filter((r) => r.startsWith('P rivalutata') || r.startsWith('G rivalutata')).join(' ')),
-      evidenzeRivalutazione: fill(n.evidenzeRivalutazione, [...pr.check.evidenzaStrumentale, ...pr.check.evidenzaDocumentale].join('; ')),
-      propostaAutomatica: p
+      pericolo: fill('pericolo'),
+      eventoPericoloso: fill('eventoPericoloso'),
+      descrizionePericolo: fill('descrizionePericolo'),
+      fontePericolo: fill('fontePericolo'),
+      modalitaEsposizione: fill('modalitaEsposizione'),
+      evidenzaIniziale: fill('evidenzaIniziale'),
+      motivazioneIniziale: fill('motivazioneIniziale'),
+      misuraControllo: fill('misuraControllo'),
+      descrizioneMisura: fill('descrizioneMisura'),
+      evidenzaDocumentaleMisura: fill('evidenzaDocumentaleMisura'),
+      evidenzaStrumentaleMisura: fill('evidenzaStrumentaleMisura'),
+      ultimaVerificaMisura: fill('ultimaVerificaMisura'),
+      motivazioneGiudizioMisura: fill('motivazioneGiudizioMisura'),
+      motivazioneRivalutazione: fill('motivazioneRivalutazione'),
+      evidenzeRivalutazione: fill('evidenzeRivalutazione'),
+      propostaAutomatica: { ...p, testi: texts }
     };
     if (!confirmed) {
       next.probabilitaIniziale = p.p0;

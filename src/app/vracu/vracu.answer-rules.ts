@@ -1,5 +1,9 @@
 import { fieldPointLabel, terminalCheckCode, type FieldPoint } from './vracu.field-points';
-import type { TempMeasurementRow, VracuChecklistData } from './vracu.types';
+import { formatMeasure, isAbove, isBelow, measureValue } from './vracu.measure';
+import { temperatureReadings, type TemperatureReading } from './vracu.readings';
+import type { VracuChecklistData } from './vracu.types';
+
+export { controlPointKind, type ControlPointKind } from './vracu.readings';
 
 /**
  * Risposte che le misure e i rilievi di campo permettono di dare alle domande di Sez. 5 e 7.
@@ -29,38 +33,14 @@ const fmt = (n: number) => String(n).replace('.', ',');
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const names = (list: { name: string }[]) => list.map((x) => x.name).join('; ');
 
-function parse(raw: string | undefined): number | null {
-  const clean = (raw || '').trim().replace(',', '.').replace(/\s*(°\s*c|l\/min)$/i, '');
-  return /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;
-}
+const parse = measureValue;
 
-export type ControlPointKind = 'terminale' | 'accumulo' | 'ricircolo' | 'altro';
-
-/**
- * Che cosa misura una riga di 8.1. La tabella raccoglie anche accumuli e colonne di ricircolo:
- * non sono temperature di erogazione. Il tipo scelto nella Scheda di campo prevale sul nome.
- */
-export function controlPointKind(d: VracuChecklistData, row: Pick<TempMeasurementRow, 'id' | 'puntoControllo'>): ControlPointKind {
-  const point = d.schedaCampo?.punti.find((p) => p.righe.temperatura === row.id);
-  if (point?.tipo) {
-    if (point.tipo === 'fondo_bollitore' || point.tipo === 'serbatoio_afs') return 'accumulo';
-    if (point.tipo === 'ritorno_ricircolo') return 'ricircolo';
-    return point.tipo === 'mandata_acs' || point.tipo === 'consegna' ? 'altro' : 'terminale';
-  }
-  const name = (row.puntoControllo || '').toLowerCase();
-  if (/lavab|docc|bidet|lavell|vasca|rubinett|erogator|terminal|bagn|\bwc\b|cucina|fontanell/.test(name)) return 'terminale';
-  if (/ricircol|\britorno\b|base (della )?colonna/.test(name)) return 'ricircolo';
-  if (/bollitor|accumul|\bboiler|serbatoi/.test(name)) return 'accumulo';
-  if (/\bmandata\b|punto di consegna|\bcontatore\b/.test(name)) return 'altro';
-  return 'terminale';
-}
-
-interface Reading { name: string; value: number; scorrimento?: string; fondo?: boolean }
+interface Reading extends TemperatureReading { value: number }
 
 function terminalNote(limit: string, list: Reading[]): string {
   const at = (r: Reading) => {
-    const s = (r.scorrimento || '').trim().replace(/\s*sec(ondi)?$/i, ' s');
-    return `${r.name} (${fmt(r.value)} °C ${s ? `dopo ${/^\d+([.,]\d+)?$/.test(s) ? `${s} s` : s}` : ', tempo di scorrimento non annotato'})`.replace(' ,', ',');
+    const s = r.flow.replace(/\s*sec(ondi)?$/i, ' s');
+    return `${r.name} (${formatMeasure(r.measure)} °C ${s ? `dopo ${/^\d+([.,]\d+)?$/.test(s) ? `${s} s` : s}` : ', tempo di scorrimento non annotato'})`.replace(' ,', ',');
   };
   return list.map((r) => `Rilevata T ${limit} °C al punto ${at(r)}`).join('; ');
 }
@@ -69,48 +49,32 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
   const out: MeasuredAnswer[] = [];
   const add = (target: 'fr' | 'sez7', code: string, esito: MeasuredAnswer['esito'], note: string) => out.push({ target, code, esito, note });
 
-  // --- Temperature: ogni riga di 8.1 risponde per il punto che misura
-  const hot: Reading[] = [], cold: Reading[] = [];
-  const hotStore: Reading[] = [], coldStore: Reading[] = [], returns: Reading[] = [];
-  for (const row of d.temperatureRows || []) {
-    const kind = controlPointKind(d, row);
-    const name = (row.puntoControllo || '').trim() || 'Punto non denominato';
-    const acs = parse(row.tempAcs), afs = parse(row.tempAfs);
-    if (acs !== null) {
-      const r = { name, value: acs, scorrimento: row.tempoScorrimento, fondo: /fondo/i.test(name) };
-      if (kind === 'terminale') hot.push(r);
-      else if (kind === 'accumulo') hotStore.push(r);
-      else if (kind === 'ricircolo') returns.push(r);
-    }
-    if (afs !== null) {
-      const r = { name, value: afs, scorrimento: row.tempoScorrimento };
-      if (kind === 'terminale') cold.push(r);
-      else if (kind === 'accumulo') coldStore.push(r);
-    }
-  }
-  if (!d.altreMisureNonPresente) {
-    for (const row of d.altreMisureRows || []) {
-      const value = parse(row.valoreRilevato);
-      if (value === null) continue;
-      const g = (row.grandezza || '').toLowerCase();
-      const name = (row.puntoNote || '').trim() || 'Accumulo';
-      if (g.includes('stoccaggio') && g.includes('afs')) coldStore.push({ name, value });
-      else if (g.includes('fondo dell') && g.includes('accumulo')) hotStore.push({ name, value, fondo: true });
-    }
-  }
+  // --- Temperature: ogni misura risponde per il punto e per il circuito a cui si riferisce
+  // Un valore illeggibile o a metà non sparisce: tiene sospesa la risposta (value = NaN, mai confrontato).
+  const all: Reading[] = temperatureReadings(d).filter((r) => r.measure.state !== 'non_misurabile').map((r) => ({ ...r, value: r.measure.value ?? NaN }));
+  const pick = (kind: Reading['kind'], circuit: Reading['circuit']) => all.filter((r) => r.kind === kind && r.circuit === circuit);
+  const hot = pick('terminale', 'ACS'), cold = pick('terminale', 'AFS');
+  const hotStore = pick('accumulo', 'ACS'), coldStore = pick('accumulo', 'AFS');
+  /** «<60» rispetto a 50, «>45» rispetto a 50: il limite scritto non dice da che parte sta la misura. */
+  const unsure = (list: Reading[], test: typeof isBelow, limit: number) => list.filter((r) => test(r.measure, limit) === null);
+  const unsureNote = (list: Reading[]) => `Il valore scritto non permette il confronto con il limite della domanda (${list.map((r) => `${r.name}: «${r.raw}»`).join('; ')}).`;
 
-  const noFlow = (list: Reading[]) => list.filter((r) => !filled(r.scorrimento));
+  const noFlow = (list: Reading[]) => list.filter((r) => !filled(r.flow));
   const flowMissing = (list: Reading[]) => `Annota il tempo di scorrimento: senza, la misura non prova la temperatura a regime (${names(noFlow(list))}).`;
   const measured = (list: Reading[], which: 'min' | 'max') =>
     `${count(list.length, 'punto misurato', 'punti misurati')} a regime (${which === 'min' ? 'minima' : 'massima'} ${fmt(Math[which](...list.map((r) => r.value)))} °C)`;
 
   // B6 «pari o superiore a 50 °C a tutti i terminali provati» · FR.AC.6 «tutte … superiori ai 50 °C»
   if (hot.length) {
-    const low = hot.filter((r) => r.value < T_EROGAZIONE);
+    const low = hot.filter((r) => isBelow(r.measure, T_EROGAZIONE));
+    const open = unsure(hot, isBelow, T_EROGAZIONE);
     if (low.length) {
       const note = terminalNote(`< ${T_EROGAZIONE}`, low);
       add('sez7', 'B6', 'NO', note);
       add('fr', 'FR.AC.6', 'NO', note);
+    } else if (open.length) {
+      add('sez7', 'B6', 'SOSPESO', unsureNote(open));
+      add('fr', 'FR.AC.6', 'SOSPESO', unsureNote(open));
     } else if (noFlow(hot).length) {
       add('sez7', 'B6', 'SOSPESO', flowMissing(hot));
       add('fr', 'FR.AC.6', 'SOSPESO', flowMissing(hot));
@@ -124,10 +88,12 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
 
   // FR.AF.5 «tutte le temperature d'erogazione … inferiori ai 20 °C»; Sez. 4: da verificare nella stagione calda
   if (cold.length) {
-    const high = cold.filter((r) => r.value > T_FREDDA);
+    const high = cold.filter((r) => isAbove(r.measure, T_FREDDA));
+    const open = unsure(cold, isAbove, T_FREDDA);
     const edge = cold.filter((r) => r.value === T_FREDDA);
     const month = Number(/^\d{4}-(\d{2})/.exec(d.general?.dataSopralluogo || '')?.[1] || 0);
     if (high.length) add('fr', 'FR.AF.5', 'NO', terminalNote(`> ${T_FREDDA}`, high));
+    else if (open.length) add('fr', 'FR.AF.5', 'SOSPESO', unsureNote(open));
     else if (noFlow(cold).length) add('fr', 'FR.AF.5', 'SOSPESO', flowMissing(cold));
     else if (edge.length) add('fr', 'FR.AF.5', 'SOSPESO', `La domanda chiede meno di ${T_FREDDA} °C e la Sez. 4 accetta ${T_FREDDA} °C esatti: decidi tu (${names(edge)}).`);
     else if (!month) add('fr', 'FR.AF.5', 'SOSPESO', 'Indica la data del sopralluogo: l’acqua fredda va verificata nella stagione calda (Sez. 4).');
@@ -137,16 +103,18 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
 
   // B4 «è possibile misurare sul fondo» · B5 «punto più freddo ≥ 60 °C» · FR.AC.7 «stoccaggio superiore ai 60 °C»
   if (hotStore.length) {
-    const bottom = hotStore.filter((r) => r.fondo);
-    const low = hotStore.filter((r) => r.value < T_ACCUMULO);
+    const bottom = hotStore.filter((r) => r.fondo && r.measure.value !== null);
+    const low = hotStore.filter((r) => isBelow(r.measure, T_ACCUMULO));
+    const open = unsure(hotStore, isBelow, T_ACCUMULO);
     const declared = parse(d.hotWater?.numeroBollitori) ?? 0;
     const suspend = (why: string) => { add('sez7', 'B5', 'SOSPESO', why); add('fr', 'FR.AC.7', 'SOSPESO', why); };
     if (bottom.length) add('sez7', 'B4', 'SI', `Temperatura misurata al fondo: ${names(bottom)}`);
     if (low.length) {
-      const note = `Temperatura di stoccaggio ACS < ${T_ACCUMULO} °C: ${low.map((r) => `${r.name}: ${fmt(r.value)} °C`).join('; ')}`;
+      const note = `Temperatura di stoccaggio ACS < ${T_ACCUMULO} °C: ${low.map((r) => `${r.name}: ${formatMeasure(r.measure)} °C`).join('; ')}`;
       add('sez7', 'B5', 'NO', note);
       add('fr', 'FR.AC.7', 'NO', note);
-    } else if (d.sez7Answers['B4']?.risposta === 'NO') suspend('B4 = NO: senza misura al fondo la voce resta «non verificata» (note di Sez. 7).');
+    } else if (open.length) suspend(unsureNote(open));
+    else if (d.sez7Answers['B4']?.risposta === 'NO') suspend('B4 = NO: senza misura al fondo la voce resta «non verificata» (note di Sez. 7).');
     else if (bottom.length < hotStore.length) suspend(`Misura non riferita al fondo, il punto più freddo (${names(hotStore.filter((r) => !r.fondo))}).`);
     else if (new Set(bottom.map((r) => r.name)).size < declared) suspend(`Misurati ${new Set(bottom.map((r) => r.name)).size} accumuli su ${declared} dichiarati in Sez. 3.2.`);
     else {
@@ -160,11 +128,13 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
 
   // FR.AF.6 «temperatura di stoccaggio dell'acqua fredda inferiore ai 20 °C»
   if (coldStore.length) {
-    const high = coldStore.filter((r) => r.value > T_FREDDA);
+    const high = coldStore.filter((r) => isAbove(r.measure, T_FREDDA));
+    const open = unsure(coldStore, isAbove, T_FREDDA);
     const declared = parse(d.coldWater?.numeroSerbatoi) ?? 0;
     const max = Math.max(...coldStore.map((r) => r.value));
     const seen = new Set(coldStore.map((r) => r.name)).size;
-    if (high.length) add('fr', 'FR.AF.6', 'NO', `Temperatura di stoccaggio AFS > ${T_FREDDA} °C: ${high.map((r) => `${r.name}: ${fmt(r.value)} °C`).join('; ')}`);
+    if (high.length) add('fr', 'FR.AF.6', 'NO', `Temperatura di stoccaggio AFS > ${T_FREDDA} °C: ${high.map((r) => `${r.name}: ${formatMeasure(r.measure)} °C`).join('; ')}`);
+    else if (open.length) add('fr', 'FR.AF.6', 'SOSPESO', unsureNote(open));
     else if (max === T_FREDDA) add('fr', 'FR.AF.6', 'SOSPESO', `La domanda chiede meno di ${T_FREDDA} °C e la Sez. 4 accetta ${T_FREDDA} °C esatti: decidi tu.`);
     else if (seen < declared) add('fr', 'FR.AF.6', 'SOSPESO', `Misurati ${seen} serbatoi su ${declared} dichiarati in Sez. 3.1.`);
     else add('fr', 'FR.AF.6', 'SI', `Stoccaggio AFS < ${T_FREDDA} °C in ${count(seen, 'serbatoio misurato', 'serbatoi misurati')} (massima ${fmt(max)} °C)`);
@@ -174,21 +144,22 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
   if (!d.ricircoloNonPresente) {
     const pump = d.ricircoloFooter?.pompaRicircolo;
     if (pump === 'ferma') add('sez7', 'B7', 'NO', 'Pompa di ricircolo ferma al momento del sopralluogo (Sez. 8.6)');
+    const returns = pick('ricircolo', 'ACS');
     const missing: string[] = [];
     for (const row of d.ricircoloRows || []) {
-      const value = parse(row.tempRitorno);
       const name = (row.colonnaMontante || '').trim();
-      if (value !== null) returns.push({ name: name || 'Colonna ricircolo', value });
-      else if (name || filled(row.tempMandata) || row.esito) missing.push(name || 'colonna senza nome');
+      if (!returns.some((r) => r.table === '8.6' && r.id === row.id) && (name || filled(row.tempMandata) || filled(row.tempRitorno) || row.esito)) missing.push(name || 'colonna senza nome');
     }
-    const measuredRows = new Set((d.ricircoloRows || []).filter((r) => parse(r.tempRitorno) !== null).map((r) => r.id));
+    const measuredRows = new Set(returns.filter((r) => r.table === '8.6').map((r) => r.id));
     for (const c of d.rilievoImpianto?.colonne || []) {
       if (c.linea === 'ACS' && c.ricircolata === 'SI' && !measuredRows.has(c.ricircoloRowId)) missing.push(c.codice.trim() || 'colonna senza codice');
     }
     if (returns.length) {
-      const low = returns.filter((r) => r.value < T_COLONNA);
+      const low = returns.filter((r) => isBelow(r.measure, T_COLONNA));
+      const open = unsure(returns, isBelow, T_COLONNA);
       if (pump === 'ferma') add('sez7', 'B8', 'SOSPESO', 'Pompa ferma: il ritorno va misurato a pompa in funzione (Sez. 4).');
-      else if (low.length) add('sez7', 'B8', 'NO', low.map((r) => `Rilevata T < ${T_COLONNA} °C al punto ${r.name} (ritorno ${fmt(r.value)} °C)`).join('; '));
+      else if (low.length) add('sez7', 'B8', 'NO', low.map((r) => `Rilevata T < ${T_COLONNA} °C al punto ${r.name} (ritorno ${formatMeasure(r.measure)} °C)`).join('; '));
+      else if (open.length) add('sez7', 'B8', 'SOSPESO', unsureNote(open));
       else if (missing.length) add('sez7', 'B8', 'SOSPESO', `La domanda riguarda ogni colonna: manca il ritorno di ${[...new Set(missing)].join('; ')}.`);
       else if (!pump) add('sez7', 'B8', 'SOSPESO', 'Indica in Sez. 8.6 se la pompa era in funzione.');
       else add('sez7', 'B8', 'SI', `Ritorno ≥ ${T_COLONNA} °C in ${count(returns.length, 'colonna misurata', 'colonne misurate')}, pompa in funzione (minima ${fmt(Math.min(...returns.map((r) => r.value)))} °C)`);

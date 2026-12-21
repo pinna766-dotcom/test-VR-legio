@@ -1,4 +1,6 @@
 import { reviewFrequency } from '../vracu.frequencies';
+import { readMeasure } from '../vracu.measure';
+import { alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert } from '../vracu.readings';
 import { correctiveActionForCheck } from './non-conformity-actions';
 import {
   AlertThresholdsPreferences,
@@ -239,10 +241,8 @@ export function deriveFacilityId(survey: VracuChecklistData, clientId?: string):
 
 export function parseNumericMeasurement(raw: string | undefined | null): number | null {
   if (!raw) return null;
-  const cleaned = String(raw)
-    .replace(/\s+/g, '')
-    .replace(/^(<=|>=|<|>|≤|≥)/, '')
-    .replace(/\.(?=\d{3}(?:\D|$))/g, '')
+  const compact = String(raw).replace(/\s+/g, '').replace(/^(<=|>=|<|>|≤|≥)/, '');
+  const cleaned = (/^0\.\d/.test(compact) ? compact : compact.replace(/\.(?=\d{3}(?:\D|$))/g, ''))
     .replace(',', '.');
   const match = cleaned.match(/-?\d+(?:\.\d+)?/);
   if (!match) return null;
@@ -546,26 +546,28 @@ export function extractNonConformitiesRegister(
 
     // 3. Anomalie termiche Sez. 8.1
     for (const row of survey.temperatureRows || []) {
-      const tAcs = parseNumericMeasurement(row.tempAcs);
-      const tAfs = parseNumericMeasurement(row.tempAfs);
-      const acsBad = tAcs !== null && tAcs < thresholds.acsErogazioneMinC;
-      const afsBad = tAfs !== null && tAfs > thresholds.afsMaxC;
+      const tAcs = readMeasure(row.tempAcs).value;
+      const tAfs = readMeasure(row.tempAfs).value;
+      const kind = controlPointKind(survey, row);
+      const acsBad = rowOutOfAlert(survey, row, 'ACS', thresholds) === true;
+      const afsBad = rowOutOfAlert(survey, row, 'AFS', thresholds) === true;
+      const acsLimit = alertLimit({ kind, circuit: 'ACS' }, thresholds);
       if (acsBad || afsBad) {
         const parts: string[] = [];
-        if (acsBad) parts.push(`ACS ${tAcs}°C < ${thresholds.acsErogazioneMinC}°C`);
-        if (afsBad) parts.push(`AFS ${tAfs}°C > ${thresholds.afsMaxC}°C`);
+        if (acsBad) parts.push(`ACS ${row.tempAcs.trim()} °C, soglia ≥ ${acsLimit} °C`);
+        if (afsBad) parts.push(`AFS ${row.tempAfs.trim()} °C, soglia ≤ ${thresholds.afsMaxC} °C`);
         pushNc({
           code: `TEMP-${row.id}`,
           suggestedAction: [
-            acsBad && correctiveActionForCheck('B6'),
+            acsBad && correctiveActionForCheck(kind === 'accumulo' ? 'B5' : kind === 'ricircolo' ? 'B8' : 'B6'),
             afsBad && correctiveActionForCheck('FR.AF.5')
           ].filter(Boolean).join(' '),
           source: 'TEMPERATURE_SEZ_8_1',
-          sourceLabel: 'Temperature Terminali (Sez. 8.1)',
+          sourceLabel: 'Temperature (Sez. 8.1)',
           sourceSectionId: 'sec-8',
-          title: `Temperatura fuori soglia: ${row.puntoControllo || 'Terminale non specificato'}`,
+          title: `Temperatura fuori soglia: ${row.puntoControllo || 'Punto non specificato'}`,
           detail: parts.join(' · '),
-          severity: (tAcs !== null && tAcs < 45) || (tAfs !== null && tAfs > 25) ? 'ALTA' : 'MEDIA',
+          severity: (acsBad && tAcs !== null && tAcs < acsLimit - 5) || (afsBad && tAfs !== null && tAfs > 25) ? 'ALTA' : 'MEDIA',
           normativeOrTechnicalBasis: 'LG 2015 / Soglie di controllo termico ACS/AFS'
         });
       }
@@ -635,8 +637,7 @@ export function extractNonConformitiesRegister(
         });
       }
       for (const row of survey.ricircoloRows || []) {
-        const tRit = parseNumericMeasurement(row.tempRitorno);
-        if (row.esito === 'CRITICO_LT_50' || (tRit !== null && tRit < thresholds.acsRicircoloMinC)) {
+        if (returnOutOfAlert(row, thresholds) === true) {
           pushNc({
             code: `REC-${row.id}`,
             suggestedAction: correctiveActionForCheck('B8'),
@@ -657,7 +658,8 @@ export function extractNonConformitiesRegister(
       if (row.ubicazione?.trim() && row.condizione) {
         pushNc({
           code: `DEAD-${row.id}`,
-          suggestedAction: correctiveActionForCheck(row.condizione === 'ramo_morto' ? 'FR.AF.2' : 'FR.AF.3'),
+          suggestedAction: correctiveActionForCheck(row.linea === 'ACS'
+            ? (row.condizione === 'ramo_morto' ? 'FR.AC.3' : 'FR.AC.4') : (row.condizione === 'ramo_morto' ? 'FR.AF.2' : 'FR.AF.3')),
           source: 'RAMI_MORTI_SEZ_8_5',
           sourceLabel: 'Rami Morti / Stagnazione (Sez. 8.5)',
           sourceSectionId: 'sec-8',
@@ -1061,11 +1063,11 @@ export function buildSurveyIndexItems(
     let tempOutOfRangeCount = 0;
     let tempTotalCount = 0;
     for (const row of survey.temperatureRows || []) {
-      const tAcs = parseNumericMeasurement(row.tempAcs);
-      const tAfs = parseNumericMeasurement(row.tempAfs);
-      if (tAcs !== null || tAfs !== null) {
+      const results = (['ACS', 'AFS'] as const).map((c) =>
+        outOfAlert({ kind: controlPointKind(survey, row), circuit: c, measure: readMeasure(c === 'ACS' ? row.tempAcs : row.tempAfs) }, thresholds));
+      if (results.some((x) => x !== null)) {
         tempTotalCount++;
-        if ((tAcs !== null && tAcs < thresholds.acsErogazioneMinC) || (tAfs !== null && tAfs > thresholds.afsMaxC)) {
+        if (results.includes(true)) {
           tempOutOfRangeCount++;
         }
       }
@@ -1074,8 +1076,7 @@ export function buildSurveyIndexItems(
     let recircOutOfRangeCount = 0;
     if (!survey.ricircoloNonPresente) {
       for (const row of survey.ricircoloRows || []) {
-        const tRit = parseNumericMeasurement(row.tempRitorno);
-        if (row.esito === 'CRITICO_LT_50' || (tRit !== null && tRit < thresholds.acsRicircoloMinC)) {
+        if (returnOutOfAlert(row, thresholds) === true) {
           recircOutOfRangeCount++;
         }
       }
@@ -1462,7 +1463,7 @@ export function buildAnalyticalResultsHistory(
         circuito: r.circuito || 'AFS',
         tempPrelievo: r.tempoRistagnoOre ? `Ristagno: ${r.tempoRistagnoOre}` : '—',
         valoreRilevato: r.valoreRilevatoUgL ? `${r.valoreRilevatoUgL} µg/L` : 'In attesa',
-        valoreNumerico: parseNumericMeasurement(r.valoreRilevatoUgL),
+        valoreNumerico: readMeasure(r.valoreRilevatoUgL).value ?? parseNumericMeasurement(r.valoreRilevatoUgL),
         limiteRiferimento: lim,
         esitoConformita: derivedPb || 'in_attesa',
         laboratorio: lab,

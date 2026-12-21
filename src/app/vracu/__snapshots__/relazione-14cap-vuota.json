@@ -1240,7 +1240,7 @@
           "Portata ai terminali",
           "A8",
           "8.2",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Verifica della portata",
           "Dati insufficienti"
         ],
@@ -1248,7 +1248,7 @@
           "Disinfettante residuo",
           "C1 – C10",
           "8.7",
-          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "—",
           "Controllo del dosaggio e del residuo",
           "Dati insufficienti"
         ],
@@ -1256,7 +1256,7 @@
           "Filtri",
           "C1 – C3",
           "8.3",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e sostituzione filtri",
           "Dati insufficienti"
         ],
@@ -1296,7 +1296,7 @@
           "Scambiatori",
           "rilievi scambiatori B9",
           "8.7",
-          "FR.AC.6 · FR.AC.7",
+          "—",
           "Ispezione e pulizia scambiatori",
           "Dati insufficienti"
         ],
@@ -1304,7 +1304,7 @@
           "Addolcitori",
           "C4 – C6",
           "8.3 · 8.7",
-          "FR.AC.6",
+          "—",
           "Rigenerazione · disinfezione resine",
           "Dati insufficienti"
         ],
@@ -1312,7 +1312,7 @@
           "Terminali",
           "D1 – D5",
           "—",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e decalcificazione terminali",
           "Dati insufficienti"
         ],
@@ -1360,7 +1360,7 @@
           "Gestione e documentazione",
           "F1 – F11",
           "—",
-          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "—",
           "Tenuta del registro · revisione annuale",
           "Dati insufficienti"
         ]

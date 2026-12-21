@@ -1,5 +1,5 @@
 import { included, PDF_TITLES } from './vracu.sections';
-import { VRACU_SCHEMA } from './vracu.constants';
+import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   formatControlEffectivenessLabel,
@@ -11,7 +11,8 @@ import {
 import { formatFourStateLabel } from './vracu.labels';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
-import { missingActionFields, prescribedActions } from './vracu.prescriptions';
+import { actionProposals, actionsToReview, isActionCovered, isActionRejected } from './vracu.actions';
+import { effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
@@ -36,11 +37,11 @@ const links: Record<string, { checks: string[]; actions: string[] }> = {
   rami_morti: { checks: ['A6', 'B11'], actions: ['AC-AFS-02', 'AC-ACS-02'] },
   filtri: { checks: ['C1', 'C2', 'C3'], actions: ['AC-DIS-01'] },
   addolcitori: { checks: ['C4', 'C5', 'C6', 'C10'], actions: ['AC-DIS-01'] },
-  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02'] },
+  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02', 'AC-DIS-03'] },
   terminali: { checks: ['B10', 'D1', 'D2', 'D3', 'D4', 'D7', 'D8', 'D9'], actions: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02'] },
   flussaggi: { checks: ['D5', 'D6'], actions: ['AC-TERM-02'] },
-  uta_umidificazione: { checks: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], actions: ['AC-SPEC-02'] },
-  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-02'] }
+  uta_umidificazione: { checks: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], actions: ['AC-SPEC-05', 'AC-SPEC-02'] },
+  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-04', 'AC-SPEC-02'] }
 };
 
 const shortCriteria: Record<string, string> = {
@@ -214,7 +215,7 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     if (assessment.eventiEvaluatiCount) {
       // Preserve the calculated ranking and the technician’s original event description.
       const summary = assessment.worstEventSummary.replace(
-        /^Evento più critico valutato: "([\s\S]+)" \((Rivalutazione post-verifiche|Rischio iniziale \(rivalutazione da completare\)): (P=.*) → (.*)\)\.$/,
+        /^Evento più critico valutato: "([\s\S]+)" \((Rivalutazione post-verifiche|Rischio iniziale \((?:rivalutazione da completare|riduzione non documentata)\)): (P=.*) → (.*)\)\.$/,
         'Evento con il rischio maggiore tra quelli valutati · «$1». $2 · $3, livello $4.'
       );
       w.paragraph(summary);
@@ -278,7 +279,32 @@ function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   }
 }
 
-function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], negative: number) {
+/** Rilievi che giustificano l'azione, raggruppati per impianto. */
+function originText(a: SelectedCorrectiveAction): string {
+  if (!a.origini?.length) return '';
+  const plants = [...new Set(a.origini.map(o => o.impianto))];
+  return 'Rilievi d’origine\n' + plants.map(p => `${p || 'Impianto non indicato'} · ${a.origini!.filter(o => o.impianto === p).map(o => o.label).join('; ')}`).join('\n');
+}
+
+/** Rilievi fuori criterio che nessuna azione confermata copre: una criticità aperta resta visibile anche nel definitivo. */
+function openFindings(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): { pending: string[]; assessed: string[] } {
+  const selected = data.selectedCorrectiveActions || [];
+  const covered = new Set<string>();
+  const uncovered = new Map<string, { text: string; rejected: boolean }>();
+  for (const [id, origins] of actionProposals(data, thresholds)) {
+    const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
+    const isCovered = !!item && isActionCovered(selected, item);
+    const rejected = isActionRejected(data, id, origins);
+    for (const o of origins) {
+      if (isCovered) covered.add(o.key);
+      else uncovered.set(o.key, { text: `${o.impianto} · ${o.label}`, rejected: rejected && (uncovered.get(o.key)?.rejected ?? true) });
+    }
+  }
+  const list = [...uncovered].filter(([key]) => !covered.has(key)).map(([, x]) => x);
+  return { pending: list.filter(x => !x.rejected).map(x => x.text), assessed: list.filter(x => x.rejected).map(x => x.text) };
+}
+
+function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], negative: number, thresholds?: AlertThresholdsPreferences) {
   w.section('8.4', PDF_TITLES['8.4']);
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
@@ -295,15 +321,33 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       w.label('Interventi ad alta priorità');
       w.bullets(urgent.map(a => `${a.title?.trim() || a.id} · ${reportDate(a.scadenza?.trim()) || 'Termine non indicato'}`));
     }
-    w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Evidenza da produrre'], actions.map(a => [
+    w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Chiusura e verifica'], actions.map(a => [
       a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, reportActionFindingText(a)].filter(Boolean).join('\n'),
-      a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', a.evidenzaChiusura?.trim() || 'Non indicata'
-    ]), [13, 39, 16, 13, 19]);
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(a), reportActionFindingText(a)].filter(Boolean).join('\n'),
+      a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
+    ]), [11, 37, 14, 12, 26]);
+    const reviews = actionsToReview(data, thresholds);
+    if (reviews.length) {
+      w.label('Azioni da riesaminare');
+      w.note('I rilievi alla base di queste azioni sono cambiati dopo la conferma del tecnico.');
+      w.bullets(reviews.map(r => r.message));
+    }
   } else {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
       negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
         : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
+  }
+  const open = openFindings(data, thresholds);
+  if ((open.pending.length || open.assessed.length) && w.include?.('8.4.aperti', 'Rilievi senza azione correttiva confermata') !== false) {
+    w.label('Rilievi senza azione correttiva confermata');
+    if (open.pending.length) {
+      w.note('I rilievi seguenti restano aperti. La scelta degli interventi spetta al tecnico.');
+      w.bullets(open.pending);
+    }
+    if (open.assessed.length) {
+      w.note('Per i rilievi seguenti il tecnico ha valutato di non prescrivere l’azione proposta.');
+      w.bullets(open.assessed);
+    }
   }
   const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());
   if (improvements.length && w.include?.('8.4.miglioramenti', 'Interventi di miglioramento ISTISAN') !== false) {
@@ -325,5 +369,5 @@ export function writeAssessment(w: PdfWriter, data: VracuChecklistData, threshol
   const negative = writeObservations(w, data, actions);
   writeOutcome(w, data, nodes, thresholds);
   writeHistory(w, data, nodes);
-  writeActions(w, data, actions, nodes, negative);
+  writeActions(w, data, actions, nodes, negative, thresholds);
 }

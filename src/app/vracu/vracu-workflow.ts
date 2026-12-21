@@ -4,7 +4,7 @@ import type {
   AlertThresholdsPreferences, CrossConsistencyCheckResult, LegionellaSamplingRow, VracuChecklistData
 } from './vracu.types';
 
-export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.1';
+export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.2';
 
 export interface SurveyIssueMetadata {
   number: number;
@@ -180,5 +180,37 @@ export const CROSS_CHECK_SOURCES: Record<string, { rule: string; source: string 
   'COERENZA-SUPERAMENTO-AZIONI': {
     rule: 'Esiti analitici confrontati con la presenza di azioni correttive selezionate.',
     source: 'Checklist VRACU, Sez. 8.8 e piano d’intervento. Controllo incrociato VRACU.'
+  },
+  'MISURA-NON-LEGGIBILE': {
+    rule: 'Ogni cella numerica di Sez. 8 e 8-ter contiene una sola misura completa, entro un campo plausibile, oppure «non misurabile».',
+    source: 'Regola applicativa VRACU sull’integrità dei dati.'
+  },
+  'MISURE-DISCORDANTI': {
+    rule: 'Letture dello stesso punto e circuito ai due lati del limite della domanda (50, 60 o 20 °C).',
+    source: 'Regola applicativa VRACU sull’integrità dei dati.'
+  },
+  'RAMO-SENZA-LINEA': {
+    rule: 'Ogni tratto di Sez. 8.5 indica se appartiene alla rete ACS o AFS.',
+    source: 'Checklist VRACU, Sez. 8.5. Linee guida 2015, Allegato 12, FR.AF.2/3 e FR.AC.3/4.'
+  },
+  'COMPONENTE-ASSENTE': {
+    rule: 'Accumuli, ricircolo, impianti e miscelatori dichiarati assenti confrontati con risposte e misure sugli stessi componenti.',
+    source: 'Checklist VRACU, Sez. 2, 3, 5, 7, 8 e 8-ter. Controllo incrociato VRACU.'
+  },
+  'DICHIARAZIONI-DISCORDANTI': {
+    rule: 'Dichiarazioni di Sez. 1, 2 e 3 confrontate con le risposte di Sez. 7 e con la documentazione consegnata.',
+    source: 'Controllo incrociato VRACU.'
+  },
+  'RISPOSTA-SMENTITA': {
+    rule: 'Risposte «Sì» confrontate con i rilievi di Sez. 8 e della scheda di campo sulla stessa domanda.',
+    source: 'Checklist VRACU, Sez. 5, 7 e 8. Controllo incrociato VRACU.'
+  },
+  'EVENTO-SENZA-COMPONENTE': {
+    rule: 'Eventi della matrice generati per un componente confrontati con la presenza attuale del componente.',
+    source: 'Controllo incrociato VRACU.'
+  },
+  'AZIONE-DA-RIESAMINARE': {
+    rule: 'Rilievi d’origine delle azioni confermate confrontati con i rilievi attuali.',
+    source: 'Controllo incrociato VRACU.'
   }
 };

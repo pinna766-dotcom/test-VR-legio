@@ -44,6 +44,8 @@ import {
   type SampleKind
 } from '../vracu.field-sheet';
 import { questionText } from '../vracu.declared-answers';
+import { readMeasure } from '../vracu.measure';
+import { outOfAlert } from '../vracu.readings';
 import type { PointOfUseKind } from '../vracu.plant-survey';
 import { VracuService } from '../vracu.service';
 import type { RecommendedSamplingPoint } from '../vracu.types';
@@ -403,15 +405,12 @@ export class FieldSheetSection {
   }
 
   verdict(key: FieldReadingKey, raw: string): 'good' | 'bad' | '' {
-    const n = raw ? Number(raw.replace(',', '.')) : NaN;
-    if (!Number.isFinite(n)) return '';
-    const t = this.vracu.alertThresholds();
     const p = this.points().find((x) => x.id === this.openId());
-    if (key === 'tempAcs') return n >= t.acsErogazioneMinC ? 'good' : 'bad';
-    if (key === 'tempRitorno') return n >= t.acsRicircoloMinC ? 'good' : 'bad';
-    if (key === 'tempAfs') return n <= t.afsMaxC ? 'good' : 'bad';
-    if (key === 'tempAccumulo') return (p?.tipo === 'serbatoio_afs' ? n <= t.afsMaxC : n >= t.acsAccumuloMinC) ? 'good' : 'bad';
-    return '';
+    const kind = ({ tempAcs: 'terminale', tempAfs: 'terminale', tempRitorno: 'ricircolo', tempAccumulo: 'accumulo' } as const)[key as string as 'tempAcs'];
+    if (!kind) return '';
+    const cold = key === 'tempAfs' || (key === 'tempAccumulo' && p?.tipo === 'serbatoio_afs');
+    const bad = outOfAlert({ kind, circuit: cold ? 'AFS' : 'ACS', measure: readMeasure(raw) }, this.vracu.alertThresholds());
+    return bad === null ? '' : bad ? 'bad' : 'good';
   }
 
   sampleOptions(p: FieldPoint): { kind: SampleKind; label: string }[] {

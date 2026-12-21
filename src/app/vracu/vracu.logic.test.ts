@@ -408,7 +408,7 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   assert.equal(initialIstisan.livelloLabel, INCOMPLETE_EVALUATION_MESSAGE);
   assert.equal(initialIstisan.punteggioRischio, null);
 
-  // Lead superamento with units raises chemical hazard criticalPoints count and marks chimico ALTO
+  // Un superamento del piombo compare tra le criticità; il livello viene solo da un evento valutato (P × G), mai dal conteggio
   const leadTest = createDemoChecklistData();
   leadTest.leadRows = [
     {
@@ -424,9 +424,10 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   ];
   const leadEval = calculateIstisanRisk(leadTest);
   const chemVector = leadEval.pericoli.find((p) => p.id === 'chimico');
-  assert.ok(chemVector && chemVector.score >= 1 && chemVector.level === 'ALTO');
+  assert.ok(chemVector && chemVector.score >= 1 && chemVector.level === 'INCOMPLETO');
+  assert.ok(chemVector.criticalPoints.some((x) => x.includes('SUPERAMENTO') && x.includes('10 µg/L')));
 
-  // Legionella high count marks microbiological vector ALTO with critical points
+  // Il superamento compare tra le criticità; il livello è quello del peggior evento valutato nella matrice dimostrativa
   const legTest = createDemoChecklistData();
   legTest.legionellaRows = [
     {
@@ -444,7 +445,7 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   ];
   const legEval = calculateIstisanRisk(legTest);
   const microVector = legEval.pericoli.find((p) => p.id === 'microbiologico');
-  assert.ok(microVector && microVector.level === 'ALTO' && microVector.score >= 1);
+  assert.ok(microVector && microVector.level === 'ELEVATO' && microVector.score >= 1);
 });
 
 test('calculateDisinfectionKinetics preserves blank state and validates cloro_gas and perossido_argento', () => {

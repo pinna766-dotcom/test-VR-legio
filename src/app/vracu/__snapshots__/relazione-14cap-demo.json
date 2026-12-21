@@ -1339,8 +1339,10 @@
     {
       "kind": "bullets",
       "items": [
-        "La temperatura dell’acqua calda sanitaria (ACS) è risultata compresa tra 51,2 e 61,4 °C. Nessuna misura è inferiore alla soglia interna di 50 °C.",
-        "La temperatura dell’acqua fredda sanitaria (AFS) è risultata compresa tra 16,8 e 17,4 °C. Nessuna misura è superiore alla soglia interna di 20 °C."
+        "La temperatura dell’acqua calda sanitaria (ACS) negli accumuli è risultata di 61,4 °C. Nessuna misura è inferiore alla soglia interna di 60 °C.",
+        "La temperatura dell’acqua calda sanitaria (ACS) ai punti di erogazione è risultata compresa tra 51,8 e 53,6 °C. Nessuna misura è inferiore alla soglia interna di 50 °C.",
+        "La temperatura dell’acqua fredda sanitaria (AFS) ai punti di erogazione è risultata compresa tra 16,8 e 17,4 °C. Nessuna misura è superiore alla soglia interna di 20 °C.",
+        "La temperatura dell’acqua calda sanitaria (ACS) al ritorno del ricircolo è risultata di 51,2 °C. Nessuna misura è inferiore alla soglia interna di 50 °C."
       ]
     },
     {
@@ -1755,7 +1757,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Verifiche riportate con esito documentato · 28. Una verifica ha dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
+      "text": "Verifiche riportate con esito documentato · 28. 2 verifiche hanno dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
     },
     {
       "kind": "table",
@@ -1794,8 +1796,8 @@
           "Percorsi e materiali identificabili. Linee fredde protette dalle fonti di calore e circuiti tecnici separati dalla rete sanitaria."
         ],
         [
-          "A2 · Doc.\nSì",
-          "Planimetria idraulica e schema a blocchi disponibili."
+          "A2 · Doc.\nNo",
+          "Sono disponibili gli schemi idraulici aggiornati della rete interna?\nPlanimetria idraulica e schema a blocchi disponibili ma non aggiornati."
         ]
       ],
       "widths": [
@@ -2356,13 +2358,13 @@
         [
           "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
           "1",
-          "Medio (M)",
+          "Elevato (E)",
           "Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione."
         ],
         [
           "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
           "1",
-          "Medio (M)",
+          "Alto (A)",
           "Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata."
         ]
       ],
@@ -2450,7 +2452,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Azioni correttive prescritte dal tecnico · 2. Interventi ad alta priorità · 2."
+      "text": "Azioni correttive prescritte dal tecnico · 1. Interventi ad alta priorità · 1."
     },
     {
       "kind": "label",
@@ -2459,8 +2461,7 @@
     {
       "kind": "bullets",
       "items": [
-        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni",
-        "Bonifica straordinaria impianto mediante shock termico o iperclorazione · Immediata / entro 7 giorni"
+        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni"
       ]
     },
     {
@@ -2470,30 +2471,23 @@
         "Azione correttiva",
         "Responsabile",
         "Termine",
-        "Evidenza da produrre"
+        "Chiusura e verifica"
       ],
       "rows": [
         [
           "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (Sez. 8.5); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
           "Ing. Marco Rossi",
           "Entro 30 giorni",
-          "Rapporto d'intervento idraulico e foto di chiusura"
-        ],
-        [
-          "Alta / Urgente",
-          "AC-DIS-03 · Bonifica straordinaria impianto mediante shock termico o iperclorazione\nEsecuzione di trattamento di disinfezione straordinaria secondo protocolli delle Linee Guida ISS 2015 con tracciatura temporale e successivo campionamento di verifica.",
-          "Ing. Marco Rossi",
-          "Immediata / entro 7 giorni",
-          "Verbale di bonifica straordinaria e referti di rientro"
+          "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
         ]
       ],
       "widths": [
-        13,
-        39,
-        16,
-        13,
-        19
+        11,
+        37,
+        14,
+        12,
+        26
       ]
     },
     {
@@ -4485,7 +4479,7 @@
           "Portata ai terminali",
           "A8",
           "8.2",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Verifica della portata",
           "Dati coerenti"
         ],
@@ -4493,7 +4487,7 @@
           "Disinfettante residuo",
           "C1 – C10",
           "8.7",
-          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "—",
           "Controllo del dosaggio e del residuo",
           "Dati coerenti"
         ],
@@ -4501,7 +4495,7 @@
           "Filtri",
           "C1 – C3",
           "8.3",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e sostituzione filtri",
           "Dati coerenti"
         ],
@@ -4541,15 +4535,15 @@
           "Scambiatori",
           "rilievi scambiatori B9",
           "8.7",
-          "FR.AC.6 · FR.AC.7",
+          "—",
           "Ispezione e pulizia scambiatori",
-          "Dati coerenti"
+          "Dati insufficienti"
         ],
         [
           "Addolcitori",
           "C4 – C6",
           "8.3 · 8.7",
-          "FR.AC.6",
+          "—",
           "Rigenerazione · disinfezione resine",
           "Dati coerenti"
         ],
@@ -4557,7 +4551,7 @@
           "Terminali",
           "D1 – D5",
           "—",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e decalcificazione terminali",
           "Dati coerenti"
         ],
@@ -4605,7 +4599,7 @@
           "Gestione e documentazione",
           "F1 – F11",
           "—",
-          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "—",
           "Tenuta del registro · revisione annuale",
           "Dati coerenti"
         ]

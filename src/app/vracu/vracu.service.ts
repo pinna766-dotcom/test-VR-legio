@@ -90,7 +90,6 @@ import {
   sanitizeAlertThresholds,
   syncPlantPresence,
   syncRecommendedPointsToSection88,
-  toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
 import {
@@ -99,6 +98,10 @@ import {
   PRIORITY_STRUCTURE_SUBTYPES,
   VRACU_SCHEMA
 } from './vracu.constants';
+import {
+  actionProposals, actionsToReview, createSelectedActionFromCatalog, forgetRejectedAction, isActionCovered, isActionRejected,
+  openActionProposals, reconfirmAction, rejectActionProposal
+} from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
 import { updateNaReason } from './vracu.na-review';
@@ -326,6 +329,17 @@ export class VracuService {
     return getRecommendedCorrectiveActionIds(this.data(), this.alertThresholds());
   });
 
+  /** Rilievi che giustificano ogni proposta, per mostrarli accanto all'azione. */
+  readonly actionOrigins = computed(() => actionProposals(this.data(), this.alertThresholds()));
+  /** Proposte ancora da decidere: né nel piano né respinte. */
+  readonly openActionIds = computed(() => new Set(openActionProposals(this.data(), this.alertThresholds()).map((x) => x.item.id)));
+  readonly rejectedActionIds = computed(() => new Set(
+    [...this.actionOrigins()].filter(([id, origins]) => isActionRejected(this.data(), id, origins)).map(([id]) => id)
+  ));
+  readonly actionReviews = computed(() => new Map(
+    actionsToReview(this.data(), this.alertThresholds()).map((x) => [x.action.id, x] as const)
+  ));
+
   readonly selectedCorrectiveActions = computed<SelectedCorrectiveAction[]>(() => {
     return this.data().selectedCorrectiveActions || [];
   });
@@ -474,12 +488,13 @@ export class VracuService {
     }
   }
 
-  private guardDeliveryExport(exportFormat: 'PDF' | 'Word (.docx)' | 'HTML'): boolean {
+  /** Ferma solo l'emissione del definitivo. Le bozze restano sempre esportabili e sono marcate come tali. */
+  private guardFinalIssue(): boolean {
     const blockers = this.deliveryBlockers();
     if (blockers.length > 0) {
-      this.deliveryBlockModalRequest.set({ exportFormat, blockers });
+      this.deliveryBlockModalRequest.set({ exportFormat: 'Word (.docx)', blockers });
       this.showSaveNotification(
-        `Consegna bloccata: risolvi ${blockers.length} ${blockers.length === 1 ? 'incoerenza bloccante' : 'incoerenze bloccanti'} prima di esportare in ${exportFormat}.`,
+        `Emissione bloccata: risolvi ${blockers.length} ${blockers.length === 1 ? 'incoerenza bloccante' : 'incoerenze bloccanti'}. La bozza resta esportabile.`,
         'error'
       );
       return false;
@@ -1135,9 +1150,7 @@ export class VracuService {
     this.persistAlertThresholds(normalized);
 
     if (options.applyToCurrentSurvey !== false) {
-      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), normalized, {
-        syncLegionellaRowLimits: true
-      });
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), normalized);
       this.data.set(updatedData);
     }
 
@@ -1156,9 +1169,7 @@ export class VracuService {
     this.persistAlertThresholds(defaults);
 
     if (applyToCurrentSurvey) {
-      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), defaults, {
-        syncLegionellaRowLimits: true
-      });
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), defaults);
       this.data.set(updatedData);
     }
 
@@ -2160,11 +2171,25 @@ export class VracuService {
         }
       }
 
-      return {
-        ...d,
-        structure: nextStructure
-      };
+      return this.alignLegionellaLimits(d, nextStructure);
     });
+  }
+
+  /**
+   * Con un'altra tabella o con reparti critici cambia il limite proposto per i campioni. Si aggiornano solo le
+   * righe che avevano il limite proposto prima: un limite scritto dal tecnico resta.
+   */
+  private alignLegionellaLimits(d: VracuChecklistData, structure: VracuChecklistData['structure']): VracuChecklistData {
+    const t = this.alertThresholds();
+    const limitOf = (s: VracuChecklistData['structure']) =>
+      getDefaultLegionellaLimit(s.tabellaRiferimento || 'TABELLA_6', s.repartiCriticiPartoAcqua, t, s.legionellaMetodoLoDUfcL);
+    const before = limitOf(d.structure), after = limitOf(structure);
+    if (before === after) return { ...d, structure };
+    return recalculateSurveyForAlertThresholds({
+      ...d,
+      structure,
+      legionellaRows: d.legionellaRows.map((r) => (!r.limiteRiferimento?.trim() || r.limiteRiferimento.trim() === before ? { ...r, limiteRiferimento: after } : r))
+    }, t).updatedData;
   }
 
   selectPrioritySubtype(subtypeId: PriorityStructureSubtype): void {
@@ -2186,13 +2211,12 @@ export class VracuService {
         nextStructure.penitenziarioDerogaClasseD = false;
       }
       nextStructure.classePrioritaConfermata = false;
-      if (!nextStructure.classePrioritaMotivazione?.trim()) {
+      // Una motivazione generata per la tipologia precedente non può giustificare la nuova classe.
+      const written = nextStructure.classePrioritaMotivazione?.trim();
+      if (!written || written === proposePriorityClassForStructure(d.structure).motivazioneAutomatica.trim()) {
         nextStructure.classePrioritaMotivazione = proposal.motivazioneAutomatica;
       }
-      return {
-        ...d,
-        structure: nextStructure
-      };
+      return this.alignLegionellaLimits(d, nextStructure);
     });
   }
 
@@ -2244,7 +2268,7 @@ export class VracuService {
   readonly answerHints = computed(() => answerHints(this.data()));
 
   acceptAnswerHints(hints: readonly AnswerHint[]): void {
-    this.data.update((d) => applyAnswerHints(d, hints));
+    this.data.update((d) => applyDeclaredAnswers(applyAnswerHints(d, hints)));
   }
 
   /** Modifica di una dichiarazione (Sez. 2, 3, 8-ter): compila o ritira subito i «N.A.» che ne discendono. */
@@ -2371,20 +2395,7 @@ export class VracuService {
 
   updateDisinfectionKinetics(partial: Partial<DisinfectionKinetics>): void {
     this.data.update((d) => {
-      const current = d.disinfectionKinetics || {
-        agenteDisinfettante: 'ipoclorito_sodio',
-        concentrazioneResiduo: 0.2,
-        tempoContattoMinuti: 30,
-        phRilevato: 7.4,
-        temperaturaAcqua: 20,
-        prodottoCt: 6,
-        frazioneAcidoIpoclorosoPercentuale: 57.4,
-        condizioneInefficaciaRilevata: false,
-        motivazioneInefficacia: '',
-        raccomandazioneAzione: '',
-        includiNelReport: true
-      };
-      const merged = { ...current, ...partial };
+      const merged = { ...d.disinfectionKinetics, ...partial };
       const calculated = calculateDisinfectionKinetics(merged);
       return {
         ...d,
@@ -2395,11 +2406,10 @@ export class VracuService {
 
   toggleKineticsInReport(include: boolean): void {
     this.data.update((d) => {
-      if (!d.disinfectionKinetics) return d;
       return {
         ...d,
         disinfectionKinetics: {
-          ...d.disinfectionKinetics,
+          ...(d.disinfectionKinetics ?? calculateDisinfectionKinetics({})),
           includiNelReport: include
         }
       };
@@ -2495,24 +2505,36 @@ export class VracuService {
   toggleCorrectiveAction(catalogId: string): void {
     const item = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === catalogId);
     if (!item) return;
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: toggleCorrectiveActionInList(
-        d.selectedCorrectiveActions || [],
-        item,
-        d
-      )
-    }));
+    const t = this.alertThresholds();
+    this.data.update((d) => {
+      const current = d.selectedCorrectiveActions || [];
+      const same = (a: SelectedCorrectiveAction) => a.catalogId === item.id || a.id === item.id;
+      return current.some(same)
+        ? rejectActionProposal({ ...d, selectedCorrectiveActions: current.filter((a) => !same(a)) }, item.id, t)
+        : forgetRejectedAction({ ...d, selectedCorrectiveActions: [...current, createSelectedActionFromCatalog(item, d, t)] }, item.id);
+    });
+  }
+
+  /** Il tecnico valuta la proposta e non la prescrive: ricompare solo con rilievi nuovi. */
+  rejectCorrectiveAction(catalogId: string): void {
+    this.data.update((d) => rejectActionProposal(d, catalogId, this.alertThresholds()));
+  }
+
+  restoreCorrectiveAction(catalogId: string): void {
+    this.data.update((d) => forgetRejectedAction(d, catalogId));
+  }
+
+  /** L'azione resta com'è scritta e si lega ai rilievi attuali. */
+  reconfirmCorrectiveAction(id: string): void {
+    this.data.update((d) => reconfirmAction(d, id, this.alertThresholds()));
   }
 
   selectRecommendedCorrectiveActions(): void {
     let addedCount = 0;
     this.data.update((d) => {
       const existing = d.selectedCorrectiveActions || [];
-      const existingIds = new Set(existing.map((a) => a.catalogId || a.id));
-      const recommended = buildRecommendedCorrectiveActions(d, this.alertThresholds()).filter(
-        (rec) => !existingIds.has(rec.catalogId || rec.id)
-      );
+      const recommended = openActionProposals(d, this.alertThresholds())
+        .map(({ item }) => createSelectedActionFromCatalog(item, d, this.alertThresholds()));
       addedCount = recommended.length;
       return {
         ...d,
@@ -2527,10 +2549,10 @@ export class VracuService {
   }
 
   clearSelectedCorrectiveActions(): void {
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: []
-    }));
+    this.data.update((d) => (d.selectedCorrectiveActions || []).reduce(
+      (next, a) => rejectActionProposal(next, a.catalogId || a.id, this.alertThresholds()),
+      { ...d, selectedCorrectiveActions: [] as SelectedCorrectiveAction[] } as VracuChecklistData
+    ));
     this.showSaveNotification('Tutte le azioni correttive selezionate sono state rimosse.');
   }
 
@@ -2566,6 +2588,7 @@ export class VracuService {
     responsabile: string;
     scadenza: string;
     evidenzaChiusura?: string;
+    verificaEfficacia?: string;
   }): void {
     const cleanTitle = input.title.trim();
     if (!cleanTitle) return;
@@ -2578,6 +2601,7 @@ export class VracuService {
       responsabile: input.responsabile.trim() || this.data().general?.gidi?.denominazioneReferente || this.data().general?.referente || 'GIDI / Gestore',
       scadenza: input.scadenza.trim() || 'Entro 60 giorni',
       evidenzaChiusura: input.evidenzaChiusura?.trim() || 'Verbale di intervento e verifica chiusura',
+      verificaEfficacia: input.verificaEfficacia?.trim() || 'Controllo del rilievo d’origine dopo l’intervento',
       isCustom: true
     };
     this.data.update((d) => ({
@@ -2588,10 +2612,11 @@ export class VracuService {
   }
 
   removeSelectedCorrectiveAction(id: string): void {
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).filter((a) => a.id !== id)
-    }));
+    this.data.update((d) => {
+      const removed = (d.selectedCorrectiveActions || []).find((a) => a.id === id);
+      const next = { ...d, selectedCorrectiveActions: (d.selectedCorrectiveActions || []).filter((a) => a.id !== id) };
+      return removed ? rejectActionProposal(next, removed.catalogId || removed.id, this.alertThresholds()) : next;
+    });
   }
 
   loadDemo(): void {
@@ -2648,9 +2673,6 @@ export class VracuService {
   }
 
   exportStandaloneHtml(): void {
-    if (!this.guardDeliveryExport('HTML')) {
-      return;
-    }
     try {
       const htmlContent = generateStandaloneHtml(
         this.reportData(),
@@ -2660,7 +2682,8 @@ export class VracuService {
         this.riskIa(),
         this.riskAltri(),
         this.diagnosticIssues(),
-        this.alertThresholds()
+        this.alertThresholds(),
+        this.finalReview().draft
       );
       const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -2714,7 +2737,7 @@ export class VracuService {
 
   async issueSurveyRevision(): Promise<void> {
     if (this.issuingRevision() || this.surveyWorkflowState() !== 'In revisione' ||
-        !this.guardDeliveryExport('Word (.docx)')) return;
+        !this.guardFinalIssue()) return;
     const current = this.data();
     const reportData = this.reportData();
     const snapshot = surveyRevisionSnapshot(reportData);
@@ -2886,7 +2909,7 @@ export class VracuService {
   }
 
   printReport(): void {
-    if (typeof window !== 'undefined' && this.guardDeliveryExport('PDF')) window.print();
+    if (typeof window !== 'undefined') window.print();
   }
 
   readonly sectionItems = computed(() => reportOutline(this.data(), this.alertThresholds()));
@@ -3024,20 +3047,20 @@ export class VracuService {
   }
 
 
-  private canExportReport(format: 'Word (.docx)' | 'PDF'): boolean {
+  private canExportReport(): boolean {
     if (!this.sectionCount()) {
       this.showSaveNotification('Seleziona almeno un capitolo in Relazione finale.', 'error');
       return false;
     }
     this.flushAutoSave();
-    return this.guardDeliveryExport(format);
+    return true;
   }
 
   exportPdf(): void { this.reviewRequest.set('PDF'); }
   exportWordDocx(): void { this.reviewRequest.set('Word'); }
 
   async confirmReportDownload(format: 'PDF' | 'Word'): Promise<void> {
-    if (!this.reviewRequest() || !this.canExportReport(format === 'PDF' ? 'PDF' : 'Word (.docx)')) return;
+    if (!this.reviewRequest() || !this.canExportReport()) return;
     // reportData() adds the prescriptions confirmed in the non-conformity register.
     const survey = this.reportData();
     const thresholds = this.alertThresholds();
@@ -3160,7 +3183,7 @@ export class VracuService {
           const newRow = {
             id: `na-${Date.now()}-${item.code}`,
             voceFr: `${item.code} - ${item.label.substring(0, 70)}...`,
-            condizioneRientro: 'Al riavvio dell\'impianto o cessazione dello stato di disattivazione temporanea.'
+            condizioneRientro: 'Da riesaminare se il componente viene installato, riattivato o ricollegato.'
           };
           if (emptySlotIndex >= 0) {
             existing[emptySlotIndex] = newRow;
@@ -3310,25 +3333,17 @@ export class VracuService {
     const source = this.getSurveyById(sourceSurveyId);
     if (!source) return null;
     this.flushAutoSave();
-    const cloned = JSON.parse(JSON.stringify(source)) as VracuChecklistData;
+    // Anagrafica, impianti e punti si riprendono; risposte, misure, esiti, azioni e firme vanno rilevati di nuovo.
+    const next = createFollowUpSurvey(source);
     const newId = `survey-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const targetDate = newDateIso || new Date().toISOString().split('T')[0];
-    cloned.surveyId = newId;
-    cloned.general = {
-      ...cloned.general,
-      dataSopralluogo: targetDate,
-      oraInizio: '',
-      oraFine: ''
+    const cloned: VracuChecklistData = {
+      ...next,
+      surveyId: newId,
+      previousSurveyId: sourceSurveyId,
+      general: { ...next.general, dataSopralluogo: targetDate },
+      lastSavedTimestamp: new Date().toISOString()
     };
-    cloned.firme = {
-      tecnicoNome: cloned.general.tecnico || '',
-      tecnicoData: targetDate,
-      tecnicoFirmaDataUrl: '',
-      referenteNome: cloned.general.referente || '',
-      referenteData: targetDate,
-      referenteFirmaDataUrl: ''
-    };
-    cloned.lastSavedTimestamp = new Date().toISOString();
     this.sanitizeLoadedData(cloned);
     this.data.set(cloned);
     this.executeSaveToLocalStorage(cloned);
@@ -3457,7 +3472,9 @@ export class VracuService {
         general: {
           ...sourceData.general,
           denominazione: `${sourceData.general.denominazione || 'Sopralluogo'} (Copia)`
-        }
+        },
+        // La copia è un altro documento: chi l'ha firmato non ha firmato questa.
+        firme: { ...sourceData.firme, tecnicoFirmaDataUrl: '', referenteFirmaDataUrl: '' }
       };
       this.syncToArchiveList(cloned);
       void this.queueIdbTask(async () => {

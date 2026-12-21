@@ -16,6 +16,7 @@ import {
   isUnverifiedState
 } from './vracu.logic';
 import { formatFourStateLabel } from './vracu.labels';
+import { rowOutOfAlert } from './vracu.readings';
 import {
   escapeHtmlText,
   formatHtmlMultiline,
@@ -26,6 +27,8 @@ import {
 // Imported records are runtime data, not trusted HTML, even for enum and numeric fields.
 const htmlText = (value: unknown): string =>
   escapeHtmlText(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+
+const kinetic = (value: number | null, unit: string): string => (value === null ? 'Non misurato' : `${htmlText(value)} ${unit}`.trim());
 
 function embeddedImage(value: unknown): string {
   return typeof value === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
@@ -41,7 +44,8 @@ export function generateStandaloneHtml(
   riskIa: RiskEvaluation,
   riskOther: RiskEvaluation,
   diagnosticIssues: DiagnosticIssue[],
-  thresholds = DEFAULT_ALERT_THRESHOLDS
+  thresholds = DEFAULT_ALERT_THRESHOLDS,
+  draft = false
 ): string {
   const now = new Date();
   const dateStr = now.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -88,6 +92,15 @@ export function generateStandaloneHtml(
     return `<span style="background:#fee2e2;color:#b91c1c;padding:4px 8px;border-radius:6px;font-weight:700;font-size:12px;">LIVELLO 3/3 — ROSSO (Elevato)</span>`;
   };
 
+  type TempRow = VracuChecklistData['temperatureRows'][number];
+  const tempLabel = (r: TempRow, circuit: 'ACS' | 'AFS'): string => {
+    if (!(circuit === 'ACS' ? r.tempAcs : r.tempAfs)?.trim()) return '—';
+    const out = rowOutOfAlert(data, r, circuit, thresholds);
+    return out === null ? 'DA VERIFICARE' : out ? 'FUORI SOGLIA' : 'IN SOGLIA';
+  };
+  const tempColor = (r: TempRow, circuit: 'ACS' | 'AFS'): string =>
+    ({ true: '#b91c1c', false: '#15803d', null: '#475569' })[String(rowOutOfAlert(data, r, circuit, thresholds)) as 'true'];
+
   const getStatusBadge = (val: string) => {
     if (val === 'SI') return `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;">Sì (Conforme)</span>`;
     if (val === 'NO') return `<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;">No (Critico +1)</span>`;
@@ -100,7 +113,7 @@ export function generateStandaloneHtml(
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-Ly5N7hfg2ILqQD8qjfrNRGdeV9zTxlJEU/jhMitXdoU='; base-uri 'none'; form-action 'none'">
-  <title>Fascicolo VRACU — ${htmlText(data.general.denominazione || 'Sopralluogo Tecnico')}</title>
+  <title>${draft ? 'BOZZA · ' : ''}Fascicolo VRACU — ${htmlText(data.general.denominazione || 'Sopralluogo Tecnico')}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     :root {
@@ -230,6 +243,7 @@ export function generateStandaloneHtml(
     </div>
 
     <!-- Header Box -->
+    ${draft ? '<div style="border:2px solid #b91c1c;color:#b91c1c;background:#fff;padding:8px 12px;border-radius:6px;font-weight:800;margin-bottom:12px;">BOZZA · Documento non definitivo: restano verifiche o contraddizioni aperte.</div>' : ''}
     <div class="header-box">
       <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--brand-200);margin-bottom:4px;">${escapeHtmlText(headerOrg)}</div>
       <h1>${escapeHtmlText(headerTitle)}</h1>
@@ -521,20 +535,20 @@ ${included('temperatures') ? `
             <th style="width:80px;">T AFS (°C)</th>
             <th style="width:90px;">Tempo Scorr.</th>
             <th style="width:70px;">Ora</th>
-            <th style="width:90px;">ACS ≥ 50°C</th>
-            <th style="width:90px;">AFS ≤ 20°C</th>
+            <th style="width:90px;">Esito ACS</th>
+            <th style="width:90px;">Esito AFS</th>
           </tr>
         </thead>
         <tbody>
           ${data.temperatureRows.filter((r) => r.puntoControllo || r.tempAcs || r.tempAfs).map((r) => `
             <tr>
               <td style="font-weight:600;">${htmlText(r.puntoControllo || '-')}</td>
-              <td style="font-weight:700;color:${r.tempAcs && Number(r.tempAcs) < 50 ? '#b91c1c' : '#15803d'};">${htmlText(r.tempAcs ? r.tempAcs + ' °C' : '-')}</td>
-              <td style="font-weight:700;color:${r.tempAfs && Number(r.tempAfs) > 20 ? '#b91c1c' : '#15803d'};">${htmlText(r.tempAfs ? r.tempAfs + ' °C' : '-')}</td>
+              <td style="font-weight:700;color:${tempColor(r, 'ACS')};">${htmlText(r.tempAcs ? r.tempAcs + ' °C' : '-')}</td>
+              <td style="font-weight:700;color:${tempColor(r, 'AFS')};">${htmlText(r.tempAfs ? r.tempAfs + ' °C' : '-')}</td>
               <td>${htmlText(r.tempoScorrimento || '-')}</td>
               <td>${htmlText(r.oraRilievo || '-')}</td>
-              <td>${r.tempAcs ? (r.acsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
-              <td>${r.tempAfs ? (r.afsConforme ? 'CONFORME' : 'NON CONF.') : '—'}</td>
+              <td>${tempLabel(r, 'ACS')}</td>
+              <td>${tempLabel(r, 'AFS')}</td>
             </tr>
           `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessuna misura termica registrata</td></tr>'}
         </tbody>
@@ -549,13 +563,13 @@ ${included('disinfection') ? `
       <div class="card-title">${numbers.get('disinfection')}. CINETICA DI DISINFEZIONE (c × t) E PARAMETRI CHIMICO-FISICI</div>
       <div class="grid-3" style="margin-bottom:12px;">
         <div class="info-item"><div class="info-label">Agente Disinfettante</div><div class="info-val">${htmlText(data.disinfectionKinetics.agenteDisinfettante)}</div></div>
-        <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${htmlText(data.disinfectionKinetics.concentrazioneResiduo)} mg/L</div></div>
-        <div class="info-item"><div class="info-label">Tempo di Contatto t</div><div class="info-val">${htmlText(data.disinfectionKinetics.tempoContattoMinuti)} min</div></div>
-        <div class="info-item"><div class="info-label">Prodotto c × t</div><div class="info-val font-bold">${htmlText(data.disinfectionKinetics.prodottoCt)} mg·min/L</div></div>
-        <div class="info-item"><div class="info-label">pH Rilevato</div><div class="info-val">${htmlText(data.disinfectionKinetics.phRilevato)}</div></div>
-        <div class="info-item"><div class="info-label">Temperatura Acqua</div><div class="info-val">${htmlText(data.disinfectionKinetics.temperaturaAcqua)} °C</div></div>
-        <div class="info-item"><div class="info-label">Frazione Attiva HClO</div><div class="info-val font-bold">${htmlText(data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale)}%</div></div>
-        <div class="info-item"><div class="info-label">Stato Efficacia Trattamento</div><div class="info-val" style="color:${data.disinfectionKinetics.condizioneInefficaciaRilevata ? '#b91c1c' : '#15803d'};font-weight:700;">${data.disinfectionKinetics.condizioneInefficaciaRilevata ? 'NON IDONEO / CRITICO' : 'CONFORME'}</div></div>
+        <div class="info-item"><div class="info-label">Concentrazione Residuo c</div><div class="info-val">${kinetic(data.disinfectionKinetics.concentrazioneResiduo, 'mg/L')}</div></div>
+        <div class="info-item"><div class="info-label">Tempo di Contatto t</div><div class="info-val">${kinetic(data.disinfectionKinetics.tempoContattoMinuti, 'min')}</div></div>
+        <div class="info-item"><div class="info-label">Prodotto c × t</div><div class="info-val font-bold">${data.disinfectionKinetics.datiMancanti ? 'Non determinabile' : `${htmlText(data.disinfectionKinetics.prodottoCt)} mg·min/L`}</div></div>
+        <div class="info-item"><div class="info-label">pH Rilevato</div><div class="info-val">${kinetic(data.disinfectionKinetics.phRilevato, '')}</div></div>
+        <div class="info-item"><div class="info-label">Temperatura Acqua</div><div class="info-val">${kinetic(data.disinfectionKinetics.temperaturaAcqua, '°C')}</div></div>
+        <div class="info-item"><div class="info-label">Frazione Attiva HClO</div><div class="info-val font-bold">${data.disinfectionKinetics.datiMancanti ? 'Non determinabile' : `${htmlText(data.disinfectionKinetics.frazioneAcidoIpoclorosoPercentuale)}%`}</div></div>
+        <div class="info-item"><div class="info-label">Stato Efficacia Trattamento</div><div class="info-val" style="color:${data.disinfectionKinetics.datiMancanti ? '#475569' : data.disinfectionKinetics.condizioneInefficaciaRilevata ? '#b91c1c' : '#15803d'};font-weight:700;">${data.disinfectionKinetics.datiMancanti ? 'NON DETERMINABILE' : data.disinfectionKinetics.condizioneInefficaciaRilevata ? 'NON IDONEO / CRITICO' : 'CONFORME'}</div></div>
       </div>
       ${data.disinfectionKinetics.condizioneInefficaciaRilevata ? `
         <div style="background:#fee2e2;border:1px solid #f87171;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:11px;margin-bottom:8px;">

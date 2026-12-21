@@ -856,19 +856,8 @@ export class App {
     this.vracuService.runSection8AutoRules();
   }
 
-  onRecirculationTempChange(row: RecirculationRow): void {
-    const tMan = parseFloat(row.tempMandata.replace(',', '.'));
-    const tRit = parseFloat(row.tempRitorno.replace(',', '.'));
-    let delta = '';
-    if (!isNaN(tMan) && !isNaN(tRit)) {
-      delta = (tMan - tRit).toFixed(1);
-    }
-    row.deltaMandataRitorno = delta;
-
-    if (!isNaN(tRit)) {
-      const minRec = this.vracuService.alertThresholds().acsRicircoloMinC;
-      row.esito = tRit >= minRec ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
-    }
+  /** Differenza ed esito si calcolano in un solo punto, con le regole automatiche di Sez. 8. */
+  onRecirculationTempChange(): void {
     this.vracuService.runSection8AutoRules();
   }
 
@@ -1299,10 +1288,6 @@ export class App {
   }
 
   printReport(): void {
-    if (this.vracuService.hasDeliveryBlockers()) {
-      this.vracuService.openDeliveryBlockModal('PDF');
-      return;
-    }
     this.vracuService.isReportPreviewModalOpen.set(true);
     afterNextRender(() => this.vracuService.printReport(), { injector: this.injector });
   }
@@ -1379,7 +1364,8 @@ export class App {
     priorita: new FormControl<CorrectiveActionPriority>('Media', { nonNullable: true }),
     responsabile: new FormControl('', { nonNullable: true }),
     scadenza: new FormControl('Entro 60 giorni', { nonNullable: true }),
-    evidenzaChiusura: new FormControl('Verbale di intervento e verifica chiusura', { nonNullable: true })
+    evidenzaChiusura: new FormControl('Verbale di intervento e verifica chiusura', { nonNullable: true }),
+    verificaEfficacia: new FormControl('', { nonNullable: true })
   });
 
   readonly filteredCatalogActions = computed<CorrectiveActionCatalogItem[]>(() => {
@@ -1391,6 +1377,8 @@ export class App {
     const recommendedIds = new Set(this.vracuService.recommendedActionIds());
 
     return this.correctiveActionsCatalog.filter((item) => {
+      // Voci uniche sostituite da azioni distinte per impianto: restano visibili solo nelle pratiche che le hanno già.
+      if (item.superata && !selectedIds.has(item.id)) return false;
       if (filter === 'selected' && !selectedIds.has(item.id)) return false;
       if (filter === 'recommended' && !recommendedIds.has(item.id)) return false;
       if (
@@ -1410,6 +1398,8 @@ export class App {
       );
     });
   });
+
+  readonly visibleCatalogCount = computed(() => this.correctiveActionsCatalog.filter((x) => !x.superata || this.isCorrectiveActionSelected(x.id)).length);
 
   readonly customSelectedActions = computed<SelectedCorrectiveAction[]>(() => {
     return (this.vracuService.data().selectedCorrectiveActions || []).filter((a) => !!a.isCustom);
@@ -1441,7 +1431,8 @@ export class App {
       priorita: 'Media',
       responsabile: '',
       scadenza: 'Entro 60 giorni',
-      evidenzaChiusura: 'Verbale di intervento e verifica chiusura'
+      evidenzaChiusura: 'Verbale di intervento e verifica chiusura',
+      verificaEfficacia: ''
     });
     this.isCustomActionFormOpen.set(false);
   }

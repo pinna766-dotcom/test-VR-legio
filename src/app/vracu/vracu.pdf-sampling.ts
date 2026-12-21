@@ -13,6 +13,8 @@ import {
   parseThresholdConstraintFromLimitString
 } from './vracu.logic';
 import { formatFourStateLabel } from './vracu.labels';
+import { measureDelta, readMeasure } from './vracu.measure';
+import { alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, temperatureReadings, type TemperatureReading } from './vracu.readings';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
 import { chapterRef, sec } from './vracu.report-order';
@@ -142,43 +144,48 @@ function leadTable(w: PdfWriter, rows: LeadSamplingRow[], surveyDate: string): v
   if (warnings.size) w.bullets([...warnings]);
 }
 
-function temperature(value: string): number | undefined {
-  const raw = value?.trim().replace(/\s*°C$/i, '').replace(',', '.');
-  return /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
-}
+const KIND_TEXT = {
+  terminale: 'ai punti di erogazione', altro: 'ai punti di erogazione', accumulo: 'negli accumuli', ricircolo: 'al ritorno del ricircolo'
+} as const;
 
-function thermalSummary(values: string[], circuit: string, threshold: number, cold = false): string {
-  const readings = values.map(temperature).filter((n): n is number => n !== undefined);
-  if (!readings.length) return '';
-  const count = readings.filter(n => cold ? n > threshold : n < threshold).length;
-  const min = Math.min(...readings);
-  const max = Math.max(...readings);
-  const range = min === max ? `di ${numberIt(min)} °C` : `compresa tra ${numberIt(min)} e ${numberIt(max)} °C`;
-  const limit = `alla soglia interna di ${numberIt(threshold)} °C`;
-  const comparison = count === 0 ? `Nessuna misura è ${cold ? 'superiore' : 'inferiore'} ${limit}.`
-    : count === 1 ? `Una misura è ${cold ? 'superiore' : 'inferiore'} ${limit}.`
-    : `${count} misure su ${readings.length} sono ${cold ? 'superiori' : 'inferiori'} ${limit}.`;
-  return `La temperatura ${circuit} è risultata ${range}. ${comparison}`;
+/** Una frase per ciascun tipo di punto: la soglia di un accumulo non è quella di un rubinetto. */
+function thermalSummary(data: VracuChecklistData, t: AlertThresholdsPreferences): string[] {
+  const groups = new Map<string, TemperatureReading[]>();
+  for (const r of temperatureReadings(data)) {
+    if (r.table !== '8.1' || r.measure.state !== 'valido') continue;
+    const key = r.circuit + KIND_TEXT[r.kind];
+    groups.set(key, [...(groups.get(key) || []), r]);
+  }
+  return [...groups.values()].map(list => {
+    const cold = list[0].circuit === 'AFS';
+    const values = list.map(r => r.measure.value!);
+    const min = Math.min(...values), max = Math.max(...values);
+    const count = list.filter(r => outOfAlert(r, t) === true).length;
+    const range = min === max ? `di ${numberIt(min)} °C` : `compresa tra ${numberIt(min)} e ${numberIt(max)} °C`;
+    const limit = `alla soglia interna di ${numberIt(alertLimit(list[0], t))} °C`;
+    const comparison = count === 0 ? `Nessuna misura è ${cold ? 'superiore' : 'inferiore'} ${limit}.`
+      : count === 1 ? `Una misura è ${cold ? 'superiore' : 'inferiore'} ${limit}.`
+      : `${count} misure su ${list.length} sono ${cold ? 'superiori' : 'inferiori'} ${limit}.`;
+    return `La temperatura ${cold ? 'dell’acqua fredda sanitaria (AFS)' : 'dell’acqua calda sanitaria (ACS)'} ${KIND_TEXT[list[0].kind]} è risultata ${range}. ${comparison}`;
+  });
 }
 
 function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPreferences): void {
   w.section('6.2', PDF_TITLES['6.2']);
   if (w.include?.('6.2.temps', 'Temperature ai punti di controllo') !== false) {
     const temps = d.temperatureRows.filter(r => hasValue(r.puntoControllo, r.tempAcs, r.tempAfs, r.oraRilievo, r.tempoScorrimento));
-    const summary = [
-      thermalSummary(temps.map(r => r.tempAcs), 'dell’acqua calda sanitaria (ACS)', t.acsErogazioneMinC),
-      thermalSummary(temps.map(r => r.tempAfs), 'dell’acqua fredda sanitaria (AFS)', t.afsMaxC, true)
-    ].filter(Boolean);
+    const summary = thermalSummary(d, t);
     if (summary.length) w.bullets(summary);
     else w.paragraph('Per i punti di controllo non sono disponibili valori numerici di temperatura.');
-    const checked = (raw: string, limit: number, cold = false) => {
-      const n = temperature(raw);
-      if (n === undefined) return raw?.trim() ? lines(raw, 'Da verificare') : '—';
-      return lines(raw, (cold ? n > limit : n < limit) ? 'Fuori soglia' : '');
+    const checked = (r: (typeof temps)[number], circuit: 'ACS' | 'AFS') => {
+      const raw = (circuit === 'ACS' ? r.tempAcs : r.tempAfs)?.trim();
+      if (!raw) return '—';
+      const out = rowOutOfAlert(d, r, circuit, t);
+      return lines(raw, out === null ? 'Da verificare' : out ? `Fuori soglia (${circuit === 'ACS' ? '≥' : '≤'} ${numberIt(alertLimit({ kind: controlPointKind(d, r), circuit }, t))})` : '');
     };
     if (temps.length) {
       w.table(['Punto di controllo', 'ACS (°C)', 'AFS (°C)', 'Scorrimento (s)', 'Ora'], temps.map(r => [
-        r.puntoControllo, checked(r.tempAcs, t.acsErogazioneMinC), checked(r.tempAfs, t.afsMaxC, true),
+        r.puntoControllo, checked(r, 'ACS'), checked(r, 'AFS'),
         r.tempoScorrimento, r.oraRilievo
       ]), [40, 16, 16, 16, 12]);
     }
@@ -211,10 +218,11 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
         const legend = { CONFORME_GE_50: 'In soglia', CRITICO_LT_50: 'Fuori soglia', NON_MISURABILE: 'Non misurabile' };
         w.table(['Ricircolo ACS · colonna', 'Mandata (°C)', 'Ritorno (°C)', 'Differenza (°C)', `Soglia interna ≥ ${numberIt(t.acsRicircoloMinC)} °C`],
           returns.map(r => {
-            const supply = temperature(r.tempMandata);
-            const back = temperature(r.tempRitorno);
-            const delta = supply !== undefined && back !== undefined ? numberIt(supply - back) : r.deltaMandataRitorno;
-            const state = back === undefined ? (r.esito ? legend[r.esito] : '—') : back < t.acsRicircoloMinC ? 'Fuori soglia' : 'In soglia';
+            const difference = measureDelta(r.tempMandata, r.tempRitorno);
+            const delta = difference !== null ? numberIt(difference) : r.deltaMandataRitorno;
+            const out = returnOutOfAlert(r, t);
+            const state = out !== null ? (out ? 'Fuori soglia' : 'In soglia')
+              : readMeasure(r.tempRitorno).state !== 'vuoto' && r.esito !== 'NON_MISURABILE' ? 'Da verificare' : r.esito ? legend[r.esito] : '—';
             return [r.colonnaMontante, r.tempMandata, r.tempRitorno, delta || '—', state];
           }), [33, 15, 15, 15, 22]);
       }

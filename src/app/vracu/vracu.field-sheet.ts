@@ -1,6 +1,7 @@
 import { measuredAnswers, type MeasuredAnswer } from './vracu.answer-rules';
 import { getDefaultLegionellaLimit, resolveLeadNormativeCriterion } from './vracu.analytical';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
+import { measureDelta, readMeasure } from './vracu.measure';
 import {
   circuitsForKind,
   fieldPlanCoverage,
@@ -46,11 +47,6 @@ const AFS_STORAGE = 'Temperatura di stoccaggio nel serbatoio AFS (°C)';
 const norm = (s: string | undefined) => (s || '').trim().toLowerCase();
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const filled = (s: string | null | undefined) => !!s?.trim();
-const num = (s: string | undefined) => {
-  const clean = (s || '').trim().replace(',', '.').replace(/°\s*c$/i, '');
-  const n = clean === '' ? NaN : Number(clean);
-  return Number.isFinite(n) ? n : null;
-};
 const points = (d: VracuChecklistData) => d.schedaCampo?.punti || [];
 
 export function findFieldPoint(d: VracuChecklistData, id: string): FieldPoint | undefined {
@@ -166,8 +162,8 @@ export function setFieldReading(d: VracuChecklistData, id: string, key: FieldRea
     case 'tempRitorno': {
       const row = byId(d.ricircoloRows, p.righe.ricircolo);
       const next = { ...(row || { id: uid('rec'), colonnaMontante: label, tempMandata: '', tempRitorno: '', deltaMandataRitorno: '', esito: '' as const }), [key]: value };
-      if (key === 'tempRitorno' && num(value) === null) next.esito = '';
-      if (num(next.tempMandata) === null || num(next.tempRitorno) === null) next.deltaMandataRitorno = '';
+      if (key === 'tempRitorno' && readMeasure(value).value === null) next.esito = '';
+      if (measureDelta(next.tempMandata, next.tempRitorno) === null) next.deltaMandataRitorno = '';
       if (!filled(next.tempMandata) && !filled(next.tempRitorno)) {
         if (!row) return d;
         return syncColumns(setLink({ ...d, ricircoloRows: d.ricircoloRows.filter((r) => r.id !== row.id) }, id, 'ricircolo', undefined));
@@ -607,11 +603,13 @@ export function fieldPending(d: VracuChecklistData): FieldConfirmation[] {
 export function applyFieldConfirmations(d: VracuChecklistData, items: readonly FieldConfirmation[]): VracuChecklistData {
   const frAnswers = { ...d.frAnswers };
   const sez7Answers = { ...d.sez7Answers };
+  const noteSuggerite = { ...d.noteSuggerite };
   for (const c of items) {
+    noteSuggerite[`${c.target === 'fr' ? 'fr' : 's7'}:${c.code}`] = c.note;
     if (c.target === 'fr') frAnswers[c.code] = { ...frAnswers[c.code], risposta: 'SI', note: c.note };
     else sez7Answers[c.code] = { risposta: 'SI', rilievoStatoDiFatto: c.note };
   }
-  return { ...d, frAnswers, sez7Answers };
+  return { ...d, frAnswers, sez7Answers, noteSuggerite };
 }
 
 /** Una vasca idromassaggio esaminata prova che l'impianto c'è: completa la Sez. 3 se era in sospeso. */

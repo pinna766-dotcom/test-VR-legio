@@ -1,6 +1,7 @@
 import { measuredAnswers } from './vracu.answer-rules';
 import { VRACU_SCHEMA } from './vracu.constants';
 import { isUnverifiedState } from './vracu.logic';
+import { formatMeasure, isBelow, readMeasure } from './vracu.measure';
 import type { VracuChecklistData } from './vracu.types';
 
 /**
@@ -21,10 +22,6 @@ export interface DeclaredAnswer {
 
 const PREFIX = { fr: 'fr:', sez7: 's7:', sez9: 's9:' } as const;
 const keyOf = (x: { target: 'fr' | 'sez7' | 'sez9'; code: string }) => PREFIX[x.target] + x.code;
-const num = (s: string | undefined): number | null => {
-  const clean = (s || '').trim().replace(',', '.').replace(/\s*°\s*f$/i, '');
-  return /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;
-};
 
 export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   const out: DeclaredAnswer[] = [];
@@ -155,10 +152,10 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   const undocumented = filters.filter((r) => r.manutenzioneDocumentata === 'NO');
   if (undocumented.length) add('C2', 'NO', `Manutenzione non documentata (Sez. 8.3): ${name(undocumented)}`);
   else if (filters.length && filters.every((r) => r.manutenzioneDocumentata === 'SI')) add('C2', 'SI', `Manutenzione documentata per tutti i filtri di Sez. 8.3 (${filters.length})`);
-  const hardness = rows.filter((r) => r.tipo === 'addolcitore').map((r) => ({ r, v: num(r.durezzaValle) })).filter((x) => x.v !== null);
-  const soft = hardness.filter((x) => x.v! < 15);
-  if (soft.length) add('C6', 'NO', `Durezza a valle inferiore a 15 °f (Sez. 8.3): ${soft.map((x) => `${name([x.r])} ${x.r.durezzaValle.trim()} °f`).join('; ')}`);
-  else if (hardness.length) add('C6', 'SI', `Durezza a valle ≥ 15 °f (Sez. 8.3): ${hardness.map((x) => `${name([x.r])} ${x.r.durezzaValle.trim()} °f`).join('; ')}`);
+  const hardness = rows.filter((r) => r.tipo === 'addolcitore').map((r) => ({ r, m: readMeasure(r.durezzaValle) })).filter((x) => x.m.value !== null);
+  const soft = hardness.filter((x) => isBelow(x.m, 15) === true);
+  if (soft.length) add('C6', 'NO', `Durezza a valle inferiore a 15 °f (Sez. 8.3): ${soft.map((x) => `${name([x.r])} ${formatMeasure(x.m)} °f`).join('; ')}`);
+  else if (hardness.length && hardness.every((x) => isBelow(x.m, 15) === false)) add('C6', 'SI', `Durezza a valle ≥ 15 °f (Sez. 8.3): ${hardness.map((x) => `${name([x.r])} ${formatMeasure(x.m)} °f`).join('; ')}`);
 
   // --- Componenti esclusi in Sez. 9 o voci già «N.A.» in Sez. 7
   if (d.sez9Components['addolcitori']?.esito === 'non_presente') add(['C4', 'C5', 'C6'], 'NA', 'Addolcitore non presente (Sez. 9)');
@@ -180,7 +177,8 @@ const COMPONENT_NAMES: Record<string, string> = { accumuli_acs: 'Accumuli di acq
  * Compila «N.A.» dove il componente è dichiarato assente e lo ritira se la dichiarazione cambia.
  * Non sostituisce mai una risposta o una nota del tecnico.
  */
-export function applyDeclaredAnswers(d: VracuChecklistData): VracuChecklistData {
+export function applyDeclaredAnswers(input: VracuChecklistData): VracuChecklistData {
+  const d = refreshSuggestedAnswers(input);
   const before = d.risposteDichiarate ?? {};
   const now: Record<string, string> = {};
   const frAnswers = { ...d.frAnswers };
@@ -248,6 +246,8 @@ export interface AnswerHint {
   code: string;
   esito: 'SI' | 'NO' | 'NA' | 'GUIDA';
   note: string;
+  /** Testo da scrivere nella voce, se diverso dalla spiegazione mostrata. */
+  testo?: string;
   /** La risposta attuale contraddice ciò che è già stato dichiarato o misurato. */
   contrasto: boolean;
 }
@@ -255,7 +255,7 @@ export interface AnswerHint {
 /** Suggerimenti da mostrare accanto alle domande di Sez. 5 e 7, da dichiarazioni e misure. */
 export function answerHints(d: VracuChecklistData): Map<string, AnswerHint> {
   const map = new Map<string, AnswerHint>();
-  const put = (target: 'fr' | 'sez7', code: string, esito: AnswerHint['esito'], note: string) => {
+  const put = (target: 'fr' | 'sez7', code: string, esito: AnswerHint['esito'], note: string, testo?: string) => {
     const key = PREFIX[target] + code;
     if (map.has(key)) return;
     const answer = target === 'fr' ? d.frAnswers[code]?.risposta : d.sez7Answers[code]?.risposta;
@@ -263,28 +263,77 @@ export function answerHints(d: VracuChecklistData): Map<string, AnswerHint> {
     const conflict = note.startsWith('Dati in contrasto');
     // Un «Sì» o un'indicazione non correggono una risposta già data; un'assenza o una misura fuori limite sì.
     const wrong = esito === 'NA' ? answer === 'SI' || answer === 'NO' : esito === 'NO' ? answer === 'SI' : conflict;
-    if (open || wrong) map.set(key, { target, code, esito, note, contrasto: !open });
+    if (open || wrong) map.set(key, { target, code, esito, note, ...(testo !== undefined ? { testo } : {}), contrasto: !open });
   };
   const declared = declaredAnswers(d).filter((x) => x.target !== 'sez9') as (DeclaredAnswer & { target: 'fr' | 'sez7' })[];
   for (const x of declared) if (x.auto || x.note.startsWith('Dati in contrasto')) put(x.target, x.code, x.esito, x.note);
   for (const x of measuredAnswers(d)) put(x.target, x.code, x.esito === 'SOSPESO' ? 'GUIDA' : x.esito, x.note);
+  // Impianto escluso e poi riattivato: la risposta di prima si propone, non si ripristina da sola
+  for (const [key, old] of Object.entries(d.risposteArchiviate ?? {})) {
+    if (key.startsWith('s9:') || (old.risposta !== 'SI' && old.risposta !== 'NO')) continue;
+    put(key.startsWith('fr:') ? 'fr' : 'sez7', key.slice(3), old.risposta,
+      `Risposta data prima che l’impianto fosse escluso${old.nota ? `: «${old.nota}»` : ''}. Riconferma solo se vale ancora.`, old.nota);
+  }
   for (const x of declared) put(x.target, x.code, x.esito, x.note);
   return map;
 }
 
 /** Applica un suggerimento scelto dal tecnico. Un «N.A.» resta legato alla dichiarazione da cui viene. */
-export function applyAnswerHints(d: VracuChecklistData, hints: readonly Pick<AnswerHint, 'target' | 'code' | 'esito' | 'note'>[]): VracuChecklistData {
+export function applyAnswerHints(d: VracuChecklistData, hints: readonly Pick<AnswerHint, 'target' | 'code' | 'esito' | 'note' | 'testo'>[]): VracuChecklistData {
   const frAnswers = { ...d.frAnswers };
   const sez7Answers = { ...d.sez7Answers };
   const risposteDichiarate = { ...d.risposteDichiarate };
-  for (const { target, code, esito, note } of hints) {
+  const noteSuggerite = { ...d.noteSuggerite };
+  for (const { target, code, esito, testo, note: explanation } of hints) {
     if (esito === 'GUIDA') continue;
+    const note = testo ?? explanation;
+    // Una risposta riconfermata dallo storico è del tecnico: non segue più i dati.
+    if (testo === undefined && esito !== 'NA') noteSuggerite[PREFIX[target] + code] = note;
+    else delete noteSuggerite[PREFIX[target] + code];
     if (target === 'fr') frAnswers[code] = { ...frAnswers[code], risposta: esito, note };
     else sez7Answers[code] = { risposta: esito, rilievoStatoDiFatto: note };
     if (esito === 'NA') risposteDichiarate[PREFIX[target] + code] = note;
     else delete risposteDichiarate[PREFIX[target] + code];
   }
-  return { ...d, frAnswers, sez7Answers, risposteDichiarate };
+  return { ...d, frAnswers, sez7Answers, risposteDichiarate, noteSuggerite };
+}
+
+/**
+ * Una risposta presa da un suggerimento vale finché vale il dato da cui viene. Se la misura o la dichiarazione
+ * cambia, il testo si aggiorna; se non la sostiene più, la voce torna da verificare. Appena il tecnico tocca
+ * la nota, la risposta è sua e non viene più modificata.
+ */
+export function refreshSuggestedAnswers(d: VracuChecklistData): VracuChecklistData {
+  const before = Object.entries(d.noteSuggerite ?? {});
+  if (!before.length) return d;
+  const facts = new Map<string, { esito: string; note: string }>();
+  const put = (x: { target: 'fr' | 'sez7' | 'sez9'; code: string; esito: string; note: string }) => {
+    if (x.esito !== 'GUIDA' && !facts.has(keyOf(x) + x.esito)) facts.set(keyOf(x) + x.esito, x);
+  };
+  const measured = measuredAnswers(d);
+  measured.forEach(put);
+  declaredAnswers(d).forEach(put);
+  const denied = new Set(measured.filter((x) => x.esito !== 'SI').map(keyOf));
+
+  const frAnswers = { ...d.frAnswers };
+  const sez7Answers = { ...d.sez7Answers };
+  const noteSuggerite: Record<string, string> = {};
+  let changed = false;
+  for (const [key, text] of before) {
+    const code = key.slice(3), fr = key.startsWith('fr:');
+    const risposta = fr ? frAnswers[code]?.risposta : sez7Answers[code]?.risposta;
+    const current = (fr ? frAnswers[code]?.note : sez7Answers[code]?.rilievoStatoDiFatto)?.trim();
+    if (current !== text || (risposta !== 'SI' && risposta !== 'NO')) { changed = true; continue; }
+    const fact = facts.get(key + risposta);
+    const holds = !!fact && !(risposta === 'SI' && denied.has(key));
+    if (holds && fact.note === text) { noteSuggerite[key] = text; continue; }
+    changed = true;
+    const note = holds ? fact.note : '';
+    if (holds) noteSuggerite[key] = note;
+    if (fr) frAnswers[code] = { ...frAnswers[code], risposta: holds ? risposta : 'NON_VERIFICATO', note };
+    else sez7Answers[code] = { risposta: holds ? risposta : 'NON_VERIFICATO', rilievoStatoDiFatto: note };
+  }
+  return changed ? { ...d, frAnswers, sez7Answers, noteSuggerite } : d;
 }
 
 export function questionText(target: 'fr' | 'sez7', code: string): string {
