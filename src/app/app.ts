@@ -74,6 +74,7 @@ import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 import { PlantSurveySection } from './vracu/components/plant-survey-section';
+import { FieldSheetSection } from './vracu/components/field-sheet-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
@@ -112,6 +113,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     SamplingCalculatorSection,
     TmvChecklistSection,
     PlantSurveySection,
+    FieldSheetSection,
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
@@ -182,6 +184,7 @@ export class App {
     { id: 'sec-0', badge: '0', label: 'Guida Metodologica', icon: 'menu_book' },
     { id: 'sec-1', badge: '1', label: 'Dati Generali', icon: 'business' },
     { id: 'sec-2', badge: '2', label: 'Identificazione Struttura', icon: 'domain' },
+    { id: 'sec-campo', badge: 'SC', label: 'Scheda di Campo', icon: 'pin_drop' },
     { id: 'sec-3', badge: '3', label: 'Dati Impianti', icon: 'precision_manufacturing' },
     { id: 'sec-4', badge: '4', label: 'Valori Temperature', icon: 'device_thermostat' },
     { id: 'sec-5', badge: '5', label: 'Fattori di Rischio (FR)', icon: 'rule' },
@@ -1334,7 +1337,7 @@ export class App {
 
   readonly stepsConfig = [
     { step: 1, title: 'Struttura e GIDI', sections: ['sec-0', 'sec-1', 'sec-2'], icon: 'domain' },
-    { step: 2, title: 'Impianti e Rilievi', sections: ['sec-3', 'sec-7'], icon: 'precision_manufacturing' },
+    { step: 2, title: 'Impianti e Rilievi', sections: ['sec-campo', 'sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
     { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-campionamento', 'sec-tmv', 'sec-9'], icon: 'straighten' },
     { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-nc', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
@@ -1550,6 +1553,9 @@ export class App {
     }
     if (sectionId === 'sec-2') {
       return d.general.gidi.denominazioneReferente ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-campo') {
+      return d.schedaCampo?.punti.length ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-3') {
       return !isUnverifiedState(d.coolingTowers.presente) && !isUnverifiedState(d.aeraulic.presente)

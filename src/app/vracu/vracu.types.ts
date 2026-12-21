@@ -1,6 +1,7 @@
 import type { ReportStyle } from './vracu.report-style';
 import type { ReportOrder } from './vracu.report-order';
 import type { PlantSurvey } from './vracu.plant-survey';
+import type { FieldSheet } from './vracu.field-points';
 import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
@@ -431,6 +432,8 @@ export interface RecirculationRow {
 }
 
 export interface OtherMeasurementRow {
+  /** Presente solo sulle righe collegate a un punto della Scheda di campo. */
+  id?: string;
   grandezza: string;
   valoreRilevato: string;
   puntoNote: string;
@@ -1087,6 +1090,15 @@ export interface VracuChecklistData {
 
   // Rilievo strutturato della rete: consegna, colonne, zone e punti d'uso, connessioni (ISTISAN 22/32 § 5.4.2)
   rilievoImpianto?: PlantSurvey;
+
+  // Scheda di campo: punti di campionamento e terminali esaminati, collegati alle righe di Sez. 8
+  schedaCampo?: FieldSheet;
+
+  /**
+   * Ultima nota scritta dalle regole automatiche per ogni voce (chiave 'fr:' o 's7:' + codice).
+   * Serve a togliere un «NO» automatico quando la misura che lo causava viene corretta.
+   */
+  noteAutomatiche?: Record<string, string>;
 
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;

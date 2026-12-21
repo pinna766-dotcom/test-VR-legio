@@ -2869,6 +2869,28 @@
       }
     </section>
 
+    <!-- SCHEDA DI CAMPO: punti di campionamento e terminali, alimenta Sez. 3.5, 5, 7, 8 e 8-ter -->
+    <section id="sec-campo" [class.hidden]="!isSectionVisible('sec-campo')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="bg-gradient-to-r from-emerald-900 to-brand-800 text-white px-4 sm:px-5 py-4 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-base sm:text-lg font-extrabold text-white m-0">Scheda di campo · punti e terminali</h2>
+          <p class="text-xs text-sky-100/85 mt-1">Una scheda per ogni punto. Misure e prelievi si scrivono da soli in Sez. 3.5, 5, 7, 8 e 8-ter.</p>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-campo')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-xl text-sky-100 hover:text-white bg-white/10 hover:bg-white/20 cursor-pointer flex items-center gap-1 border border-white/15 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-campo')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-campo') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-campo') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+      @if (!isCollapsed('sec-campo')) {
+        <div class="p-3 sm:p-6"><app-field-sheet-section /></div>
+      }
+    </section>
+
     <!-- SEZIONE 3: DATI IDENTIFICATIVI DEGLI IMPIANTI -->
     <section id="sec-3" [class.hidden]="!isSectionVisible('sec-3')" class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-6">
       <div class="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 rounded-t-2xl">

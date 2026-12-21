@@ -1,4 +1,5 @@
 import { createBlankResetChecklistData } from './vracu.logic';
+import { carryFieldSheet } from './vracu.field-sheet';
 import type {
   AlertThresholdsPreferences, CrossConsistencyCheckResult, LegionellaSamplingRow, VracuChecklistData
 } from './vracu.types';
@@ -88,6 +89,8 @@ export function samplingPointCode(row: LegionellaSamplingRow): string {
 export function createFollowUpSurvey(source: VracuChecklistData): VracuChecklistData {
   const blank = createBlankResetChecklistData();
   const previous = surveyRevisionSnapshot(source);
+  const kept = previous.legionellaRows.filter(row => row.puntoPrelievo.trim());
+  const punti = carryFieldSheet(previous, new Set(kept.map(row => row.id)));
   return {
     ...blank,
     previousSurveyId: source.surveyId,
@@ -119,7 +122,8 @@ export function createFollowUpSurvey(source: VracuChecklistData): VracuChecklist
       numeroBollitori: previous.hotWater.numeroBollitori,
       capacitaTotale: previous.hotWater.capacitaTotale
     },
-    legionellaRows: previous.legionellaRows.filter(row => row.puntoPrelievo.trim()).map(row => ({
+    ...(punti.length ? { schedaCampo: { punti } } : {}),
+    legionellaRows: kept.map(row => ({
       id: row.id,
       controlPointCode: samplingPointCode(row),
       puntoPrelievo: row.puntoPrelievo,

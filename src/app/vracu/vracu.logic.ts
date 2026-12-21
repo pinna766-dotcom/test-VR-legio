@@ -58,6 +58,7 @@ import {
   VracuTemplateType
 } from './vracu.types';
 import { surveyEvidenceForComponent, type SurveyEvidence } from './vracu.survey-evidence';
+import { fieldPlanCoverage, fieldPointLabel, terminalFindings } from './vracu.field-points';
 import {
   CORRECTIVE_ACTIONS_CATALOG,
   DEFAULT_ALERT_THRESHOLDS,
@@ -4553,6 +4554,8 @@ export function createDemoChecklistData(): VracuChecklistData {
   return data;
 }
 
+const AUTO_DEAD_LEGS_OPENER = 'In sede di sopralluogo e censimento della rete idrica (Sez. 8.5)';
+
 /**
  * Automatic calculation & cross-section synchronization hooks for Section 8:
  * - 8.1 & 8.6: Any ACS temperature < 50 °C automatically sets B6/B8 = NO in Sez. 7
@@ -4575,6 +4578,8 @@ export function applySection8AutoRules(
   const nextFrAnswers = { ...data.frAnswers };
   const nextSez7Answers = { ...data.sez7Answers };
   const nextSez9Components = { ...data.sez9Components };
+  const previousNotes = data.noteAutomatiche;
+  const currentNotes: Record<string, string> = {};
 
   const formatScorrimento = (raw?: string): string => {
     const trimmed = (raw || '').trim();
@@ -4655,6 +4660,7 @@ export function applySection8AutoRules(
   // Apply B6 (Sez. 7) if 8.1 has ACS < threshold
   if (b6CriticalNotes.length > 0) {
     const b6NoteText = b6CriticalNotes.join('; ');
+    currentNotes['s7:B6'] = b6NoteText;
     if (
       nextSez7Answers['B6']?.risposta !== 'NO' ||
       nextSez7Answers['B6']?.rilievoStatoDiFatto !== b6NoteText
@@ -4670,6 +4676,7 @@ export function applySection8AutoRules(
   // Apply B8 (Sez. 7) if 8.6 has return ACS < threshold
   if (b8CriticalNotes.length > 0) {
     const b8NoteText = b8CriticalNotes.join('; ');
+    currentNotes['s7:B8'] = b8NoteText;
     if (
       nextSez7Answers['B8']?.risposta !== 'NO' ||
       nextSez7Answers['B8']?.rilievoStatoDiFatto !== b8NoteText
@@ -4686,6 +4693,7 @@ export function applySection8AutoRules(
   const allAcsCriticalNotes = [...b6CriticalNotes, ...b8CriticalNotes];
   if (allAcsCriticalNotes.length > 0) {
     const combinedAcsNote = allAcsCriticalNotes.join('; ');
+    currentNotes['fr:FR.AC.6'] = combinedAcsNote;
     if (
       nextFrAnswers['FR.AC.6']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AC.6']?.note !== combinedAcsNote
@@ -4705,6 +4713,7 @@ export function applySection8AutoRules(
       afsCriticalPoints.length === 1
         ? `Rilevata T > ${t.afsMaxC} °C al punto ${afsCriticalPoints[0]}`
         : `Rilevata T > ${t.afsMaxC} °C ai punti fuori soglia: ${afsCriticalPoints.join('; ')}`;
+    currentNotes['fr:FR.AF.5'] = afsNoteText;
     if (
       nextFrAnswers['FR.AF.5']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AF.5']?.note !== afsNoteText
@@ -4756,6 +4765,7 @@ export function applySection8AutoRules(
   // 3a. Synchronize Section 5 (FR.AC.3, FR.AF.2, FR.AC.4, FR.AF.3)
   if (acsDeadLegs.length > 0) {
     const acsDeadNote = acsDeadLegs.join('; ');
+    currentNotes['fr:FR.AC.3'] = acsDeadNote;
     if (
       nextFrAnswers['FR.AC.3']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AC.3']?.note !== acsDeadNote
@@ -4771,6 +4781,7 @@ export function applySection8AutoRules(
 
   if (afsDeadLegs.length > 0) {
     const afsDeadNote = afsDeadLegs.join('; ');
+    currentNotes['fr:FR.AF.2'] = afsDeadNote;
     if (
       nextFrAnswers['FR.AF.2']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AF.2']?.note !== afsDeadNote
@@ -4786,6 +4797,7 @@ export function applySection8AutoRules(
 
   if (acsLimitedUse.length > 0) {
     const acsLimNote = acsLimitedUse.join('; ');
+    currentNotes['fr:FR.AC.4'] = acsLimNote;
     if (
       nextFrAnswers['FR.AC.4']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AC.4']?.note !== acsLimNote
@@ -4801,6 +4813,7 @@ export function applySection8AutoRules(
 
   if (afsLimitedUse.length > 0) {
     const afsLimNote = afsLimitedUse.join('; ');
+    currentNotes['fr:FR.AF.3'] = afsLimNote;
     if (
       nextFrAnswers['FR.AF.3']?.risposta !== 'NO' ||
       nextFrAnswers['FR.AF.3']?.note !== afsLimNote
@@ -4820,6 +4833,7 @@ export function applySection8AutoRules(
 
   if (acsDeadLegs.length > 0) {
     const b11Note = acsDeadLegs.join('; ');
+    currentNotes['s7:B11'] = b11Note;
     if (
       nextSez7Answers['B11']?.risposta !== 'NO' ||
       nextSez7Answers['B11']?.rilievoStatoDiFatto !== b11Note
@@ -4832,42 +4846,86 @@ export function applySection8AutoRules(
     }
   }
 
+  // A6 e D5 chiedono se rami morti ed erogatori poco usati sono stati CENSITI. Averli registrati in 8.5
+  // non è uno scostamento: si precompila il rilievo e la risposta (censimento completo o no) resta al tecnico.
+  const noteOnly = (code: 'A6' | 'D5', note: string) => {
+    currentNotes[`s7:${code}`] = note;
+    const current = nextSez7Answers[code];
+    const text = current?.rilievoStatoDiFatto || '';
+    if (text && text !== note && text !== previousNotes?.[`s7:${code}`]) return;
+    // Prima della Scheda di campo la regola impostava «NO»: si toglie una sola volta.
+    const legacyNo = previousNotes === undefined && current?.risposta === 'NO' && text === note;
+    nextSez7Answers[code] = {
+      risposta: legacyNo ? 'NON_VERIFICATO' : current?.risposta || 'NON_VERIFICATO',
+      rilievoStatoDiFatto: note
+    };
+  };
   if (allDeadLegs.length > 0) {
-    const a6Note = `Censiti n. ${allDeadLegs.length} rami morti in Sez. 8.5: ${allDeadLegs.join('; ')}`;
-    if (
-      nextSez7Answers['A6']?.risposta !== 'NO' ||
-      nextSez7Answers['A6']?.rilievoStatoDiFatto !== a6Note
-    ) {
-      nextSez7Answers['A6'] = {
-        risposta: 'NO',
-        rilievoStatoDiFatto: a6Note
-      };
-      notifications.push('A6 (Sez. 7) impostato a NO con il dettaglio dei rami morti censiti in Sez. 8.5');
-    }
+    noteOnly('A6', `Censiti n. ${allDeadLegs.length} rami morti in Sez. 8.5: ${allDeadLegs.join('; ')}`);
+  }
+  if (allLimitedUse.length > 0) {
+    noteOnly('D5', `Censiti n. ${allLimitedUse.length} tratti a scarso utilizzo o stagionali in Sez. 8.5: ${allLimitedUse.join('; ')}`);
   }
 
-  if (allLimitedUse.length > 0) {
-    const d5Note = `Censiti n. ${allLimitedUse.length} tratti a scarso utilizzo o stagionali in Sez. 8.5: ${allLimitedUse.join('; ')}`;
-    if (
-      nextSez7Answers['D5']?.risposta !== 'NO' ||
-      nextSez7Answers['D5']?.rilievoStatoDiFatto !== d5Note
-    ) {
-      nextSez7Answers['D5'] = {
-        risposta: 'NO',
-        rilievoStatoDiFatto: d5Note
-      };
-      notifications.push('D5 (Sez. 7) impostato a NO con il dettaglio delle linee a limitato utilizzo/stagionali');
+  // 3b-bis. Riscontri della Scheda di campo: stato dei terminali (D1, D2, D9) e temperature di accumulo (8.7)
+  const setNo7 = (code: string, note: string) => {
+    currentNotes[`s7:${code}`] = note;
+    const current = nextSez7Answers[code];
+    if (current?.risposta === 'NO' && current.rilievoStatoDiFatto === note) return;
+    nextSez7Answers[code] = { risposta: 'NO', rilievoStatoDiFatto: note };
+    notifications.push(`${code} (Sez. 7) impostato a NO dalla Scheda di campo`);
+  };
+  const setNoFr = (code: string, note: string) => {
+    currentNotes[`fr:${code}`] = note;
+    const current = nextFrAnswers[code];
+    if (current?.risposta === 'NO' && current.note === note) return;
+    nextFrAnswers[code] = { ...current, risposta: 'NO', note };
+    notifications.push(`${code} (Sez. 5) impostato a NO dalla Scheda di campo`);
+  };
+  for (const [code, note] of Object.entries(terminalFindings(data.schedaCampo))) setNo7(code, note);
+  if (!data.altreMisureNonPresente) {
+    const storage = (kind: 'fondo_bollitore' | 'serbatoio_afs', out: (value: number) => boolean) =>
+      (data.schedaCampo?.punti || []).filter((p) => p.tipo === kind && p.righe.accumulo).flatMap((p) => {
+        const value = parseMeasuredTemperature(data.altreMisureRows.find((r) => r.id === p.righe.accumulo)?.valoreRilevato ?? '');
+        return value !== null && out(value) ? [`${fieldPointLabel(p)}: ${String(value).replace('.', ',')} °C`] : [];
+      });
+    const acsStorage = storage('fondo_bollitore', (v) => v < t.acsAccumuloMinC);
+    const afsStorage = storage('serbatoio_afs', (v) => v > t.afsMaxC);
+    if (acsStorage.length) {
+      const note = `Temperatura al fondo dell’accumulo ACS < ${t.acsAccumuloMinC} °C: ${acsStorage.join('; ')}`;
+      setNo7('B5', note);
+      setNoFr('FR.AC.7', note);
     }
+    if (afsStorage.length) setNoFr('FR.AF.6', `Temperatura di stoccaggio AFS > ${t.afsMaxC} °C: ${afsStorage.join('; ')}`);
+  }
+
+  // 3b-ter. Misura corretta o punto eliminato: il «NO» automatico cade, se il tecnico non ha cambiato la nota
+  for (const [key, note] of Object.entries(previousNotes || {})) {
+    if (key in currentNotes) continue;
+    const code = key.slice(3);
+    if (key.startsWith('fr:')) {
+      const current = nextFrAnswers[code];
+      if (current?.risposta !== 'NO' || current.note !== note) continue;
+      nextFrAnswers[code] = { ...current, risposta: 'NON_VERIFICATO', note: '' };
+    } else {
+      const current = nextSez7Answers[code];
+      if (current?.rilievoStatoDiFatto !== note) continue;
+      const keepAnswer = code === 'A6' || code === 'D5' || current.risposta !== 'NO';
+      nextSez7Answers[code] = { risposta: keepAnswer ? current.risposta : 'NON_VERIFICATO', rilievoStatoDiFatto: '' };
+      if (keepAnswer) continue;
+    }
+    notifications.push(`${code} torna «non verificato»: la misura che lo portava a NO è stata corretta`);
   }
 
   // 3c. Synchronize Section 9 (§ 8.1 Stato di Fatto for 'rami_morti' and 'flussaggi')
   const all85Summary = [...allDeadLegs, ...allLimitedUse];
   if (all85Summary.length > 0) {
-    const ramiMortiStatoText = `In sede di sopralluogo e censimento della rete idrica (Sez. 8.5) sono state rilevate le seguenti criticità relative a rami morti e/o linee a limitato utilizzo: ${all85Summary.join('; ')}. Si prescrive l'intercettazione e il sezionamento idraulico il più a monte possibile dei tratti dismessi e l'attuazione di un programma di flussaggio periodico documentato per i tratti a scarso utilizzo o stagionali.`;
+    const ramiMortiStatoText = `${AUTO_DEAD_LEGS_OPENER} sono state rilevate le seguenti criticità relative a rami morti e/o linee a limitato utilizzo: ${all85Summary.join('; ')}. Si prescrive l'intercettazione e il sezionamento idraulico il più a monte possibile dei tratti dismessi e l'attuazione di un programma di flussaggio periodico documentato per i tratti a scarso utilizzo o stagionali.`;
     const currentRamiMorti = nextSez9Components['rami_morti'];
+    // Un testo generato in Sez. 9 o scritto dal tecnico non viene sostituito.
     if (
-      currentRamiMorti?.esito !== 'rilevato_parte' ||
-      currentRamiMorti?.statoDiFatto !== ramiMortiStatoText
+      (!currentRamiMorti?.statoDiFatto || currentRamiMorti.statoDiFatto.startsWith(AUTO_DEAD_LEGS_OPENER)) &&
+      (currentRamiMorti?.esito !== 'rilevato_parte' || currentRamiMorti?.statoDiFatto !== ramiMortiStatoText)
     ) {
       nextSez9Components['rami_morti'] = {
         esito: 'rilevato_parte',
@@ -4875,6 +4933,8 @@ export function applySection8AutoRules(
       };
       notifications.push('Scheda 11 "Rami morti" (Sez. 9) aggiornata automaticamente per il § 8.1');
     }
+  } else if (nextSez9Components['rami_morti']?.statoDiFatto?.startsWith(AUTO_DEAD_LEGS_OPENER)) {
+    nextSez9Components['rami_morti'] = { esito: 'non_verificato', statoDiFatto: '' };
   }
 
   if (allLimitedUse.length > 0) {
@@ -4889,6 +4949,8 @@ export function applySection8AutoRules(
         statoDiFatto: flussaggiStatoText
       };
     }
+  } else if (nextSez9Components['flussaggi']?.statoDiFatto?.startsWith('Rilevati in Sez. 8.5 tratti ed erogatori')) {
+    nextSez9Components['flussaggi'] = { esito: 'non_verificato', statoDiFatto: '' };
   }
 
   return {
@@ -4898,7 +4960,8 @@ export function applySection8AutoRules(
       ricircoloRows: updatedRicircoloRows,
       frAnswers: nextFrAnswers,
       sez7Answers: nextSez7Answers,
-      sez9Components: nextSez9Components
+      sez9Components: nextSez9Components,
+      noteAutomatiche: currentNotes
     },
     notifications
   };
@@ -7886,6 +7949,7 @@ export function calculateSamplingPointsPlan(
   // --------------------------------------------------------------------------
   const overrides = inputs.overridePuntiTecnico || {};
   const legRows = data.legionellaRows || [];
+  const coverage = fieldPlanCoverage(data.schedaCampo);
   const normalizeLabel = (s: string) => s.trim().toLowerCase();
 
   const puntiConsigliati: RecommendedSamplingPoint[] = rawPoints.map((pt) => {
@@ -7902,8 +7966,10 @@ export function calculateSamplingPointsPlan(
       };
     }
 
+    const coveredBy = pt.circuito ? coverage.get(pt.id)?.[pt.circuito] : undefined;
     const matchedRow = legRows.find(
       (r) =>
+        r.id === coveredBy ||
         (r.planPointId && r.planPointId === pt.id) ||
         (r.puntoPrelievo &&
           (normalizeLabel(r.puntoPrelievo) === normalizeLabel(pt.etichettaPunto) ||
@@ -8123,7 +8189,11 @@ export function syncRecommendedPointsToSection88(
     return true;
   });
 
+  const coverage = fieldPlanCoverage(data.schedaCampo);
+  const rowIds = new Set(filledRows.map((r) => r.id));
   for (const pt of eligiblePoints) {
+    const coveredBy = pt.circuito ? coverage.get(pt.id)?.[pt.circuito] : undefined;
+    if (coveredBy && rowIds.has(coveredBy)) continue;
     if (existingPlanIds.has(pt.id) || existingNames.has(normalizeLabel(pt.etichettaPunto))) {
       continue;
     }

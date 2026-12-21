@@ -227,7 +227,7 @@ test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({
   const buttons = index.locator('button.text-left');
   await expect(buttons).toHaveCount(ids.length);
   const bySection = new Map((await buttons.allTextContents()).map((label, i) => [label.trim().split(/\s+/)[0], i]));
-  const badges = { 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'NC', 'sec-azioni': 'AC', 'sec-diag': 'DG' };
+  const badges = { 'sec-campo': 'SC', 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'NC', 'sec-azioni': 'AC', 'sec-diag': 'DG' };
   const buttonFor = id => buttons.nth(bySection.get(badges[id] ?? id.slice(4)));
   for (const id of ids) {
     await buttonFor(id).click();

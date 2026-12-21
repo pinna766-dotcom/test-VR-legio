@@ -1,5 +1,7 @@
 import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
+import { normalizeFieldSheet } from './vracu.field-points';
+import { syncFieldPlants } from './vracu.field-sheet';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
@@ -293,6 +295,7 @@ export class VracuService {
       'sec-0': true,
       'sec-1': true,
       'sec-2': true,
+      'sec-campo': true,
       'sec-3': true,
       'sec-4': true,
       'sec-5': true,
@@ -1798,6 +1801,7 @@ export class VracuService {
         : {}
     };
     data.rilievoImpianto = normalizePlantSurvey(data.rilievoImpianto);
+    data.schedaCampo = normalizeFieldSheet(data.schedaCampo);
     const defaultTmv = createDefaultTmvAuditData();
     const rawTmv = data.tmvAudit;
     if (!rawTmv) {
@@ -3953,6 +3957,18 @@ export class VracuService {
 
   toggleView86(mode: 'table' | 'cards'): void {
     this.isTableView86.set(mode);
+  }
+
+  /**
+   * Modifica dalla Scheda di campo: scrive nelle sezioni collegate e applica subito le regole
+   * automatiche (Sez. 5, 7, 9), senza avviso a ogni tocco: la scheda mostra già l'effetto.
+   */
+  updateFieldSheet(change: (data: VracuChecklistData) => VracuChecklistData): void {
+    const changed = change(this.data());
+    if (changed === this.data()) return;
+    const { updatedData } = applySection8AutoRules(syncFieldPlants(changed), this.alertThresholds());
+    updatedData.istisanAssessment = calculateIstisanRisk(updatedData, this.alertThresholds());
+    this.data.set(updatedData);
   }
 
   // --- AUTOMATIC CROSS-SECTION HOOKS (SECTION 8 -> SECTION 5 & SECTION 7) ---
