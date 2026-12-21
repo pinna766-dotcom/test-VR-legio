@@ -94,10 +94,10 @@ function docCheck(d: VracuChecklistData, codes: string[]): Pick<MeasureCheck, 'd
     const r = sez7(d, c);
     if (r === 'SI') {
       ok++;
-      ev.push(`Sez. 7 ${c}: SI`);
+      ev.push(`Sez. 7 ${c}: Sì`);
     } else if (r === 'NO') {
       ko++;
-      ev.push(`Sez. 7 ${c}: NO`);
+      ev.push(`Sez. 7 ${c}: No`);
     }
   }
   return { documentale: ko > 0 ? 'ko' : ok > 0 ? 'ok' : 'none', evidenzaDocumentale: ev };
@@ -532,7 +532,7 @@ const ruleTexts = (regole: string[]) => ({
 
 /** Tutti i testi che la proposta scrive nell'evento. */
 function generatedTexts(d: VracuChecklistData, def: EventDef, pr: EventProposal) {
-  return {
+  const texts = {
     sistemaInteressato: def.sistema,
     componente: def.componente,
     pericolo: def.pericolo,
@@ -549,6 +549,9 @@ function generatedTexts(d: VracuChecklistData, def: EventDef, pr: EventProposal)
     evidenzeRivalutazione: [...pr.check.evidenzaStrumentale, ...pr.check.evidenzaDocumentale].join('; '),
     ...ruleTexts(pr.proposal.regole)
   };
+  // I codici interni delle risposte non entrano nella relazione
+  for (const k of Object.keys(texts) as (keyof typeof texts)[]) texts[k] = texts[k].replace(/: SI\b/g, ': Sì').replace(/: NO\b/g, ': No');
+  return texts;
 }
 
 /** Eventi generati per un componente che oggi risulta assente. */

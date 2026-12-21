@@ -1,4 +1,5 @@
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
+import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import { evaluateTmvMaintenance, normalizeLeadPipeState, normalizePriorityClass, sanitizeAlertThresholds } from './vracu.logic';
 import { formatMeasure } from './vracu.measure';
@@ -151,6 +152,13 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     const devices = tmv.deviceEvaluations.filter((x) => x.anomalie.length)
       .map((x) => fact(`tmv:${x.id}`, 'Terminali', `${x.ubicazione}: ${x.anomalie.join('; ')}`));
     for (const id of tmv.recommendedActionIds) add(id, ...items(id === 'AC-TERM-TMV-01' ? ['TMV-6', 'TMV-7'] : ['TMV-2', 'TMV-4', 'TMV-5', 'TMV-8']), ...devices);
+  }
+  // Una risposta «No» ricavata da una misura già elencata non è un secondo rilievo: si rinvia alla misura
+  const derived = new Set(measuredAnswers(d).filter((x) => x.esito === 'NO').map((x) => `${x.target === 'fr' ? 'fr' : 's7'}:${x.code}|${x.note}`));
+  const note = (key: string) => (key.startsWith('fr:') ? d.frAnswers?.[key.slice(3)]?.note : d.sez7Answers?.[key.slice(3)]?.rilievoStatoDiFatto)?.trim();
+  for (const [id, list] of out) {
+    if (!list.some((o) => o.key.startsWith('8.'))) continue;
+    out.set(id, list.map((o) => derived.has(`${o.key}|${note(o.key)}`) ? { ...o, label: `${o.key.slice(3)} = No, dalle misure di Sez. 8` } : o));
   }
   return out;
 }

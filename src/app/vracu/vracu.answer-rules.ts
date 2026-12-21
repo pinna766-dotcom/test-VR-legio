@@ -208,8 +208,8 @@ export function deadLegNotes(d: VracuChecklistData): { acsDead: string[]; afsDea
   for (const row of d.ramiMortiRows || []) {
     if (!row.condizione || !row.linea) continue;
     const where = (row.ubicazione || '').trim() || 'Tratto non specificato';
-    const valve = row.intercettabileMonte === 'SI' ? 'intercettabile a monte: SI'
-      : row.intercettabileMonte === 'NO' ? 'intercettabile a monte: NO'
+    const valve = row.intercettabileMonte === 'SI' ? 'intercettabile a monte: Sì'
+      : row.intercettabileMonte === 'NO' ? 'intercettabile a monte: No'
       : row.intercettabileMonte === 'DA_VERIFICARE' ? 'intercettabile a monte: da verificare'
       : 'intercettabilità a monte non specificata';
     const acs = row.linea === 'ACS';

@@ -1440,7 +1440,7 @@ export function evaluateTable11(input: AnalyticalEvaluationInput): AnalyticalTab
   if (part.pendingOrEmpty.length > 0) {
     valutazioneProvvisoria = true;
     avvertenze.push(
-      `${part.pendingOrEmpty.length} campione/i in attesa di referto esclusi dal denominatore di prevalenza.`
+      `${part.pendingOrEmpty.length === 1 ? '1 campione in attesa di referto escluso' : `${part.pendingOrEmpty.length} campioni in attesa di referto esclusi`} dal denominatore di prevalenza.`
     );
   }
   if (part.uninterpretableOrUndetermined.length > 0) {

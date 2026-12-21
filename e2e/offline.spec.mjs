@@ -504,7 +504,8 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   const pending = check.locator('details').filter({ hasText: shared });
   await expect(pending).toHaveCount(1);
   await expect(pending).toContainText('evidenza di chiusura');
-  for (const [name, value] of [['Termine', '2027-01-31'], ['Evidenza da produrre per la chiusura', 'Verbale di verifica del ramo cieco']]) {
+  for (const [name, value] of [['Termine', '2027-01-31'], ['Evidenza da produrre per la chiusura', 'Verbale di verifica del ramo cieco'],
+    ['Verifica dell’efficacia', 'Nuovo controllo del tratto dopo l’intervento']]) {
     await pending.getByRole('textbox', { name }).fill(value);
     await pending.getByRole('textbox', { name }).press('Tab');
   }
@@ -526,3 +527,72 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
   expect(await readFile(await (await archived).path())).toEqual(bytes);
 });
+
+for (const [device, viewport] of [['PC', { width: 1366, height: 850 }], ['smartphone', { width: 390, height: 844 }]]) {
+  test(`HTML offline, ${device}: dalla misura all’azione, al conflitto, alla bozza e al nuovo salvataggio`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport, acceptDownloads: true, isMobile: device === 'smartphone', hasTouch: device === 'smartphone' });
+    try {
+      await context.setOffline(true);
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+      await den(page).fill('Edificio di prova');
+      const all = page.getByRole('button', { name: 'Tutte', exact: true });
+      await all.first().click();
+
+      const visible = (selector) => page.locator(selector).filter({ visible: true }).first();
+      const acs = visible('[id="cross-temp-acs-temp-1"]');
+      await acs.scrollIntoViewIfNeeded();
+      await page.locator('#sec-8-temperature').getByPlaceholder(/Bagno 204 Lavabo/).filter({ visible: true }).first().fill('Doccia piano primo');
+      await acs.pressSequentially('44,5', { delay: 20 });
+      const action = page.locator('[id="azione-AC-ACS-03"]');
+      await expect(action.getByText(/Doccia piano primo: ACS 44,5 °C/)).toBeVisible();
+
+      // Confermata: il rilievo cambia e l'azione va riesaminata, non modificata
+      await action.getByRole('checkbox').first().check();
+      await acs.fill('46');
+      await expect(action.getByText('Da riesaminare.')).toBeVisible();
+      await action.getByRole('button', { name: 'Riconferma' }).click();
+      await expect(action.getByText('Da riesaminare.')).toHaveCount(0);
+
+      // Una risposta «Sì» smentita dalla misura blocca il definitivo, non la bozza
+      const survey = async () => {
+        const ready = page.waitForEvent('download');
+        await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+        await page.getByRole('button', { name: /Esporta JSON/ }).click();
+        return JSON.parse(await readFile(await (await ready).path(), 'utf8'));
+      };
+      const data = await survey();
+      expect(data.temperatureRows[0].tempAcs).toBe('46');
+      data.frAnswers['FR.AC.6'] = { risposta: 'SI', note: 'Risposta del tecnico' };
+      await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({
+        name: 'prova.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data))
+      });
+      await page.getByRole('button', { name: 'Ripristina', exact: true }).click();
+      await expect(den(page)).toHaveValue('Edificio di prova');
+      if (device === 'smartphone') await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+      await page.getByRole('button', { name: 'Relazione PDF' }).filter({ visible: true }).click();
+      const finalCheck = page.locator('app-final-report-check');
+      await expect(finalCheck.getByText('Incoerenze da risolvere prima della relazione definitiva')).toBeVisible();
+      const draft = page.waitForEvent('download');
+      await finalCheck.getByRole('button', { name: 'Scarica bozza PDF' }).click();
+      expect((await draft).suggestedFilename()).toMatch(/_Bozza\.pdf$/);
+
+      // Salva, ricarica: dati, azione e nota del tecnico restano
+      await save(page).click();
+      await page.reload();
+      await expect(den(page)).toHaveValue('Edificio di prova');
+      const again = await survey();
+      expect(again.frAnswers['FR.AC.6']).toMatchObject({ risposta: 'SI', note: 'Risposta del tecnico' });
+      expect(again.selectedCorrectiveActions).toHaveLength(1);
+      expect(again.selectedCorrectiveActions[0].origini[0].label).toContain('46 °C');
+      // Nessuno scorrimento orizzontale della pagina
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}

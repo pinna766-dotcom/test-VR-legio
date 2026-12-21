@@ -17,10 +17,13 @@ interface Operation {
 
 // Solo le misure di controllo della fase 2. Gli interventi straordinari e
 // migliorativi appartengono al capitolo 8 e non diventano attività ricorrenti.
-function recordedControls(data: VracuChecklistData): Operation[] {
+function recordedControls(data: VracuChecklistData): (Operation & { byTechnician: boolean })[] {
   return (data.threeStageRiskNodes ?? [])
     .filter(n => !n.isExample && (n.misuraControllo?.trim() || n.descrizioneMisura?.trim()))
     .map(n => ({
+      // Una misura proposta dall'app diventa del tecnico quando conferma l'evento o ne riscrive il testo.
+      byTechnician: !n.propostaAutomatica || n.statoConfermaProposta === 'CONFERMATA' ||
+        (n.misuraControllo?.trim() || '') !== (n.propostaAutomatica.testi?.['misuraControllo'] ?? n.misuraControllo?.trim() ?? ''),
       component: n.componente?.trim() || n.sistemaInteressato?.trim() || n.nomeNodo?.trim() || 'Non indicato',
       task: [...new Set([n.misuraControllo?.trim(), n.descrizioneMisura?.trim()].filter(Boolean))].join('\n'),
       frequency: n.frequenzaMonitoraggioMisura?.trim() || 'Non indicata',
@@ -171,8 +174,15 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData, thresholds?: A
   const table = (rows: Operation[]) => w.table(['Componente', 'Operazione', 'Periodicità', 'Incaricato'],
     rows.map(r => [r.component, r.task, r.frequency, r.operator]), [22, 40, 19, 19]);
   if (recorded.length && w.include?.('10.misure', 'Misure indicate dal tecnico') !== false) {
-    w.label('Misure indicate dal tecnico nella valutazione del rischio');
-    table(recorded);
+    const confirmed = recorded.filter(r => r.byTechnician), suggested = recorded.filter(r => !r.byTechnician);
+    if (confirmed.length) {
+      w.label('Misure indicate dal tecnico nella valutazione del rischio');
+      table(confirmed);
+    }
+    if (suggested.length) {
+      w.label('Misure proposte nella valutazione del rischio, da confermare');
+      table(suggested);
+    }
   }
   if (proposed.length && w.include?.('10.proposte', 'Controlli ordinari proposti') !== false) {
     w.label('Controlli ordinari proposti');
