@@ -5337,6 +5337,41 @@ export function buildComponentStatoDiFattoContext(
   };
 }
 
+/** Frasi d'apertura che solo il generatore scrive (versione attuale e versioni precedenti). */
+const GENERATED_OPENERS = [
+  'è stato rilevato in sopralluogo, con ispezione visiva',
+  'è stato rilevato solo in parte.',
+  'è presente, ma in sopralluogo non è stato possibile rilevarlo direttamente',
+  "non è presente nell'impianto idrico/aeraulico",
+  'non è stato verificato nel corso del presente sopralluogo'
+];
+const LEGACY_GENERATED = [
+  /^In sede di sopralluogo tecnico si accerta che il componente "/,
+  /^Componente ".*" allo stato NON VERIFICATO:/,
+  /^In sede di ispezione parziale sul componente "/,
+  /^In sede di ispezione visiva, verifica documentale e rilievo strumentale per il componente "/,
+  /^L'ispezione tecnica e le misure eseguite sul componente "/
+];
+
+/**
+ * Il testo dello stato di fatto è ancora quello del generatore, quindi si può riscrivere
+ * quando cambiano l'esito o i dati. Vale se il campo è vuoto, se coincide con l'ultimo testo
+ * generato registrato, o se comincia con una frase che solo il generatore scrive
+ * (testi generati prima che l'ultimo testo venisse registrato).
+ */
+export function isGeneratedStatoDiFatto(data: VracuChecklistData, componentId: string, text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  const state = data.sez9Components?.[componentId];
+  if (state?.testoGenerato && state.testoGenerato.trim() === t) return true;
+  const compDef = VRACU_SCHEMA.section9.find((c) => c.id === componentId);
+  if (compDef) {
+    const head = `Il componente "${compDef.title}" `;
+    if (t.startsWith(head) && GENERATED_OPENERS.some((o) => t.slice(head.length).startsWith(o))) return true;
+  }
+  return LEGACY_GENERATED.some((r) => r.test(t));
+}
+
 /**
  * Sviluppo della rete idrica ricostruito dai rilievi (ISTISAN 22/32 § 5.4.2).
  * Il capitolo 5 della relazione elenca già fonte, materiali, serbatoi, bollitori e altri impianti:

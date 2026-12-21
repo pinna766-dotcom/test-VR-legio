@@ -46,6 +46,7 @@ import {
   areAlertThresholdsDefault,
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
+  isGeneratedStatoDiFatto,
   SEZ9_ESITO_LABELS,
   type Sez9Esito,
   buildRecommendedCorrectiveActions,
@@ -2321,7 +2322,7 @@ export class VracuService {
     });
   }
 
-  updateSez9Component(id: string, esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '', statoDiFatto?: string): void {
+  updateSez9Component(id: string, esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '', statoDiFatto?: string, generated = false): void {
     this.data.update((d) => {
       const current = d.sez9Components[id] || { esito: '', statoDiFatto: '' };
       return {
@@ -2331,7 +2332,8 @@ export class VracuService {
           [id]: {
             ...current,
             esito,
-            ...(statoDiFatto !== undefined ? { statoDiFatto } : {})
+            ...(statoDiFatto !== undefined ? { statoDiFatto } : {}),
+            ...(generated && statoDiFatto !== undefined ? { testoGenerato: statoDiFatto } : {})
           }
         }
       };
@@ -3973,7 +3975,7 @@ export class VracuService {
   async generateStatoDiFattoForComponent(componentId: string, onlyIfEmpty = false): Promise<'written' | 'proposed' | 'kept'> {
     const current = this.data();
     const existing = current.sez9Components[componentId]?.statoDiFatto?.trim() || '';
-    if (onlyIfEmpty && existing) return 'kept';
+    if (onlyIfEmpty && !isGeneratedStatoDiFatto(current, componentId, existing)) return 'kept';
     const { esito, changed } = this.esitoForGeneration(current, componentId);
     const ctx = buildComponentStatoDiFattoContext(current, componentId, esito);
     this.generatingComponentId.set(componentId);
@@ -4014,13 +4016,14 @@ export class VracuService {
         ...ctx.warnings
       ].filter(Boolean);
       const tail = notes.length ? ` Nota: ${notes.join(' ')}` : '';
-      if (latest && latest !== finalParagraph.trim() && !this.isGeneratedStatoDiFatto(this.data(), componentId, latest)) {
+      if (latest && latest !== finalParagraph.trim() && !isGeneratedStatoDiFatto(this.data(), componentId, latest)) {
         if (onlyIfEmpty) return 'kept';
         this.generatedProposal.set({ target: componentId, text: finalParagraph, esito });
         this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.${tail}`);
         return 'proposed';
       }
-      this.updateSez9Component(componentId, esito, finalParagraph);
+      if (this.generatedProposal()?.target === componentId) this.generatedProposal.set(null);
+      this.updateSez9Component(componentId, esito, finalParagraph, true);
       if (!onlyIfEmpty || notes.length) {
         this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" (${SEZ9_ESITO_LABELS[esito]}) generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.${tail}`);
       }
@@ -4028,14 +4031,6 @@ export class VracuService {
     } finally {
       this.generatingComponentId.set(null);
     }
-  }
-
-  /** Il testo coincide con uno dei paragrafi generati in automatico (per qualsiasi esito): non l'ha scritto il tecnico. */
-  private isGeneratedStatoDiFatto(data: VracuChecklistData, componentId: string, text: string): boolean {
-    const t = text.trim();
-    return (Object.keys(SEZ9_ESITO_LABELS) as Sez9Esito[]).some(
-      (e) => buildComponentStatoDiFattoContext(data, componentId, e).deterministicParagraph.trim() === t
-    );
   }
 
   /**
@@ -4046,12 +4041,13 @@ export class VracuService {
   selectSez9Esito(componentId: string, esito: Sez9Esito): void {
     const before = this.data();
     const text = before.sez9Components[componentId]?.statoDiFatto?.trim() || '';
-    const wasGenerated = !text || this.isGeneratedStatoDiFatto(before, componentId, text);
+    const wasGenerated = !text || isGeneratedStatoDiFatto(before, componentId, text);
     this.updateSez9Component(componentId, esito, before.sez9Components[componentId]?.statoDiFatto);
     const ctx = buildComponentStatoDiFattoContext(this.data(), componentId, esito);
     const warn = ctx.warnings.length ? ` Nota: ${ctx.warnings.join(' ')}` : '';
     if (wasGenerated) {
-      this.updateSez9Component(componentId, esito, ctx.deterministicParagraph);
+      if (this.generatedProposal()?.target === componentId) this.generatedProposal.set(null);
+      this.updateSez9Component(componentId, esito, ctx.deterministicParagraph, true);
       if (text || warn) this.showSaveNotification(`Stato di fatto di "${ctx.componentTitle}" riscritto per l'esito «${SEZ9_ESITO_LABELS[esito]}».${warn}`);
     } else {
       this.generatedProposal.set({ target: componentId, text: ctx.deterministicParagraph, esito });
@@ -4139,7 +4135,7 @@ export class VracuService {
     } else {
       const comp = this.data().sez9Components[proposal.target];
       const esito = proposal.esito || comp?.esito || buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
-      this.updateSez9Component(proposal.target, esito, merge(comp?.statoDiFatto || ''));
+      this.updateSez9Component(proposal.target, esito, merge(comp?.statoDiFatto || ''), mode === 'replace');
     }
     this.generatedProposal.set(null);
   }

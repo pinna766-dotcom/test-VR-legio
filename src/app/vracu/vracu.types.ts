@@ -624,6 +624,8 @@ export interface Sez9ComponentDef {
 export interface Sez9ComponentState {
   esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '';
   statoDiFatto: string;
+  /** Ultimo testo scritto dal generatore: se il campo è ancora uguale, non l'ha modificato il tecnico. */
+  testoGenerato?: string;
 }
 
 export interface Sez10NaCommitmentRow {

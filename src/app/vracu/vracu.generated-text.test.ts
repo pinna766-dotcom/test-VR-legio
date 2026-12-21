@@ -4,6 +4,7 @@ import { internalPlantCodes } from './vracu.labels';
 import {
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
+  isGeneratedStatoDiFatto,
   createDemoChecklistData,
   createInitialChecklistData
 } from './vracu.logic';
@@ -184,5 +185,34 @@ describe('stato di fatto Sez. 9: note del sopralluogo', () => {
     const d = createDemoChecklistData();
     const text = buildComponentStatoDiFattoContext(d, 'flussaggi', 'rilevato').deterministicParagraph;
     expect(text).toContain('Flussaggi settimanali programmati e registrati su tutti i terminali poco usati (FR.AF.3)');
+  });
+});
+
+describe('stato di fatto Sez. 9: riconoscimento del testo generato', () => {
+  it('un testo generato resta riscrivibile anche dopo che i dati sono cambiati', () => {
+    const d = createDemoChecklistData();
+    const old = buildComponentStatoDiFattoContext(d, 'filtri', 'rilevato').deterministicParagraph;
+    d.sez9Components['filtri'] = { esito: 'rilevato', statoDiFatto: old, testoGenerato: old };
+    d.sez7Answers['C1'] = { ...d.sez7Answers['C1'], risposta: 'NO', rilievoStatoDiFatto: 'Filtro intasato.' };
+    expect(buildComponentStatoDiFattoContext(d, 'filtri', 'rilevato').deterministicParagraph).not.toBe(old);
+    expect(isGeneratedStatoDiFatto(d, 'filtri', old)).toBe(true);
+  });
+
+  it('riconosce i testi generati prima che venisse registrato l\'ultimo testo', () => {
+    const d = createDemoChecklistData();
+    for (const e of ['rilevato', 'rilevato_parte', 'non_rilevabile', 'non_presente', 'non_verificato'] as const) {
+      const text = buildComponentStatoDiFattoContext(d, 'filtri', e).deterministicParagraph;
+      d.sez7Answers['C1'] = { ...d.sez7Answers['C1'], risposta: 'NO', rilievoStatoDiFatto: 'Filtro intasato.' };
+      expect(isGeneratedStatoDiFatto(d, 'filtri', text)).toBe(true);
+    }
+    expect(isGeneratedStatoDiFatto(d, 'filtri', 'In sede di ispezione visiva, verifica documentale e rilievo strumentale per il componente "FILTRI ACQUA", tutte le voci verificate risultano allineate.')).toBe(true);
+    expect(isGeneratedStatoDiFatto(d, 'filtri', 'Componente "FILTRI ACQUA" allo stato NON VERIFICATO: non risultano evidenze.')).toBe(true);
+  });
+
+  it('non tocca un testo scritto dal tecnico', () => {
+    const d = createDemoChecklistData();
+    expect(isGeneratedStatoDiFatto(d, 'filtri', 'Filtro a cartuccia sostituito il mese scorso, nessun registro.')).toBe(false);
+    expect(isGeneratedStatoDiFatto(d, 'filtri', 'Il componente "FILTRI ACQUA" mi sembra in buono stato.')).toBe(false);
+    expect(isGeneratedStatoDiFatto(d, 'filtri', '')).toBe(true);
   });
 });
