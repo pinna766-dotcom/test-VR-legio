@@ -1,3 +1,4 @@
+import { reviewFrequency } from '../vracu.frequencies';
 import { correctiveActionForCheck } from './non-conformity-actions';
 import {
   AlertThresholdsPreferences,
@@ -1145,38 +1146,6 @@ export function buildSurveyIndexItems(
   });
 }
 
-function inferIntervalMonthsFromFrequencyText(text: string): { months: number | null; basis: string } {
-  const lower = (text || '').toLowerCase();
-  if (!lower) {
-    return {
-      months: null,
-      basis: 'Frequenza non determinata automaticamente: definire in base alla valutazione del rischio del professionista.'
-    };
-  }
-  if (lower.includes('trimestral') || lower.includes('3 mesi')) {
-    return {
-      months: 3,
-      basis: 'Indicazione tecnica da piano di campionamento (trimestrale — verificare rispetto a LG 2015 / PSA aziendale).'
-    };
-  }
-  if (lower.includes('semestral') || lower.includes('6 mesi')) {
-    return {
-      months: 6,
-      basis: 'Indicazione tecnica da piano di campionamento (semestrale — verificare rispetto a LG 2015 / PSA aziendale).'
-    };
-  }
-  if (lower.includes('annual') || lower.includes('12 mesi')) {
-    return {
-      months: 12,
-      basis: 'Indicazione tecnica da piano di campionamento (annuale — verificare rispetto a LG 2015 / PSA aziendale).'
-    };
-  }
-  return {
-    months: null,
-    basis: 'Frequenza testuale specifica da confermare manualmente nella scheda impianto.'
-  };
-}
-
 /**
  * Costruisce i Promemoria Campionamenti per singola struttura/impianto (#9).
  */
@@ -1243,15 +1212,14 @@ export function buildSamplingReminders(
       lastSamplingSourceLabel = 'Data ultimo sopralluogo (nessun prelievo registrato in Sez. 8.8)';
     }
 
-    const inferred = inferIntervalMonthsFromFrequencyText(plan.frequenzaMonitoraggio);
     const intervalMonths =
       ov?.frequenzaCampionamentoMesi !== undefined && ov.frequenzaCampionamentoMesi !== null
         ? ov.frequenzaCampionamentoMesi
-        : inferred.months;
+        : plan.frequenzaMesi;
     const intervalBasis =
       ov?.frequenzaCampionamentoMesi !== undefined && ov.frequenzaCampionamentoMesi !== null
         ? 'Cadenza personalizzata dal professionista / GIDI nella scheda impianto.'
-        : inferred.basis;
+        : plan.motivazioneFrequenza;
 
     const nextDueDateIso =
       lastSamplingDateIso && intervalMonths && intervalMonths > 0
@@ -1577,7 +1545,7 @@ export function buildDeadlinesAndCalendar(
     });
   }
 
-  // 3. Riesame periodico DVR per struttura (da Revisione DVR emessa o override struttura o 24 mesi da ultimo sopralluogo LG 2015 §3.1)
+  // 3. Riesame periodico DVR per struttura (da Revisione DVR emessa o override struttura o frequenza consigliata dall'ultimo sopralluogo)
   for (const fac of facilities) {
     const latestIssuedRev = dvrRevisions
       .filter((r) => r.facilityId === fac.facilityId && r.stato === 'emesso')
@@ -1589,13 +1557,13 @@ export function buildDeadlinesAndCalendar(
     let basisReference = 'Scadenza riesame DVR definita dal professionista / revisione DVR.';
 
     if (!reviewDue && fac.latestSurveyDate) {
-      // LG 2015 §3.1 indica revisione periodica (almeno biennale per strutture ricettive/sanitarie, annuale per reparti ad alto rischio)
-      const isClassA = fac.classePriorita === 'CLASSE_A';
-      reviewDue = addMonthsIso(fac.latestSurveyDate, isClassA ? 12 : 24);
+      const latestSurvey = surveys.find((s) => s.surveyId === fac.latestSurveyId);
+      const advice = latestSurvey && reviewFrequency(latestSurvey);
+      reviewDue = addMonthsIso(fac.latestSurveyDate, advice?.months ?? 24);
       basisType = 'RACCOMANDAZIONE_TECNICA';
-      basisReference = isClassA
-        ? 'Accordo Stato-Regioni 07/05/2015 §3.1 — Riesame raccomandato annuale in strutture sanitarie con ricovero (verificare con GIDI).'
-        : 'Accordo Stato-Regioni 07/05/2015 §3.1 — Riesame periodico biennale (o anticipato in caso di modifiche impianto/casi).';
+      basisReference = advice?.months
+        ? `Revisione consigliata · ${advice.label}. ${advice.basis}`
+        : 'Tipologia della struttura non indicata: scadenza provvisoria a 24 mesi, da confermare.';
     }
 
     const { urgency, daysRemaining } = classifyUrgency(reviewDue, referenceDateIso, false, 45);

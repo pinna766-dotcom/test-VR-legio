@@ -1,3 +1,4 @@
+import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
@@ -403,6 +404,8 @@ export class VracuService {
   readonly samplingPlan = computed<SamplingPointsPlan>(() => {
     return calculateSamplingPointsPlan(this.data(), this.alertThresholds());
   });
+
+  readonly reviewFrequency = computed(() => reviewFrequency(this.data()));
 
   // Valutazione e correlazione Check-list manutenzione valvole termostatiche (TMV) e miscelatori
   readonly tmvEvaluation = computed<TmvMaintenanceEvaluation>(() => {

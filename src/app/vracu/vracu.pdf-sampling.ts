@@ -288,11 +288,13 @@ function programme(w: PdfWriter, data: VracuChecklistData, thresholds: AlertThre
       ['Impianti speciali', plan.totaleImpiantiSpeciali],
       ['Altri punti e criticità locali', plan.totaleCriticitaRilievi]
     ].filter(([, count]) => count).map(([system, count]) => `${system} · ${count}`);
-    const frequency = plan.configurazioneIncompleta || plan.impiantiAssenti ? 'Da definire' : plan.frequenzaMonitoraggio;
+    const frequency = plan.impiantiAssenti ? 'Da definire' :
+      lines(plan.frequenzaMonitoraggio, plan.configurazioneIncompleta ? 'Provvisoria, da confermare' : '');
     w.paragraph(`Il programma di campionamento proposto per la ricerca di Legionella prevede ${n === 1 ? 'un punto di prelievo' : n + ' punti di prelievo'}. Il programma indica i punti previsti. L’esecuzione dei prelievi richiede evidenza documentale.`);
     w.table(['Punti per circuito', 'Composizione del piano', 'Frequenza proposta'],
       [[lines(...sites), lines(`Minimi inclusi · ${plan.totaleMinimoNormativo}`, `Raccomandati · ${plan.totaleRaccomandatoAggiuntivo}`,
         `Aggiunti dal tecnico · ${plan.totaleAggiuntiviTecnico}`), frequency]], [36, 32, 32]);
+    if (!plan.impiantiAssenti) w.note('Frequenza del monitoraggio · ' + plan.motivazioneFrequenza);
   }
   if (plan.puntiPiomboConsigliati) w.note(`La proposta di monitoraggio del piombo prevede ${plan.puntiPiomboConsigliati === 1 ? 'un punto di prelievo' : plan.puntiPiomboConsigliati + ' punti di prelievo'} sulla rete di acqua fredda potabile, da confermare nel piano di autocontrollo.`);
   const choices = plan.puntiConsigliati.filter(p => p.stato === 'escluso' || p.noteTecnico || p.isCustomTecnico);

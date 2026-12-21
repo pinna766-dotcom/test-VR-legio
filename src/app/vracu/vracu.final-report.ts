@@ -129,7 +129,7 @@ function writeBody(w: ReportWriter, data: VracuChecklistData, thresholds?: Alert
   writeIntro(w, data, samplingSummary(data));
   writeSampling(w, data, thresholds);
   writeAssessment(w, data, thresholds);
-  writePlan(w, data);
+  writePlan(w, data, thresholds);
   closing(w, data, thresholds);
 }
 

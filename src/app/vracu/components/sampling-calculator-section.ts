@@ -732,6 +732,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             <div class="space-y-1">
               <div>
                 <strong>Criterio frequenza ({{ plan().frequenzaMonitoraggio }}):</strong> {{ plan().motivazioneFrequenza }}
+                @if (plan().frequenzaMesi) { <span>Minimo indicato dalla fonte: {{ plan().frequenzaMinima }}.</span> }
               </div>
               <div class="text-[11px] text-sky-900">
                 <strong>Piombo (Pb) D.Lgs. 18/2023:</strong> {{ plan().motivazionePiombo }}

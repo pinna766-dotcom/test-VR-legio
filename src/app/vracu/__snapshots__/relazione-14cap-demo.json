@@ -1669,6 +1669,10 @@
       ]
     },
     {
+      "kind": "note",
+      "text": "Frequenza del monitoraggio · Reparti con pazienti a rischio molto elevato. Linee guida 2015, § 3.4, pag. 45. Per gli altri reparti il minimo è semestrale (pag. 46)."
+    },
+    {
       "kind": "heading",
       "id": "7",
       "text": "7 · Interventi in funzione delle concentrazioni",
@@ -2612,6 +2616,51 @@
       "text": "La struttura dichiara di aver adottato un piano di gestione. Per le eventuali integrazioni si raccomanda un confronto con il programma dei controlli in vigore."
     },
     {
+      "kind": "ensure",
+      "height": 80
+    },
+    {
+      "kind": "label",
+      "text": "Frequenze consigliate di revisione e monitoraggio"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Attività",
+        "Frequenza consigliata",
+        "Minimo indicato dalla fonte",
+        "Motivazione e riferimento"
+      ],
+      "rows": [
+        [
+          "Revisione della valutazione del rischio",
+          "Annuale",
+          "Annuale",
+          "Struttura sanitaria o in classe A. Linee guida 2015, § 3.4, pag. 45."
+        ],
+        [
+          "Monitoraggio di Legionella",
+          "Trimestrale (ogni 3 mesi)",
+          "Trimestrale",
+          "Reparti con pazienti a rischio molto elevato. Linee guida 2015, § 3.4, pag. 45. Per gli altri reparti il minimo è semestrale (pag. 46)."
+        ]
+      ],
+      "widths": [
+        21,
+        20,
+        17,
+        42
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La revisione è anticipata in caso di modifiche agli impianti o alla tipologia di utenti e quando gli esiti analitici richiedono un intervento. La segnalazione di un possibile caso di legionellosi richiede una revisione urgente e un nuovo campionamento."
+    },
+    {
+      "kind": "note",
+      "text": "Per gli edifici prioritari resta distinto il riesame almeno ogni 6 anni della valutazione e gestione del rischio dei sistemi di distribuzione interni, previsto dal D.Lgs. 18/2023, art. 6, c. 8."
+    },
+    {
       "kind": "label",
       "text": "Misure indicate dal tecnico nella valutazione del rischio"
     },
@@ -2786,7 +2835,7 @@
         [
           "Riesame",
           "Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano",
-          "A ogni variazione rilevante",
+          "Annuale e a ogni variazione rilevante",
           "Gestore e valutatore"
         ]
       ],
@@ -4354,7 +4403,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — A ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
+      "text": "Proposta da confermare   /   Periodicità — Annuale e a ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
     },
     {
       "kind": "table",

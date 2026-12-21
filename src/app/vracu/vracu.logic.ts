@@ -1,3 +1,4 @@
+import { monitoringFrequency } from './vracu.frequencies';
 import { formatFourStateLabel, plantLabel } from './vracu.labels';
 import {
   NETWORK_LABELS,
@@ -7996,32 +7997,22 @@ export function calculateSamplingPointsPlan(
     }
   );
 
-  let frequenzaMonitoraggio = 'Annuale (o pre-riapertura stagionale)';
-  let motivazioneFrequenza = 'Struttura non sanitaria a funzionamento ordinario (LG 2015 Cap. 3.1 / 3.2: almeno annuale).';
-
-  if (impiantiAssenti) {
-    frequenzaMonitoraggio = derived.configurazioneIncompleta
-      ? 'Da definire (configurazione incompleta)'
-      : 'Non applicabile (impianti assenti)';
-    motivazioneFrequenza = derived.configurazioneIncompleta
-      ? 'Completare la configurazione degli impianti in Sezione 3 per determinare la frequenza di monitoraggio.'
-      : 'Nessun impianto idrico o speciale a rischio presente nella configurazione corrente.';
-  } else if (lotPrev.sogliaSuperata || lotPrev.positiviConta > 0) {
-    frequenzaMonitoraggio = 'Controllo post-bonifica (48h) + Mensile per 6 mesi';
-    motivazioneFrequenza = 'Rilevate positività analitiche in Sez. 8.8: le Linee Guida 2015 richiedono ricampionamento post-intervento e monitoraggio ravvicinato.';
-  } else if (inputs.repartiCriticiPresenti || inputs.numeroVascheIdromassaggio > 0) {
-    frequenzaMonitoraggio = 'Trimestrale (ogni 3 mesi)';
-    motivazioneFrequenza = inputs.repartiCriticiPresenti
-      ? 'Presenza di reparti critici / utenza altamente suscettibile (LG 2015 Cap. 3.3: controllo almeno trimestrale).'
-      : 'Presenza di vasche idromassaggio ad uso collettivo (LG 2015 Cap. 3.1.2: campionamento almeno trimestrale).';
-  } else if (isSanitarioOrPrioritario || inputs.numeroTorriEvaporative > 0) {
-    frequenzaMonitoraggio = 'Semestrale (ogni 6 mesi)';
-    motivazioneFrequenza =
-      'Struttura sanitaria / prioritaria o presenza di torri evaporative (LG 2015 Cap. 3.3 e All. 3: controllo minimo semestrale).';
-  } else if (data.structure?.periodoEsercizio === 'stagionale') {
-    frequenzaMonitoraggio = 'Annuale prima della riapertura stagionale';
-    motivazioneFrequenza = 'Esercizio stagionale: campionamento previsto prima della riapertura dopo periodo di chiusura.';
-  }
+  const frequency = impiantiAssenti
+    ? derived.configurazioneIncompleta
+      ? {
+          label: 'Da definire (configurazione incompleta)', months: null, minimum: 'Da definire',
+          basis: 'Occorre completare la descrizione degli impianti.'
+        }
+      : {
+          label: 'Non applicabile (impianti assenti)', months: null, minimum: 'Non applicabile',
+          basis: 'Nessun impianto idrico o speciale a rischio presente nella configurazione corrente.'
+        }
+    : monitoringFrequency(data, {
+        positives: lotPrev.sogliaSuperata || lotPrev.positiviConta > 0,
+        vulnerable: inputs.repartiCriticiPresenti,
+        whirlpools: inputs.numeroVascheIdromassaggio > 0,
+        towers: inputs.numeroTorriEvaporative > 0
+      });
 
   // Distinzione esplicita: righe in tabella 8.8 vs campioni REALMENTE prelevati/refertati
   const puntiInseritiSez88 = legRows.filter((r) => (r.puntoPrelievo || '').trim() !== '').length;
@@ -8083,8 +8074,10 @@ export function calculateSamplingPointsPlan(
     puntiPiomboConsigliati,
     motivazionePiombo,
     tabellaApplicata,
-    frequenzaMonitoraggio,
-    motivazioneFrequenza,
+    frequenzaMonitoraggio: frequency.label,
+    motivazioneFrequenza: frequency.basis,
+    frequenzaMinima: frequency.minimum,
+    frequenzaMesi: frequency.months,
     puntiInseritiSez88,
     campioniRealmentePrelevati,
     campioniConReferto,
