@@ -1,6 +1,7 @@
 import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
 import { normalizeFieldSheet } from './vracu.field-points';
+import { answerHints, applyAnswerHints, applyDeclaredAnswers, type AnswerHint } from './vracu.declared-answers';
 import { syncFieldPlants } from './vracu.field-sheet';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
@@ -1875,6 +1876,7 @@ export class VracuService {
       ...d,
       ricircoloNonPresente: nonPresente
     }));
+    this.runSection8AutoRules();
   }
 
   setAltreMisureNonPresente(nonPresente: boolean): void {
@@ -1882,6 +1884,7 @@ export class VracuService {
       ...d,
       altreMisureNonPresente: nonPresente
     }));
+    this.runSection8AutoRules();
   }
 
   updateIstisanOverride(partial: Partial<{ attivaOverride: boolean; probabilita: number; gravita: number; motivo: string }>): void {
@@ -2137,7 +2140,7 @@ export class VracuService {
   }
 
   updateStructure<K extends keyof VracuChecklistData['structure']>(key: K, value: VracuChecklistData['structure'][K]): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const nextStructure: VracuChecklistData['structure'] = {
         ...d.structure,
         [key]: value
@@ -2237,8 +2240,27 @@ export class VracuService {
     }));
   }
 
+  /** Suggerimenti accanto alle domande di Sez. 5 e 7, da dichiarazioni e misure già inserite. */
+  readonly answerHints = computed(() => answerHints(this.data()));
+
+  acceptAnswerHints(hints: readonly AnswerHint[]): void {
+    this.data.update((d) => applyAnswerHints(d, hints));
+  }
+
+  /** Modifica di una dichiarazione (Sez. 2, 3, 8-ter): compila o ritira subito i «N.A.» che ne discendono. */
+  private updateDeclared(change: (data: VracuChecklistData) => VracuChecklistData): void {
+    const before = this.data();
+    const next = applyDeclaredAnswers(change(before));
+    this.data.set(next);
+    const codes = (d: VracuChecklistData) => Object.keys(d.risposteDichiarate ?? {}).filter((k) => !/^[sx]\d:[a-z]/.test(k));
+    const added = codes(next).filter((k) => !(k in (before.risposteDichiarate ?? {}))).map((k) => k.slice(3));
+    const removed = codes(before).filter((k) => !(k in (next.risposteDichiarate ?? {}))).map((k) => k.slice(3));
+    if (added.length) this.showSaveNotification(`Compilate N.A. le voci collegate: ${added.join(', ')}.`);
+    else if (removed.length) this.showSaveNotification(`Tornano da verificare: ${removed.join(', ')}.`);
+  }
+
   updateColdWater<K extends keyof VracuChecklistData['coldWater']>(key: K, value: VracuChecklistData['coldWater'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       coldWater: {
         ...d.coldWater,
@@ -2248,7 +2270,7 @@ export class VracuService {
   }
 
   updateHotWater<K extends keyof VracuChecklistData['hotWater']>(key: K, value: VracuChecklistData['hotWater'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       hotWater: {
         ...d.hotWater,
@@ -2258,7 +2280,7 @@ export class VracuService {
   }
 
   updateCoolingTowers<K extends keyof VracuChecklistData['coolingTowers']>(key: K, value: VracuChecklistData['coolingTowers'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       coolingTowers: {
         ...d.coolingTowers,
@@ -2268,7 +2290,7 @@ export class VracuService {
   }
 
   updateAeraulic<K extends keyof VracuChecklistData['aeraulic']>(key: K, value: VracuChecklistData['aeraulic'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       aeraulic: {
         ...d.aeraulic,
@@ -2313,7 +2335,7 @@ export class VracuService {
   }
 
   updateNaMotivo(key: string, motivo: string): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const nextNa: Record<string, string> = {
         ...(d.naMotivi || {}),
         [key]: motivo
@@ -3067,7 +3089,7 @@ export class VracuService {
     plant: 'torri' | 'aeraulici' | 'riuniti' | 'piscine' | 'vasche' | 'irrigazione' | 'fontane',
     status: boolean | FourState | PlantPresenceFourState
   ): void {
-    this.data.update((d) => syncPlantPresence(d, plant, status));
+    this.updateDeclared((d) => syncPlantPresence(d, plant, status));
     const labelMap: Record<string, string> = {
       torri: 'Torri evaporative',
       aeraulici: 'Impianti aeraulici (UTA)',
@@ -3966,7 +3988,7 @@ export class VracuService {
   updateFieldSheet(change: (data: VracuChecklistData) => VracuChecklistData): void {
     const changed = change(this.data());
     if (changed === this.data()) return;
-    const { updatedData } = applySection8AutoRules(syncFieldPlants(changed), this.alertThresholds());
+    const updatedData = applyDeclaredAnswers(applySection8AutoRules(syncFieldPlants(changed), this.alertThresholds()).updatedData);
     updatedData.istisanAssessment = calculateIstisanRisk(updatedData, this.alertThresholds());
     this.data.set(updatedData);
   }
@@ -3975,7 +3997,7 @@ export class VracuService {
   runSection8AutoRules(): void {
     const current = this.data();
     const { updatedData, notifications } = applySection8AutoRules(current, this.alertThresholds());
-    this.data.set({ ...updatedData });
+    this.data.set({ ...applyDeclaredAnswers(updatedData) });
     if (notifications.length > 0) {
       this.showSaveNotification(`Sincronizzazione automatica: ${notifications.join(' · ')}`);
     }
@@ -4165,7 +4187,7 @@ export class VracuService {
 
   // --- CHECK-LIST MANUTENZIONE TMV E MISCELATORI (SEZ. 8-TER) ---
   private updateTmvAuditState(updater: (current: TmvAuditData) => TmvAuditData): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const currentTmv = d.tmvAudit || createDefaultTmvAuditData();
       const nextTmv = updater(currentTmv);
       const nextData: VracuChecklistData = {

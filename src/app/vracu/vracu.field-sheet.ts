@@ -1,3 +1,4 @@
+import { measuredAnswers, type MeasuredAnswer } from './vracu.answer-rules';
 import { getDefaultLegionellaLimit, resolveLeadNormativeCriterion } from './vracu.analytical';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import {
@@ -5,6 +6,7 @@ import {
   fieldPlanCoverage,
   fieldPointLabel,
   isPlantKind,
+  isTerminalKind,
   terminalCheckCode,
   type FieldPoint,
   type FieldPointKind,
@@ -29,7 +31,7 @@ import type {
  */
 
 export type FieldReadingKey =
-  | 'tempAcs' | 'tempAfs' | 'scorrimento' | 'portata' | 'disinfettante' | 'ph'
+  | 'tempAcs' | 'tempAfs' | 'scorrimento' | 'portata' | 'portataContemporanea' | 'disinfettante' | 'ph'
   | 'tempMandata' | 'tempRitorno' | 'tempAccumulo' | 'tempMiscelata';
 
 export type FieldReadings = Record<FieldReadingKey, string>;
@@ -49,7 +51,6 @@ const num = (s: string | undefined) => {
   const n = clean === '' ? NaN : Number(clean);
   return Number.isFinite(n) ? n : null;
 };
-const fmt = (n: number) => String(n).replace('.', ',');
 const points = (d: VracuChecklistData) => d.schedaCampo?.punti || [];
 
 export function findFieldPoint(d: VracuChecklistData, id: string): FieldPoint | undefined {
@@ -90,6 +91,7 @@ export function fieldReadings(d: VracuChecklistData, p: FieldPoint): FieldReadin
     tempAfs: t?.tempAfs || '',
     scorrimento: t?.tempoScorrimento || '',
     portata: byId(d.portataRows, p.righe.portata)?.portataSingola || '',
+    portataContemporanea: byId(d.portataRows, p.righe.portata)?.portataContemporanea || '',
     disinfettante: dis?.disinfettanteResiduo || '',
     ph: dis?.ph || '',
     tempMandata: rec?.tempMandata || '',
@@ -133,15 +135,20 @@ export function setFieldReading(d: VracuChecklistData, id: string, key: FieldRea
     }
     case 'scorrimento':
       return writeTemperature(d, p, { tempoScorrimento: value }, time);
-    case 'portata': {
+    case 'portata':
+    case 'portataContemporanea': {
       const row = byId(d.portataRows, p.righe.portata);
-      if (!value) {
+      const next = {
+        ...(row || { id: uid('flow'), terminale: label, linea: p.circuiti === 'ACS' || p.circuiti === 'AFS' ? p.circuiti : '' as const, portataSingola: '', portataContemporanea: '', esito: '' as const }),
+        [key === 'portata' ? 'portataSingola' : 'portataContemporanea']: value
+      };
+      if (!filled(next.portataSingola) && !filled(next.portataContemporanea)) {
         if (!row) return d;
         return setLink({ ...d, portataRows: d.portataRows.filter((r) => r.id !== row.id) }, id, 'portata', undefined);
       }
-      if (row) return { ...d, portataRows: patchRow(d.portataRows, row.id, { portataSingola: value, esito: 'rilevato' }) };
-      const created = { id: uid('flow'), terminale: label, linea: p.circuiti === 'ACS' || p.circuiti === 'AFS' ? p.circuiti : '' as const, portataSingola: value, portataContemporanea: '', esito: 'rilevato' as const };
-      return setLink({ ...d, portataRows: place(d.portataRows, created, (r) => !filled(r.terminale) && !filled(r.portataSingola)) }, id, 'portata', created.id);
+      next.esito = 'rilevato';
+      if (row) return { ...d, portataRows: patchRow(d.portataRows, row.id, next) };
+      return setLink({ ...d, portataRows: place(d.portataRows, next, (r) => !filled(r.terminale) && !filled(r.portataSingola) && !filled(r.portataContemporanea)) }, id, 'portata', next.id);
     }
     case 'disinfettante':
     case 'ph': {
@@ -378,7 +385,9 @@ export function updateFieldPoint(d: VracuChecklistData, id: string, patch: Parti
   }
   if (patch.tipo !== undefined && patch.tipo !== before.tipo) {
     change.circuiti = circuitsForKind(patch.tipo) || before.circuiti;
-    if (!terminalCheckCode(patch.tipo)) { change.statoTerminale = ''; change.corrosione = ''; }
+    // Lo stato visto su un rompigetto non risponde alla domanda sulle docce, e viceversa.
+    if (terminalCheckCode(patch.tipo) !== terminalCheckCode(before.tipo)) change.statoTerminale = '';
+    if (!isTerminalKind(patch.tipo)) change.corrosione = '';
   }
   return syncColumns(syncZones(renameRows(setPoint(d, id, change), before)));
 }
@@ -420,7 +429,7 @@ export function removeFieldPoint(d: VracuChecklistData, id: string): VracuCheckl
   const p = findFieldPoint(d, id);
   if (!p) return d;
   let out = d;
-  for (const key of ['tempAcs', 'tempAfs', 'scorrimento', 'portata', 'disinfettante', 'ph', 'tempMandata', 'tempRitorno', 'tempAccumulo'] as const) {
+  for (const key of ['tempAcs', 'tempAfs', 'scorrimento', 'portata', 'portataContemporanea', 'disinfettante', 'ph', 'tempMandata', 'tempRitorno', 'tempAccumulo'] as const) {
     out = setFieldReading(out, id, key, '');
   }
   // Può restare se in Sez. 8.4 ci sono altri valori (conducibilità, torbidità).
@@ -579,52 +588,20 @@ export interface FieldConfirmation {
   note: string;
 }
 
+const stillOpen = (d: VracuChecklistData, a: MeasuredAnswer) =>
+  isUnverifiedState(a.target === 'fr' ? d.frAnswers[a.code]?.risposta : d.sez7Answers[a.code]?.risposta);
+
 /**
- * Voci ancora «non verificate» a cui le misure e l'esame dei terminali permettono di rispondere «Sì».
+ * Voci ancora «non verificate» che le misure dimostrano per intero (vracu.answer-rules).
  * Solo proposte: la dichiarazione di conformità è del tecnico, che la conferma con un tocco.
  */
-export function fieldConfirmations(d: VracuChecklistData, t: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS): FieldConfirmation[] {
-  const out: FieldConfirmation[] = [];
-  const propose = (target: 'fr' | 'sez7', code: string, note: string) => {
-    const answer = target === 'fr' ? d.frAnswers[code]?.risposta : d.sez7Answers[code]?.risposta;
-    if (isUnverifiedState(answer)) out.push({ target, code, note });
-  };
-  const values = (list: (string | undefined)[]) => list.map(num).filter((n): n is number => n !== null);
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const min = (v: number[]) => fmt(Math.min(...v));
-  const max = (v: number[]) => fmt(Math.max(...v));
+export function fieldConfirmations(d: VracuChecklistData): FieldConfirmation[] {
+  return measuredAnswers(d).filter((a) => a.esito === 'SI' && stillOpen(d, a)).map(({ target, code, note }) => ({ target, code, note }));
+}
 
-  const acs = values(d.temperatureRows.map((r) => r.tempAcs));
-  const back = d.ricircoloNonPresente ? [] : values(d.ricircoloRows.map((r) => r.tempRitorno));
-  const acsOk = acs.length > 0 && acs.every((v) => v >= t.acsErogazioneMinC);
-  const backOk = back.every((v) => v >= t.acsRicircoloMinC);
-  if (acsOk) propose('sez7', 'B6', `ACS ≥ ${t.acsErogazioneMinC} °C in ${count(acs.length, 'punto misurato', 'punti misurati')} (minima ${min(acs)} °C)`);
-  if (acsOk && backOk) propose('fr', 'FR.AC.6', `ACS ≥ ${t.acsErogazioneMinC} °C in ${count(acs.length, 'punto misurato', 'punti misurati')} (minima ${min(acs)} °C)`);
-  if (back.length && backOk) propose('sez7', 'B8', `Ritorno ≥ ${t.acsRicircoloMinC} °C in ${count(back.length, 'colonna misurata', 'colonne misurate')} (minima ${min(back)} °C)`);
-  const afs = values(d.temperatureRows.map((r) => r.tempAfs));
-  if (afs.length && afs.every((v) => v <= t.afsMaxC)) propose('fr', 'FR.AF.5', `AFS ≤ ${t.afsMaxC} °C in ${count(afs.length, 'punto misurato', 'punti misurati')} (massima ${max(afs)} °C)`);
-
-  const storage = (kind: FieldPointKind) => values(points(d).filter((p) => p.tipo === kind).map((p) => fieldReadings(d, p).tempAccumulo));
-  const hot = storage('fondo_bollitore');
-  if (hot.length && hot.every((v) => v >= t.acsAccumuloMinC)) {
-    const note = `Fondo accumulo ≥ ${t.acsAccumuloMinC} °C in ${count(hot.length, 'bollitore misurato', 'bollitori misurati')} (minima ${min(hot)} °C)`;
-    propose('sez7', 'B5', note);
-    propose('fr', 'FR.AC.7', note);
-  }
-  const cold = storage('serbatoio_afs');
-  if (cold.length && cold.every((v) => v <= t.afsMaxC)) propose('fr', 'FR.AF.6', `Stoccaggio AFS ≤ ${t.afsMaxC} °C in ${count(cold.length, 'serbatoio misurato', 'serbatoi misurati')} (massima ${max(cold)} °C)`);
-
-  const flows = values(d.portataRows.map((r) => r.portataSingola));
-  if (flows.length && flows.every((v) => v >= 5)) propose('sez7', 'A8', `Portata ≥ 5 l/min in ${count(flows.length, 'terminale provato', 'terminali provati')} (minima ${min(flows)} l/min), prelievo singolo`);
-
-  const terminals = points(d).filter((p) => terminalCheckCode(p.tipo));
-  for (const [code, what] of [['D1', 'Rompigetto'], ['D2', 'Docce e vasche']] as const) {
-    const seen = terminals.filter((p) => terminalCheckCode(p.tipo) === code && p.statoTerminale);
-    if (seen.length && seen.every((p) => p.statoTerminale === 'pulito')) propose('sez7', code, `${what} senza incrostazioni in ${count(seen.length, 'terminale esaminato', 'terminali esaminati')}`);
-  }
-  const worn = terminals.filter((p) => p.corrosione);
-  if (worn.length && worn.every((p) => p.corrosione === 'NO')) propose('sez7', 'D9', `Nessun segno di corrosione in ${count(worn.length, 'terminale esaminato', 'terminali esaminati')}`);
-  return out;
+/** Voci con un rilievo che ancora non basta a rispondere: la nota dice che cosa manca. */
+export function fieldPending(d: VracuChecklistData): FieldConfirmation[] {
+  return measuredAnswers(d).filter((a) => a.esito === 'SOSPESO' && stillOpen(d, a)).map(({ target, code, note }) => ({ target, code, note }));
 }
 
 export function applyFieldConfirmations(d: VracuChecklistData, items: readonly FieldConfirmation[]): VracuChecklistData {
@@ -650,7 +627,7 @@ export function fieldPointDestinations(d: VracuChecklistData, p: FieldPoint): st
   const s = fieldStagnation(d, p);
   return [
     ...(r.tempAcs || r.tempAfs ? ['8.1 Temperature'] : []),
-    ...(r.portata ? ['8.2 Portata'] : []),
+    ...(r.portata || r.portataContemporanea ? ['8.2 Portata'] : []),
     ...(r.disinfettante || r.ph ? ['8.4 Disinfettante'] : []),
     ...(s.condizione ? ['8.5 Ristagno'] : []),
     ...(r.tempMandata || r.tempRitorno ? ['8.6 Ricircolo'] : []),

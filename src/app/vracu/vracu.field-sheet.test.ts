@@ -3,7 +3,7 @@ import { previewLabImport } from './vracu-lab-import';
 import { createFollowUpSurvey } from './vracu-workflow';
 import { fieldPointLabel, normalizeFieldSheet, type FieldPoint } from './vracu.field-points';
 import {
-  addFieldPoint, applyFieldConfirmations, duplicateFieldPoint, fieldConfirmations, fieldPointFindings, fieldReadings, fieldSample, fieldStagnation,
+  addFieldPoint, applyFieldConfirmations, duplicateFieldPoint, fieldConfirmations, fieldPending, fieldPointFindings, fieldReadings, fieldSample, fieldStagnation,
   findFieldPoint, importPlanPoints, importSection8Points, patchFieldSample, planPointsToImport, removeFieldPoint, setFieldMixer, setFieldReading,
   setFieldSample, setFieldStagnation, updateFieldPoint
 } from './vracu.field-sheet';
@@ -63,7 +63,8 @@ test('Rami morti e terminali poco usati registrati non diventano «non censiti»
   let d = rules(setFieldStagnation(d0, id, { condizione: 'ramo_morto', linea: 'ACS' }));
   expect(d.sez7Answers['A6']).toMatchObject({ rilievoStatoDiFatto: expect.stringContaining('Censiti n. 1') });
   expect(d.sez7Answers['A6'].risposta).not.toBe('NO');
-  expect(d.sez7Answers['B11'].risposta).toBe('NO');
+  // B11 chiede dei tratti non ricircolati di lunghezza significativa: si annota, non si risponde
+  expect(d.sez7Answers['B11']).toMatchObject({ risposta: 'NON_VERIFICATO', rilievoStatoDiFatto: expect.stringContaining('Da valutare la lunghezza') });
   expect(d.sez9Components['rami_morti'].esito).toBe('rilevato_parte');
   // la scelta del tecnico resta
   d = rules({ ...d, sez7Answers: { ...d.sez7Answers, A6: { ...d.sez7Answers['A6'], risposta: 'NO' } } });
@@ -124,6 +125,10 @@ test('Le conferme propongono «Sì» solo se tutte le misure sono a norma e la v
   const { d: d0, id } = start();
   let d = rules(setFieldReading(setFieldReading(d0, id, 'tempAcs', '52'), id, 'tempAfs', '22'));
   const codes = () => fieldConfirmations(d).map((c) => c.code);
+  // senza tempo di scorrimento la misura non prova la temperatura a regime
+  expect(codes()).toEqual([]);
+  expect(fieldPending(d).map((c) => c.code)).toEqual(['B6', 'FR.AC.6']);
+  d = rules(setFieldReading(d, id, 'scorrimento', '60'));
   expect(codes()).toEqual(['B6', 'FR.AC.6']);
   expect(d.sez7Answers['B6']?.risposta).not.toBe('SI');
   d = rules(applyFieldConfirmations(d, fieldConfirmations(d)));

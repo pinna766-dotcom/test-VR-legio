@@ -1100,6 +1100,9 @@ export interface VracuChecklistData {
    */
   noteAutomatiche?: Record<string, string>;
 
+  /** «N.A.» compilati da un'assenza già dichiarata (chiave 'fr:', 's7:' o 's9:' + codice): si ritirano se la dichiarazione cambia. */
+  risposteDichiarate?: Record<string, string>;
+
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;
 

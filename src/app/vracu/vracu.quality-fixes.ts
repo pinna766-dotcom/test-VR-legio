@@ -64,7 +64,7 @@ function changesFor(check: CrossConsistencyCheckResult, data: VracuChecklistData
   const answer = (code: string) => data.frAnswers?.[code]?.risposta;
   switch (check.id) {
     case 'cross-acs-frac6':
-      return fr(data, 'FR.AC.6', 'NO', 'Temperature ACS di erogazione < 50 °C rilevate in Sez. 8.1/8.6.');
+      return fr(data, 'FR.AC.6', 'NO', 'Temperature ACS di erogazione < 50 °C rilevate in Sez. 8.1.');
     case 'cross-afs-fraf5':
       return fr(data, 'FR.AF.5', 'NO', 'Temperature AFS > 20 °C rilevate in Sez. 8.1.');
     case 'cross-acs-sez7':

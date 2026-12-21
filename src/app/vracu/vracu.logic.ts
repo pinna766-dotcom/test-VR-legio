@@ -1,3 +1,4 @@
+import { COMPENSABLE_FR, controlPointKind, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { monitoringFrequency } from './vracu.frequencies';
 import { formatFourStateLabel, plantLabel } from './vracu.labels';
 import {
@@ -58,7 +59,7 @@ import {
   VracuTemplateType
 } from './vracu.types';
 import { surveyEvidenceForComponent, type SurveyEvidence } from './vracu.survey-evidence';
-import { fieldPlanCoverage, fieldPointLabel, terminalFindings } from './vracu.field-points';
+import { fieldPlanCoverage } from './vracu.field-points';
 import {
   CORRECTIVE_ACTIONS_CATALOG,
   DEFAULT_ALERT_THRESHOLDS,
@@ -2196,6 +2197,8 @@ export function evaluateCrossConsistencyChecks(
   let hasAnyAfs81 = false;
 
   for (const row of data.temperatureRows || []) {
+    // Accumuli, mandata e colonne annotati in 8.1 non sono temperature di erogazione.
+    if (controlPointKind(data, row) !== 'terminale') continue;
     const label = (row.puntoControllo || '').trim() || 'Punto Sez. 8.1';
     const valAcs = parseMeasuredTemperature(row.tempAcs);
     if (valAcs !== null) {
@@ -2289,7 +2292,7 @@ export function evaluateCrossConsistencyChecks(
   }
 
   // 3. Temperatura ACS < 50 °C vs FR.AC.6 = "SI" (contraddizione diretta su erogazione ACS > 50 °C -> BLOCCO)
-  if (allAcsLowPoints.length > 0 && frAc6 === 'SI') {
+  if (acsLow81.length > 0 && frAc6 === 'SI') {
     checks.push({
       id: 'cross-acs-frac6',
       code: 'COERENZA-ACS-FRAC6',
@@ -2297,15 +2300,15 @@ export function evaluateCrossConsistencyChecks(
       category: 'Temperature / FR',
       status: 'BLOCCO',
       blocking: true,
-      message: `BLOCCO CONSEGNA — Contraddizione diretta: in Sez. 8.1/8.6 sono rilevate temperature ACS < 50 °C (${allAcsLowPoints.join('; ')}), ma FR.AC.6 ("tutte le temperature d'erogazione ACS > 50 °C") è dichiarato «SÌ».`,
-      hint: 'Aggiornare FR.AC.6 a «NO» in Sezione 5 con relativa nota tecnica oppure verificare la correttezza delle temperature inserite in Sezione 8.1 / 8.6.',
-      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
-      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      message: `BLOCCO CONSEGNA — Contraddizione diretta: in Sez. 8.1 sono rilevate temperature ACS < 50 °C (${acsLow81.join('; ')}), ma FR.AC.6 ("tutte le temperature d'erogazione ACS > 50 °C") è dichiarato «SÌ».`,
+      hint: 'Aggiornare FR.AC.6 a «NO» in Sezione 5 con relativa nota tecnica oppure verificare la correttezza delle temperature inserite in Sezione 8.1.',
+      sectionsInvolved: 'Sez. 8.1 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature'],
       sectionId: 'sec-5',
       targetId: 'fr-FR.AC.6',
-      reviewTargets: [reviewFr('FR.AC.6'), ...acsTargets81, ...acsTargets86]
+      reviewTargets: [reviewFr('FR.AC.6'), ...acsTargets81]
     });
-  } else if (hasAnyAcsTemp && !isUnverifiedState(frAc6)) {
+  } else if (hasAnyAcs81 && !isUnverifiedState(frAc6)) {
     checks.push({
       id: 'cross-acs-frac6',
       code: 'COERENZA-ACS-FRAC6',
@@ -2314,11 +2317,11 @@ export function evaluateCrossConsistencyChecks(
       status: 'CONFORME',
       blocking: false,
       message:
-        allAcsLowPoints.length === 0
+        acsLow81.length === 0
           ? 'Tutte le temperature ACS rilevate sono ≥ 50 °C, coerenti con FR.AC.6.'
           : `Temperature ACS < 50 °C correttamente riflesse in FR.AC.6 = «${frAc6}».`,
-      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
-      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      sectionsInvolved: 'Sez. 8.1 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature'],
       sectionId: 'sec-5',
       targetId: 'fr-FR.AC.6'
     });
@@ -2330,9 +2333,9 @@ export function evaluateCrossConsistencyChecks(
       category: 'Temperature / FR',
       status: 'NON_APPLICABILE',
       blocking: false,
-      message: 'In attesa di misure ACS in Sez. 8.1/8.6 e risposta FR.AC.6 in Sez. 5.',
-      sectionsInvolved: 'Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
-      matrixComponents: ['Temperature', 'Rete di ricircolo ACS'],
+      message: 'In attesa di misure ACS in Sez. 8.1 e risposta FR.AC.6 in Sez. 5.',
+      sectionsInvolved: 'Sez. 8.1 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)',
+      matrixComponents: ['Temperature'],
       sectionId: 'sec-5',
       targetId: 'fr-FR.AC.6'
     });
@@ -3138,24 +3141,23 @@ export function validateSurveyState(
   }
 
   // Check B5/B6/B8: Temperature (richiedono misure in 8.1 o 8.6 o 8.7)
-  const b568Active = ['B5', 'B6', 'B8'].some(
-    (code) => data.sez7Answers[code]?.risposta === 'SI' || data.sez7Answers[code]?.risposta === 'NO'
-  );
-  if (b568Active) {
-    const hasTemp = data.temperatureRows.some(
-      (r) => (r.tempAcs && r.tempAcs.trim() !== '') || (r.tempAfs && r.tempAfs.trim() !== '')
-    );
-    if (!hasTemp) {
-      issues.push({
-        severity: 'ERROR',
-        section: 'Sezione 7 / 8',
-        sectionId: 'sec-8',
-        targetId: 'sec-8-temperature',
-        code: 'B5-B6-B8',
-        message: 'Temperature ACS (B5, B6 o B8 barrati con metodo Misura): la tabella 8.1 non riporta alcuna temperatura misurata.',
-        hint: 'Compila le temperature in Sezione 8.1 (almeno accumulo, erogatori e colonne di ricircolo).'
-      });
-    }
+  const answered = (code: string) => data.sez7Answers[code]?.risposta === 'SI' || data.sez7Answers[code]?.risposta === 'NO';
+  const has81 = data.temperatureRows.some((r) => r.tempAcs?.trim() || r.tempAfs?.trim());
+  const missingValue = [
+    answered('B5') && !has81 && (data.altreMisureNonPresente || !data.altreMisureRows.some((r) => /fondo dell/i.test(r.grandezza) && r.valoreRilevato?.trim())) ? 'B5 (tab. 8.7)' : '',
+    answered('B6') && !has81 ? 'B6 (tab. 8.1)' : '',
+    answered('B8') && !has81 && !data.ricircoloRows.some((r) => r.tempRitorno?.trim()) ? 'B8 (tab. 8.6)' : ''
+  ].filter(Boolean);
+  if (missingValue.length) {
+    issues.push({
+      severity: 'ERROR',
+      section: 'Sezione 7 / 8',
+      sectionId: 'sec-8',
+      targetId: 'sec-8-temperature',
+      code: 'B5-B6-B8',
+      message: `Temperature ACS: metodo Misura, ma manca il valore misurato per ${missingValue.join(', ')}.`,
+      hint: 'Una casella barrata senza il numero non è un rilievo: scrivi la temperatura nella tabella indicata.'
+    });
   }
 
   // Check C6 (Durezza valle addolcitore): richiede valore in 8.3 o 8.7
@@ -4114,7 +4116,7 @@ export function createDemoChecklistData(): VracuChecklistData {
   // FR.AF
   data.frAnswers['FR.AF.1'] = { risposta: 'SI', note: 'Svuotamento e pulizia annuale regolarmente attestati con verbale del 12/03/2026.' };
   data.frAnswers['FR.AF.2'] = { risposta: 'SI', note: 'Non sono stati riscontrati rami morti sulla rete fredda principale.' };
-  data.frAnswers['FR.AF.3'] = { risposta: 'SI', note: 'Flussaggi settimanali programmati e registrati su tutti i terminali poco usati.' };
+  data.frAnswers['FR.AF.3'] = { risposta: 'NA', note: 'Terminali poco usati presenti; misura di compenso in atto. Flussaggi settimanali programmati e registrati su tutti i terminali poco usati.' };
   data.frAnswers['FR.AF.4'] = { risposta: 'SI', note: 'Tutte le tubazioni passano in cavedio isolato.' };
   data.frAnswers['FR.AF.5'] = { risposta: 'SI', note: 'Tutte le temperature AFS registrate ai terminali sono inferiori a 18.5 °C (limite <= 20 °C).' };
   data.frAnswers['FR.AF.6'] = { risposta: 'SI', note: 'Temperatura stoccaggio serbatoi AFS pari a 17.2 °C.' };
@@ -4123,7 +4125,7 @@ export function createDemoChecklistData(): VracuChecklistData {
   data.frAnswers['FR.AC.1'] = { risposta: 'SI', note: 'Spurgo mensile registrato sul registro d\'igiene.' };
   data.frAnswers['FR.AC.2'] = { risposta: 'SI', note: 'Disinfezione semestrale accumuli eseguita con perossido e risciacquo.' };
   data.frAnswers['FR.AC.3'] = { risposta: 'NO', note: 'Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.' };
-  data.frAnswers['FR.AC.4'] = { risposta: 'SI', note: 'Rete provvista di flussaggio periodico quindicinale anche per le stanze degenza non occupate.' };
+  data.frAnswers['FR.AC.4'] = { risposta: 'NA', note: 'Stanze non occupate presenti; misura di compenso in atto: flussaggio settimanale programmato e registrato.' };
   data.frAnswers['FR.AC.5'] = { risposta: 'SI', note: 'Condutture coibentate con elastomero espanso a cellule chiuse.' };
   data.frAnswers['FR.AC.6'] = { risposta: 'SI', note: 'Temperature erogazione ACS verificate tra 50.8 °C e 54.2 °C su tutti i punti campionati a regime.' };
   data.frAnswers['FR.AC.7'] = { risposta: 'SI', note: 'Temperatura fondo accumulo rilevata a 61.4 °C con sonda al pozzetto inferiore.' };
@@ -4556,15 +4558,12 @@ export function createDemoChecklistData(): VracuChecklistData {
 
 const AUTO_DEAD_LEGS_OPENER = 'In sede di sopralluogo e censimento della rete idrica (Sez. 8.5)';
 
+/** Note scritte dalle regole automatiche sulle temperature, anche nelle versioni che non le registravano. */
+const AUTO_TEMPERATURE_NOTE = /^Rilevata T [<>] \d+([.,]\d+)? °C (al punto|ai punti fuori soglia) /;
+
 /**
- * Automatic calculation & cross-section synchronization hooks for Section 8:
- * - 8.1 & 8.6: Any ACS temperature < 50 °C automatically sets B6/B8 = NO in Sez. 7
- *   and FR.AC.6 = NO in Sez. 5, pre-filling the mandatory note with:
- *   "Rilevata T < 50 °C al punto [Nome Punto] ([val] °C dopo [X] s)"
- * - 8.1: Any AFS temperature > 20 °C automatically sets FR.AF.5 = NO in Sez. 5
- *   with out-of-threshold points listed in the note.
- * - 8.5: Any dead leg row with condition "ramo_morto" on line "ACS" automatically sets
- *   FR.AC.3 = NO in Sez. 5 and populates the note with location and upstream interceptability.
+ * Regole automatiche della Sez. 8: esiti di riga (8.1, 8.6), «NO» in Sez. 5 e 7 quando una misura smentisce
+ * la domanda (vracu.answer-rules) e stato di fatto dei rami morti in Sez. 9. I «Sì» non sono mai automatici.
  */
 export function applySection8AutoRules(
   data: VracuChecklistData,
@@ -4581,23 +4580,10 @@ export function applySection8AutoRules(
   const previousNotes = data.noteAutomatiche;
   const currentNotes: Record<string, string> = {};
 
-  const formatScorrimento = (raw?: string): string => {
-    const trimmed = (raw || '').trim();
-    if (!trimmed) return 'n.d. s';
-    if (/^\d+([.,]\d+)?$/.test(trimmed)) {
-      return `${trimmed} s`;
-    }
-    return trimmed.replace(/\s*sec(ondi)?$/i, ' s');
-  };
-
-  // 1. Evaluate 8.1 temperatureRows against configured thresholds
-  const b6CriticalNotes: string[] = [];
-  const afsCriticalPoints: string[] = [];
+  // 1. Esiti di riga in 8.1 e 8.6, con le soglie interne di allerta
 
   const updatedTempRows = (data.temperatureRows || []).map((row) => {
     const nextRow = { ...row };
-    const puntoName = (row.puntoControllo || '').trim() || 'Punto non denominato';
-    const scorr = formatScorrimento(row.tempoScorrimento);
 
     // Check ACS temperature
     const rawAcs = (row.tempAcs || '').trim().replace(',', '.');
@@ -4605,11 +4591,6 @@ export function applySection8AutoRules(
       const valAcs = parseFloat(rawAcs);
       if (!isNaN(valAcs)) {
         nextRow.acsConforme = valAcs >= t.acsErogazioneMinC;
-        if (valAcs < t.acsErogazioneMinC) {
-          b6CriticalNotes.push(
-            `Rilevata T < ${t.acsErogazioneMinC} °C al punto ${puntoName} (${row.tempAcs.trim()} °C dopo ${scorr})`
-          );
-        }
       }
     }
 
@@ -4619,19 +4600,12 @@ export function applySection8AutoRules(
       const valAfs = parseFloat(rawAfs);
       if (!isNaN(valAfs)) {
         nextRow.afsConforme = valAfs <= t.afsMaxC;
-        if (valAfs > t.afsMaxC) {
-          afsCriticalPoints.push(
-            `${puntoName} (${row.tempAfs.trim()} °C dopo ${scorr})`
-          );
-        }
       }
     }
 
     return nextRow;
   });
 
-  // 2. Evaluate 8.6 ricircoloRows against configured recirculation threshold
-  const b8CriticalNotes: string[] = [];
   const updatedRicircoloRows = (data.ricircoloRows || []).map((row) => {
     const nextRow = { ...row };
     const tMan = parseFloat((row.tempMandata || '').trim().replace(',', '.'));
@@ -4642,265 +4616,69 @@ export function applySection8AutoRules(
     }
     if (!isNaN(tRit) && (row.tempRitorno || '').trim() !== '') {
       nextRow.esito = tRit >= t.acsRicircoloMinC ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
-      if (!data.ricircoloNonPresente && tRit < t.acsRicircoloMinC) {
-        const colName = (row.colonnaMontante || '').trim() || 'Colonna ricircolo';
-        b8CriticalNotes.push(
-          `Rilevata T < ${t.acsRicircoloMinC} °C al punto ${colName} (ritorno ${row.tempRitorno.trim()} °C dopo scorrimento a regime)`
-        );
-      }
-    } else if (!data.ricircoloNonPresente && row.esito === 'CRITICO_LT_50') {
-      const colName = (row.colonnaMontante || '').trim() || 'Colonna ricircolo';
-      b8CriticalNotes.push(
-        `Rilevata T < ${t.acsRicircoloMinC} °C al punto ${colName} (ritorno < ${t.acsRicircoloMinC} °C)`
-      );
     }
     return nextRow;
   });
 
-  // Apply B6 (Sez. 7) if 8.1 has ACS < threshold
-  if (b6CriticalNotes.length > 0) {
-    const b6NoteText = b6CriticalNotes.join('; ');
-    currentNotes['s7:B6'] = b6NoteText;
-    if (
-      nextSez7Answers['B6']?.risposta !== 'NO' ||
-      nextSez7Answers['B6']?.rilievoStatoDiFatto !== b6NoteText
-    ) {
-      nextSez7Answers['B6'] = {
-        risposta: 'NO',
-        rilievoStatoDiFatto: b6NoteText
-      };
-      notifications.push(`B6 (Sez. 7) impostato a NO per T ACS < ${t.acsErogazioneMinC} °C in Sez. 8.1`);
+  // 2. Risposte che le misure smentiscono: ogni regola segue il testo della domanda (vracu.answer-rules)
+  for (const { target, code, esito, note } of measuredAnswers(data)) {
+    if (esito !== 'NO') continue;
+    const key = `${target === 'fr' ? 'fr' : 's7'}:${code}`;
+    if (target === 'fr') {
+      const current = nextFrAnswers[code];
+      const own = (current?.note || '').trim();
+      // «N.A.» con le misure di compenso descritte dal tecnico: scelta prevista dall'Allegato 12
+      if (COMPENSABLE_FR.has(code) && current?.risposta === 'NA' && own && own !== note && own !== previousNotes?.[key] && own !== data.risposteDichiarate?.[key]) continue;
+      currentNotes[key] = note;
+      if (current?.risposta === 'NO' && current.note === note) continue;
+      nextFrAnswers[code] = { ...current, risposta: 'NO', note };
+    } else {
+      currentNotes[key] = note;
+      const current = nextSez7Answers[code];
+      if (current?.risposta === 'NO' && current.rilievoStatoDiFatto === note) continue;
+      nextSez7Answers[code] = { risposta: 'NO', rilievoStatoDiFatto: note };
     }
+    notifications.push(`${code} (${target === 'fr' ? 'Sez. 5' : 'Sez. 7'}) impostato a NO: ${note}`);
   }
 
-  // Apply B8 (Sez. 7) if 8.6 has return ACS < threshold
-  if (b8CriticalNotes.length > 0) {
-    const b8NoteText = b8CriticalNotes.join('; ');
-    currentNotes['s7:B8'] = b8NoteText;
-    if (
-      nextSez7Answers['B8']?.risposta !== 'NO' ||
-      nextSez7Answers['B8']?.rilievoStatoDiFatto !== b8NoteText
-    ) {
-      nextSez7Answers['B8'] = {
-        risposta: 'NO',
-        rilievoStatoDiFatto: b8NoteText
-      };
-      notifications.push(`B8 (Sez. 7) impostato a NO per T ritorno ricircolo < ${t.acsRicircoloMinC} °C in Sez. 8.6`);
-    }
-  }
-
-  // Apply FR.AC.6 (Sez. 5) if either 8.1 or 8.6 has ACS below threshold
-  const allAcsCriticalNotes = [...b6CriticalNotes, ...b8CriticalNotes];
-  if (allAcsCriticalNotes.length > 0) {
-    const combinedAcsNote = allAcsCriticalNotes.join('; ');
-    currentNotes['fr:FR.AC.6'] = combinedAcsNote;
-    if (
-      nextFrAnswers['FR.AC.6']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AC.6']?.note !== combinedAcsNote
-    ) {
-      nextFrAnswers['FR.AC.6'] = {
-        ...(nextFrAnswers['FR.AC.6'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: combinedAcsNote
-      };
-      notifications.push('FR.AC.6 (Sez. 5) impostato automaticamente a NO con nota precompilata');
-    }
-  }
-
-  // Apply FR.AF.5 (Sez. 5) if 8.1 has AFS > threshold
-  if (afsCriticalPoints.length > 0) {
-    const afsNoteText =
-      afsCriticalPoints.length === 1
-        ? `Rilevata T > ${t.afsMaxC} °C al punto ${afsCriticalPoints[0]}`
-        : `Rilevata T > ${t.afsMaxC} °C ai punti fuori soglia: ${afsCriticalPoints.join('; ')}`;
-    currentNotes['fr:FR.AF.5'] = afsNoteText;
-    if (
-      nextFrAnswers['FR.AF.5']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AF.5']?.note !== afsNoteText
-    ) {
-      nextFrAnswers['FR.AF.5'] = {
-        ...(nextFrAnswers['FR.AF.5'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: afsNoteText
-      };
-      notifications.push(`FR.AF.5 (Sez. 5) impostato automaticamente a NO con punti AFS > ${t.afsMaxC} °C`);
-    }
-  }
-
-  // 3. Evaluate 8.5 ramiMortiRows (dead legs, low-use lines, seasonal lines across ACS & AFS)
-  const acsDeadLegs: string[] = [];
-  const afsDeadLegs: string[] = [];
-  const acsLimitedUse: string[] = [];
-  const afsLimitedUse: string[] = [];
-
-  for (const row of data.ramiMortiRows || []) {
-    if (!row.condizione) continue;
-
-    const ubic = (row.ubicazione || '').trim() || 'Tratto non specificato';
-    const intercLabel =
-      row.intercettabileMonte === 'SI'
-        ? 'intercettabile a monte: SI'
-        : row.intercettabileMonte === 'NO'
-        ? 'intercettabile a monte: NO'
-        : row.intercettabileMonte === 'DA_VERIFICARE'
-        ? 'intercettabile a monte: da verificare'
-        : 'intercettabilità a monte non specificata';
-
-    if (row.condizione === 'ramo_morto') {
-      if (row.linea === 'ACS') {
-        acsDeadLegs.push(`Ramo morto rilevato su linea ACS presso: ${ubic} (${intercLabel})`);
-      } else if (row.linea === 'AFS') {
-        afsDeadLegs.push(`Ramo morto rilevato su linea AFS presso: ${ubic} (${intercLabel})`);
-      }
-    } else if (row.condizione === 'limitato_utilizzo' || row.condizione === 'linea_stagionale') {
-      const condText = row.condizione === 'limitato_utilizzo' ? 'limitato utilizzo' : 'linea stagionale';
-      if (row.linea === 'ACS') {
-        acsLimitedUse.push(`Tratto a ${condText} su linea ACS presso: ${ubic} (${intercLabel})`);
-      } else if (row.linea === 'AFS') {
-        afsLimitedUse.push(`Tratto a ${condText} su linea AFS presso: ${ubic} (${intercLabel})`);
-      }
-    }
-  }
-
-  // 3a. Synchronize Section 5 (FR.AC.3, FR.AF.2, FR.AC.4, FR.AF.3)
-  if (acsDeadLegs.length > 0) {
-    const acsDeadNote = acsDeadLegs.join('; ');
-    currentNotes['fr:FR.AC.3'] = acsDeadNote;
-    if (
-      nextFrAnswers['FR.AC.3']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AC.3']?.note !== acsDeadNote
-    ) {
-      nextFrAnswers['FR.AC.3'] = {
-        ...(nextFrAnswers['FR.AC.3'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: acsDeadNote
-      };
-      notifications.push('FR.AC.3 (Sez. 5) impostato automaticamente a NO per ramo morto su linea ACS');
-    }
-  }
-
-  if (afsDeadLegs.length > 0) {
-    const afsDeadNote = afsDeadLegs.join('; ');
-    currentNotes['fr:FR.AF.2'] = afsDeadNote;
-    if (
-      nextFrAnswers['FR.AF.2']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AF.2']?.note !== afsDeadNote
-    ) {
-      nextFrAnswers['FR.AF.2'] = {
-        ...(nextFrAnswers['FR.AF.2'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: afsDeadNote
-      };
-      notifications.push('FR.AF.2 (Sez. 5) impostato automaticamente a NO per ramo morto su linea AFS');
-    }
-  }
-
-  if (acsLimitedUse.length > 0) {
-    const acsLimNote = acsLimitedUse.join('; ');
-    currentNotes['fr:FR.AC.4'] = acsLimNote;
-    if (
-      nextFrAnswers['FR.AC.4']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AC.4']?.note !== acsLimNote
-    ) {
-      nextFrAnswers['FR.AC.4'] = {
-        ...(nextFrAnswers['FR.AC.4'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: acsLimNote
-      };
-      notifications.push('FR.AC.4 (Sez. 5) impostato automaticamente a NO per linea ACS a limitato utilizzo/stagionale');
-    }
-  }
-
-  if (afsLimitedUse.length > 0) {
-    const afsLimNote = afsLimitedUse.join('; ');
-    currentNotes['fr:FR.AF.3'] = afsLimNote;
-    if (
-      nextFrAnswers['FR.AF.3']?.risposta !== 'NO' ||
-      nextFrAnswers['FR.AF.3']?.note !== afsLimNote
-    ) {
-      nextFrAnswers['FR.AF.3'] = {
-        ...(nextFrAnswers['FR.AF.3'] || { risposta: 'NO', note: '' }),
-        risposta: 'NO',
-        note: afsLimNote
-      };
-      notifications.push('FR.AF.3 (Sez. 5) impostato automaticamente a NO per linea AFS a limitato utilizzo/stagionale');
-    }
-  }
-
-  // 3b. Synchronize Section 7 (A6, B11, D5)
-  const allDeadLegs = [...acsDeadLegs, ...afsDeadLegs];
-  const allLimitedUse = [...acsLimitedUse, ...afsLimitedUse];
-
-  if (acsDeadLegs.length > 0) {
-    const b11Note = acsDeadLegs.join('; ');
-    currentNotes['s7:B11'] = b11Note;
-    if (
-      nextSez7Answers['B11']?.risposta !== 'NO' ||
-      nextSez7Answers['B11']?.rilievoStatoDiFatto !== b11Note
-    ) {
-      nextSez7Answers['B11'] = {
-        risposta: 'NO',
-        rilievoStatoDiFatto: b11Note
-      };
-      notifications.push('B11 (Sez. 7) impostato a NO per presenza di rami morti/tratti ciechi su linea ACS');
-    }
-  }
-
-  // A6 e D5 chiedono se rami morti ed erogatori poco usati sono stati CENSITI. Averli registrati in 8.5
-  // non è uno scostamento: si precompila il rilievo e la risposta (censimento completo o no) resta al tecnico.
-  const noteOnly = (code: 'A6' | 'D5', note: string) => {
+  // 3. A6, D5 e B11: il censimento di 8.5 non basta a rispondere. Si precompila il rilievo, la risposta resta al tecnico.
+  // A6 e D5 chiedono se i tratti sono stati censiti; B11 se ci sono tratti non ricircolati di lunghezza significativa.
+  const legs = deadLegNotes(data);
+  const allDeadLegs = [...legs.acsDead, ...legs.afsDead];
+  const allLimitedUse = [...legs.acsLimited, ...legs.afsLimited];
+  const NOTE_ONLY = ['A6', 'D5', 'B11'];
+  const noteOnly = (code: string, note: string, oldNote: string) => {
     currentNotes[`s7:${code}`] = note;
     const current = nextSez7Answers[code];
     const text = current?.rilievoStatoDiFatto || '';
-    if (text && text !== note && text !== previousNotes?.[`s7:${code}`]) return;
-    // Prima della Scheda di campo la regola impostava «NO»: si toglie una sola volta.
-    const legacyNo = previousNotes === undefined && current?.risposta === 'NO' && text === note;
+    if (text && text !== note && text !== oldNote && text !== previousNotes?.[`s7:${code}`]) return;
+    // Le versioni precedenti impostavano «NO»: si toglie una sola volta.
+    const legacyNo = current?.risposta === 'NO' && text === oldNote && (oldNote !== note || previousNotes === undefined);
     nextSez7Answers[code] = {
       risposta: legacyNo ? 'NON_VERIFICATO' : current?.risposta || 'NON_VERIFICATO',
       rilievoStatoDiFatto: note
     };
   };
   if (allDeadLegs.length > 0) {
-    noteOnly('A6', `Censiti n. ${allDeadLegs.length} rami morti in Sez. 8.5: ${allDeadLegs.join('; ')}`);
+    const note = `Censiti n. ${allDeadLegs.length} rami morti in Sez. 8.5: ${allDeadLegs.join('; ')}`;
+    noteOnly('A6', note, note);
   }
   if (allLimitedUse.length > 0) {
-    noteOnly('D5', `Censiti n. ${allLimitedUse.length} tratti a scarso utilizzo o stagionali in Sez. 8.5: ${allLimitedUse.join('; ')}`);
+    const note = `Censiti n. ${allLimitedUse.length} tratti a scarso utilizzo o stagionali in Sez. 8.5: ${allLimitedUse.join('; ')}`;
+    noteOnly('D5', note, note);
+  }
+  if (legs.acsDead.length > 0) {
+    const list = legs.acsDead.join('; ');
+    noteOnly('B11', `Da valutare la lunghezza del tratto non ricircolato. ${list}`, list);
   }
 
-  // 3b-bis. Riscontri della Scheda di campo: stato dei terminali (D1, D2, D9) e temperature di accumulo (8.7)
-  const setNo7 = (code: string, note: string) => {
-    currentNotes[`s7:${code}`] = note;
-    const current = nextSez7Answers[code];
-    if (current?.risposta === 'NO' && current.rilievoStatoDiFatto === note) return;
-    nextSez7Answers[code] = { risposta: 'NO', rilievoStatoDiFatto: note };
-    notifications.push(`${code} (Sez. 7) impostato a NO dalla Scheda di campo`);
-  };
-  const setNoFr = (code: string, note: string) => {
-    currentNotes[`fr:${code}`] = note;
-    const current = nextFrAnswers[code];
-    if (current?.risposta === 'NO' && current.note === note) return;
-    nextFrAnswers[code] = { ...current, risposta: 'NO', note };
-    notifications.push(`${code} (Sez. 5) impostato a NO dalla Scheda di campo`);
-  };
-  for (const [code, note] of Object.entries(terminalFindings(data.schedaCampo))) setNo7(code, note);
-  if (!data.altreMisureNonPresente) {
-    const storage = (kind: 'fondo_bollitore' | 'serbatoio_afs', out: (value: number) => boolean) =>
-      (data.schedaCampo?.punti || []).filter((p) => p.tipo === kind && p.righe.accumulo).flatMap((p) => {
-        const value = parseMeasuredTemperature(data.altreMisureRows.find((r) => r.id === p.righe.accumulo)?.valoreRilevato ?? '');
-        return value !== null && out(value) ? [`${fieldPointLabel(p)}: ${String(value).replace('.', ',')} °C`] : [];
-      });
-    const acsStorage = storage('fondo_bollitore', (v) => v < t.acsAccumuloMinC);
-    const afsStorage = storage('serbatoio_afs', (v) => v > t.afsMaxC);
-    if (acsStorage.length) {
-      const note = `Temperatura al fondo dell’accumulo ACS < ${t.acsAccumuloMinC} °C: ${acsStorage.join('; ')}`;
-      setNo7('B5', note);
-      setNoFr('FR.AC.7', note);
-    }
-    if (afsStorage.length) setNoFr('FR.AF.6', `Temperatura di stoccaggio AFS > ${t.afsMaxC} °C: ${afsStorage.join('; ')}`);
+  // 3b. Misura corretta, punto eliminato o regola precedente superata: il «NO» automatico cade, se il tecnico non ha cambiato la nota
+  const stale: Record<string, string> = { ...previousNotes };
+  if (previousNotes === undefined) {
+    for (const code of ['FR.AC.6', 'FR.AF.5']) if (AUTO_TEMPERATURE_NOTE.test(nextFrAnswers[code]?.note || '')) stale[`fr:${code}`] = nextFrAnswers[code].note;
+    for (const code of ['B6', 'B8']) if (AUTO_TEMPERATURE_NOTE.test(nextSez7Answers[code]?.rilievoStatoDiFatto || '')) stale[`s7:${code}`] = nextSez7Answers[code].rilievoStatoDiFatto;
   }
-
-  // 3b-ter. Misura corretta o punto eliminato: il «NO» automatico cade, se il tecnico non ha cambiato la nota
-  for (const [key, note] of Object.entries(previousNotes || {})) {
+  for (const [key, note] of Object.entries(stale)) {
     if (key in currentNotes) continue;
     const code = key.slice(3);
     if (key.startsWith('fr:')) {
@@ -4910,11 +4688,11 @@ export function applySection8AutoRules(
     } else {
       const current = nextSez7Answers[code];
       if (current?.rilievoStatoDiFatto !== note) continue;
-      const keepAnswer = code === 'A6' || code === 'D5' || current.risposta !== 'NO';
+      const keepAnswer = NOTE_ONLY.includes(code) || current.risposta !== 'NO';
       nextSez7Answers[code] = { risposta: keepAnswer ? current.risposta : 'NON_VERIFICATO', rilievoStatoDiFatto: '' };
       if (keepAnswer) continue;
     }
-    notifications.push(`${code} torna «non verificato»: la misura che lo portava a NO è stata corretta`);
+    notifications.push(`${code} torna «non verificato»: il rilievo che lo portava a NO non c’è più`);
   }
 
   // 3c. Synchronize Section 9 (§ 8.1 Stato di Fatto for 'rami_morti' and 'flussaggi')

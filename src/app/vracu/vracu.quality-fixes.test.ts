@@ -6,7 +6,7 @@ import type { VracuChecklistData } from './vracu.types';
 
 function withColdAcs(): VracuChecklistData {
   const data = createDemoChecklistData();
-  const row = { ...data.temperatureRows[0], tempAcs: '42' };
+  const row = { ...data.temperatureRows[0], puntoControllo: 'Lavabo Camera 1', tempAcs: '42' };
   return {
     ...data,
     temperatureRows: [row, ...data.temperatureRows.slice(1)],

@@ -136,27 +136,12 @@ export function normalizeFieldSheet(raw: unknown): FieldSheet {
   };
 }
 
-/** Voci della Sez. 7 a cui risponde lo stato visivo di un terminale. */
-export function terminalCheckCode(kind: FieldPointKind): 'D1' | 'D2' | null {
-  if (!kind || isPlantKind(kind)) return null;
-  return ['doccia', 'doccino', 'vasca', 'idromassaggio'].includes(kind) ? 'D2' : 'D1';
-}
+export const isTerminalKind = (kind: FieldPointKind): boolean => !!kind && !isPlantKind(kind);
 
-/** Note delle voci di Sez. 7 smentite dall'esame visivo dei terminali. */
-export function terminalFindings(sheet: FieldSheet | undefined): Record<string, string> {
-  const by: Record<string, string[]> = {};
-  for (const p of sheet?.punti || []) {
-    const code = terminalCheckCode(p.tipo);
-    if (!code) continue;
-    if (p.statoTerminale === 'incrostato') (by[code] ??= []).push(fieldPointLabel(p));
-    if (p.corrosione === 'SI') (by['D9'] ??= []).push(fieldPointLabel(p));
-  }
-  const heads: Record<string, string> = {
-    D1: 'Rompigetto con incrostazioni o annerimenti',
-    D2: 'Soffioni, flessibili o rosette incrostati o non puliti',
-    D9: 'Segni di usura o corrosione ai terminali'
-  };
-  return Object.fromEntries(Object.entries(by).map(([code, points]) => [code, `${heads[code]}: ${points.join('; ')}`]));
+/** Voce della Sez. 7 che riguarda il terminale: D1 per i rompigetto, D2 per soffioni, flessibili e rosette delle docce. */
+export function terminalCheckCode(kind: FieldPointKind): 'D1' | 'D2' | null {
+  if (kind === 'lavabo' || kind === 'bidet' || kind === 'lavello') return 'D1';
+  return kind === 'doccia' || kind === 'doccino' ? 'D2' : null;
 }
 
 /**

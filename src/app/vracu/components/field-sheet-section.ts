@@ -7,6 +7,7 @@ import {
   isPlantKind,
   PLANT_KIND_LABELS,
   TERMINAL_KIND_LABELS,
+  isTerminalKind,
   terminalCheckCode,
   type FieldPlantKind,
   type FieldPoint,
@@ -18,6 +19,7 @@ import {
   countLooseRows,
   duplicateFieldPoint,
   fieldConfirmations,
+  fieldPending,
   fieldPointDestinations,
   fieldPointFindings,
   fieldReadings,
@@ -41,6 +43,7 @@ import {
   type FieldStagnation,
   type SampleKind
 } from '../vracu.field-sheet';
+import { questionText } from '../vracu.declared-answers';
 import type { PointOfUseKind } from '../vracu.plant-survey';
 import { VracuService } from '../vracu.service';
 import type { RecommendedSamplingPoint } from '../vracu.types';
@@ -100,11 +103,19 @@ interface ReadingField {
           </div>
           @for (c of confirmations(); track c.code) {
             <div class="flex items-center justify-between gap-3 border-t border-emerald-200 pt-2">
-              <span><strong>{{ c.code }} = Sì.</strong> {{ c.note }}</span>
+              <span><strong>{{ c.code }}</strong> {{ question(c) }}<br /><strong>Sì.</strong> {{ c.note }}</span>
               <button type="button" class="fs-seg shrink-0" (click)="confirm([c])" [attr.aria-label]="'Conferma ' + c.code">Conferma</button>
             </div>
           }
         </div>
+      }
+      @if (pending().length) {
+        <details class="p-3 rounded-2xl border border-amber-300 bg-amber-50">
+          <summary class="font-bold cursor-pointer">Misure che ancora non bastano per rispondere ({{ pending().length }})</summary>
+          @for (c of pending(); track c.code) {
+            <p class="border-t border-amber-200 pt-2 mt-2 mb-0"><strong>{{ c.code }}</strong> {{ question(c) }}<br />{{ c.note }}</p>
+          }
+        </details>
       }
 
       @for (p of points(); track p.id) {
@@ -173,12 +184,14 @@ interface ReadingField {
               <!-- Terminale -->
               @if (terminal(p)) {
                 <div class="grid sm:grid-cols-2 gap-4">
-                  <div><span class="fs-lab">Stato del terminale</span>
+                  @if (check(p); as code) {
+                  <div><span class="fs-lab">{{ code === 'D1' ? 'Rompigetto' : 'Soffione, flessibile e rosetta' }}</span>
                     <div class="flex flex-wrap gap-2">
                       <button type="button" class="fs-seg" [attr.aria-pressed]="p.statoTerminale === 'pulito'" (click)="update(p, { statoTerminale: p.statoTerminale === 'pulito' ? '' : 'pulito' })">Pulito</button>
-                      <button type="button" class="fs-seg" [attr.aria-pressed]="p.statoTerminale === 'incrostato'" (click)="update(p, { statoTerminale: p.statoTerminale === 'incrostato' ? '' : 'incrostato' })">Incrostato</button>
+                      <button type="button" class="fs-seg" [attr.aria-pressed]="p.statoTerminale === 'incrostato'" (click)="update(p, { statoTerminale: p.statoTerminale === 'incrostato' ? '' : 'incrostato' })">{{ code === 'D1' ? 'Incrostato o annerito' : 'Sporco o calcificato' }}</button>
                     </div></div>
-                  <div><span class="fs-lab">Segni di corrosione</span>
+                  }
+                  <div><span class="fs-lab">Usura o corrosione (possibile cessione di metalli)</span>
                     <div class="flex flex-wrap gap-2">
                       <button type="button" class="fs-seg" [attr.aria-pressed]="p.corrosione === 'NO'" (click)="update(p, { corrosione: p.corrosione === 'NO' ? '' : 'NO' })">Assenti</button>
                       <button type="button" class="fs-seg" [attr.aria-pressed]="p.corrosione === 'SI'" (click)="update(p, { corrosione: p.corrosione === 'SI' ? '' : 'SI' })">Presenti</button>
@@ -293,7 +306,9 @@ export class FieldSheetSection {
   readonly points = computed<FieldPoint[]>(() => this.vracu.data().schedaCampo?.punti || []);
   readonly planMissing = computed(() => planPointsToImport(this.vracu.data(), this.vracu.samplingPlan()).length);
   readonly loose = computed(() => countLooseRows(this.vracu.data()));
-  readonly confirmations = computed(() => (this.points().length ? fieldConfirmations(this.vracu.data(), this.vracu.alertThresholds()) : []));
+  readonly confirmations = computed(() => (this.points().length ? fieldConfirmations(this.vracu.data()) : []));
+
+  readonly pending = computed(() => (this.points().length ? fieldPending(this.vracu.data()) : []));
 
   readonly listKeys = ['edificio', 'piano', 'zona'] as const;
   readonly suggestions = computed(() => {
@@ -336,7 +351,9 @@ export class FieldSheetSection {
   locked = (p: FieldPoint, kind: SampleKind) => sampleHasResult(this.vracu.data(), p, kind);
   destinations = (p: FieldPoint) => fieldPointDestinations(this.vracu.data(), p);
   findings = (p: FieldPoint) => fieldPointFindings(this.vracu.data(), p);
-  terminal = (p: FieldPoint) => !!terminalCheckCode(p.tipo);
+  terminal = (p: FieldPoint) => isTerminalKind(p.tipo);
+  check = (p: FieldPoint) => terminalCheckCode(p.tipo);
+  question = (c: FieldConfirmation) => questionText(c.target, c.code);
   sampledCircuits = (p: FieldPoint) => (['ACS', 'AFS'] as const).filter((c) => this.hasSample(p, c));
 
   text(event: Event): string {
@@ -368,7 +385,7 @@ export class FieldSheetSection {
 
   fields(p: FieldPoint): ReadingField[] {
     if (p.tipo === 'ritorno_ricircolo') return [{ key: 'tempMandata', label: 'T mandata', unit: '°C' }, { key: 'tempRitorno', label: 'T ritorno', unit: '°C' }];
-    if (p.tipo === 'fondo_bollitore' || p.tipo === 'serbatoio_afs') return [{ key: 'tempAccumulo', label: 'T al fondo', unit: '°C' }];
+    if (p.tipo === 'fondo_bollitore' || p.tipo === 'serbatoio_afs') return [{ key: 'tempAccumulo', label: p.tipo === 'serbatoio_afs' ? 'T nel punto più caldo' : 'T al fondo', unit: '°C' }];
     const acs = hasCircuit(p, 'ACS');
     const afs = hasCircuit(p, 'AFS');
     return [
@@ -378,6 +395,7 @@ export class FieldSheetSection {
       ...(acs || afs ? [
         { key: 'scorrimento' as const, label: 'Scorrimento', unit: 's' },
         { key: 'portata' as const, label: 'Portata', unit: 'l/min' },
+        { key: 'portataContemporanea' as const, label: 'Con altri aperti', unit: 'l/min' },
         { key: 'disinfettante' as const, label: 'Disinfettante', unit: 'mg/l' },
         { key: 'ph' as const, label: 'pH', unit: '' }
       ] : [])

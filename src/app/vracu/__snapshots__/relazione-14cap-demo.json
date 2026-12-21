@@ -541,8 +541,8 @@
         [
           "FR.AF.3",
           "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico",
-          "Sì",
-          "Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
+          "N.A.",
+          "Terminali poco usati presenti; misura di compenso in atto. Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
         ],
         [
           "FR.AF.4",
@@ -604,8 +604,8 @@
         [
           "FR.AC.4",
           "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico",
-          "Sì",
-          "Rete provvista di flussaggio periodico quindicinale anche per le stanze degenza non occupate."
+          "N.A.",
+          "Stanze non occupate presenti; misura di compenso in atto: flussaggio settimanale programmato e registrato."
         ],
         [
           "FR.AC.5",
@@ -787,18 +787,18 @@
       "rows": [
         [
           "Acqua fredda sanitaria (FR.AF)",
-          "6",
+          "5",
           "0",
-          "0",
+          "1",
           "0",
           "1 / 3 verde",
           "—"
         ],
         [
           "Acqua calda sanitaria (FR.AC)",
-          "6",
+          "5",
           "1",
-          "0",
+          "1",
           "0",
           "1 / 3 verde",
           "FR.AC.3"
@@ -3128,6 +3128,14 @@
         "Motivazione della non applicabilità"
       ],
       "rows": [
+        [
+          "FR.AF.3 · ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico",
+          "Terminali poco usati presenti; misura di compenso in atto. Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
+        ],
+        [
+          "FR.AC.4 · ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico",
+          "Stanze non occupate presenti; misura di compenso in atto: flussaggio settimanale programmato e registrato."
+        ],
         [
           "FR.IA.1 · Se è utilizzato il sistema d'umidificazione dell'aria con l'utilizzo dell'acqua allo stato liquido, è presente un sistema di disinfezione od una procedura equivalente finalizzata al mantenimento di idonee condizioni d'igiene di tale acqua d'umidificazione?",
           "Umidificazione UTA ad acqua liquida assente (umidificazione a vapore)."

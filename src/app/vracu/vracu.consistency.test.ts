@@ -140,7 +140,7 @@ test('ACS temperature < 50 °C with FR.AC.6 = SI triggers BLOCCO consegna', () =
 
 test('ACS temperature < 50 °C with Sez. 7 B6 = SI triggers BLOCCO consegna', () => {
   const data = createDemoChecklistData();
-  data.temperatureRows[0] = { ...data.temperatureRows[0], tempAcs: '47' };
+  data.temperatureRows[0] = { ...data.temperatureRows[0], puntoControllo: 'Lavabo Camera 1', tempAcs: '47' };
   data.sez7Answers['B6'] = { ...data.sez7Answers['B6'], risposta: 'SI' };
 
   const report = evaluateCrossConsistencyChecks(data);
@@ -152,7 +152,7 @@ test('ACS temperature < 50 °C with Sez. 7 B6 = SI triggers BLOCCO consegna', ()
 
 test('AFS temperature > 20 °C with FR.AF.5 = SI triggers BLOCCO consegna', () => {
   const data = createDemoChecklistData();
-  data.temperatureRows[0] = { ...data.temperatureRows[0], tempAfs: '23.5' };
+  data.temperatureRows[0] = { ...data.temperatureRows[0], puntoControllo: 'Lavabo Camera 1', tempAfs: '23.5' };
   data.frAnswers['FR.AF.5'] = { risposta: 'SI', note: '' };
 
   const report = evaluateCrossConsistencyChecks(data);

@@ -3598,6 +3598,12 @@
             <input type="text" [value]="getNaMotivo('hw_bollitoriAccumuloPresenti')" (input)="updateNaMotivo('hw_bollitoriAccumuloPresenti', $any($event.target).value)"
                    placeholder="Motivazione N.A. bollitori ACS..." class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
           }
+          @if (storageHint(); as hint) {
+            <div class="px-3 py-2 rounded-lg border border-sky-300 bg-sky-50 text-sky-950 text-xs flex flex-wrap items-center gap-2">
+              <span class="flex-1 min-w-48">{{ hint.note }}</span>
+              <button type="button" (click)="vracuService.updateHotWater('bollitoriAccumuloPresenti', hint.value)" class="shrink-0 min-h-9 px-3 py-1.5 rounded-lg bg-white border border-current font-bold cursor-pointer">Imposta {{ hint.value === 'SI' ? 'Sì' : 'No' }}</button>
+            </div>
+          }
 
           @if (vracuService.data().hotWater.bollitoriAccumuloPresenti === 'SI') {
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-stone-200">
@@ -3890,6 +3896,12 @@
                     <input type="text" [value]="getNaMotivo('uta_umidificazioneAcquaLiquida')" (input)="updateNaMotivo('uta_umidificazioneAcquaLiquida', $any($event.target).value)"
                            placeholder="Motivazione N.A..." class="w-full mt-1 px-2 py-1 bg-amber-50 border border-amber-300 rounded text-[11px]" />
                   }
+                  @if (vracuService.data().aeraulic.umidificazioneAcquaLiquida === 'SI') {
+                    <label class="flex flex-wrap items-center gap-2 pt-1"><span class="text-stone-600">Stato attuale dell’umidificazione:</span>
+                      <select class="px-2 py-1 bg-white border border-stone-300 rounded text-xs" (change)="vracuService.updateAeraulic('statoUmidificazione', $any($event.target).value)">
+                        @for (o of humidifierStates; track o.value) { <option [value]="o.value" [selected]="vracuService.data().aeraulic.statoUmidificazione === o.value">{{ o.label }}</option> }
+                      </select></label>
+                  }
                 </div>
               </div>
             }
@@ -4078,6 +4090,8 @@
           </p>
         </div>
       </div>
+
+      <app-answer-hints-bar target="fr" />
 
       <!-- FR Plants Accordions / Groups -->
       <div class="space-y-6">
@@ -4281,6 +4295,7 @@
                       }
                     </div>
                   </div>
+                  <app-answer-hint target="fr" [code]="factor.code" />
                 </div>
               }
             </div>
@@ -5589,6 +5604,8 @@
         </div>
       </div>
 
+      <app-answer-hints-bar target="sez7" />
+
       <!-- Inspections by Group (A, B, C, D, E, F) -->
       @for (group of section7Groups; track group.letter) {
         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs">
@@ -5719,6 +5736,7 @@
                     }
                   </div>
                 </div>
+                <app-answer-hint target="sez7" [code]="item.cod" />
               </div>
             }
           </div>
@@ -5807,7 +5825,7 @@
           <div class="flex items-center gap-2 flex-1 min-w-[240px]">
             <mat-icon class="text-sm! w-4! h-4! text-blue-700 shrink-0">bolt</mat-icon>
             <span>
-              <strong>Hook automatico attivo:</strong> inserendo una temperatura <strong>T ACS &lt; {{ vracuService.alertThresholds().acsErogazioneMinC }} °C</strong> il sistema imposta automaticamente <strong>B6 = NO</strong> (Sez. 7) e <strong>FR.AC.6 = NO</strong> (Sez. 5) precompilando la nota obbligatoria con punto e tempo di scorrimento; con <strong>T AFS &gt; {{ vracuService.alertThresholds().afsMaxC }} °C</strong> imposta automaticamente <strong>FR.AF.5 = NO</strong> con l'elenco dei punti fuori soglia.
+              <strong>Compilazione automatica:</strong> ai terminali, con <strong>T ACS &lt; 50 °C</strong> passano a No <strong>B6</strong> e <strong>FR.AC.6</strong>; con <strong>T AFS &gt; 20 °C</strong> passa a No <strong>FR.AF.5</strong>. Sono i valori scritti nelle domande: le soglie modificabili regolano solo le allerte. Annota sempre il tempo di scorrimento: senza, la misura non prova la conformità.
             </span>
           </div>
           <button
@@ -6056,7 +6074,7 @@
                 <th class="p-2.5 w-10"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-stone-200 bg-white">
+            <tbody class="divide-y divide-stone-200 bg-white" (change)="onMeasureRowChange()">
               @for (row of vracuService.data().portataRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
@@ -6128,7 +6146,7 @@
                 <th class="p-2.5 w-10"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-stone-200 bg-white">
+            <tbody class="divide-y divide-stone-200 bg-white" (change)="onMeasureRowChange()">
               @for (row of vracuService.data().filtriRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
@@ -6451,7 +6469,7 @@
         <div class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl text-[11px] text-amber-950 flex items-center gap-2">
           <mat-icon class="text-sm! w-4! h-4! text-amber-700 shrink-0">bolt</mat-icon>
           <span>
-            <strong>Hook automatico attivo:</strong> selezionando <strong>Ramo morto</strong> su linea <strong>ACS</strong> imposta <strong>FR.AC.3 = NO</strong> e <strong>B11/A6 = NO</strong>; su linea <strong>AFS</strong> imposta <strong>FR.AF.2 = NO</strong> e <strong>A6 = NO</strong>; selezionando <strong>Limitato utilizzo / Linea stagionale</strong> imposta <strong>FR.AC.4 / FR.AF.3 = NO</strong> e <strong>D5 = NO</strong>, precompilando ubicazione, sezionamento e <strong>Stato di Fatto § 8.1</strong> in Sezione 9.
+            <strong>Compilazione automatica:</strong> un <strong>ramo morto</strong> porta a No <strong>FR.AC.3</strong> (ACS) o <strong>FR.AF.2</strong> (AFS); un tratto a <strong>limitato utilizzo o stagionale</strong> porta a No <strong>FR.AC.4</strong> o <strong>FR.AF.3</strong>. In <strong>A6</strong>, <strong>D5</strong> e <strong>B11</strong> si compila solo il rilievo: la risposta spetta a te, perché chiedono se il censimento è completo e se il tratto è di lunghezza significativa.
           </span>
         </div>
 
@@ -6520,7 +6538,7 @@
               <mat-icon class="text-orange-600">published_with_changes</mat-icon>
               8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna
             </h3>
-            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; {{ vracuService.alertThresholds().acsRicircoloMinC }} °C imposta automaticamente B8 = NO e FR.AC.6 = NO.</span>
+            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; 50 °C e pompa in funzione passa a No B8.</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-4">
@@ -6786,6 +6804,7 @@
                         [id]="'cross-accumulo-' + measurementIndex"
                         [value]="row.valoreRilevato"
                         (input)="row.valoreRilevato = $any($event.target).value"
+                        (change)="onMeasureRowChange()"
                         placeholder="Valore..."
                         class="w-full px-2 py-1 bg-stone-50 border border-stone-300 rounded text-xs font-mono"
                       />

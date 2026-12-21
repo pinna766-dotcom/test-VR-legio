@@ -107,13 +107,13 @@
   },
   "plant": [
     {
-      "siCount": 6,
+      "siCount": 5,
       "noCount": 0,
-      "naCount": 0,
+      "naCount": 1,
       "nonVerificatoCount": 0,
       "unansweredCount": 0,
-      "applicableCount": 6,
-      "answeredApplicableCount": 6,
+      "applicableCount": 5,
+      "answeredApplicableCount": 5,
       "totalItems": 6,
       "completionPercentage": 100,
       "noCodes": [],
@@ -127,13 +127,13 @@
       "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
     },
     {
-      "siCount": 6,
+      "siCount": 5,
       "noCount": 1,
-      "naCount": 0,
+      "naCount": 1,
       "nonVerificatoCount": 0,
       "unansweredCount": 0,
-      "applicableCount": 7,
-      "answeredApplicableCount": 7,
+      "applicableCount": 6,
+      "answeredApplicableCount": 6,
       "totalItems": 7,
       "completionPercentage": 100,
       "noCodes": [
@@ -250,10 +250,9 @@
         "status": "CONFORME",
         "blocking": false,
         "message": "Tutte le temperature ACS rilevate sono ≥ 50 °C, coerenti con FR.AC.6.",
-        "sectionsInvolved": "Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)",
+        "sectionsInvolved": "Sez. 8.1 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)",
         "matrixComponents": [
-          "Temperature",
-          "Rete di ricircolo ACS"
+          "Temperature"
         ],
         "sectionId": "sec-5",
         "targetId": "fr-FR.AC.6"

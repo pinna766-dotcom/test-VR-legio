@@ -74,6 +74,7 @@ import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 import { PlantSurveySection } from './vracu/components/plant-survey-section';
+import { AnswerHintBox, AnswerHintsBar } from './vracu/components/answer-hint';
 import { FieldSheetSection } from './vracu/components/field-sheet-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
@@ -119,7 +120,9 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     ArchiveDeleteConfirmModal,
     DeliveryBlockModal,
     LabImportSection,
-    SurveyWorkflowSection
+    SurveyWorkflowSection,
+    AnswerHintBox,
+    AnswerHintsBar
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -588,6 +591,7 @@ export class App {
         [key]: value
       }
     }));
+    this.vracuService.runSection8AutoRules();
   }
 
   updateLegionellaHeader<K extends keyof VracuChecklistData['legionellaHeader']>(key: K, value: VracuChecklistData['legionellaHeader'][K]): void {
@@ -701,6 +705,27 @@ export class App {
   }
 
   onTempRowChange(): void {
+    this.vracuService.runSection8AutoRules();
+  }
+
+  readonly humidifierStates = [
+    { value: 'NON_VERIFICATO', label: 'Non verificato' },
+    { value: 'in_funzione', label: 'In funzione' },
+    { value: 'non_in_funzione', label: 'Ferma, non scollegata' },
+    { value: 'dismessa', label: 'Scollegata in modo definitivo' }
+  ] as const;
+
+  /** La modalità di produzione ACS dice già se un accumulo c'è: si suggerisce, non si compila. */
+  storageHint(): { value: 'SI' | 'NO'; note: string } | null {
+    const h = this.vracuService.data().hotWater;
+    if (!isUnverifiedState(h.bollitoriAccumuloPresenti)) return null;
+    if (h.modalitaProduzione === 'istantanea') return { value: 'NO', note: 'Hai indicato produzione istantanea: se non ci sono altri accumuli, la risposta coerente è No.' };
+    if (h.modalitaProduzione === 'bollitore_accumulo' || h.modalitaProduzione === 'boiler_elettrico') return { value: 'SI', note: 'La modalità di produzione indicata comporta un accumulo: la risposta coerente è Sì.' };
+    return null;
+  }
+
+  /** 8.2, 8.3, 8.7: a valore completo, non a ogni tasto. */
+  onMeasureRowChange(): void {
     this.vracuService.runSection8AutoRules();
   }
 
