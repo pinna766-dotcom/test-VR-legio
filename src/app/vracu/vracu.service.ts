@@ -2,6 +2,10 @@ import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
 import { normalizeFieldSheet } from './vracu.field-points';
 import { answerHints, applyAnswerHints, applyDeclaredAnswers, type AnswerHint } from './vracu.declared-answers';
+import {
+  applyNoteSuggestion, currentAnswer, currentNote, noteAfterAnswerChange, noteFacts, noteSuggestions, refreshTmvNotes, toggleNotePhrase,
+  type NoteSuggestions, type NoteTarget
+} from './vracu.note-suggestions';
 import { syncFieldPlants } from './vracu.field-sheet';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
@@ -2270,6 +2274,26 @@ export class VracuService {
     this.data.update((d) => applyDeclaredAnswers(applyAnswerHints(d, hints)));
   }
 
+  private readonly noteFacts = computed(() => noteFacts(this.data()));
+
+  /** Suggerimenti per la nota di un «No» o di un «N.A.» (Sez. 5, 7 e 8-ter). */
+  noteSuggestionsFor(target: NoteTarget, code: string, risposta: string | undefined): NoteSuggestions {
+    return noteSuggestions(this.data(), target, code, risposta, this.noteFacts(), this.alertThresholds());
+  }
+
+  toggleNoteSuggestion(target: NoteTarget, code: string, phrase: string): void {
+    if (target === 'tmv') this.updateTmvChecklistItem(code, undefined, toggleNotePhrase(currentNote(this.data(), 'tmv', code), phrase));
+    else this.data.update((d) => applyNoteSuggestion(d, target, code, phrase, this.noteFacts()));
+  }
+
+  /** Nota da tenere quando cambia la risposta: i suggerimenti della risposta di prima non seguono quella nuova. */
+  private noteFor(target: NoteTarget, code: string, risposta: FourState, note: string | undefined): string | undefined {
+    const d = this.data();
+    const before = currentAnswer(d, target, code), text = currentNote(d, target, code);
+    if (!text || before === risposta || (note !== undefined && note !== text)) return note;
+    return noteAfterAnswerChange(text, this.noteSuggestionsFor(target, code, before));
+  }
+
   /** Modifica di una dichiarazione (Sez. 2, 3, 8-ter): compila o ritira subito i «N.A.» che ne discendono. */
   private updateDeclared(change: (data: VracuChecklistData) => VracuChecklistData): void {
     const before = this.data();
@@ -2322,7 +2346,8 @@ export class VracuService {
     }));
   }
 
-  updateFrAnswer(code: string, risposta: FourState, note?: string, subValue?: string): void {
+  updateFrAnswer(code: string, risposta: FourState, nota?: string, subValue?: string): void {
+    const note = this.noteFor('fr', code, risposta, nota);
     this.data.update((d) => {
       const current = d.frAnswers[code] || { risposta: 'NON_VERIFICATO', note: '' };
       return {
@@ -2340,7 +2365,8 @@ export class VracuService {
     });
   }
 
-  updateSez7Answer(cod: string, risposta: FourState, rilievo?: string): void {
+  updateSez7Answer(cod: string, risposta: FourState, nota?: string): void {
+    const rilievo = this.noteFor('sez7', cod, risposta, nota);
     this.data.update((d) => {
       const current = d.sez7Answers[cod] || { risposta: 'NON_VERIFICATO', rilievoStatoDiFatto: '' };
       return {
@@ -4004,8 +4030,10 @@ export class VracuService {
    * automatiche (Sez. 5, 7, 9), senza avviso a ogni tocco: la scheda mostra già l'effetto.
    */
   updateFieldSheet(change: (data: VracuChecklistData) => VracuChecklistData): void {
-    const changed = change(this.data());
-    if (changed === this.data()) return;
+    const before = this.data();
+    const edited = change(before);
+    if (edited === before) return;
+    const changed = refreshTmvNotes(before, edited, this.alertThresholds());
     const updatedData = applyDeclaredAnswers(applySection8AutoRules(syncFieldPlants(changed), this.alertThresholds()).updatedData);
     updatedData.istisanAssessment = calculateIstisanRisk(updatedData, this.alertThresholds());
     this.data.set(updatedData);
@@ -4208,10 +4236,7 @@ export class VracuService {
     this.updateDeclared((d) => {
       const currentTmv = d.tmvAudit || createDefaultTmvAuditData();
       const nextTmv = updater(currentTmv);
-      const nextData: VracuChecklistData = {
-        ...d,
-        tmvAudit: nextTmv
-      };
+      const nextData = refreshTmvNotes(d, { ...d, tmvAudit: nextTmv }, this.alertThresholds());
       nextData.istisanAssessment = calculateIstisanRisk(nextData, this.alertThresholds());
       return nextData;
     });
@@ -4238,7 +4263,8 @@ export class VracuService {
     }));
   }
 
-  updateTmvChecklistItem(itemId: string, risposta?: FourState, note?: string): void {
+  updateTmvChecklistItem(itemId: string, risposta?: FourState, nota?: string): void {
+    const note = risposta === undefined ? nota : this.noteFor('tmv', itemId, risposta, nota);
     this.updateTmvAuditState((tmv) => {
       const prevItem = tmv.checklist?.[itemId] || { id: itemId, risposta: 'NON_VERIFICATO', note: '' };
       const nextRisposta: FourState = risposta ?? prevItem.risposta ?? 'NON_VERIFICATO';

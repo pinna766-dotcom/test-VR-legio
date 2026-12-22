@@ -3,6 +3,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { VRACU_SCHEMA } from '../vracu.constants';
 import { evaluateTmvDeviceRow } from '../vracu.logic';
 import { VracuService } from '../vracu.service';
+import { NoteSuggestionsBox } from './note-suggestions';
 import {
   FourState,
   TmvAuditData,
@@ -14,7 +15,7 @@ import {
 @Component({
   selector: 'app-tmv-checklist-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
+  imports: [MatIconModule, NoteSuggestionsBox],
   template: `
     <div class="space-y-6">
       <!-- 1. Intestazione & Presenza Valvole Termostatiche / Miscelatori -->
@@ -333,6 +334,7 @@ import {
                       ? 'w-full px-3 py-1.5 text-xs bg-white border border-red-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500'
                       : 'w-full px-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-400'"
                   />
+                  <app-note-suggestions target="tmv" [code]="item.id" [answer]="state.risposta" [note]="state.note || ''" />
                 </div>
               </div>
             }
