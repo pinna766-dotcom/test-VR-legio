@@ -42,13 +42,13 @@
         </div>
       }
       @if (r.errors.length || r.warnings.length) {
-        <details class="callout">
+        <details class="callout" [open]="r.errors.length + r.draftChecks.length > 0">
           <summary>Controlli sul sopralluogo · {{ r.errors.length }} errori e {{ r.warnings.length }} segnalazioni</summary>
           @for (error of r.errors; track $index) {
             <button type="button" class="link block" (click)="visit(error.sectionId || 'sec-diag', error.targetId)">{{error.message}}</button>
           }
           @for (warning of r.warnings; track warning.id) {
-            <button type="button" class="link block" (click)="visit(warning.sectionId, warning.targetId)">{{warning.message}}</button>
+            <button type="button" class="link block" (click)="visit(warning.sectionId, warning.targetId)">{{r.draftChecks.includes(warning) ? 'Tiene la relazione in bozza · ' : ''}}{{warning.message}}</button>
           }
         </details>
       }
@@ -115,7 +115,7 @@
         @if (r.incompleteActions) { <p class="text-amber-800 mt-2 font-semibold">Azioni da completare · {{r.incompleteActions}}</p> }
         @for (entry of r.actions; track entry.action.id) {
           @let a = entry.action;
-          <details class="mt-2 px-3 rounded-xl bg-slate-50" [open]="entry.missing.length > 0">
+          <details class="mt-2 px-3 rounded-xl bg-slate-50" [attr.data-action]="a.id" [open]="entry.missing.length > 0">
             <summary>{{a.priorita}} · {{a.title || 'Titolo mancante'}}
               <span class="block text-xs font-normal">{{a.responsabile || 'Responsabile mancante'}} · {{a.scadenza || 'Termine mancante'}}</span>
             </summary>

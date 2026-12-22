@@ -2,10 +2,26 @@ import { calculateIstisanRisk, evaluateCrossConsistencyChecks, validateSurveySta
 import { collectNaResponses } from './vracu.na-review';
 import { missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { included } from './vracu.sections';
-import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
+import type { AlertThresholdsPreferences, ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /** Segnalazioni che non bloccano il lavoro ma tengono la relazione in bozza finché il tecnico non le risolve. */
 const DRAFT_CHECKS = new Set(['COERENZA-SUPERAMENTO-AZIONI', 'MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE']);
+
+/** Un punto che tiene la relazione in bozza, con il campo in cui risolverlo. */
+export interface DraftReason {
+  id: string;
+  message: string;
+  /** Testo della domanda o indicazione su come risolvere. */
+  hint?: string;
+  sectionId: string;
+  targetId?: string;
+  /** Tutti i campi coinvolti, quando il punto ne riguarda più di uno. */
+  targets?: ReviewTarget[];
+  /** Si completa nella verifica finale: valore di data-reason o data-action del campo. */
+  review?: string;
+  /** Parte obbligatoria esclusa dalla relazione: basta includerla di nuovo. */
+  include?: string;
+}
 
 // Review the entire survey, even for an extract. Only the selected sources
 // may contribute their text to the exported justification table.
@@ -20,19 +36,38 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   const signaturesVisible = included(pdfExcluded, '14.firme');
   const actionsVisible = included(pdfExcluded, '8.4');
   const reasonsVisible = included(pdfExcluded, '14.motivazioni');
-  const issues: { message: string; sectionId: string }[] = [];
-  if (!general.denominazione.trim()) issues.push({ message: 'Indicare la denominazione della struttura.', sectionId: 'sec-1' });
-  if (!general.dataSopralluogo?.trim()) issues.push({ message: 'Indicare la data del sopralluogo.', sectionId: 'sec-1' });
-  if (!firme.tecnicoFirmaDataUrl?.trim()) issues.push({ message: 'Manca la firma del tecnico incaricato.', sectionId: 'sec-10' });
+  const issues: { message: string; sectionId: string; targetId?: string }[] = [];
+  if (!general.denominazione.trim()) issues.push({ message: 'Indicare la denominazione della struttura.', sectionId: 'sec-1', targetId: 'field-general-denominazione' });
+  if (!general.dataSopralluogo?.trim()) issues.push({ message: 'Indicare la data del sopralluogo.', sectionId: 'sec-1', targetId: 'field-general-data' });
+  if (!firme.tecnicoFirmaDataUrl?.trim()) issues.push({ message: 'Manca la firma del tecnico incaricato.', sectionId: 'sec-10', targetId: 'field-firme-tecnico' });
   // Una matrice iniziata e non completata non può stare in un definitivo. Se non è usata, non blocca:
   // il metodo dell'Allegato 12 resta sufficiente (la relazione dichiara che la matrice non è compilata).
   const matrixOpen = (data.threeStageRiskNodes || []).some(n => !n.isExample) && calculateIstisanRisk(data, thresholds).isIncompleta;
   if (matrixOpen) issues.push({ message: 'La matrice del rischio ISTISAN è iniziata ma non completa.', sectionId: 'sec-6' });
-  const draft = !!(cross.blockingReasons.length || errors.length || issues.length || missingReasons ||
-    incompleteActions || !signaturesVisible || (actions.length && !actionsVisible) ||
-    matrixOpen || cross.inconsistencies.some(check => DRAFT_CHECKS.has(check.code)));
+  // L'elenco è l'unica fonte della dicitura: se la relazione è in bozza, qui c'è sempre scritto perché.
+  const draftChecks = cross.inconsistencies.filter(check => DRAFT_CHECKS.has(check.code));
+  const errorTargets = new Set(errors.map(e => e.targetId).filter(Boolean));
+  const reasons: DraftReason[] = [
+    ...issues.map(x => ({ id: 'dato-' + x.message, ...x })),
+    ...[...cross.blockingReasons, ...draftChecks].map(c => ({
+      id: c.id, message: c.message.replace(/^BLOCCO CONSEGNA — /, ''), hint: c.hint, sectionId: c.sectionId, targetId: c.targetId, targets: c.reviewTargets
+    })),
+    ...errors.map(e => ({ id: 'errore-' + e.message, message: e.message, hint: e.hint, sectionId: e.sectionId || 'sec-diag', targetId: e.targetId })),
+    // Lo stesso N.A. senza nota può essere già tra gli errori: una voce sola per campo.
+    ...responses.filter(r => !r.reason.trim() && !(r.targetId && errorTargets.has(r.targetId))).map(r => ({
+      id: 'na-' + r.id, message: `Manca la motivazione della risposta N.A.: ${r.label}`, sectionId: r.sectionId,
+      ...(r.targetId ? { targetId: r.targetId } : { review: r.id })
+    })),
+    ...actions.filter(x => x.missing.length).map(x => ({
+      id: 'azione-' + x.action.id, message: `Azione correttiva «${x.action.title || 'senza titolo'}»: manca ${x.missing.join(', ')}.`,
+      sectionId: 'sec-azioni', review: x.action.id
+    })),
+    ...(signaturesVisible ? [] : [{ id: 'firme-escluse', message: 'Le firme sono escluse dalla relazione.', sectionId: 'sec-10', include: '14.firme' }]),
+    ...(!actions.length || actionsVisible ? [] : [{ id: 'azioni-escluse', message: 'Le azioni correttive (§ 8.4) sono escluse dalla relazione.', sectionId: 'sec-azioni', include: '8.4' }])
+  ];
+  const draft = reasons.length > 0;
   return {
     responses, missingReasons, actions, incompleteActions, signaturesVisible, actionsVisible, reasonsVisible,
-    issues, errors, blockers: cross.blockingReasons, warnings: cross.inconsistencies, draft
+    issues, errors, blockers: cross.blockingReasons, warnings: cross.inconsistencies, draftChecks, reasons, draft
   };
 }

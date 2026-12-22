@@ -4,12 +4,13 @@ import { reportDate, emphasizedColumn, resolveReportStyle, tableSize } from '../
 import { hasReportTextOverride } from '../vracu.report-text';
 import { VracuService } from '../vracu.service';
 import { EditableReportText } from './editable-report-text';
+import { MissingDataAlert, type MissingDataTarget } from './missing-data-alert';
 import { ReportDesignPanel } from './report-design-panel';
 import { ReportSections } from './report-sections';
 
 @Component({
   selector: 'app-word-preview-modal',
-  imports: [EditableReportText, ReportDesignPanel, ReportSections],
+  imports: [EditableReportText, MissingDataAlert, ReportDesignPanel, ReportSections],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let r = report();
@@ -28,7 +29,7 @@ import { ReportSections } from './report-sections';
         </div>
       </header>
       <div #viewport class="flex-1 overflow-auto p-2 sm:p-5 print:p-0 print:overflow-visible">
-        <div class="max-w-4xl mx-auto mb-3 space-y-3"><app-report-design-panel /><app-report-sections [inPreview]="true" /></div>
+        <div class="max-w-4xl mx-auto mb-3 space-y-3"><app-missing-data-alert [inPreview]="true" (goTo)="goTo.emit($event)" /><app-report-design-panel /><app-report-sections [inPreview]="true" /></div>
         @if (r.contents.length) {
           <article class="max-w-4xl mx-auto bg-white p-4 sm:p-10 leading-relaxed rounded-lg space-y-3 break-words"
             [style.color]="'#' + st.color.ink" [style.font-family]="st.css" [style.font-size.pt]="st.size.body"
@@ -168,6 +169,7 @@ import { ReportSections } from './report-sections';
 })
 export class WordPreviewModal {
   readonly closeModal = output<void>();
+  readonly goTo = output<MissingDataTarget>();
   readonly s = inject(VracuService);
   readonly report = computed(() => buildFinalReport(this.s.reportData(), this.s.alertThresholds()));
   readonly zoom = signal(1);

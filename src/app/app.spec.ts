@@ -1,3 +1,4 @@
+import { createInitialChecklistData } from './vracu/vracu.logic';
 import {TestBed} from '@angular/core/testing';
 import {App} from './app';
 
@@ -108,5 +109,35 @@ describe('Verifica prima della consegna', () => {
     // A new title must not split the register prescription from the edited one.
     service.updateSelectedCorrectiveAction(id, { title: 'Miscelatore bagno 208' });
     expect(service.reportData().reportCorrectiveActions!.length).toBe(1);
+  }, 30000);
+
+  it('ogni dato mancante porta a un campo che esiste, anche dalle anteprime', async () => {
+    await TestBed.configureTestingModule({ imports: [App] }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const service = app.vracuService;
+    const root: HTMLElement = fixture.nativeElement;
+    service.loadDemo();
+    fixture.detectChanges();
+    expect(root.querySelector('app-missing-data-alert section')).toBeNull();
+
+    service.data.set(createInitialChecklistData());
+    app.setWorkspaceMode('all');
+    service.expandAllSections();
+    fixture.detectChanges();
+    const reasons = service.finalReview().reasons;
+    expect(reasons.length).toBeGreaterThan(20);
+    for (const reason of reasons.filter(r => !r.include && !r.review)) {
+      expect(root.querySelector(`[id="${reason.targetId}"]`), reason.message).toBeTruthy();
+    }
+
+    service.isWordPreviewModalOpen.set(true);
+    fixture.detectChanges();
+    const entry = [...root.querySelectorAll<HTMLButtonElement>('app-word-preview-modal [data-missing]')]
+      .find(button => button.textContent?.includes('FR.AF.1:'))!;
+    entry.click();
+    fixture.detectChanges();
+    expect(service.isWordPreviewModalOpen()).toBe(false);
+    expect(service.activeSection()).toBe('sec-5');
   }, 30000);
 });
