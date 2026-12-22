@@ -22,6 +22,10 @@ npm run serve:ssr:app
 
 Il server usa la porta 4000 per impostazione predefinita. Il server di sviluppo si avvia con `npm start`. La PWA usa il service worker della build di produzione.
 
+## Versione dell'app
+
+Accanto al nome compare la versione, per esempio `v48-3f2a`. `npm run build` la ricava da Git: il numero aumenta di uno per ogni modifica unita in `main`, il codice finale dipende dal contenuto dei file. Un `+` indica modifiche non ancora registrate in Git. Non c'è un numero da aggiornare a mano.
+
 ## Gemini è facoltativo
 
 L'app produce i testi di base con le proprie regole. Solo la funzione di rielaborazione con Gemini richiede `GEMINI_API_KEY`; senza chiave viene restituito il testo di base. Se vuoi attivare Gemini in locale, copia `.env.example` in `.env` e inserisci la chiave lì. Entrambi i comandi di avvio caricano il file se presente. Non inserire chiavi nel codice o in GitHub; su un host usa le variabili d'ambiente protette.

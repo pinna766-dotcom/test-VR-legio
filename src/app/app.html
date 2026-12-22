@@ -39,12 +39,13 @@
             <mat-icon class="text-xl! w-5! h-5! leading-none!">menu</mat-icon>
           </button>
         }
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 hidden min-[360px]:flex items-center justify-center shadow-inner shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-brand-600 hidden min-[440px]:flex items-center justify-center shadow-inner shrink-0">
           <mat-icon class="text-white text-xl! w-5! h-5! leading-none!">water_drop</mat-icon>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate m-0">LegionellaDVR Pro</h1>
+            <span id="app-version" class="text-[11px] font-semibold text-sky-200 whitespace-nowrap shrink-0 tabular-nums" [title]="appVersionTitle">{{ appVersion }}</span>
             <span class="hidden sm:inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30 whitespace-nowrap shrink-0">
               D.Lgs. 18/23 · ISTISAN 22/32
             </span>

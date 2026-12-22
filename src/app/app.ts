@@ -16,6 +16,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from './vracu/vracu.service';
+import { APP_VERSION, APP_VERSION_TITLE } from './app-version';
 import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu/vracu.constants';
 import {
   AnalyticalCasesState,
@@ -166,6 +167,8 @@ export class App {
     this.isMobileNavOpen.set(false);
     this.isStrumentiOpen.set(false);
   }
+  readonly appVersion = APP_VERSION;
+  readonly appVersionTitle = APP_VERSION_TITLE;
   readonly schema = VRACU_SCHEMA;
   readonly priorityClasses = VRACU_SCHEMA.priorityClasses;
   readonly prioritySubtypes = VRACU_SCHEMA.prioritySubtypes;
