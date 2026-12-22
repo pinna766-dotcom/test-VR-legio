@@ -19,7 +19,7 @@ import { VracuTemplateType } from '../vracu.types';
             </span>
             <div>
               <h2 class="text-base font-bold tracking-tight">Template Strutturali Predefiniti</h2>
-              <p class="text-xs text-sky-200/80">Preimposta rapidamente i parametri tipici di impianto e destinazione d'uso</p>
+              <p class="text-xs text-sky-200/80">Preimposta tipologia, classe e tabella di riferimento</p>
             </div>
           </div>
           <button
@@ -35,7 +35,7 @@ import { VracuTemplateType } from '../vracu.types';
         <!-- Template Cards -->
         <div class="p-6 space-y-4 overflow-y-auto flex-1 text-slate-800">
           <p class="text-xs text-stone-500">
-            Seleziona una tipologia tipica per precompilare la Sezione 2 (Identificazione struttura) e le configurazioni standard di produzione ACS, ricircolo e trattamento, lasciando inalterate le misure di campo.
+            Seleziona una tipologia tipica per precompilare la classificazione della Sezione 2. Impianti, materiali, registri e documenti restano da verificare in sopralluogo: il modello non li dichiara presenti.
           </p>
 
           <!-- Template 1: RSA / Sanitaria -->
@@ -53,11 +53,11 @@ import { VracuTemplateType } from '../vracu.types';
                 <span class="text-[10px] px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold uppercase">Classe A · Tab. 11</span>
               </div>
               <p class="text-xs text-stone-600 mt-1">
-                Ospedali, RSA, case di cura in regime di ricovero. Imposta Classe A (PSA interno, Team multidisciplinare, GIDI), utenza fragile e ricircolo h24.
+                Ospedali, RSA, case di cura in regime di ricovero. Imposta Classe A (PSA interno, Team multidisciplinare, GIDI), utenza fragile e Tabella 11.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
                 <span>• Classe A (All. VIII)</span>
-                <span>• Esercizio Annuale</span>
+                <span>• Utenza fragile</span>
                 <span>• Tabella 11 (§ 4.4)</span>
               </div>
             </div>
@@ -78,7 +78,7 @@ import { VracuTemplateType } from '../vracu.types';
                 <span class="text-[10px] px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold uppercase">Classe C · Tab. 6</span>
               </div>
               <p class="text-xs text-stone-600 mt-1">
-                Strutture ricettive alberghiere (Classe C Allegato VIII indipendentemente dai posti letto). Centrale termica con bollitori, anello di ricircolo e piano di autocontrollo.
+                Strutture ricettive alberghiere (Classe C Allegato VIII indipendentemente dai posti letto). Da rilevare in sopralluogo: bollitori, ricircolo, trattamenti e apertura stagionale.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
                 <span>• Classe C (All. VIII)</span>
@@ -106,7 +106,7 @@ import { VracuTemplateType } from '../vracu.types';
                 Complessi collettivi o direzionali: verifica manuale del tecnico tra Classe D (altre strutture collettive), Classe C (se con mensa aziendale) o stato Non prioritario.
               </p>
               <div class="flex items-center gap-2 mt-2 text-[11px] text-stone-500">
-                <span>• Impianto Aeraulico UTA</span>
+                <span>• UTA da rilevare</span>
                 <span>• Verifica manuale All. VIII</span>
                 <span>• Tabella 6</span>
               </div>

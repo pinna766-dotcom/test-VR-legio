@@ -2403,6 +2403,11 @@
                    placeholder="Motivazione N.A. valutazione precedente..."
                    class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
           }
+          <p id="review-frequency" class="pt-2 text-xs text-slate-700">
+            <strong>Revisione consigliata: {{ vracuService.reviewFrequency().label }}.</strong>
+            @if (vracuService.reviewFrequency().months) { Minimo: {{ vracuService.reviewFrequency().minimum }}. }
+            {{ vracuService.reviewFrequency().basis }}
+          </p>
         </div>
 
         <!-- Piano di gestione del rischio -->
@@ -2861,6 +2866,28 @@
           </div>
         </div>
       </div>
+      }
+    </section>
+
+    <!-- SCHEDA DI CAMPO: punti di campionamento e terminali, alimenta Sez. 3.5, 5, 7, 8 e 8-ter -->
+    <section id="sec-campo" [class.hidden]="!isSectionVisible('sec-campo')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="bg-gradient-to-r from-emerald-900 to-brand-800 text-white px-4 sm:px-5 py-4 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-base sm:text-lg font-extrabold text-white m-0">Scheda di campo · punti e terminali</h2>
+          <p class="text-xs text-sky-100/85 mt-1">Una scheda per ogni punto. Misure e prelievi si scrivono da soli in Sez. 3.5, 5, 7, 8 e 8-ter.</p>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-campo')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-xl text-sky-100 hover:text-white bg-white/10 hover:bg-white/20 cursor-pointer flex items-center gap-1 border border-white/15 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-campo')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-campo') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-campo') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+      @if (!isCollapsed('sec-campo')) {
+        <div class="p-3 sm:p-6"><app-field-sheet-section /></div>
       }
     </section>
 
@@ -3571,6 +3598,12 @@
             <input type="text" [value]="getNaMotivo('hw_bollitoriAccumuloPresenti')" (input)="updateNaMotivo('hw_bollitoriAccumuloPresenti', $any($event.target).value)"
                    placeholder="Motivazione N.A. bollitori ACS..." class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
           }
+          @if (storageHint(); as hint) {
+            <div class="px-3 py-2 rounded-lg border border-sky-300 bg-sky-50 text-sky-950 text-xs flex flex-wrap items-center gap-2">
+              <span class="flex-1 min-w-48">{{ hint.note }}</span>
+              <button type="button" (click)="vracuService.updateHotWater('bollitoriAccumuloPresenti', hint.value)" class="shrink-0 min-h-9 px-3 py-1.5 rounded-lg bg-white border border-current font-bold cursor-pointer">Imposta {{ hint.value === 'SI' ? 'Sì' : 'No' }}</button>
+            </div>
+          }
 
           @if (vracuService.data().hotWater.bollitoriAccumuloPresenti === 'SI') {
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-stone-200">
@@ -3863,6 +3896,12 @@
                     <input type="text" [value]="getNaMotivo('uta_umidificazioneAcquaLiquida')" (input)="updateNaMotivo('uta_umidificazioneAcquaLiquida', $any($event.target).value)"
                            placeholder="Motivazione N.A..." class="w-full mt-1 px-2 py-1 bg-amber-50 border border-amber-300 rounded text-[11px]" />
                   }
+                  @if (vracuService.data().aeraulic.umidificazioneAcquaLiquida === 'SI') {
+                    <label class="flex flex-wrap items-center gap-2 pt-1"><span class="text-stone-600">Stato attuale dell’umidificazione:</span>
+                      <select class="px-2 py-1 bg-white border border-stone-300 rounded text-xs" (change)="vracuService.updateAeraulic('statoUmidificazione', $any($event.target).value)">
+                        @for (o of humidifierStates; track o.value) { <option [value]="o.value" [selected]="vracuService.data().aeraulic.statoUmidificazione === o.value">{{ o.label }}</option> }
+                      </select></label>
+                  }
                 </div>
               </div>
             }
@@ -4051,6 +4090,8 @@
           </p>
         </div>
       </div>
+
+      <app-answer-hints-bar target="fr" />
 
       <!-- FR Plants Accordions / Groups -->
       <div class="space-y-6">
@@ -4254,6 +4295,7 @@
                       }
                     </div>
                   </div>
+                  <app-answer-hint target="fr" [code]="factor.code" />
                 </div>
               }
             </div>
@@ -5562,6 +5604,8 @@
         </div>
       </div>
 
+      <app-answer-hints-bar target="sez7" />
+
       <!-- Inspections by Group (A, B, C, D, E, F) -->
       @for (group of section7Groups; track group.letter) {
         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs">
@@ -5692,6 +5736,7 @@
                     }
                   </div>
                 </div>
+                <app-answer-hint target="sez7" [code]="item.cod" />
               </div>
             }
           </div>
@@ -5780,7 +5825,7 @@
           <div class="flex items-center gap-2 flex-1 min-w-[240px]">
             <mat-icon class="text-sm! w-4! h-4! text-blue-700 shrink-0">bolt</mat-icon>
             <span>
-              <strong>Hook automatico attivo:</strong> inserendo una temperatura <strong>T ACS &lt; {{ vracuService.alertThresholds().acsErogazioneMinC }} °C</strong> il sistema imposta automaticamente <strong>B6 = NO</strong> (Sez. 7) e <strong>FR.AC.6 = NO</strong> (Sez. 5) precompilando la nota obbligatoria con punto e tempo di scorrimento; con <strong>T AFS &gt; {{ vracuService.alertThresholds().afsMaxC }} °C</strong> imposta automaticamente <strong>FR.AF.5 = NO</strong> con l'elenco dei punti fuori soglia.
+              <strong>Compilazione automatica:</strong> ai terminali, con <strong>T ACS &lt; 50 °C</strong> passano a No <strong>B6</strong> e <strong>FR.AC.6</strong>; con <strong>T AFS &gt; 20 °C</strong> passa a No <strong>FR.AF.5</strong>. Sono i valori scritti nelle domande: le soglie modificabili regolano solo le allerte. Annota sempre il tempo di scorrimento: senza, la misura non prova la conformità.
             </span>
           </div>
           <button
@@ -6029,7 +6074,7 @@
                 <th class="p-2.5 w-10"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-stone-200 bg-white">
+            <tbody class="divide-y divide-stone-200 bg-white" (change)="onMeasureRowChange()">
               @for (row of vracuService.data().portataRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
@@ -6101,7 +6146,7 @@
                 <th class="p-2.5 w-10"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-stone-200 bg-white">
+            <tbody class="divide-y divide-stone-200 bg-white" (change)="onMeasureRowChange()">
               @for (row of vracuService.data().filtriRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
@@ -6266,8 +6311,8 @@
               <input
                 type="number"
                 step="0.01"
-                [value]="vracuService.data().disinfectionKinetics?.concentrazioneResiduo ?? 0.2"
-                (input)="vracuService.updateDisinfectionKinetics({ concentrazioneResiduo: +$any($event.target).value })"
+                [value]="vracuService.data().disinfectionKinetics?.concentrazioneResiduo ?? ''"
+                (input)="vracuService.updateDisinfectionKinetics({ concentrazioneResiduo: $any($event.target).value === '' ? null : +$any($event.target).value })"
                 class="w-full px-2 py-1 bg-white border border-cyan-300 rounded text-xs text-center font-mono font-bold"
               />
             </div>
@@ -6276,8 +6321,8 @@
               <label class="font-semibold text-stone-700 block">Tempo contatto t (min):</label>
               <input
                 type="number"
-                [value]="vracuService.data().disinfectionKinetics?.tempoContattoMinuti ?? 30"
-                (input)="vracuService.updateDisinfectionKinetics({ tempoContattoMinuti: +$any($event.target).value })"
+                [value]="vracuService.data().disinfectionKinetics?.tempoContattoMinuti ?? ''"
+                (input)="vracuService.updateDisinfectionKinetics({ tempoContattoMinuti: $any($event.target).value === '' ? null : +$any($event.target).value })"
                 class="w-full px-2 py-1 bg-white border border-cyan-300 rounded text-xs text-center font-mono font-bold"
               />
             </div>
@@ -6287,8 +6332,8 @@
               <input
                 type="number"
                 step="0.05"
-                [value]="vracuService.data().disinfectionKinetics?.phRilevato ?? 7.4"
-                (input)="vracuService.updateDisinfectionKinetics({ phRilevato: +$any($event.target).value })"
+                [value]="vracuService.data().disinfectionKinetics?.phRilevato ?? ''"
+                (input)="vracuService.updateDisinfectionKinetics({ phRilevato: $any($event.target).value === '' ? null : +$any($event.target).value })"
                 class="w-full px-2 py-1 bg-white border rounded text-xs text-center font-mono font-bold"
                 [class.border-red-400]="(vracuService.data().disinfectionKinetics?.phRilevato ?? 0) > 7.5"
                 [class.bg-red-50]="(vracuService.data().disinfectionKinetics?.phRilevato ?? 0) > 7.5"
@@ -6301,8 +6346,8 @@
               <input
                 type="number"
                 step="0.5"
-                [value]="vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? 20"
-                (input)="vracuService.updateDisinfectionKinetics({ temperaturaAcqua: +$any($event.target).value })"
+                [value]="vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? ''"
+                (input)="vracuService.updateDisinfectionKinetics({ temperaturaAcqua: $any($event.target).value === '' ? null : +$any($event.target).value })"
                 class="w-full px-2 py-1 bg-white border rounded text-xs text-center font-mono font-bold"
                 [class.border-red-400]="(vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? 0) > 30"
                 [class.bg-red-50]="(vracuService.data().disinfectionKinetics?.temperaturaAcqua ?? 0) > 30"
@@ -6317,23 +6362,24 @@
               <div class="p-2 bg-stone-50 rounded border border-stone-200">
                 <span class="text-[10px] text-stone-500 font-medium block">Prodotto c × t</span>
                 <span class="text-sm font-black text-slate-900 font-mono">
-                  {{ vracuService.data().disinfectionKinetics?.prodottoCt }} <span class="text-[10px] text-stone-500">mg·min/L</span>
+                  {{ vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata === undefined || vracuService.data().disinfectionKinetics?.datiMancanti ? '—' : vracuService.data().disinfectionKinetics?.prodottoCt }} <span class="text-[10px] text-stone-500">mg·min/L</span>
                 </span>
               </div>
               <div class="p-2 bg-stone-50 rounded border border-stone-200">
                 <span class="text-[10px] text-stone-500 font-medium block">Frazione Attiva HClO</span>
                 <span class="text-sm font-black font-mono"
-                      [class.text-red-600]="(vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale ?? 100) < 50"
+                      [class.text-red-600]="!vracuService.data().disinfectionKinetics?.datiMancanti && (vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale ?? 100) < 50"
                       [class.text-emerald-700]="(vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale ?? 100) >= 50">
-                  {{ vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale }}%
+                  {{ vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata === undefined || vracuService.data().disinfectionKinetics?.datiMancanti ? '—' : vracuService.data().disinfectionKinetics?.frazioneAcidoIpoclorosoPercentuale + '%' }}
                 </span>
               </div>
               <div class="p-2 bg-stone-50 rounded border border-stone-200">
                 <span class="text-[10px] text-stone-500 font-medium block">Stato Efficacia</span>
                 <span class="text-xs font-bold uppercase block mt-0.5"
                       [class.text-red-700]="vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata"
-                      [class.text-emerald-700]="!vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata">
-                  {{ vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata ? 'Inefficace / Critico' : 'Conforme' }}
+                      [class.text-stone-600]="!vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata && (vracuService.data().disinfectionKinetics?.datiMancanti || !vracuService.data().disinfectionKinetics)"
+                      [class.text-emerald-700]="vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata === false && !vracuService.data().disinfectionKinetics?.datiMancanti">
+                  {{ vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata ? 'Inefficace / Critico' : vracuService.data().disinfectionKinetics?.condizioneInefficaciaRilevata === undefined || vracuService.data().disinfectionKinetics?.datiMancanti ? 'Non determinabile' : 'Conforme' }}
                 </span>
               </div>
               <div class="p-2 bg-stone-50 rounded border border-stone-200">
@@ -6357,6 +6403,10 @@
                     {{ vracuService.data().disinfectionKinetics?.raccomandazioneAzione }}
                   </p>
                 </div>
+              </div>
+            } @else if (vracuService.data().disinfectionKinetics?.datiMancanti || !vracuService.data().disinfectionKinetics) {
+              <div class="p-2.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 text-[11px] font-medium">
+                {{ vracuService.data().disinfectionKinetics?.raccomandazioneAzione || 'Inserisci concentrazione, tempo di contatto, pH e temperatura misurati.' }}
               </div>
             } @else {
               <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 flex items-center gap-2">
@@ -6424,7 +6474,7 @@
         <div class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl text-[11px] text-amber-950 flex items-center gap-2">
           <mat-icon class="text-sm! w-4! h-4! text-amber-700 shrink-0">bolt</mat-icon>
           <span>
-            <strong>Hook automatico attivo:</strong> selezionando <strong>Ramo morto</strong> su linea <strong>ACS</strong> imposta <strong>FR.AC.3 = NO</strong> e <strong>B11/A6 = NO</strong>; su linea <strong>AFS</strong> imposta <strong>FR.AF.2 = NO</strong> e <strong>A6 = NO</strong>; selezionando <strong>Limitato utilizzo / Linea stagionale</strong> imposta <strong>FR.AC.4 / FR.AF.3 = NO</strong> e <strong>D5 = NO</strong>, precompilando ubicazione, sezionamento e <strong>Stato di Fatto § 8.1</strong> in Sezione 9.
+            <strong>Compilazione automatica:</strong> un <strong>ramo morto</strong> porta a No <strong>FR.AC.3</strong> (ACS) o <strong>FR.AF.2</strong> (AFS); un tratto a <strong>limitato utilizzo o stagionale</strong> porta a No <strong>FR.AC.4</strong> o <strong>FR.AF.3</strong>. In <strong>A6</strong>, <strong>D5</strong> e <strong>B11</strong> si compila solo il rilievo: la risposta spetta a te, perché chiedono se il censimento è completo e se il tratto è di lunghezza significativa.
           </span>
         </div>
 
@@ -6493,7 +6543,7 @@
               <mat-icon class="text-orange-600">published_with_changes</mat-icon>
               8.6 · Rete di ricircolo ACS: temperature di ritorno per colonna
             </h3>
-            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; {{ vracuService.alertThresholds().acsRicircoloMinC }} °C imposta automaticamente B8 = NO e FR.AC.6 = NO.</span>
+            <span class="text-xs text-stone-500">Δ mandata-ritorno calcolato in tempo reale. Con T ritorno &lt; 50 °C e pompa in funzione passa a No B8.</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-4">
@@ -6567,13 +6617,13 @@
               @for (row of vracuService.data().ricircoloRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
-                    <input type="text" [value]="row.colonnaMontante" (input)="row.colonnaMontante = $any($event.target).value; onRecirculationTempChange(row)" placeholder="es. Colonna A (Nord)" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs" />
+                    <input type="text" [value]="row.colonnaMontante" (input)="row.colonnaMontante = $any($event.target).value; onRecirculationTempChange()" placeholder="es. Colonna A (Nord)" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs" />
                   </td>
                   <td class="p-2">
                     <input
                       type="text"
                       [value]="row.tempMandata"
-                      (input)="row.tempMandata = $any($event.target).value; onRecirculationTempChange(row)"
+                      (input)="row.tempMandata = $any($event.target).value; onRecirculationTempChange()"
                       placeholder="°C"
                       class="w-full px-2 py-1 bg-stone-50 border rounded text-xs text-center"
                     />
@@ -6583,7 +6633,7 @@
                       type="text"
                       [id]="'cross-ritorno-' + row.id"
                         [value]="row.tempRitorno"
-                      (input)="row.tempRitorno = $any($event.target).value; onRecirculationTempChange(row)"
+                      (input)="row.tempRitorno = $any($event.target).value; onRecirculationTempChange()"
                       placeholder="°C"
                       class="w-full px-2 py-1 bg-stone-50 border rounded text-xs text-center font-bold"
                     />
@@ -6592,7 +6642,7 @@
                     {{ row.deltaMandataRitorno ? row.deltaMandataRitorno + ' °C' : '—' }}
                   </td>
                   <td class="p-2 text-center">
-                    <select [value]="row.esito" (change)="row.esito = $any($event.target).value; onRecirculationTempChange(row)" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-semibold"
+                    <select [value]="row.esito" (change)="row.esito = $any($event.target).value; onRecirculationTempChange()" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-semibold"
                             [class.text-emerald-700]="row.esito === 'CONFORME_GE_50'"
                             [class.text-red-700]="row.esito === 'CRITICO_LT_50'">
                       <option value="">-- Esito --</option>
@@ -6759,6 +6809,7 @@
                         [id]="'cross-accumulo-' + measurementIndex"
                         [value]="row.valoreRilevato"
                         (input)="row.valoreRilevato = $any($event.target).value"
+                        (change)="onMeasureRowChange()"
                         placeholder="Valore..."
                         class="w-full px-2 py-1 bg-stone-50 border border-stone-300 rounded text-xs font-mono"
                       />
@@ -7386,7 +7437,7 @@
                       </select>
                     </td>
                     <td class="p-2">
-                      <input type="text" [value]="row.tempoRistagnoOre || 'notturno (> 8h)'" (input)="onLeadFieldChange(idx, 'tempoRistagnoOre', $any($event.target).value)" placeholder="es. 8h ristagno" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs" />
+                      <input type="text" [value]="row.tempoRistagnoOre" (input)="onLeadFieldChange(idx, 'tempoRistagnoOre', $any($event.target).value)" placeholder="es. 8h ristagno" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs" />
                     </td>
                     <td class="p-2">
                       <input type="text" [value]="row.valoreRilevatoUgL || ''" (input)="onLeadValueInput(idx, $event)" placeholder="es. 3.2" class="w-full px-2 py-1 bg-amber-50/30 border border-amber-200 rounded text-xs font-mono font-bold"
@@ -7982,7 +8033,7 @@
             class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
           >
             <mat-icon class="text-sm! w-4! h-4! leading-none!">auto_fix_high</mat-icon>
-            <span>Seleziona Consigliate ({{ vracuService.recommendedActionIds().length }})</span>
+            <span>Seleziona Consigliate ({{ vracuService.openActionIds().size }})</span>
           </button>
           <button
             type="button"
@@ -8102,6 +8153,16 @@
                 class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
               />
             </div>
+            <div class="sm:col-span-3">
+              <label for="custom-action-check" class="font-semibold text-stone-700 block mb-1">Verifica dell’efficacia</label>
+              <input
+                id="custom-action-check"
+                type="text"
+                formControlName="verificaEfficacia"
+                placeholder="es. Nuova misura della temperatura nello stesso punto dopo l’intervento"
+                class="w-full px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs"
+              />
+            </div>
           </div>
 
           <div class="flex justify-end gap-2 pt-1">
@@ -8137,7 +8198,7 @@
           [class.text-stone-700]="correctiveFilterCategory() !== 'all'"
           [class.border-stone-300]="correctiveFilterCategory() !== 'all'"
         >
-          Tutte ({{ correctiveActionsCatalog.length }})
+          Tutte ({{ visibleCatalogCount() }})
         </button>
         <button
           type="button"
@@ -8301,6 +8362,16 @@
                     class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
                   />
                 </div>
+                <div class="sm:col-span-3">
+                  <label [for]="'veri-' + cust.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Verifica dell’efficacia</label>
+                  <input
+                    [id]="'veri-' + cust.id"
+                    type="text"
+                    [value]="cust.verificaEfficacia || ''"
+                    (input)="vracuService.updateSelectedCorrectiveAction(cust.id, { verificaEfficacia: $any($event.target).value })"
+                    class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
+                  />
+                </div>
               </div>
             </div>
           }
@@ -8315,6 +8386,7 @@
             @let selectedState = getSelectedCorrectiveAction(item.id);
             @let isRec = isCorrectiveActionRecommended(item.id);
             <div
+              [id]="'azione-' + item.id"
               class="p-3.5 rounded-xl border transition-all text-xs space-y-3"
               [class.border-emerald-500]="isSelected"
               [class.bg-emerald-50/40]="isSelected"
@@ -8335,7 +8407,9 @@
                   <div class="flex flex-wrap items-center gap-1.5 mb-1">
                     <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-[10px] font-bold border border-slate-200">{{ item.id }}</span>
                     <span class="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">{{ item.categoryLabel }}</span>
-                    @if (isRec) {
+                    @if (isRec && vracuService.rejectedActionIds().has(item.id)) {
+                      <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 border border-slate-300 text-[10px] font-bold">Respinta dal tecnico</span>
+                    } @else if (isRec) {
                       <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold flex items-center gap-0.5">
                         <mat-icon class="text-[12px]! w-3! h-3! leading-none!">lightbulb</mat-icon>
                         Consigliata dai rilievi
@@ -8352,7 +8426,29 @@
                 </div>
               </label>
 
+              @if (vracuService.actionOrigins().get(item.id); as origins) {
+                <div class="sm:pl-7 text-[11px] text-slate-700 space-y-1">
+                  <strong class="block text-slate-900">Rilievi che la giustificano</strong>
+                  <ul class="list-disc pl-4 space-y-0.5">
+                    @for (o of origins; track o.key) { <li>{{ o.impianto }}: {{ o.label }}</li> }
+                  </ul>
+                  @if (!isSelected) {
+                    @if (vracuService.rejectedActionIds().has(item.id)) {
+                      <button type="button" (click)="vracuService.restoreCorrectiveAction(item.id)" class="mt-1 min-h-9 px-3 py-1 bg-white border border-stone-300 rounded-lg font-semibold cursor-pointer">Riporta tra le proposte</button>
+                    } @else {
+                      <button type="button" (click)="vracuService.rejectCorrectiveAction(item.id)" class="mt-1 min-h-9 px-3 py-1 bg-white border border-stone-300 rounded-lg font-semibold cursor-pointer">Respingi la proposta</button>
+                    }
+                  }
+                </div>
+              }
+
               @if (isSelected && selectedState) {
+                @if (vracuService.actionReviews().get(selectedState.id); as review) {
+                  <div class="p-2.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-950 flex flex-wrap items-center gap-2 sm:ml-7">
+                    <span class="flex-1 min-w-48"><strong>Da riesaminare.</strong> {{ review.message }}</span>
+                    <button type="button" (click)="vracuService.reconfirmCorrectiveAction(selectedState.id)" class="min-h-9 px-3 py-1 bg-white border border-current rounded-lg font-bold cursor-pointer">Riconferma</button>
+                  </div>
+                }
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-emerald-200 sm:pl-7">
                   <div>
                     <label [for]="'prio-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Priorità nel report</label>
@@ -8385,6 +8481,20 @@
                       (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { scadenza: $any($event.target).value })"
                       class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
                     />
+                  </div>
+                  <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label [for]="'evid-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Evidenza di chiusura</label>
+                      <textarea [id]="'evid-' + item.id" rows="2" [value]="selectedState.evidenzaChiusura"
+                        (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { evidenzaChiusura: $any($event.target).value })"
+                        class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"></textarea>
+                    </div>
+                    <div>
+                      <label [for]="'veri-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Verifica dell’efficacia</label>
+                      <textarea [id]="'veri-' + item.id" rows="2" [value]="selectedState.verificaEfficacia ?? item.defaultVerifica"
+                        (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { verificaEfficacia: $any($event.target).value })"
+                        class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"></textarea>
+                    </div>
                   </div>
                 </div>
               }
@@ -8485,7 +8595,7 @@
               <span>Controllo di Coerenza Incrociata Automatico (Pre-Consegna)</span>
             </h3>
             <p class="text-xs text-slate-600 mt-0.5">
-              Segnala automaticamente incoerenze tra sezioni (es. T ACS &lt; 50 °C con FR.AC.3 = «SÌ») e blocca la consegna su criticità inderogabili (es. Classe A senza GIDI).
+              Segnala automaticamente incoerenze tra sezioni (es. T ACS &lt; 50 °C con FR.AC.3 = «SÌ») e blocca il definitivo su criticità inderogabili (es. Classe A senza GIDI).
             </p>
           </div>
           @if (crossReport.blockingCount > 0) {
@@ -8495,7 +8605,7 @@
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">block</mat-icon>
-              <span>Dettaglio blocco consegna</span>
+              <span>Cosa blocca il definitivo</span>
             </button>
           }
         </div>

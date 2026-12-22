@@ -666,23 +666,25 @@ export const VRACU_SCHEMA = {
     {
       id: 'portata',
       title: 'PORTATA AI TERMINALI',
+      // frCodes: solo i fattori che descrivono questo componente. «Incide su» è un'influenza tecnica,
+      // non un rilievo: un fattore termico a «No» non è una criticità di portata, filtri o disinfettante.
       statoCorretto: 'Portata sufficiente a generare, attraverso il flusso laminare, l\'attrito utile a mitigare la formazione di biofilm: l\'intervallo di riferimento adottato dal valutatore è di 5-7 litri al minuto. La misurazione va eseguita sia a rubinetto singolo sia in contemporaneità su più punti, per verificare che la rete regga il prelievo simultaneo.',
       fattoriFrCorrelati: 'Incide su FR.AF.3 · FR.AC.4',
-      frCodes: ['FR.AF.3', 'FR.AC.4']
+      frCodes: []
     },
     {
       id: 'clorocopertura',
       title: 'CLOROCOPERTURA E DISINFETTANTE RESIDUO',
       statoCorretto: 'Presenza di disinfettante residuo misurabile ai punti distali, in concentrazione compatibile con la potabilità. L\'assenza di disinfettante residuo non è di per sé una non conformità, ma toglie una barriera: in impianti estesi, con molte utenze e temperature non governabili, l\'installazione di stazioni di dosaggio in continuo è l\'azione di controllo alternativa da prevedere. Il termine dipende dall\'agente: si parla di clorocopertura soltanto quando il disinfettante è cloro o un cloroderivato, tipicamente in assenza di stazione di dosaggio, quando la barriera è quella residua dell\'acquedotto. In presenza di una stazione di dosaggio che impiega altro agente — perossido, biossido di cloro, argento — il parametro da misurare è il residuo di quell\'agente e la voce si compila come «disinfettante residuo», indicando l\'agente.',
       fattoriFrCorrelati: 'Azione di controllo alternativa per FR.AF.5 · FR.AC.6 · FR.AC.7',
-      frCodes: ['FR.AF.5', 'FR.AC.6', 'FR.AC.7']
+      frCodes: []
     },
     {
       id: 'filtri',
       title: 'FILTRI ACQUA',
       statoCorretto: 'Filtri ispezionabili, puliti e privi di sedimenti; controllo mensile con pulizia, sanificazione o sostituzione all\'occorrenza; perdita di carico nei valori del costruttore; interventi registrati.',
       fattoriFrCorrelati: 'Incide su FR.AF.3 · FR.AC.4',
-      frCodes: ['FR.AF.3', 'FR.AC.4']
+      frCodes: []
     },
     {
       id: 'flussaggi',
@@ -710,21 +712,21 @@ export const VRACU_SCHEMA = {
       title: 'SCAMBIATORI',
       statoCorretto: 'Decalcificazione e sanificazione annuale; disconnessione idraulica a monte; disinfezione dell\'impianto ACS dopo ogni intervento sullo scambiatore, secondo il capitolo 5.5 delle Linee guida 2015.',
       fattoriFrCorrelati: 'Incide su FR.AC.6 · FR.AC.7',
-      frCodes: ['FR.AC.6', 'FR.AC.7']
+      frCodes: []
     },
     {
       id: 'addolcitori',
       title: 'ADDOLCITORI',
       statoCorretto: 'Ciclo di rigenerazione e autodisinfezione sodica funzionante; catino del sale pulito e disinfettato; disinfezione annuale con prodotti idonei; durezza residua non inferiore a 15 °f e acqua non aggressiva; assenza di polifosfati; interventi e valori registrati.',
       fattoriFrCorrelati: 'Incide su FR.AC.2',
-      frCodes: ['FR.AC.2']
+      frCodes: []
     },
     {
       id: 'terminali',
       title: 'TERMINALI E PUNTI DI EROGAZIONE',
       statoCorretto: 'Rompigetto, soffioni e flessibili puliti e privi di incrostazioni, decalcificati e disinfettati trimestralmente; sostituzione semestrale dei rompigetto e delle guarnizioni; sostituzione dei componenti calcificati o anneriti; terminali elettronici censiti con filtri interni manutenuti.',
       fattoriFrCorrelati: 'Incide su FR.AF.5 · FR.AC.6',
-      frCodes: ['FR.AF.5', 'FR.AC.6']
+      frCodes: []
     },
     {
       id: 'temperature',
@@ -757,22 +759,22 @@ export const VRACU_SCHEMA = {
   ] as Sez9ComponentDef[],
 
   section11: [
-    { componente: 'Portata ai terminali', voceRilievoSez7: 'A8', misuraSez8: '8.2', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Verifica della portata', sez7Codes: ['A8'], sez8Key: 'portataRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
-    { componente: 'Disinfettante residuo', voceRilievoSez7: 'C1 – C10', misuraSez8: '8.7', fattoriFr: 'FR.AF.5 · FR.AC.6 (azione alternativa)', rigaPianoAutocontrollo: 'Controllo del dosaggio e del residuo', sez7Codes: ['C7', 'C8', 'C9'], sez8Key: 'disinfettanteRows', frCodes: ['FR.AF.5', 'FR.AC.6'] },
-    { componente: 'Filtri', voceRilievoSez7: 'C1 – C3', misuraSez8: '8.3', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Pulizia e sostituzione filtri', sez7Codes: ['C1', 'C2', 'C3'], sez8Key: 'filtriRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Portata ai terminali', voceRilievoSez7: 'A8', misuraSez8: '8.2', fattoriFr: '—', rigaPianoAutocontrollo: 'Verifica della portata', sez7Codes: ['A8'], sez8Key: 'portataRows', frCodes: [] },
+    { componente: 'Disinfettante residuo', voceRilievoSez7: 'C1 – C10', misuraSez8: '8.7', fattoriFr: '—', rigaPianoAutocontrollo: 'Controllo del dosaggio e del residuo', sez7Codes: ['C7', 'C8', 'C9'], sez8Key: 'disinfettanteRows', frCodes: [] },
+    { componente: 'Filtri', voceRilievoSez7: 'C1 – C3', misuraSez8: '8.3', fattoriFr: '—', rigaPianoAutocontrollo: 'Pulizia e sostituzione filtri', sez7Codes: ['C1', 'C2', 'C3'], sez8Key: 'filtriRows', frCodes: [] },
     { componente: 'Flussaggi', voceRilievoSez7: 'D5 – D6', misuraSez8: '8.5', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Flussaggio ricircoli e punti poco utilizzati', sez7Codes: ['D5', 'D6'], sez8Key: 'ramiMortiRows', frCodes: ['FR.AF.3', 'FR.AC.4'] },
     { componente: 'Accumuli ACS', voceRilievoSez7: 'sez. 3.2 + rilievi B2 – B5, B12 – B14', misuraSez8: '8.1 · 8.7', fattoriFr: 'FR.AC.1 · FR.AC.2 · FR.AC.7', rigaPianoAutocontrollo: 'Spurgo · disinfezione accumuli', sez7Codes: ['B2', 'B4', 'B5', 'B12'], sez8Key: 'temperatureRows', frCodes: ['FR.AC.1', 'FR.AC.2', 'FR.AC.7'] },
     { componente: 'Serbatoi AFS', voceRilievoSez7: 'sez. 3.1 + rilievi A9 – A10', misuraSez8: '8.1', fattoriFr: 'FR.AF.1 · FR.AF.6', rigaPianoAutocontrollo: 'Pulizia serbatoi AFS', sez7Codes: ['A9', 'A10'], sez8Key: 'temperatureRows', frCodes: ['FR.AF.1', 'FR.AF.6'] },
     { componente: 'Rete di ricircolo ACS', voceRilievoSez7: 'rilievi ricircolo B7 – B8, B11', misuraSez8: '8.6', fattoriFr: 'FR.AC.4 · FR.AC.6', rigaPianoAutocontrollo: 'Verifica del bilanciamento', sez7Codes: ['B7', 'B8'], sez8Key: 'ricircoloRows', frCodes: ['FR.AC.4', 'FR.AC.6'] },
-    { componente: 'Scambiatori', voceRilievoSez7: 'rilievi scambiatori B9', misuraSez8: '8.7', fattoriFr: 'FR.AC.6 · FR.AC.7', rigaPianoAutocontrollo: 'Ispezione e pulizia scambiatori', sez7Codes: ['B9'], sez8Key: 'altreMisureRows', frCodes: ['FR.AC.6', 'FR.AC.7'] },
-    { componente: 'Addolcitori', voceRilievoSez7: 'C4 – C6', misuraSez8: '8.3 · 8.7', fattoriFr: 'FR.AC.6', rigaPianoAutocontrollo: 'Rigenerazione · disinfezione resine', sez7Codes: ['C4', 'C5', 'C6'], sez8Key: 'filtriRows', frCodes: ['FR.AC.6'] },
-    { componente: 'Terminali', voceRilievoSez7: 'D1 – D5', misuraSez8: '—', fattoriFr: 'FR.AF.3 · FR.AC.4', rigaPianoAutocontrollo: 'Pulizia e decalcificazione terminali', sez7Codes: ['D1', 'D2', 'D3'], sez8Key: '', frCodes: ['FR.AF.3', 'FR.AC.4'] },
+    { componente: 'Scambiatori', voceRilievoSez7: 'rilievi scambiatori B9', misuraSez8: '8.7', fattoriFr: '—', rigaPianoAutocontrollo: 'Ispezione e pulizia scambiatori', sez7Codes: ['B9'], sez8Key: 'altreMisureRows', frCodes: [] },
+    { componente: 'Addolcitori', voceRilievoSez7: 'C4 – C6', misuraSez8: '8.3 · 8.7', fattoriFr: '—', rigaPianoAutocontrollo: 'Rigenerazione · disinfezione resine', sez7Codes: ['C4', 'C5', 'C6'], sez8Key: 'filtriRows', frCodes: [] },
+    { componente: 'Terminali', voceRilievoSez7: 'D1 – D5', misuraSez8: '—', fattoriFr: '—', rigaPianoAutocontrollo: 'Pulizia e decalcificazione terminali', sez7Codes: ['D1', 'D2', 'D3'], sez8Key: '', frCodes: [] },
     { componente: 'Temperature', voceRilievoSez7: 'sez. 4 + B4 – B6, B8', misuraSez8: '8.1', fattoriFr: 'FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7', rigaPianoAutocontrollo: 'Monitoraggio e registrazione temperature', sez7Codes: ['B5', 'B6', 'B8'], sez8Key: 'temperatureRows', frCodes: ['FR.AF.5', 'FR.AF.6', 'FR.AC.6', 'FR.AC.7'] },
     { componente: 'Rami morti e linee a limitato utilizzo', voceRilievoSez7: 'A6, B11, D5', misuraSez8: '8.5', fattoriFr: 'FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5', rigaPianoAutocontrollo: 'Intercettazione rami morti', sez7Codes: ['A6', 'B11', 'D5'], sez8Key: 'ramiMortiRows', frCodes: ['FR.AF.2', 'FR.AF.3', 'FR.AC.3', 'FR.AC.4'] },
     { componente: 'UTA e umidificazione', voceRilievoSez7: 'rilievi aeraulici E1 – E6', misuraSez8: '8.7', fattoriFr: 'FR.IA.1 · FR.IA.2', rigaPianoAutocontrollo: 'Ispezione e sanificazione UTA', sez7Codes: ['E1', 'E2', 'E6'], sez8Key: 'altreMisureRows', frCodes: ['FR.IA.1', 'FR.IA.2'] },
     { componente: 'Torri evaporative', voceRilievoSez7: 'rilievi torri E7 – E9', misuraSez8: '8.7', fattoriFr: 'FR.TC.1 · FR.TC.2 · FR.TC.3', rigaPianoAutocontrollo: 'Trattamento · pulizia stagionale', sez7Codes: ['E7', 'E8', 'E9'], sez8Key: 'altreMisureRows', frCodes: ['FR.TC.1', 'FR.TC.2', 'FR.TC.3'] },
     { componente: 'Altri impianti idrici presenti', voceRilievoSez7: 'E10 – E11', misuraSez8: '—', fattoriFr: 'FR.RO · FR.PI · FR.VI · FR.IR · FR.FO', rigaPianoAutocontrollo: 'Riga dedicata per ciascun impianto presente', sez7Codes: ['E10', 'E11'], sez8Key: '', frCodes: ['FR.RO', 'FR.PI', 'FR.VI', 'FR.IR', 'FR.FO'] },
-    { componente: 'Gestione e documentazione', voceRilievoSez7: 'F1 – F11', misuraSez8: '—', fattoriFr: 'FR.AF.1 · FR.AC.2 (presupposto)', rigaPianoAutocontrollo: 'Tenuta del registro · revisione annuale', sez7Codes: ['F1', 'F2', 'F3', 'F4'], sez8Key: '', frCodes: ['FR.AF.1', 'FR.AC.2'] }
+    { componente: 'Gestione e documentazione', voceRilievoSez7: 'F1 – F11', misuraSez8: '—', fattoriFr: '—', rigaPianoAutocontrollo: 'Tenuta del registro · revisione annuale', sez7Codes: ['F1', 'F2', 'F3', 'F4'], sez8Key: '', frCodes: [] }
   ] as Sez11MatrixRowDef[],
 
   defaultAltreMisure: [
@@ -873,7 +875,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Svuotamento completo, rimozione dei sedimenti/depositi visibili, pulizia meccanica delle pareti e disinfezione con registrazione su verbale di intervento (almeno annuale).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 60 giorni',
-    defaultEvidenza: 'Verbale pulizia serbatoi e rapporto verifica'
+    defaultEvidenza: 'Verbale pulizia serbatoi e rapporto verifica',
+    defaultVerifica: 'Assenza di depositi all’ispezione successiva e T di stoccaggio ≤ 20 °C'
   },
   {
     id: 'AC-AFS-02',
@@ -883,7 +886,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Intercettazione meccanica e rimozione dei tratti ciechi o dismessi sulla rete AFS il più vicino possibile alla tubazione attiva per eliminare zone di stagnazione.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'As-built idraulico aggiornato / foto intervento'
+    defaultEvidenza: 'As-built idraulico aggiornato / foto intervento',
+    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione'
   },
   {
     id: 'AC-AFS-03',
@@ -893,7 +897,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Isolamento termico delle tubazioni AFS esposte a fonti di calore o passanti in cavedi caldi e verifica della temperatura allo stoccaggio ed erogazione (target ≤ 20 °C).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 90 giorni',
-    defaultEvidenza: 'Scheda verifica termica post-coibentazione'
+    defaultEvidenza: 'Scheda verifica termica post-coibentazione',
+    defaultVerifica: 'Nuova misura della T AFS negli stessi punti, a regime e nella stagione calda (≤ 20 °C)'
   },
   {
     id: 'AC-AFS-04',
@@ -903,7 +908,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Installazione o manutenzione certificata di disconnettore idraulico controllabile tipo BA a valle del contatore ai sensi D.M. 25/2012 e UNI EN 1717.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 90 giorni',
-    defaultEvidenza: 'Rapporto di collaudo e taratura annuale'
+    defaultEvidenza: 'Rapporto di collaudo e taratura annuale',
+    defaultVerifica: 'Prova di tenuta del disconnettore con esito favorevole'
   },
 
   // ACS - Acqua Calda Sanitaria
@@ -915,7 +921,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Attivazione della procedura di spurgo periodico dal punto più basso dei bollitori e programmazione della disinfezione/decalcificazione semestrale delle serpentine e pareti.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Registro spurghi e scheda sanificazione accumuli'
+    defaultEvidenza: 'Registro spurghi e scheda sanificazione accumuli',
+    defaultVerifica: 'Acqua di spurgo limpida e T al fondo ≥ 60 °C nei controlli successivi'
   },
   {
     id: 'AC-ACS-02',
@@ -925,17 +932,19 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Rimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Rapporto d\'intervento idraulico e foto di chiusura'
+    defaultEvidenza: 'Rapporto d\'intervento idraulico e foto di chiusura',
+    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione'
   },
   {
     id: 'AC-ACS-03',
     category: 'acs',
     categoryLabel: 'Rete Acqua Calda (ACS)',
-    title: 'Regolazione termica accumulo ACS ≥ 60 °C ed erogazione ≥ 50 °C',
-    description: 'Innalzamento del setpoint dei generatori/bollitori ACS per garantire T ≥ 60 °C al fondo dell\'accumulo e ≥ 50 °C ai terminali distali (con valvole miscelatrici antiscottatura ove previste).',
+    title: 'Verifica e regolazione termica ACS (accumulo ≥ 60 °C, erogazione ≥ 50 °C)',
+    description: 'Accertamento della causa dello scostamento (regolazione del generatore, dispersioni, bilanciamento, miscelazione, portata) e regolazione a cura di un tecnico abilitato. Prima di aumentare la temperatura occorre verificare la protezione dalle ustioni ai punti d’uso, in particolare con utenza fragile, e la compatibilità dei materiali.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 15 giorni',
-    defaultEvidenza: 'Tabella rilievi temperature di verifica post-taratura'
+    defaultEvidenza: 'Tabella rilievi temperature di verifica post-taratura',
+    defaultVerifica: 'Nuova misura negli stessi punti, a regime: accumulo ≥ 60 °C, terminali ≥ 50 °C, acqua miscelata sicura ai punti d’uso'
   },
   {
     id: 'AC-ACS-04',
@@ -945,7 +954,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Verifica pompe di ricircolo (funzionamento continuo h24), pulizia e ritaratura delle valvole di bilanciamento sulle colonne montanti per garantire T ritorno ≥ 50 °C.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 45 giorni',
-    defaultEvidenza: 'Scheda bilanciamento colonne e ΔT mandata-ritorno'
+    defaultEvidenza: 'Scheda bilanciamento colonne e ΔT mandata-ritorno',
+    defaultVerifica: 'Ritorno ≥ 50 °C alla base di ogni colonna, a pompa in funzione'
   },
 
   // Terminali e Punti di Erogazione
@@ -957,7 +967,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Sostituzione dei terminali incrostati/ossidati e avvio di pulizia/decalcificazione trimestrale programmata di tutti i filtri rompigetto, flessibili e soffioni doccia.',
     defaultPriorita: 'Ordinaria',
     defaultScadenza: 'Entro 30 giorni (poi trimestrale)',
-    defaultEvidenza: 'Registro igiene pulizia terminali'
+    defaultEvidenza: 'Registro igiene pulizia terminali',
+    defaultVerifica: 'Terminali privi di incrostazioni all’ispezione successiva'
   },
   {
     id: 'AC-TERM-02',
@@ -967,7 +978,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Immediata / avvio entro 7 giorni',
-    defaultEvidenza: 'Registro flussaggi settimanali firmato'
+    defaultEvidenza: 'Registro flussaggi settimanali firmato',
+    defaultVerifica: 'Registrazioni settimanali complete e T a regime ai punti flussati'
   },
   {
     id: 'AC-TERM-03',
@@ -977,7 +989,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Applicazione immediata di filtri assoluti 0,2 µm certificati su docce e rubinetti di reparti critici, degenze ad alta vulnerabilità o utenze interessate da positività.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 48 ore',
-    defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio'
+    defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio',
+    defaultVerifica: 'Campione prelevato a valle del filtro con esito conforme al criterio applicabile'
   },
   {
     id: 'AC-TERM-TMV-01',
@@ -987,7 +1000,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Smontaggio, decalcificazione e disinfezione cartucce termostatiche e filtri a rete TMV con verifica/sostituzione delle valvole di ritegno per impedire bypass ACS↔AFS e sviluppo biofilm.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni (poi semestrale)',
-    defaultEvidenza: 'Check-list manutenzione TMV firmata e schede per dispositivo'
+    defaultEvidenza: 'Check-list manutenzione TMV firmata e schede per dispositivo',
+    defaultVerifica: 'Nessun trafilamento tra ACS e AFS alla prova di tenuta'
   },
   {
     id: 'AC-TERM-TMV-02',
@@ -997,7 +1011,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Ritaratura temperatura miscelata (38–43 °C), verifica blocco fail-safe su assenza AFS ed eliminazione/accorciamento dei tratti a valle > 2,0 m (acqua tiepida stagnante).',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Verbale taratura e test fail-safe + rilievo lunghezze a valle'
+    defaultEvidenza: 'Verbale taratura e test fail-safe + rilievo lunghezze a valle',
+    defaultVerifica: 'T miscelata nel campo di taratura e blocco immediato alla chiusura della AFS'
   },
 
   // Trattamento, Filtrazione e Disinfezione
@@ -1009,7 +1024,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Pulizia o sostituzione cartucce filtranti sature, verifica caduta di pressione ΔP, pulizia catino sale e disinfezione automatica resine addolcitore (durezza target 15–20 °f).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Scheda manutenzione filtri e addolcitore'
+    defaultEvidenza: 'Scheda manutenzione filtri e addolcitore',
+    defaultVerifica: 'Δp e durezza a valle entro i valori del costruttore dopo l’intervento'
   },
   {
     id: 'AC-DIS-02',
@@ -1019,17 +1035,19 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Regolazione proporzionale del sistema di disinfezione in continuo (biossido di cloro/ipoclorito), verifica sonde pH e monitoraggio residuo ai terminali distali (≥ 0,2 mg/L).',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Rapporto taratura centralina e misure residuo distali'
+    defaultEvidenza: 'Rapporto taratura centralina e misure residuo distali',
+    defaultVerifica: 'Residuo di disinfettante e pH nel campo previsto ai punti distali'
   },
   {
     id: 'AC-DIS-03',
     category: 'disinfezione',
     categoryLabel: 'Trattamento & Disinfezione',
     title: 'Bonifica straordinaria impianto mediante shock termico o iperclorazione',
-    description: 'Esecuzione di trattamento di disinfezione straordinaria secondo protocolli delle Linee Guida ISS 2015 con tracciatura temporale e successivo campionamento di verifica.',
+    description: 'Disinfezione straordinaria secondo i protocolli delle Linee guida del 7 maggio 2015, scelta dal tecnico in base a fascia di concentrazione, materiali e utenza. Durante lo shock termico o l’iperclorazione l’uso dell’acqua va interdetto e segnalato (rischio di ustioni e di esposizione al cloro). Segue il campionamento di verifica.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 7 giorni',
-    defaultEvidenza: 'Verbale di bonifica straordinaria e referti di rientro'
+    defaultEvidenza: 'Verbale di bonifica straordinaria e referti di rientro',
+    defaultVerifica: 'Nuovo campionamento negli stessi punti dopo l’intervento, nei tempi delle Linee guida 2015'
   },
 
   // Materiali, Piombo e Impianti Speciali
@@ -1041,59 +1059,188 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     description: 'Mappatura e sostituzione progressiva di tubazioni/raccordi in piombo (D.Lgs. 18/2023) o acciaio zincato ammalorato con materiali conformi all’art. 10 del D.Lgs. 18/2023 (D.M. 174/2004 fino al 31/12/2026).',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 60–180 giorni',
-    defaultEvidenza: 'Progetto sostituzione, dichiarazioni di conformità dei materiali e rianalisi Pb'
+    defaultEvidenza: 'Progetto sostituzione, dichiarazioni di conformità dei materiali e rianalisi Pb',
+    defaultVerifica: 'Nuova analisi del piombo nei punti interessati entro il valore di parametro vigente'
   },
   {
     id: 'AC-SPEC-02',
+    superata: true,
     category: 'speciali',
     categoryLabel: 'Materiali & Impianti Speciali',
     title: 'Sanificazione e controllo torri evaporative / sezioni umidificazione UTA',
     description: 'Pulizia stagionale, disinfezione vasche, controllo separatori di gocce, disconnessione linee in fermo stagionale e rispetto iscrizione al catasto regionale torri.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
-    defaultEvidenza: 'Verbali sanificazione UTA/Torri e iscrizione catasto'
+    defaultEvidenza: 'Verbali sanificazione UTA/Torri e iscrizione catasto',
+    defaultVerifica: 'Nuovo campionamento o ispezione dell’impianto interessato'
   },
   {
     id: 'AC-SPEC-03',
+    superata: true,
     category: 'speciali',
     categoryLabel: 'Materiali & Impianti Speciali',
     title: 'Protocollo igienico circuiti speciali (riuniti, vasche, fontane, irrigazione)',
     description: 'Attivazione di flussaggio e disinfezione dedicata per riuniti odontoiatrici, vasche idromassaggio (Tab. 8), fontane ornamentali e fasce notturne per irrigazione a pioggia.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 45 giorni',
-    defaultEvidenza: 'Schede di controllo dedicate per singolo impianto'
+    defaultEvidenza: 'Schede di controllo dedicate per singolo impianto',
+    defaultVerifica: 'Nuova verifica dedicata per ciascun impianto interessato'
   },
 
   // Gestione, GIDI, Analisi e Documentazione
   {
     id: 'AC-GEST-01',
+    superata: true,
     category: 'gestione',
-    categoryLabel: 'Gestione, PSA & Analisi',
+    categoryLabel: 'Gestione & Analisi',
     title: 'Formalizzazione nomina GIDI e redazione/aggiornamento Piano PSA',
     description: 'Nomina formale del Gestore della Distribuzione Idrica Interna (D.Lgs. 18/2023) e approvazione/revisione del Piano di Sicurezza dell\'Acqua e Autocontrollo Legionella.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Atto di nomina GIDI firmato e PSA protocollato'
+    defaultEvidenza: 'Atto di nomina GIDI firmato e PSA protocollato',
+    defaultVerifica: 'Atto di individuazione e piano presenti e applicati alla verifica successiva'
   },
   {
     id: 'AC-GEST-02',
     category: 'gestione',
-    categoryLabel: 'Gestione, PSA & Analisi',
+    categoryLabel: 'Gestione & Analisi',
     title: 'Attivazione Registro d\'Igiene e archiviazione quinquennale delle dichiarazioni (5 anni)',
     description: 'Istituzione e compilazione periodica del Registro d\'Igiene e Manutenzione (inclusa conservazione per almeno 5 anni delle dichiarazioni di conformità di materiali e ReMaF e dei rapporti di prova).',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 15 giorni',
-    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale delle conformità'
+    defaultEvidenza: 'Registro igiene istituito e fascicolo digitale delle conformità',
+    defaultVerifica: 'Registro aggiornato e completo alla verifica successiva'
   },
   {
     id: 'AC-GEST-03',
     category: 'gestione',
-    categoryLabel: 'Gestione, PSA & Analisi',
-    title: 'Piano di campionamento analitico (Legionella / Pb) e formazione operatori',
-    description: 'Pianificazione ed esecuzione dei campionamenti di verifica presso laboratorio accreditato (UNI EN ISO 11731 / Pb primo getto) e formazione documentata del personale addetto.',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Piano di campionamento analitico (Legionella / Pb)',
+    description: 'Pianificazione ed esecuzione dei campionamenti di verifica presso laboratorio accreditato (UNI EN ISO 11731 / Pb), con frequenza e punti coerenti con la valutazione del rischio.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
-    defaultEvidenza: 'Rapporti di prova accreditati e attestati formazione'
+    defaultEvidenza: 'Rapporti di prova accreditati',
+    defaultVerifica: 'Rapporti di prova riferiti a tutti i punti previsti dal programma'
+  },
+  {
+    id: 'AC-SPEC-04',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Pulizia, trattamento e controllo delle torri evaporative',
+    description: 'Pulizia e disinfezione del bacino, verifica del trattamento biocida e anticorrosivo e dei separatori di gocce, gestione dei fermi stagionali e adempimenti di registrazione previsti dalla Regione.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
+    defaultEvidenza: 'Verbale di sanificazione della torre e registrazioni del trattamento',
+    defaultVerifica: 'Campione dell’acqua di torre valutato con la Tabella 7 delle Linee guida 2015',
+    sostituisce: 'AC-SPEC-02'
+  },
+  {
+    id: 'AC-SPEC-05',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Ispezione e sanificazione delle sezioni umide degli impianti aeraulici',
+    description: 'Pulizia di umidificatore, batterie e vaschette di condensa, verifica degli scarichi e del trattamento dell’acqua di umidificazione, secondo un programma documentato.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
+    defaultEvidenza: 'Verbale di ispezione e sanificazione delle UTA',
+    defaultVerifica: 'Assenza di acqua stagnante e di depositi all’ispezione successiva',
+    sostituisce: 'AC-SPEC-02'
+  },
+  {
+    id: 'AC-SPEC-06',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico dedicato: riuniti odontoiatrici',
+    description: 'Flussaggio dei circuiti a inizio seduta e tra i pazienti, disinfezione dei circuiti idrici e verifica dei dispositivi antireflusso secondo il manuale del costruttore.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda di controllo dedicata compilata',
+    defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    sostituisce: 'AC-SPEC-03'
+  },
+  {
+    id: 'AC-SPEC-07',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico dedicato: piscine',
+    description: 'Verifica di ricambio, filtrazione e disinfezione dell’acqua di vasca, pulizia di docce e vasche di compenso, secondo il piano di autocontrollo dell’impianto.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda di controllo dedicata compilata',
+    defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    sostituisce: 'AC-SPEC-03'
+  },
+  {
+    id: 'AC-SPEC-08',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico dedicato: vasche idromassaggio',
+    description: 'Ricambio dell’acqua, pulizia dei filtri e dei circuiti di ricircolo e disinfezione, con valutazione dei campioni secondo la Tabella 8 delle Linee guida 2015.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda di controllo dedicata compilata',
+    defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    sostituisce: 'AC-SPEC-03'
+  },
+  {
+    id: 'AC-SPEC-09',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico dedicato: impianto di irrigazione',
+    description: 'Eliminazione dei ristagni, pulizia degli ugelli e programmazione dell’irrigazione a pioggia nelle ore senza persone esposte.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda di controllo dedicata compilata',
+    defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    sostituisce: 'AC-SPEC-03'
+  },
+  {
+    id: 'AC-SPEC-10',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Protocollo igienico dedicato: fontane ornamentali',
+    description: 'Pulizia e disinfezione della vasca e degli ugelli, controllo del ricambio e sospensione dei getti in caso di ristagno.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Scheda di controllo dedicata compilata',
+    defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    sostituisce: 'AC-SPEC-03'
+  },
+  {
+    id: 'AC-GEST-04',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Individuazione e registrazione del GIDI',
+    description: 'Verifica dell’esistenza di un atto di individuazione del Gestore della Distribuzione Idrica Interna (D.Lgs. 18/2023) e registrazione di nominativo, ruolo e recapito. Se l’atto manca, individuazione formale da parte del titolare.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Atto di individuazione o documento equivalente',
+    defaultVerifica: 'Nominativo e recapito verificati e disponibili nel registro',
+    sostituisce: 'AC-GEST-01'
+  },
+  {
+    id: 'AC-GEST-05',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Adozione o aggiornamento del piano di gestione del rischio idrico',
+    description: 'Redazione, approvazione e applicazione del piano o delle misure di autocontrollo, con contenuti e frequenze proporzionati alla classe dell’edificio e agli impianti presenti. L’obbligo specifico dipende dalla classe confermata dal tecnico.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Piano approvato, con data e firma',
+    defaultVerifica: 'Controlli del piano eseguiti e registrati alla verifica successiva',
+    sostituisce: 'AC-GEST-01'
+  },
+  {
+    id: 'AC-GEST-06',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Formazione documentata del personale addetto',
+    description: 'Formazione degli addetti alla conduzione e alla manutenzione sulla prevenzione della legionellosi e sulle procedure della struttura.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Attestati o registro delle presenze',
+    defaultVerifica: 'Procedure applicate correttamente alla verifica successiva',
+    sostituisce: 'AC-GEST-03'
   }
 ];
 

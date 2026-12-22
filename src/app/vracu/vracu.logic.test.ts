@@ -408,7 +408,7 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   assert.equal(initialIstisan.livelloLabel, INCOMPLETE_EVALUATION_MESSAGE);
   assert.equal(initialIstisan.punteggioRischio, null);
 
-  // Lead superamento with units raises chemical hazard criticalPoints count and marks chimico ALTO
+  // Un superamento del piombo compare tra le criticità; il livello viene solo da un evento valutato (P × G), mai dal conteggio
   const leadTest = createDemoChecklistData();
   leadTest.leadRows = [
     {
@@ -424,9 +424,10 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   ];
   const leadEval = calculateIstisanRisk(leadTest);
   const chemVector = leadEval.pericoli.find((p) => p.id === 'chimico');
-  assert.ok(chemVector && chemVector.score >= 1 && chemVector.level === 'ALTO');
+  assert.ok(chemVector && chemVector.score >= 1 && chemVector.level === 'INCOMPLETO');
+  assert.ok(chemVector.criticalPoints.some((x) => x.includes('SUPERAMENTO') && x.includes('10 µg/L')));
 
-  // Legionella high count marks microbiological vector ALTO with critical points
+  // Il superamento compare tra le criticità; il livello è quello del peggior evento valutato nella matrice dimostrativa
   const legTest = createDemoChecklistData();
   legTest.legionellaRows = [
     {
@@ -444,7 +445,7 @@ test('calculateIstisanRisk never defaults incomplete surveys to BASSO and tracks
   ];
   const legEval = calculateIstisanRisk(legTest);
   const microVector = legEval.pericoli.find((p) => p.id === 'microbiologico');
-  assert.ok(microVector && microVector.level === 'ALTO' && microVector.score >= 1);
+  assert.ok(microVector && microVector.level === 'ELEVATO' && microVector.score >= 1);
 });
 
 test('calculateDisinfectionKinetics preserves blank state and validates cloro_gas and perossido_argento', () => {
@@ -670,11 +671,9 @@ test('Custom temperature & Legionella thresholds: thermal alerts apply, while Le
   assert.equal(recalc.temperatureRows[0].acsConforme, false);
   assert.equal(recalc.temperatureRows[0].afsConforme, false);
   assert.equal(recalc.ricircoloRows[0].esito, 'CRITICO_LT_50');
-  assert.equal(recalc.sez7Answers['B6']?.risposta, 'NO');
-  assert.equal(recalc.sez7Answers['B8']?.risposta, 'NO');
-  assert.equal(recalc.frAnswers['FR.AC.6']?.risposta, 'NO');
-  assert.equal(recalc.frAnswers['FR.AF.5']?.risposta, 'NO');
-  assert.match(recalc.frAnswers['FR.AC.6']?.note || '', /< 55 °C/);
+  // Le domande riportano i propri valori (50 e 20 °C): 52 e 19 °C non le smentiscono, qualunque sia la soglia interna
+  for (const cod of ['B6', 'B8']) assert.notEqual(recalc.sez7Answers[cod]?.risposta, 'NO');
+  for (const code of ['FR.AC.6', 'FR.AF.5']) assert.notEqual(recalc.frAnswers[code]?.risposta, 'NO');
 
   // Legionella row normative limit syncs to Level B (≤ 100 UFC/L), NOT to Level C internal threshold (< 500 UFC/L)
   assert.equal(recalc.legionellaRows[0].limiteRiferimento, '≤ 100 UFC/L');

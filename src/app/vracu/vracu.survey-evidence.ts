@@ -1,4 +1,6 @@
-import type { VracuChecklistData } from './vracu.types';
+import { formatMeasure, isBelow, readMeasure } from './vracu.measure';
+import { alertLimit, outOfAlert, temperatureReadings } from './vracu.readings';
+import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import {
   POINT_OF_USE_LABELS,
   ZONE_USE_LABELS,
@@ -18,12 +20,8 @@ import {
  * Ogni frase è un fatto rilevato: nessuna supposizione su ciò che il rilievo non contiene.
  */
 
-const num = (s: string | undefined) => {
-  const n = parseFloat(String(s ?? '').replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
-};
-
-const fmt = (n: number) => String(n).replace('.', ',');
+/** Valori scritti nelle domande; ogni misura si confronta con quello del proprio tipo di punto. */
+const QUESTION_LIMITS = { acsErogazioneMinC: 50, acsRicircoloMinC: 50, acsAccumuloMinC: 60, afsMaxC: 20 } as AlertThresholdsPreferences;
 
 function list(items: string[]): string {
   if (items.length <= 1) return items.join('');
@@ -62,19 +60,18 @@ export function surveyEvidenceForComponent(data: VracuChecklistData, componentId
   const issue = (text: string) => out.push({ text, critical: true });
 
   if (componentId === 'temperature') {
-    const low: string[] = [];
+    const low = new Map<string, string[]>();
     const high: string[] = [];
-    for (const r of data.temperatureRows || []) {
-      const z = zoneOfRow.get(r.id);
-      if (!z) continue;
-      const where = `${r.puntoControllo || 'punto senza nome'} (${zoneLabel(z)})`;
-      const acs = num(r.tempAcs);
-      const afs = num(r.tempAfs);
-      if (acs !== null && acs < 50) low.push(`${where}: ${fmt(acs)} °C`);
-      if (afs !== null && afs > 20) high.push(`${where}: ${fmt(afs)} °C`);
+    for (const r of temperatureReadings(data)) {
+      const z = r.table === '8.1' ? zoneOfRow.get(r.id) : undefined;
+      if (!z || outOfAlert(r, QUESTION_LIMITS) !== true) continue;
+      const text = `${r.name} (${zoneLabel(z)}): ${formatMeasure(r.measure)} °C`;
+      if (r.circuit === 'AFS') { high.push(text); continue; }
+      const place = `ACS sotto ${alertLimit(r, QUESTION_LIMITS)} °C ${r.kind === 'accumulo' ? 'nell’accumulo' : r.kind === 'ricircolo' ? 'al ritorno del ricircolo' : 'al punto d’uso'}`;
+      low.set(place, [...(low.get(place) || []), text]);
     }
-    if (low.length) issue(`ACS sotto 50 °C al punto d’uso in ${list(low)}`);
-    if (high.length) issue(`AFS sopra 20 °C al punto d’uso in ${list(high)}`);
+    for (const [place, items] of low) issue(`${place} in ${list(items)}`);
+    if (high.length) issue(`AFS sopra 20 °C in ${list(high)}`);
     const measured = new Set((data.temperatureRows || []).map((r) => zoneOfRow.get(r.id)?.id).filter(Boolean));
     const unmeasured = zones.filter((z) => totalPointsOfUse(z) > 0 && !measured.has(z.id));
     if (zones.length && unmeasured.length) {
@@ -98,8 +95,8 @@ export function surveyEvidenceForComponent(data: VracuChecklistData, componentId
     if (unknown.length) fact(`presenza del ritorno non verificata per ${list(unknown.map(columnName))}`);
     for (const c of withReturn) {
       const row = (data.ricircoloRows || []).find((r) => r.id === c.ricircoloRowId);
-      const tr = num(row?.tempRitorno);
-      if (tr !== null && tr < 50) issue(`${columnName(c)}: ritorno a ${fmt(tr)} °C, sotto 50 °C`);
+      const back = readMeasure(row?.tempRitorno);
+      if (isBelow(back, 50)) issue(`${columnName(c)}: ritorno a ${formatMeasure(back)} °C, sotto 50 °C`);
       else if (!row) fact(`${columnName(c)}: nessuna misura di ricircolo collegata`);
     }
   }

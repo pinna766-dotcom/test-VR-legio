@@ -910,6 +910,47 @@
       "text": "L’adozione del piano di gestione è da verificare. Prima dell’attuazione occorre confermare il programma delle attività, la periodicità e gli incarichi."
     },
     {
+      "kind": "ensure",
+      "height": 80
+    },
+    {
+      "kind": "label",
+      "text": "Frequenze consigliate di revisione e monitoraggio"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Attività",
+        "Frequenza consigliata",
+        "Minimo indicato dalla fonte",
+        "Motivazione e riferimento"
+      ],
+      "rows": [
+        [
+          "Revisione della valutazione del rischio",
+          "Da definire",
+          "Da definire",
+          "Occorre indicare la tipologia della struttura o la classe di priorità."
+        ],
+        [
+          "Monitoraggio di Legionella",
+          "Da definire (configurazione incompleta)",
+          "Da definire",
+          "Occorre completare la descrizione degli impianti."
+        ]
+      ],
+      "widths": [
+        21,
+        20,
+        17,
+        42
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La revisione è anticipata in caso di modifiche agli impianti o alla tipologia di utenti e quando gli esiti analitici richiedono un intervento. La segnalazione di un possibile caso di legionellosi richiede una revisione urgente e un nuovo campionamento."
+    },
+    {
       "kind": "paragraph",
       "text": "I dati disponibili non consentono di definire i controlli per i singoli impianti. A tal fine occorre completare il censimento e individuare i punti di verifica."
     },
@@ -1199,7 +1240,7 @@
           "Portata ai terminali",
           "A8",
           "8.2",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Verifica della portata",
           "Dati insufficienti"
         ],
@@ -1207,7 +1248,7 @@
           "Disinfettante residuo",
           "C1 – C10",
           "8.7",
-          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "—",
           "Controllo del dosaggio e del residuo",
           "Dati insufficienti"
         ],
@@ -1215,7 +1256,7 @@
           "Filtri",
           "C1 – C3",
           "8.3",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e sostituzione filtri",
           "Dati insufficienti"
         ],
@@ -1255,7 +1296,7 @@
           "Scambiatori",
           "rilievi scambiatori B9",
           "8.7",
-          "FR.AC.6 · FR.AC.7",
+          "—",
           "Ispezione e pulizia scambiatori",
           "Dati insufficienti"
         ],
@@ -1263,7 +1304,7 @@
           "Addolcitori",
           "C4 – C6",
           "8.3 · 8.7",
-          "FR.AC.6",
+          "—",
           "Rigenerazione · disinfezione resine",
           "Dati insufficienti"
         ],
@@ -1271,7 +1312,7 @@
           "Terminali",
           "D1 – D5",
           "—",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e decalcificazione terminali",
           "Dati insufficienti"
         ],
@@ -1319,7 +1360,7 @@
           "Gestione e documentazione",
           "F1 – F11",
           "—",
-          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "—",
           "Tenuta del registro · revisione annuale",
           "Dati insufficienti"
         ]

@@ -30,7 +30,6 @@ import {
   IstisanRiskLevel,
   LeadSamplingRow,
   PlantPresenceFourState,
-  RecirculationRow,
   ReviewTarget,
   SampleSystemScope,
   Section11RowCongruenceResult,
@@ -74,6 +73,8 @@ import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 import { PlantSurveySection } from './vracu/components/plant-survey-section';
+import { AnswerHintBox, AnswerHintsBar } from './vracu/components/answer-hint';
+import { FieldSheetSection } from './vracu/components/field-sheet-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
@@ -112,12 +113,15 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     SamplingCalculatorSection,
     TmvChecklistSection,
     PlantSurveySection,
+    FieldSheetSection,
     VracuManagementHub,
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
     DeliveryBlockModal,
     LabImportSection,
-    SurveyWorkflowSection
+    SurveyWorkflowSection,
+    AnswerHintBox,
+    AnswerHintsBar
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -182,6 +186,7 @@ export class App {
     { id: 'sec-0', badge: '0', label: 'Guida Metodologica', icon: 'menu_book' },
     { id: 'sec-1', badge: '1', label: 'Dati Generali', icon: 'business' },
     { id: 'sec-2', badge: '2', label: 'Identificazione Struttura', icon: 'domain' },
+    { id: 'sec-campo', badge: 'SC', label: 'Scheda di Campo', icon: 'pin_drop' },
     { id: 'sec-3', badge: '3', label: 'Dati Impianti', icon: 'precision_manufacturing' },
     { id: 'sec-4', badge: '4', label: 'Valori Temperature', icon: 'device_thermostat' },
     { id: 'sec-5', badge: '5', label: 'Fattori di Rischio (FR)', icon: 'rule' },
@@ -585,6 +590,7 @@ export class App {
         [key]: value
       }
     }));
+    this.vracuService.runSection8AutoRules();
   }
 
   updateLegionellaHeader<K extends keyof VracuChecklistData['legionellaHeader']>(key: K, value: VracuChecklistData['legionellaHeader'][K]): void {
@@ -698,6 +704,27 @@ export class App {
   }
 
   onTempRowChange(): void {
+    this.vracuService.runSection8AutoRules();
+  }
+
+  readonly humidifierStates = [
+    { value: 'NON_VERIFICATO', label: 'Non verificato' },
+    { value: 'in_funzione', label: 'In funzione' },
+    { value: 'non_in_funzione', label: 'Ferma, non scollegata' },
+    { value: 'dismessa', label: 'Scollegata in modo definitivo' }
+  ] as const;
+
+  /** La modalità di produzione ACS dice già se un accumulo c'è: si suggerisce, non si compila. */
+  storageHint(): { value: 'SI' | 'NO'; note: string } | null {
+    const h = this.vracuService.data().hotWater;
+    if (!isUnverifiedState(h.bollitoriAccumuloPresenti)) return null;
+    if (h.modalitaProduzione === 'istantanea') return { value: 'NO', note: 'Hai indicato produzione istantanea: se non ci sono altri accumuli, la risposta coerente è No.' };
+    if (h.modalitaProduzione === 'bollitore_accumulo' || h.modalitaProduzione === 'boiler_elettrico') return { value: 'SI', note: 'La modalità di produzione indicata comporta un accumulo: la risposta coerente è Sì.' };
+    return null;
+  }
+
+  /** 8.2, 8.3, 8.7: a valore completo, non a ogni tasto. */
+  onMeasureRowChange(): void {
     this.vracuService.runSection8AutoRules();
   }
 
@@ -828,19 +855,8 @@ export class App {
     this.vracuService.runSection8AutoRules();
   }
 
-  onRecirculationTempChange(row: RecirculationRow): void {
-    const tMan = parseFloat(row.tempMandata.replace(',', '.'));
-    const tRit = parseFloat(row.tempRitorno.replace(',', '.'));
-    let delta = '';
-    if (!isNaN(tMan) && !isNaN(tRit)) {
-      delta = (tMan - tRit).toFixed(1);
-    }
-    row.deltaMandataRitorno = delta;
-
-    if (!isNaN(tRit)) {
-      const minRec = this.vracuService.alertThresholds().acsRicircoloMinC;
-      row.esito = tRit >= minRec ? 'CONFORME_GE_50' : 'CRITICO_LT_50';
-    }
+  /** Differenza ed esito si calcolano in un solo punto, con le regole automatiche di Sez. 8. */
+  onRecirculationTempChange(): void {
     this.vracuService.runSection8AutoRules();
   }
 
@@ -1109,7 +1125,7 @@ export class App {
             id: `lead-${Date.now()}`,
             puntoPrelievo: '',
             circuito: 'AFS',
-            tempoRistagnoOre: 'notturno (> 8h)',
+            tempoRistagnoOre: '',
             valoreRilevatoUgL: '',
             limiteUgL: `${crit.valoreParametricoUgL} µg/L`,
             esitoConformita: '',
@@ -1271,10 +1287,6 @@ export class App {
   }
 
   printReport(): void {
-    if (this.vracuService.hasDeliveryBlockers()) {
-      this.vracuService.openDeliveryBlockModal('PDF');
-      return;
-    }
     this.vracuService.isReportPreviewModalOpen.set(true);
     afterNextRender(() => this.vracuService.printReport(), { injector: this.injector });
   }
@@ -1334,7 +1346,7 @@ export class App {
 
   readonly stepsConfig = [
     { step: 1, title: 'Struttura e GIDI', sections: ['sec-0', 'sec-1', 'sec-2'], icon: 'domain' },
-    { step: 2, title: 'Impianti e Rilievi', sections: ['sec-3', 'sec-7'], icon: 'precision_manufacturing' },
+    { step: 2, title: 'Impianti e Rilievi', sections: ['sec-campo', 'sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
     { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-campionamento', 'sec-tmv', 'sec-9'], icon: 'straighten' },
     { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-nc', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
@@ -1351,7 +1363,8 @@ export class App {
     priorita: new FormControl<CorrectiveActionPriority>('Media', { nonNullable: true }),
     responsabile: new FormControl('', { nonNullable: true }),
     scadenza: new FormControl('Entro 60 giorni', { nonNullable: true }),
-    evidenzaChiusura: new FormControl('Verbale di intervento e verifica chiusura', { nonNullable: true })
+    evidenzaChiusura: new FormControl('Verbale di intervento e verifica chiusura', { nonNullable: true }),
+    verificaEfficacia: new FormControl('', { nonNullable: true })
   });
 
   readonly filteredCatalogActions = computed<CorrectiveActionCatalogItem[]>(() => {
@@ -1363,6 +1376,8 @@ export class App {
     const recommendedIds = new Set(this.vracuService.recommendedActionIds());
 
     return this.correctiveActionsCatalog.filter((item) => {
+      // Voci uniche sostituite da azioni distinte per impianto: restano visibili solo nelle pratiche che le hanno già.
+      if (item.superata && !selectedIds.has(item.id)) return false;
       if (filter === 'selected' && !selectedIds.has(item.id)) return false;
       if (filter === 'recommended' && !recommendedIds.has(item.id)) return false;
       if (
@@ -1382,6 +1397,8 @@ export class App {
       );
     });
   });
+
+  readonly visibleCatalogCount = computed(() => this.correctiveActionsCatalog.filter((x) => !x.superata || this.isCorrectiveActionSelected(x.id)).length);
 
   readonly customSelectedActions = computed<SelectedCorrectiveAction[]>(() => {
     return (this.vracuService.data().selectedCorrectiveActions || []).filter((a) => !!a.isCustom);
@@ -1413,7 +1430,8 @@ export class App {
       priorita: 'Media',
       responsabile: '',
       scadenza: 'Entro 60 giorni',
-      evidenzaChiusura: 'Verbale di intervento e verifica chiusura'
+      evidenzaChiusura: 'Verbale di intervento e verifica chiusura',
+      verificaEfficacia: ''
     });
     this.isCustomActionFormOpen.set(false);
   }
@@ -1550,6 +1568,9 @@ export class App {
     }
     if (sectionId === 'sec-2') {
       return d.general.gidi.denominazioneReferente ? 'complete' : 'in_progress';
+    }
+    if (sectionId === 'sec-campo') {
+      return d.schedaCampo?.punti.length ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-3') {
       return !isUnverifiedState(d.coolingTowers.presente) && !isUnverifiedState(d.aeraulic.presente)

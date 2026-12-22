@@ -541,8 +541,8 @@
         [
           "FR.AF.3",
           "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico",
-          "Sì",
-          "Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
+          "N.A.",
+          "Terminali poco usati presenti; misura di compenso in atto. Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
         ],
         [
           "FR.AF.4",
@@ -604,8 +604,8 @@
         [
           "FR.AC.4",
           "ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico",
-          "Sì",
-          "Rete provvista di flussaggio periodico quindicinale anche per le stanze degenza non occupate."
+          "N.A.",
+          "Stanze non occupate presenti; misura di compenso in atto: flussaggio settimanale programmato e registrato."
         ],
         [
           "FR.AC.5",
@@ -787,18 +787,18 @@
       "rows": [
         [
           "Acqua fredda sanitaria (FR.AF)",
-          "6",
+          "5",
           "0",
-          "0",
+          "1",
           "0",
           "1 / 3 verde",
           "—"
         ],
         [
           "Acqua calda sanitaria (FR.AC)",
-          "6",
+          "5",
           "1",
-          "0",
+          "1",
           "0",
           "1 / 3 verde",
           "FR.AC.3"
@@ -1339,8 +1339,10 @@
     {
       "kind": "bullets",
       "items": [
-        "La temperatura dell’acqua calda sanitaria (ACS) è risultata compresa tra 51,2 e 61,4 °C. Nessuna misura è inferiore alla soglia interna di 50 °C.",
-        "La temperatura dell’acqua fredda sanitaria (AFS) è risultata compresa tra 16,8 e 17,4 °C. Nessuna misura è superiore alla soglia interna di 20 °C."
+        "La temperatura dell’acqua calda sanitaria (ACS) negli accumuli è risultata di 61,4 °C. Nessuna misura è inferiore alla soglia interna di 60 °C.",
+        "La temperatura dell’acqua calda sanitaria (ACS) ai punti di erogazione è risultata compresa tra 51,8 e 53,6 °C. Nessuna misura è inferiore alla soglia interna di 50 °C.",
+        "La temperatura dell’acqua fredda sanitaria (AFS) ai punti di erogazione è risultata compresa tra 16,8 e 17,4 °C. Nessuna misura è superiore alla soglia interna di 20 °C.",
+        "La temperatura dell’acqua calda sanitaria (ACS) al ritorno del ricircolo è risultata di 51,2 °C. Nessuna misura è inferiore alla soglia interna di 50 °C."
       ]
     },
     {
@@ -1669,6 +1671,10 @@
       ]
     },
     {
+      "kind": "note",
+      "text": "Frequenza del monitoraggio · Reparti con pazienti a rischio molto elevato. Linee guida 2015, § 3.4, pag. 45. Per gli altri reparti il minimo è semestrale (pag. 46)."
+    },
+    {
       "kind": "heading",
       "id": "7",
       "text": "7 · Interventi in funzione delle concentrazioni",
@@ -1751,7 +1757,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Verifiche riportate con esito documentato · 28. Una verifica ha dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
+      "text": "Verifiche riportate con esito documentato · 28. 2 verifiche hanno dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
     },
     {
       "kind": "table",
@@ -1790,8 +1796,8 @@
           "Percorsi e materiali identificabili. Linee fredde protette dalle fonti di calore e circuiti tecnici separati dalla rete sanitaria."
         ],
         [
-          "A2 · Doc.\nSì",
-          "Planimetria idraulica e schema a blocchi disponibili."
+          "A2 · Doc.\nNo",
+          "Sono disponibili gli schemi idraulici aggiornati della rete interna?\nPlanimetria idraulica e schema a blocchi disponibili ma non aggiornati."
         ]
       ],
       "widths": [
@@ -2352,13 +2358,13 @@
         [
           "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
           "1",
-          "Medio (M)",
+          "Elevato (E)",
           "Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione."
         ],
         [
           "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
           "1",
-          "Medio (M)",
+          "Alto (A)",
           "Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata."
         ]
       ],
@@ -2446,7 +2452,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Azioni correttive prescritte dal tecnico · 2. Interventi ad alta priorità · 2."
+      "text": "Azioni correttive prescritte dal tecnico · 1. Interventi ad alta priorità · 1."
     },
     {
       "kind": "label",
@@ -2455,8 +2461,7 @@
     {
       "kind": "bullets",
       "items": [
-        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni",
-        "Bonifica straordinaria impianto mediante shock termico o iperclorazione · Immediata / entro 7 giorni"
+        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni"
       ]
     },
     {
@@ -2466,30 +2471,23 @@
         "Azione correttiva",
         "Responsabile",
         "Termine",
-        "Evidenza da produrre"
+        "Chiusura e verifica"
       ],
       "rows": [
         [
           "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (Sez. 8.5); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
           "Ing. Marco Rossi",
           "Entro 30 giorni",
-          "Rapporto d'intervento idraulico e foto di chiusura"
-        ],
-        [
-          "Alta / Urgente",
-          "AC-DIS-03 · Bonifica straordinaria impianto mediante shock termico o iperclorazione\nEsecuzione di trattamento di disinfezione straordinaria secondo protocolli delle Linee Guida ISS 2015 con tracciatura temporale e successivo campionamento di verifica.",
-          "Ing. Marco Rossi",
-          "Immediata / entro 7 giorni",
-          "Verbale di bonifica straordinaria e referti di rientro"
+          "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
         ]
       ],
       "widths": [
-        13,
-        39,
-        16,
-        13,
-        19
+        11,
+        37,
+        14,
+        12,
+        26
       ]
     },
     {
@@ -2610,6 +2608,51 @@
     {
       "kind": "paragraph",
       "text": "La struttura dichiara di aver adottato un piano di gestione. Per le eventuali integrazioni si raccomanda un confronto con il programma dei controlli in vigore."
+    },
+    {
+      "kind": "ensure",
+      "height": 80
+    },
+    {
+      "kind": "label",
+      "text": "Frequenze consigliate di revisione e monitoraggio"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Attività",
+        "Frequenza consigliata",
+        "Minimo indicato dalla fonte",
+        "Motivazione e riferimento"
+      ],
+      "rows": [
+        [
+          "Revisione della valutazione del rischio",
+          "Annuale",
+          "Annuale",
+          "Struttura sanitaria o in classe A. Linee guida 2015, § 3.4, pag. 45."
+        ],
+        [
+          "Monitoraggio di Legionella",
+          "Trimestrale (ogni 3 mesi)",
+          "Trimestrale",
+          "Reparti con pazienti a rischio molto elevato. Linee guida 2015, § 3.4, pag. 45. Per gli altri reparti il minimo è semestrale (pag. 46)."
+        ]
+      ],
+      "widths": [
+        21,
+        20,
+        17,
+        42
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "text": "La revisione è anticipata in caso di modifiche agli impianti o alla tipologia di utenti e quando gli esiti analitici richiedono un intervento. La segnalazione di un possibile caso di legionellosi richiede una revisione urgente e un nuovo campionamento."
+    },
+    {
+      "kind": "note",
+      "text": "Per gli edifici prioritari resta distinto il riesame almeno ogni 6 anni della valutazione e gestione del rischio dei sistemi di distribuzione interni, previsto dal D.Lgs. 18/2023, art. 6, c. 8."
     },
     {
       "kind": "label",
@@ -2786,7 +2829,7 @@
         [
           "Riesame",
           "Confronto delle registrazioni con gli esiti analitici e aggiornamento del piano",
-          "A ogni variazione rilevante",
+          "Annuale e a ogni variazione rilevante",
           "Gestore e valutatore"
         ]
       ],
@@ -3079,6 +3122,14 @@
         "Motivazione della non applicabilità"
       ],
       "rows": [
+        [
+          "FR.AF.3 · ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (indicativamente meno di 20 minuti alla settimana) o rallentamento del flusso idrico",
+          "Terminali poco usati presenti; misura di compenso in atto. Flussaggi settimanali programmati e registrati su tutti i terminali poco usati."
+        ],
+        [
+          "FR.AC.4 · ASSENZA di linee di distribuzione caratterizzate da limitato utilizzo (utilizzate meno di 20 minuti a settimana) o rallentamento del flusso idrico",
+          "Stanze non occupate presenti; misura di compenso in atto: flussaggio settimanale programmato e registrato."
+        ],
         [
           "FR.IA.1 · Se è utilizzato il sistema d'umidificazione dell'aria con l'utilizzo dell'acqua allo stato liquido, è presente un sistema di disinfezione od una procedura equivalente finalizzata al mantenimento di idonee condizioni d'igiene di tale acqua d'umidificazione?",
           "Umidificazione UTA ad acqua liquida assente (umidificazione a vapore)."
@@ -4354,7 +4405,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — A ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
+      "text": "Proposta da confermare   /   Periodicità — Annuale e a ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
     },
     {
       "kind": "table",
@@ -4428,7 +4479,7 @@
           "Portata ai terminali",
           "A8",
           "8.2",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Verifica della portata",
           "Dati coerenti"
         ],
@@ -4436,7 +4487,7 @@
           "Disinfettante residuo",
           "C1 – C10",
           "8.7",
-          "FR.AF.5 · FR.AC.6 (azione alternativa)",
+          "—",
           "Controllo del dosaggio e del residuo",
           "Dati coerenti"
         ],
@@ -4444,7 +4495,7 @@
           "Filtri",
           "C1 – C3",
           "8.3",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e sostituzione filtri",
           "Dati coerenti"
         ],
@@ -4484,15 +4535,15 @@
           "Scambiatori",
           "rilievi scambiatori B9",
           "8.7",
-          "FR.AC.6 · FR.AC.7",
+          "—",
           "Ispezione e pulizia scambiatori",
-          "Dati coerenti"
+          "Dati insufficienti"
         ],
         [
           "Addolcitori",
           "C4 – C6",
           "8.3 · 8.7",
-          "FR.AC.6",
+          "—",
           "Rigenerazione · disinfezione resine",
           "Dati coerenti"
         ],
@@ -4500,7 +4551,7 @@
           "Terminali",
           "D1 – D5",
           "—",
-          "FR.AF.3 · FR.AC.4",
+          "—",
           "Pulizia e decalcificazione terminali",
           "Dati coerenti"
         ],
@@ -4548,7 +4599,7 @@
           "Gestione e documentazione",
           "F1 – F11",
           "—",
-          "FR.AF.1 · FR.AC.2 (presupposto)",
+          "—",
           "Tenuta del registro · revisione annuale",
           "Dati coerenti"
         ]

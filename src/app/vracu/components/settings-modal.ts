@@ -122,7 +122,7 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                   <span class="text-xs font-bold text-rose-700 shrink-0">°C</span>
                 </div>
                 <p class="text-[11px] text-slate-500">
-                  Predefinito: {{ defaults.acsErogazioneMinC }} °C. Valori inferiori attivano allerta B6 e FR.AC.6.
+                  Predefinito: {{ defaults.acsErogazioneMinC }} °C. Regola solo le allerte: B6 e FR.AC.6 usano i 50 °C scritti nella domanda.
                 </p>
               </div>
 
@@ -141,7 +141,7 @@ function thresholdCrossValidator(group: AbstractControl): ValidationErrors | nul
                   <span class="text-xs font-bold text-amber-800 shrink-0">°C</span>
                 </div>
                 <p class="text-[11px] text-slate-500">
-                  Predefinito: {{ defaults.acsRicircoloMinC }} °C. Valori inferiori su colonna attivano B8.
+                  Predefinito: {{ defaults.acsRicircoloMinC }} °C. Regola solo le allerte: B8 usa i 50 °C scritti nella domanda.
                 </p>
               </div>
 

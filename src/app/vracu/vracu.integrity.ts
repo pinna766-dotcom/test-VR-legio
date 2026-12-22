@@ -1,0 +1,181 @@
+import { measuredAnswers } from './vracu.answer-rules';
+import { actionsToReview } from './vracu.actions';
+import { declaredAnswers } from './vracu.declared-answers';
+import { eventsWithoutComponent } from './vracu.istisan-auto';
+import { isAbove, isBelow, measureProblem, readMeasure } from './vracu.measure';
+import { temperatureReadings, type TemperatureReading } from './vracu.readings';
+import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, ReviewTarget, VracuChecklistData } from './vracu.types';
+
+/**
+ * Controlli generali sui dati, uguali per ogni struttura: non conoscono clienti, edifici o singole domande.
+ * Compaiono solo quando trovano qualcosa. «BLOCCO» è una contraddizione che cambierebbe un esito della
+ * relazione definitiva; il resto si segnala e la bozza resta sempre esportabile.
+ */
+const target = (sectionId: string, targetId: string, label: string): ReviewTarget => ({ sectionId, targetId, label });
+const answerTarget = (t: 'fr' | 'sez7', code: string): ReviewTarget => t === 'fr'
+  ? target('sec-5', `fr-${code}`, code) : target('sec-7', `sez7-${code}`, `Rilievo ${code}`);
+
+/** Limiti scritti nelle domande: due letture ai due lati del limite danno risposte opposte. */
+const questionLimit = (r: TemperatureReading) => r.circuit === 'AFS' ? 20 : r.kind === 'accumulo' ? 60 : 50;
+
+interface Cell { raw: string | undefined; label: string; target: ReviewTarget; range?: { min: number; max: number; unit: string } }
+
+/** Celle numeriche della pratica. Un testo che non è una misura resta scritto, ma viene segnalato. */
+function measureCells(d: VracuChecklistData): Cell[] {
+  const cells: Cell[] = [];
+  const temp = { min: -5, max: 100, unit: '°C' };
+  const add = (raw: string | undefined, label: string, targetId: string, range?: Cell['range']) =>
+    cells.push({ raw, label, target: target('sec-8', targetId, label), range });
+  for (const r of d.temperatureRows || []) {
+    const p = r.puntoControllo?.trim() || 'Punto senza nome';
+    add(r.tempAcs, `8.1 · ACS · ${p}`, `cross-temp-acs-${r.id}`, temp);
+    add(r.tempAfs, `8.1 · AFS · ${p}`, `cross-temp-afs-${r.id}`, temp);
+  }
+  for (const r of d.portataRows || []) {
+    const p = r.terminale?.trim() || 'Terminale senza nome';
+    add(r.portataSingola, `8.2 · Portata · ${p}`, 'sec-8-portata', { min: 0, max: 500, unit: 'L/min' });
+    add(r.portataContemporanea, `8.2 · Portata simultanea · ${p}`, 'sec-8-portata', { min: 0, max: 500, unit: 'L/min' });
+  }
+  for (const r of d.filtriRows || []) {
+    const p = r.componenteUbicazione?.trim() || 'Trattamento';
+    add(r.deltaP, `8.3 · Δp · ${p}`, 'sec-8-filtri', { min: 0, max: 50, unit: 'bar' });
+    add(r.durezzaValle, `8.3 · Durezza · ${p}`, 'sec-8-filtri', { min: 0, max: 200, unit: '°f' });
+  }
+  for (const r of d.disinfettanteRows || []) {
+    const p = r.puntoMisura?.trim() || 'Punto senza nome';
+    add(r.disinfettanteResiduo, `8.4 · Residuo · ${p}`, 'sec-8-disinfettante', { min: 0, max: 1000, unit: 'mg/L' });
+    add(r.ph, `8.4 · pH · ${p}`, 'sec-8-disinfettante', { min: 0, max: 14, unit: '' });
+  }
+  if (!d.ricircoloNonPresente) for (const r of d.ricircoloRows || []) {
+    const p = r.colonnaMontante?.trim() || 'Colonna';
+    add(r.tempMandata, `8.6 · Mandata · ${p}`, 'sec-8-ricircolo', temp);
+    add(r.tempRitorno, `8.6 · Ritorno · ${p}`, `cross-ritorno-${r.id}`, temp);
+  }
+  for (const r of d.legionellaRows || []) add(r.tempPrelievo, `8.8 · T prelievo · ${r.puntoPrelievo?.trim() || 'Punto'}`, `cross-punto-${r.id}`, temp);
+  if (d.tmvAudit?.presente === 'SI') for (const r of d.tmvAudit.devices || []) {
+    const p = r.ubicazione?.trim() || 'Dispositivo';
+    for (const [raw, what] of [[r.tempAcsMonteC, 'ACS a monte'], [r.tempAfsMonteC, 'AFS a monte'], [r.tempMiscelataC, 'Miscelata']] as const)
+      cells.push({ raw, label: `8-ter · ${what} · ${p}`, target: target('sec-tmv', 'sec-tmv', `8-ter · ${p}`), range: temp });
+  }
+  return cells;
+}
+
+export function integrityChecks(d: VracuChecklistData, thresholds: AlertThresholdsPreferences): CrossConsistencyCheckResult[] {
+  const out: CrossConsistencyCheckResult[] = [];
+  const push = (code: string, title: string, blocking: boolean, message: string, hint: string, targets: ReviewTarget[], sectionsInvolved: string, matrixComponents: string[] = []) => out.push({
+    id: `cross-${code.toLowerCase()}`, code, title, category: 'Integrità dei dati', status: blocking ? 'BLOCCO' : 'INCOERENZA', blocking,
+    message: blocking ? `BLOCCO CONSEGNA — ${message}` : message, hint, sectionsInvolved, matrixComponents,
+    sectionId: targets[0].sectionId, targetId: targets[0].targetId, reviewTargets: targets
+  });
+
+  // 1. Valori scritti che nessun calcolo può leggere
+  const bad = measureCells(d).flatMap((c) => {
+    const problem = measureProblem(c.raw, c.range);
+    return problem ? [{ ...c, problem }] : [];
+  });
+  if (bad.length) {
+    push('MISURA-NON-LEGGIBILE', 'Valori non utilizzabili nei calcoli', false,
+      `${bad.length === 1 ? 'Un valore non entra' : `${bad.length} valori non entrano`} nei calcoli: ${bad.map((c) => `${c.label} «${c.raw?.trim()}» (${c.problem})`).join('; ')}.`,
+      'Scrivi un solo numero per cella, con virgola o punto. Due letture diverse vanno su due righe. Se la misura non è stata possibile, scrivi «non misurabile».',
+      bad.map((c) => c.target), 'Sez. 8 (misure)');
+  }
+
+  // 2. Due letture dello stesso punto con esito opposto: restano entrambe, sceglie il tecnico
+  const byPoint = new Map<string, TemperatureReading[]>();
+  for (const r of temperatureReadings(d)) {
+    if (r.measure.value === null || ['Punto non denominato', 'Colonna ricircolo', 'Accumulo'].includes(r.name)) continue;
+    const key = [r.circuit, r.kind, r.name.toLowerCase().replace(/\s+/g, ' ')].join('|');
+    byPoint.set(key, [...(byPoint.get(key) || []), r]);
+  }
+  const split = [...byPoint.values()].filter((list) => {
+    const results = list.map((r) => (r.circuit === 'AFS' ? isAbove : isBelow)(r.measure, questionLimit(r)));
+    return results.includes(true) && results.includes(false);
+  });
+  if (split.length) {
+    push('MISURE-DISCORDANTI', 'Letture discordanti dello stesso punto', false,
+      `Lo stesso punto ha letture ai due lati del limite: ${split.map((l) => `${l[0].name} (${l[0].circuit}) ${l.map((r) => `${r.raw} °C`).join(' e ')}`).join('; ')}. Sono conservate entrambe e i calcoli usano la più sfavorevole.`,
+      'Verifica se sono misure in momenti o condizioni diverse e annotalo nel nome del punto, oppure correggi quella sbagliata.',
+      split.flat().map((r) => target('sec-8', r.table === '8.6' ? `cross-ritorno-${r.id}` : r.table === '8.7' ? `cross-accumulo-${r.id}` : `cross-temp-${r.circuit.toLowerCase()}-${r.id}`, `${r.table} · ${r.name} · ${r.raw} °C`)),
+      'Sez. 8 (temperature)', ['Temperature']);
+  }
+
+  // 3. Tratto senza linea: non si può attribuire a nessuno dei due circuiti
+  const noLine = (d.ramiMortiRows || []).filter((r) => r.condizione && !r.linea);
+  if (noLine.length) {
+    push('RAMO-SENZA-LINEA', 'Tratto di rete senza circuito', false,
+      `Manca la linea (ACS o AFS) per: ${noLine.map((r) => r.ubicazione?.trim() || 'tratto senza ubicazione').join('; ')}. Il tratto non entra nei fattori di rischio, nelle azioni e nel piano dei prelievi.`,
+      'Indica la linea in Sezione 8.5.',
+      noLine.map((r) => target('sec-8', `cross-ramo-${r.id}`, `8.5 · ${r.ubicazione?.trim() || 'Tratto'}`)),
+      'Sez. 8.5 ↔ Sez. 5', ['Rami morti e linee a limitato utilizzo']);
+  }
+
+  // 4. Componente dichiarato assente ma valutato o misurato; dichiarazione smentita da una risposta «Sì»
+  const answer = (t: string, code: string) => t === 'fr' ? d.frAnswers?.[code]?.risposta : d.sez7Answers?.[code]?.risposta;
+  const declared = declaredAnswers(d).filter((x): x is typeof x & { target: 'fr' | 'sez7' } => x.target !== 'sez9');
+  const seen = new Set<string>();
+  const absent = declared.filter((x) => {
+    const key = x.target + x.code;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    // Torri, UTA e altri impianti a fattore FR hanno già il loro controllo (COERENZA-IMPIANTI-ASSENTI).
+    return x.auto && x.esito === 'NA' && ['SI', 'NO'].includes(answer(x.target, x.code) || '') && !/^FR\.(TC|IA)/.test(x.code);
+  });
+  const contrast = declared.filter((x) => x.note.startsWith('Dati in contrasto'));
+  if (absent.length || contrast.length) {
+    const blocking = contrast.length > 0 || absent.some((x) => x.target === 'fr');
+    const reasons = [...new Set(absent.map((x) => x.note))].map((note) => `${note}, ma ${absent.filter((x) => x.note === note).map((x) => `${x.code} = ${answer(x.target, x.code) === 'SI' ? 'Sì' : 'No'}`).join(', ')}`);
+    push('COMPONENTE-ASSENTE', 'Componente dichiarato assente ma valutato o misurato', blocking,
+      [...reasons, ...new Set(contrast.map((x) => x.note.replace(/ Correggi il dato sbagliato\.$/, '')))].join('; ') + '.',
+      'Correggi la presenza del componente oppure porta le voci a «N.A.». Le risposte già scritte non vengono cancellate.',
+      [...absent, ...contrast].map((x) => answerTarget(x.target, x.code)), 'Sez. 2, 3 e 8-ter ↔ Sez. 5, 7 e 8', ['Accumuli ACS', 'Serbatoi AFS', 'Rete di ricircolo ACS']);
+  }
+
+  const docs = d.general?.documentazioneConsegnata;
+  const s = d.structure;
+  const statements = declared.filter((x) => x.esito === 'NO' && !x.auto && answer(x.target, x.code) === 'SI')
+    .map((x) => ({ text: `${x.code} = Sì, ma altrove è scritto: ${x.note.charAt(0).toLowerCase()}${x.note.slice(1)}`, target: answerTarget(x.target, x.code) }));
+  if (docs?.registriManutenzione && s?.registroIgiene === 'NO') statements.push({ text: 'Registri di manutenzione consegnati (Sez. 1), ma registro d’igiene dichiarato assente (Sez. 2)', target: target('sec-2', 'field-structure-registro', 'Registro di igiene') });
+  if (docs?.rapportiProvaPrecedenti && s?.campionamentiEffettuati === 'NO') statements.push({ text: 'Rapporti di prova precedenti consegnati (Sez. 1), ma campionamenti dichiarati non effettuati (Sez. 2)', target: target('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati') });
+  if (docs?.precedenteDVR && s?.valutazioneEffettuata === 'NO') statements.push({ text: 'Valutazione precedente consegnata (Sez. 1), ma dichiarata non effettuata (Sez. 2)', target: target('sec-2', 'field-structure-valutazione', 'Precedente valutazione') });
+  if (statements.length) {
+    push('DICHIARAZIONI-DISCORDANTI', 'Dichiarazioni discordanti tra le sezioni', false,
+      statements.map((x) => x.text).join('; ') + '.', 'Verifica quale delle due informazioni è corretta. Nessuna viene modificata in automatico.',
+      statements.map((x) => x.target), 'Sez. 1, 2 e 3 ↔ Sez. 7');
+  }
+
+  // 5. Misura che smentisce un «Sì» non coperto dai controlli dedicati (FR.AC.6, FR.AF.5, B6, B8, FR.AC.7, B5, rami morti)
+  const dedicated = new Set(['FR.AC.6', 'FR.AF.5', 'B6', 'B8', 'FR.AC.3', 'FR.AF.2', 'FR.AC.4', 'FR.AF.3']);
+  const denied = measuredAnswers(d).filter((x) => x.esito === 'NO' && !dedicated.has(x.code) && answer(x.target, x.code) === 'SI' &&
+    !(['FR.AC.7', 'B5'].includes(x.code) && (d.altreMisureRows || []).some((r) => /fondo dell.*accumulo/i.test(r.grandezza || '') && isBelow(readMeasure(r.valoreRilevato), 60))));
+  if (denied.length) {
+    push('RISPOSTA-SMENTITA', 'Risposta «Sì» smentita da un rilievo', true,
+      denied.map((x) => `${x.code} = Sì, ma ${x.note.charAt(0).toLowerCase()}${x.note.slice(1)}`).join('; ') + '.',
+      'Correggi la risposta o il rilievo. La nota del tecnico resta scritta.', denied.map((x) => answerTarget(x.target, x.code)), 'Sez. 8 ↔ Sez. 5 e 7');
+  }
+
+  // 5b. Eventi della matrice generati per un componente che nel frattempo risulta assente
+  const orphan = eventsWithoutComponent(d);
+  if (orphan.length) {
+    push('EVENTO-SENZA-COMPONENTE', 'Evento della matrice su un componente assente', false,
+      `La matrice contiene eventi su componenti che non risultano presenti: ${orphan.map((n) => n.nomeNodo || n.componente).join('; ')}.`,
+      'Elimina l’evento dalla matrice o correggi la presenza del componente.', [target('sec-6', 'sec-6', 'Matrice del rischio')], 'Sez. 3, 8 e 9 ↔ Matrice del rischio');
+  }
+
+  // 5c. Le pratiche salvate con le versioni precedenti nascevano con una cinetica tipica già scritta (0,2 mg/L, 30 min, pH 7,4, 20 °C)
+  const k = d.disinfectionKinetics;
+  if (k?.includiNelReport && k.concentrazioneResiduo === 0.2 && k.tempoContattoMinuti === 30 && k.phRilevato === 7.4 && k.temperaturaAcqua === 20
+    && !(d.disinfettanteRows || []).some((r) => r.disinfettanteResiduo?.trim() || r.ph?.trim())) {
+    push('CINETICA-NON-MISURATA', 'Cinetica di disinfezione senza misure', false,
+      'La cinetica contiene i valori tipici proposti dalle versioni precedenti (0,2 mg/L, 30 min, pH 7,4, 20 °C), ma nella Sez. 8.4 non c’è alcuna misura di residuo o pH.',
+      'Scrivi i valori misurati oppure svuota i campi della cinetica.', [target('sec-8', 'sec-8-disinfettante', 'Cinetica di disinfezione')], 'Sez. 8.4');
+  }
+
+  // 6. Azioni confermate su rilievi che non ci sono più
+  const review = actionsToReview(d, thresholds);
+  if (review.length) {
+    push('AZIONE-DA-RIESAMINARE', 'Azioni correttive da riesaminare', false,
+      review.map((x) => x.message).join(' '), 'Riconferma l’azione sui rilievi attuali, modificala o toglila dal piano.',
+      review.map((x) => target('sec-azioni', `azione-${x.action.id}`, `${x.action.id} · ${x.action.title}`)), 'Sez. 5, 7 e 8 ↔ Piano d’intervento');
+  }
+  return out;
+}

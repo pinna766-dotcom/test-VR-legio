@@ -1,6 +1,7 @@
 import type { ReportStyle } from './vracu.report-style';
 import type { ReportOrder } from './vracu.report-order';
 import type { PlantSurvey } from './vracu.plant-survey';
+import type { FieldSheet } from './vracu.field-points';
 import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
@@ -431,6 +432,8 @@ export interface RecirculationRow {
 }
 
 export interface OtherMeasurementRow {
+  /** Presente solo sulle righe collegate a un punto della Scheda di campo. */
+  id?: string;
   grandezza: string;
   valoreRilevato: string;
   puntoNote: string;
@@ -624,6 +627,8 @@ export interface Sez9ComponentDef {
 export interface Sez9ComponentState {
   esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '';
   statoDiFatto: string;
+  /** Ultimo testo scritto dal generatore: se il campo è ancora uguale, non l'ha modificato il tecnico. */
+  testoGenerato?: string;
 }
 
 export interface Sez10NaCommitmentRow {
@@ -645,10 +650,13 @@ export interface Sez11MatrixRowDef {
 
 export interface DisinfectionKinetics {
   agenteDisinfettante: string;
-  concentrazioneResiduo: number; // mg/L
-  tempoContattoMinuti: number; // minuti
-  phRilevato: number;
-  temperaturaAcqua: number;
+  /** `null` = non misurato: non viene sostituito con un valore tipico. */
+  concentrazioneResiduo: number | null; // mg/L
+  tempoContattoMinuti: number | null; // minuti
+  phRilevato: number | null;
+  temperaturaAcqua: number | null;
+  /** Grandezze che mancano per il giudizio; vuoto se il calcolo è completo. */
+  datiMancanti?: string;
   prodottoCt: number; // c * t (mg/L * min)
   frazioneAcidoIpoclorosoPercentuale: number; // % stimata HClO attivo
   condizioneInefficaciaRilevata: boolean;
@@ -879,6 +887,8 @@ export interface ThreeStageRiskNode {
 }
 
 export interface IstisanAutoProposal {
+  /** Testi generati con questa proposta: finché il tecnico non li cambia, si rigenerano con i dati. */
+  testi?: Record<string, string>;
   generataIl: string;
   p0: number;
   g0: number;
@@ -935,7 +945,7 @@ export interface CrossConsistencyCheckResult {
   id: string;
   code: string;
   title: string;
-  category: 'Governance / GIDI' | 'Temperature / FR' | 'Rami Morti / Reti' | 'Impianti / Presenza' | 'Normativa / Analisi';
+  category: 'Governance / GIDI' | 'Temperature / FR' | 'Rami Morti / Reti' | 'Impianti / Presenza' | 'Normativa / Analisi' | 'Integrità dei dati';
   status: CrossConsistencyStatus;
   blocking: boolean;
   message: string;
@@ -1085,6 +1095,27 @@ export interface VracuChecklistData {
 
   // Rilievo strutturato della rete: consegna, colonne, zone e punti d'uso, connessioni (ISTISAN 22/32 § 5.4.2)
   rilievoImpianto?: PlantSurvey;
+
+  // Scheda di campo: punti di campionamento e terminali esaminati, collegati alle righe di Sez. 8
+  schedaCampo?: FieldSheet;
+
+  /**
+   * Ultima nota scritta dalle regole automatiche per ogni voce (chiave 'fr:' o 's7:' + codice).
+   * Serve a togliere un «NO» automatico quando la misura che lo causava viene corretta.
+   */
+  noteAutomatiche?: Record<string, string>;
+
+  /** «N.A.» compilati da un'assenza già dichiarata (chiave 'fr:', 's7:' o 's9:' + codice): si ritirano se la dichiarazione cambia. */
+  risposteDichiarate?: Record<string, string>;
+
+  /** Testo dei suggerimenti applicati con un tocco (stesse chiavi): se la misura o la dichiarazione cambia, la risposta si aggiorna o si riapre. */
+  noteSuggerite?: Record<string, string>;
+
+  /** Risposte date dal tecnico prima che l'impianto fosse escluso o rimesso in verifica (stesse chiavi), da riconfermare. */
+  risposteArchiviate?: Record<string, { risposta: string; nota: string }>;
+
+  /** Proposte di azione respinte: codice del catalogo → rilievi presenti al momento del rifiuto. */
+  azioniRespinte?: Record<string, string[]>;
 
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;
@@ -1339,6 +1370,10 @@ export interface SamplingPointsPlan {
   tabellaApplicata: string;
   frequenzaMonitoraggio: string;
   motivazioneFrequenza: string;
+  /** Cadenza minima indicata dalla fonte, se esiste. */
+  frequenzaMinima: string;
+  /** Intervallo in mesi per lo scadenzario; null se non determinabile. */
+  frequenzaMesi: number | null;
   /** Righe inserite/pianificate nella tabella 8.8 (possono essere ancora in attesa di prelievo) */
   puntiInseritiSez88: number;
   /** Campioni effettivamente prelevati/eseguiti in Sez. 8.8 (con temperatura, valore rilevato o esito definitivo) */
@@ -1379,6 +1414,19 @@ export interface CorrectiveActionCatalogItem {
   defaultPriorita: CorrectiveActionPriority;
   defaultScadenza: string;
   defaultEvidenza: string;
+  /** Come si verifica che l'intervento abbia avuto effetto, distinto dalla prova di averlo eseguito. */
+  defaultVerifica: string;
+  /** Voce delle versioni precedenti che riuniva più ambiti: se è già in piano, copre anche questa. */
+  sostituisce?: string;
+  /** Voce riunita delle versioni precedenti: resta leggibile nelle pratiche salvate, non viene più proposta. */
+  superata?: boolean;
+}
+
+/** Rilievo che giustifica un'azione correttiva. */
+export interface ActionOrigin {
+  key: string;
+  impianto: string;
+  label: string;
 }
 
 export interface ReportFindingRef {
@@ -1400,6 +1448,10 @@ export interface SelectedCorrectiveAction {
   responsabile: string;
   scadenza: string;
   evidenzaChiusura: string;
+  /** Criterio di verifica dell'efficacia. Assente nelle azioni salvate prima della sua introduzione. */
+  verificaEfficacia?: string;
+  /** Rilievi presenti quando il tecnico ha confermato l'azione. */
+  origini?: ActionOrigin[];
   isCustom?: boolean;
   findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }

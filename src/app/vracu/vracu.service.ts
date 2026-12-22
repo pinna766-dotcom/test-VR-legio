@@ -1,4 +1,8 @@
+import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
+import { normalizeFieldSheet } from './vracu.field-points';
+import { answerHints, applyAnswerHints, applyDeclaredAnswers, type AnswerHint } from './vracu.declared-answers';
+import { syncFieldPlants } from './vracu.field-sheet';
 import { withConfirmedPrescriptions } from './vracu-report-actions';
 import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
@@ -46,9 +50,9 @@ import {
   areAlertThresholdsDefault,
   buildCapitolo5DeterministicText,
   buildComponentStatoDiFattoContext,
+  isGeneratedStatoDiFatto,
   SEZ9_ESITO_LABELS,
   type Sez9Esito,
-  buildRecommendedCorrectiveActions,
   calculateDisinfectionKinetics,
   calculateIstisanRisk,
   calculateLeadAssessment,
@@ -85,7 +89,6 @@ import {
   sanitizeAlertThresholds,
   syncPlantPresence,
   syncRecommendedPointsToSection88,
-  toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
 import {
@@ -94,6 +97,10 @@ import {
   PRIORITY_STRUCTURE_SUBTYPES,
   VRACU_SCHEMA
 } from './vracu.constants';
+import {
+  actionProposals, actionsToReview, createSelectedActionFromCatalog, forgetRejectedAction, isActionRejected,
+  openActionProposals, reconfirmAction, rejectActionProposal
+} from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
 import { updateNaReason } from './vracu.na-review';
@@ -291,6 +298,7 @@ export class VracuService {
       'sec-0': true,
       'sec-1': true,
       'sec-2': true,
+      'sec-campo': true,
       'sec-3': true,
       'sec-4': true,
       'sec-5': true,
@@ -319,6 +327,17 @@ export class VracuService {
   readonly recommendedActionIds = computed<string[]>(() => {
     return getRecommendedCorrectiveActionIds(this.data(), this.alertThresholds());
   });
+
+  /** Rilievi che giustificano ogni proposta, per mostrarli accanto all'azione. */
+  readonly actionOrigins = computed(() => actionProposals(this.data(), this.alertThresholds()));
+  /** Proposte ancora da decidere: né nel piano né respinte. */
+  readonly openActionIds = computed(() => new Set(openActionProposals(this.data(), this.alertThresholds()).map((x) => x.item.id)));
+  readonly rejectedActionIds = computed(() => new Set(
+    [...this.actionOrigins()].filter(([id, origins]) => isActionRejected(this.data(), id, origins)).map(([id]) => id)
+  ));
+  readonly actionReviews = computed(() => new Map(
+    actionsToReview(this.data(), this.alertThresholds()).map((x) => [x.action.id, x] as const)
+  ));
 
   readonly selectedCorrectiveActions = computed<SelectedCorrectiveAction[]>(() => {
     return this.data().selectedCorrectiveActions || [];
@@ -403,6 +422,8 @@ export class VracuService {
     return calculateSamplingPointsPlan(this.data(), this.alertThresholds());
   });
 
+  readonly reviewFrequency = computed(() => reviewFrequency(this.data()));
+
   // Valutazione e correlazione Check-list manutenzione valvole termostatiche (TMV) e miscelatori
   readonly tmvEvaluation = computed<TmvMaintenanceEvaluation>(() => {
     return evaluateTmvMaintenance(this.data(), this.alertThresholds());
@@ -466,12 +487,13 @@ export class VracuService {
     }
   }
 
-  private guardDeliveryExport(exportFormat: 'PDF' | 'Word (.docx)' | 'HTML'): boolean {
+  /** Ferma solo l'emissione del definitivo. Le bozze restano sempre esportabili e sono marcate come tali. */
+  private guardFinalIssue(): boolean {
     const blockers = this.deliveryBlockers();
     if (blockers.length > 0) {
-      this.deliveryBlockModalRequest.set({ exportFormat, blockers });
+      this.deliveryBlockModalRequest.set({ exportFormat: 'Word (.docx)', blockers });
       this.showSaveNotification(
-        `Consegna bloccata: risolvi ${blockers.length} ${blockers.length === 1 ? 'incoerenza bloccante' : 'incoerenze bloccanti'} prima di esportare in ${exportFormat}.`,
+        `Emissione bloccata: risolvi ${blockers.length} ${blockers.length === 1 ? 'incoerenza bloccante' : 'incoerenze bloccanti'}. La bozza resta esportabile.`,
         'error'
       );
       return false;
@@ -1127,9 +1149,7 @@ export class VracuService {
     this.persistAlertThresholds(normalized);
 
     if (options.applyToCurrentSurvey !== false) {
-      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), normalized, {
-        syncLegionellaRowLimits: true
-      });
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), normalized);
       this.data.set(updatedData);
     }
 
@@ -1148,9 +1168,7 @@ export class VracuService {
     this.persistAlertThresholds(defaults);
 
     if (applyToCurrentSurvey) {
-      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), defaults, {
-        syncLegionellaRowLimits: true
-      });
+      const { updatedData } = recalculateSurveyForAlertThresholds(this.data(), defaults);
       this.data.set(updatedData);
     }
 
@@ -1794,6 +1812,7 @@ export class VracuService {
         : {}
     };
     data.rilievoImpianto = normalizePlantSurvey(data.rilievoImpianto);
+    data.schedaCampo = normalizeFieldSheet(data.schedaCampo);
     const defaultTmv = createDefaultTmvAuditData();
     const rawTmv = data.tmvAudit;
     if (!rawTmv) {
@@ -1867,6 +1886,7 @@ export class VracuService {
       ...d,
       ricircoloNonPresente: nonPresente
     }));
+    this.runSection8AutoRules();
   }
 
   setAltreMisureNonPresente(nonPresente: boolean): void {
@@ -1874,6 +1894,7 @@ export class VracuService {
       ...d,
       altreMisureNonPresente: nonPresente
     }));
+    this.runSection8AutoRules();
   }
 
   updateIstisanOverride(partial: Partial<{ attivaOverride: boolean; probabilita: number; gravita: number; motivo: string }>): void {
@@ -2129,7 +2150,7 @@ export class VracuService {
   }
 
   updateStructure<K extends keyof VracuChecklistData['structure']>(key: K, value: VracuChecklistData['structure'][K]): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const nextStructure: VracuChecklistData['structure'] = {
         ...d.structure,
         [key]: value
@@ -2149,11 +2170,25 @@ export class VracuService {
         }
       }
 
-      return {
-        ...d,
-        structure: nextStructure
-      };
+      return this.alignLegionellaLimits(d, nextStructure);
     });
+  }
+
+  /**
+   * Con un'altra tabella o con reparti critici cambia il limite proposto per i campioni. Si aggiornano solo le
+   * righe che avevano il limite proposto prima: un limite scritto dal tecnico resta.
+   */
+  private alignLegionellaLimits(d: VracuChecklistData, structure: VracuChecklistData['structure']): VracuChecklistData {
+    const t = this.alertThresholds();
+    const limitOf = (s: VracuChecklistData['structure']) =>
+      getDefaultLegionellaLimit(s.tabellaRiferimento || 'TABELLA_6', s.repartiCriticiPartoAcqua, t, s.legionellaMetodoLoDUfcL);
+    const before = limitOf(d.structure), after = limitOf(structure);
+    if (before === after) return { ...d, structure };
+    return recalculateSurveyForAlertThresholds({
+      ...d,
+      structure,
+      legionellaRows: d.legionellaRows.map((r) => (!r.limiteRiferimento?.trim() || r.limiteRiferimento.trim() === before ? { ...r, limiteRiferimento: after } : r))
+    }, t).updatedData;
   }
 
   selectPrioritySubtype(subtypeId: PriorityStructureSubtype): void {
@@ -2175,13 +2210,12 @@ export class VracuService {
         nextStructure.penitenziarioDerogaClasseD = false;
       }
       nextStructure.classePrioritaConfermata = false;
-      if (!nextStructure.classePrioritaMotivazione?.trim()) {
+      // Una motivazione generata per la tipologia precedente non può giustificare la nuova classe.
+      const written = nextStructure.classePrioritaMotivazione?.trim();
+      if (!written || written === proposePriorityClassForStructure(d.structure).motivazioneAutomatica.trim()) {
         nextStructure.classePrioritaMotivazione = proposal.motivazioneAutomatica;
       }
-      return {
-        ...d,
-        structure: nextStructure
-      };
+      return this.alignLegionellaLimits(d, nextStructure);
     });
   }
 
@@ -2229,8 +2263,27 @@ export class VracuService {
     }));
   }
 
+  /** Suggerimenti accanto alle domande di Sez. 5 e 7, da dichiarazioni e misure già inserite. */
+  readonly answerHints = computed(() => answerHints(this.data()));
+
+  acceptAnswerHints(hints: readonly AnswerHint[]): void {
+    this.data.update((d) => applyDeclaredAnswers(applyAnswerHints(d, hints)));
+  }
+
+  /** Modifica di una dichiarazione (Sez. 2, 3, 8-ter): compila o ritira subito i «N.A.» che ne discendono. */
+  private updateDeclared(change: (data: VracuChecklistData) => VracuChecklistData): void {
+    const before = this.data();
+    const next = applyDeclaredAnswers(change(before));
+    this.data.set(next);
+    const codes = (d: VracuChecklistData) => Object.keys(d.risposteDichiarate ?? {}).filter((k) => !/^[sx]\d:[a-z]/.test(k));
+    const added = codes(next).filter((k) => !(k in (before.risposteDichiarate ?? {}))).map((k) => k.slice(3));
+    const removed = codes(before).filter((k) => !(k in (next.risposteDichiarate ?? {}))).map((k) => k.slice(3));
+    if (added.length) this.showSaveNotification(`Compilate N.A. le voci collegate: ${added.join(', ')}.`);
+    else if (removed.length) this.showSaveNotification(`Tornano da verificare: ${removed.join(', ')}.`);
+  }
+
   updateColdWater<K extends keyof VracuChecklistData['coldWater']>(key: K, value: VracuChecklistData['coldWater'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       coldWater: {
         ...d.coldWater,
@@ -2240,7 +2293,7 @@ export class VracuService {
   }
 
   updateHotWater<K extends keyof VracuChecklistData['hotWater']>(key: K, value: VracuChecklistData['hotWater'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       hotWater: {
         ...d.hotWater,
@@ -2250,7 +2303,7 @@ export class VracuService {
   }
 
   updateCoolingTowers<K extends keyof VracuChecklistData['coolingTowers']>(key: K, value: VracuChecklistData['coolingTowers'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       coolingTowers: {
         ...d.coolingTowers,
@@ -2260,7 +2313,7 @@ export class VracuService {
   }
 
   updateAeraulic<K extends keyof VracuChecklistData['aeraulic']>(key: K, value: VracuChecklistData['aeraulic'][K]): void {
-    this.data.update((d) => ({
+    this.updateDeclared((d) => ({
       ...d,
       aeraulic: {
         ...d.aeraulic,
@@ -2305,7 +2358,7 @@ export class VracuService {
   }
 
   updateNaMotivo(key: string, motivo: string): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const nextNa: Record<string, string> = {
         ...(d.naMotivi || {}),
         [key]: motivo
@@ -2321,7 +2374,7 @@ export class VracuService {
     });
   }
 
-  updateSez9Component(id: string, esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '', statoDiFatto?: string): void {
+  updateSez9Component(id: string, esito: 'rilevato' | 'rilevato_parte' | 'non_rilevabile' | 'non_presente' | 'non_verificato' | '', statoDiFatto?: string, generated = false): void {
     this.data.update((d) => {
       const current = d.sez9Components[id] || { esito: '', statoDiFatto: '' };
       return {
@@ -2331,7 +2384,8 @@ export class VracuService {
           [id]: {
             ...current,
             esito,
-            ...(statoDiFatto !== undefined ? { statoDiFatto } : {})
+            ...(statoDiFatto !== undefined ? { statoDiFatto } : {}),
+            ...(generated && statoDiFatto !== undefined ? { testoGenerato: statoDiFatto } : {})
           }
         }
       };
@@ -2340,20 +2394,7 @@ export class VracuService {
 
   updateDisinfectionKinetics(partial: Partial<DisinfectionKinetics>): void {
     this.data.update((d) => {
-      const current = d.disinfectionKinetics || {
-        agenteDisinfettante: 'ipoclorito_sodio',
-        concentrazioneResiduo: 0.2,
-        tempoContattoMinuti: 30,
-        phRilevato: 7.4,
-        temperaturaAcqua: 20,
-        prodottoCt: 6,
-        frazioneAcidoIpoclorosoPercentuale: 57.4,
-        condizioneInefficaciaRilevata: false,
-        motivazioneInefficacia: '',
-        raccomandazioneAzione: '',
-        includiNelReport: true
-      };
-      const merged = { ...current, ...partial };
+      const merged = { ...d.disinfectionKinetics, ...partial };
       const calculated = calculateDisinfectionKinetics(merged);
       return {
         ...d,
@@ -2364,11 +2405,10 @@ export class VracuService {
 
   toggleKineticsInReport(include: boolean): void {
     this.data.update((d) => {
-      if (!d.disinfectionKinetics) return d;
       return {
         ...d,
         disinfectionKinetics: {
-          ...d.disinfectionKinetics,
+          ...(d.disinfectionKinetics ?? calculateDisinfectionKinetics({})),
           includiNelReport: include
         }
       };
@@ -2464,24 +2504,36 @@ export class VracuService {
   toggleCorrectiveAction(catalogId: string): void {
     const item = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === catalogId);
     if (!item) return;
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: toggleCorrectiveActionInList(
-        d.selectedCorrectiveActions || [],
-        item,
-        d
-      )
-    }));
+    const t = this.alertThresholds();
+    this.data.update((d) => {
+      const current = d.selectedCorrectiveActions || [];
+      const same = (a: SelectedCorrectiveAction) => a.catalogId === item.id || a.id === item.id;
+      return current.some(same)
+        ? rejectActionProposal({ ...d, selectedCorrectiveActions: current.filter((a) => !same(a)) }, item.id, t)
+        : forgetRejectedAction({ ...d, selectedCorrectiveActions: [...current, createSelectedActionFromCatalog(item, d, t)] }, item.id);
+    });
+  }
+
+  /** Il tecnico valuta la proposta e non la prescrive: ricompare solo con rilievi nuovi. */
+  rejectCorrectiveAction(catalogId: string): void {
+    this.data.update((d) => rejectActionProposal(d, catalogId, this.alertThresholds()));
+  }
+
+  restoreCorrectiveAction(catalogId: string): void {
+    this.data.update((d) => forgetRejectedAction(d, catalogId));
+  }
+
+  /** L'azione resta com'è scritta e si lega ai rilievi attuali. */
+  reconfirmCorrectiveAction(id: string): void {
+    this.data.update((d) => reconfirmAction(d, id, this.alertThresholds()));
   }
 
   selectRecommendedCorrectiveActions(): void {
     let addedCount = 0;
     this.data.update((d) => {
       const existing = d.selectedCorrectiveActions || [];
-      const existingIds = new Set(existing.map((a) => a.catalogId || a.id));
-      const recommended = buildRecommendedCorrectiveActions(d, this.alertThresholds()).filter(
-        (rec) => !existingIds.has(rec.catalogId || rec.id)
-      );
+      const recommended = openActionProposals(d, this.alertThresholds())
+        .map(({ item }) => createSelectedActionFromCatalog(item, d, this.alertThresholds()));
       addedCount = recommended.length;
       return {
         ...d,
@@ -2496,10 +2548,10 @@ export class VracuService {
   }
 
   clearSelectedCorrectiveActions(): void {
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: []
-    }));
+    this.data.update((d) => (d.selectedCorrectiveActions || []).reduce(
+      (next, a) => rejectActionProposal(next, a.catalogId || a.id, this.alertThresholds()),
+      { ...d, selectedCorrectiveActions: [] as SelectedCorrectiveAction[] } as VracuChecklistData
+    ));
     this.showSaveNotification('Tutte le azioni correttive selezionate sono state rimosse.');
   }
 
@@ -2535,6 +2587,7 @@ export class VracuService {
     responsabile: string;
     scadenza: string;
     evidenzaChiusura?: string;
+    verificaEfficacia?: string;
   }): void {
     const cleanTitle = input.title.trim();
     if (!cleanTitle) return;
@@ -2547,6 +2600,7 @@ export class VracuService {
       responsabile: input.responsabile.trim() || this.data().general?.gidi?.denominazioneReferente || this.data().general?.referente || 'GIDI / Gestore',
       scadenza: input.scadenza.trim() || 'Entro 60 giorni',
       evidenzaChiusura: input.evidenzaChiusura?.trim() || 'Verbale di intervento e verifica chiusura',
+      verificaEfficacia: input.verificaEfficacia?.trim() || 'Controllo del rilievo d’origine dopo l’intervento',
       isCustom: true
     };
     this.data.update((d) => ({
@@ -2557,10 +2611,11 @@ export class VracuService {
   }
 
   removeSelectedCorrectiveAction(id: string): void {
-    this.data.update((d) => ({
-      ...d,
-      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).filter((a) => a.id !== id)
-    }));
+    this.data.update((d) => {
+      const removed = (d.selectedCorrectiveActions || []).find((a) => a.id === id);
+      const next = { ...d, selectedCorrectiveActions: (d.selectedCorrectiveActions || []).filter((a) => a.id !== id) };
+      return removed ? rejectActionProposal(next, removed.catalogId || removed.id, this.alertThresholds()) : next;
+    });
   }
 
   loadDemo(): void {
@@ -2617,9 +2672,6 @@ export class VracuService {
   }
 
   exportStandaloneHtml(): void {
-    if (!this.guardDeliveryExport('HTML')) {
-      return;
-    }
     try {
       const htmlContent = generateStandaloneHtml(
         this.reportData(),
@@ -2629,7 +2681,8 @@ export class VracuService {
         this.riskIa(),
         this.riskAltri(),
         this.diagnosticIssues(),
-        this.alertThresholds()
+        this.alertThresholds(),
+        this.finalReview().draft
       );
       const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -2683,7 +2736,7 @@ export class VracuService {
 
   async issueSurveyRevision(): Promise<void> {
     if (this.issuingRevision() || this.surveyWorkflowState() !== 'In revisione' ||
-        !this.guardDeliveryExport('Word (.docx)')) return;
+        !this.guardFinalIssue()) return;
     const current = this.data();
     const reportData = this.reportData();
     const snapshot = surveyRevisionSnapshot(reportData);
@@ -2855,7 +2908,7 @@ export class VracuService {
   }
 
   printReport(): void {
-    if (typeof window !== 'undefined' && this.guardDeliveryExport('PDF')) window.print();
+    if (typeof window !== 'undefined') window.print();
   }
 
   readonly sectionItems = computed(() => reportOutline(this.data(), this.alertThresholds()));
@@ -2993,20 +3046,20 @@ export class VracuService {
   }
 
 
-  private canExportReport(format: 'Word (.docx)' | 'PDF'): boolean {
+  private canExportReport(): boolean {
     if (!this.sectionCount()) {
       this.showSaveNotification('Seleziona almeno un capitolo in Relazione finale.', 'error');
       return false;
     }
     this.flushAutoSave();
-    return this.guardDeliveryExport(format);
+    return true;
   }
 
   exportPdf(): void { this.reviewRequest.set('PDF'); }
   exportWordDocx(): void { this.reviewRequest.set('Word'); }
 
   async confirmReportDownload(format: 'PDF' | 'Word'): Promise<void> {
-    if (!this.reviewRequest() || !this.canExportReport(format === 'PDF' ? 'PDF' : 'Word (.docx)')) return;
+    if (!this.reviewRequest() || !this.canExportReport()) return;
     // reportData() adds the prescriptions confirmed in the non-conformity register.
     const survey = this.reportData();
     const thresholds = this.alertThresholds();
@@ -3058,7 +3111,7 @@ export class VracuService {
     plant: 'torri' | 'aeraulici' | 'riuniti' | 'piscine' | 'vasche' | 'irrigazione' | 'fontane',
     status: boolean | FourState | PlantPresenceFourState
   ): void {
-    this.data.update((d) => syncPlantPresence(d, plant, status));
+    this.updateDeclared((d) => syncPlantPresence(d, plant, status));
     const labelMap: Record<string, string> = {
       torri: 'Torri evaporative',
       aeraulici: 'Impianti aeraulici (UTA)',
@@ -3129,7 +3182,7 @@ export class VracuService {
           const newRow = {
             id: `na-${Date.now()}-${item.code}`,
             voceFr: `${item.code} - ${item.label.substring(0, 70)}...`,
-            condizioneRientro: 'Al riavvio dell\'impianto o cessazione dello stato di disattivazione temporanea.'
+            condizioneRientro: 'Da riesaminare se il componente viene installato, riattivato o ricollegato.'
           };
           if (emptySlotIndex >= 0) {
             existing[emptySlotIndex] = newRow;
@@ -3279,25 +3332,17 @@ export class VracuService {
     const source = this.getSurveyById(sourceSurveyId);
     if (!source) return null;
     this.flushAutoSave();
-    const cloned = JSON.parse(JSON.stringify(source)) as VracuChecklistData;
+    // Anagrafica, impianti e punti si riprendono; risposte, misure, esiti, azioni e firme vanno rilevati di nuovo.
+    const next = createFollowUpSurvey(source);
     const newId = `survey-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const targetDate = newDateIso || new Date().toISOString().split('T')[0];
-    cloned.surveyId = newId;
-    cloned.general = {
-      ...cloned.general,
-      dataSopralluogo: targetDate,
-      oraInizio: '',
-      oraFine: ''
+    const cloned: VracuChecklistData = {
+      ...next,
+      surveyId: newId,
+      previousSurveyId: sourceSurveyId,
+      general: { ...next.general, dataSopralluogo: targetDate },
+      lastSavedTimestamp: new Date().toISOString()
     };
-    cloned.firme = {
-      tecnicoNome: cloned.general.tecnico || '',
-      tecnicoData: targetDate,
-      tecnicoFirmaDataUrl: '',
-      referenteNome: cloned.general.referente || '',
-      referenteData: targetDate,
-      referenteFirmaDataUrl: ''
-    };
-    cloned.lastSavedTimestamp = new Date().toISOString();
     this.sanitizeLoadedData(cloned);
     this.data.set(cloned);
     this.executeSaveToLocalStorage(cloned);
@@ -3426,7 +3471,9 @@ export class VracuService {
         general: {
           ...sourceData.general,
           denominazione: `${sourceData.general.denominazione || 'Sopralluogo'} (Copia)`
-        }
+        },
+        // La copia è un altro documento: chi l'ha firmato non ha firmato questa.
+        firme: { ...sourceData.firme, tecnicoFirmaDataUrl: '', referenteFirmaDataUrl: '' }
       };
       this.syncToArchiveList(cloned);
       void this.queueIdbTask(async () => {
@@ -3923,10 +3970,12 @@ export class VracuService {
   applyTemplate(templateType: VracuTemplateType): void {
     this.openConfirmModal({
       title: 'Applica Template Struttura',
-      message: 'Vuoi applicare questo modello preimpostato? Verranno impostati i parametri tipici di struttura (potrai comunque modificarli liberamente).',
+      message: 'Vuoi applicare questo modello preimpostato? Imposta tipologia, classe e tabella di riferimento. Impianti, documenti e misure già scritti restano invariati; quelli non verificati restano da verificare.',
       confirmLabel: 'Applica Template',
       onConfirm: () => {
-        const updated = applyStructuralTemplate(this.data(), templateType);
+        const before = this.data();
+        const templated = applyStructuralTemplate(before, templateType);
+        const updated = this.alignLegionellaLimits({ ...templated, structure: before.structure }, templated.structure);
         this.data.set(updated);
         this.isTemplateModalOpen.set(false);
         this.saveNow('manuale');
@@ -3950,11 +3999,23 @@ export class VracuService {
     this.isTableView86.set(mode);
   }
 
+  /**
+   * Modifica dalla Scheda di campo: scrive nelle sezioni collegate e applica subito le regole
+   * automatiche (Sez. 5, 7, 9), senza avviso a ogni tocco: la scheda mostra già l'effetto.
+   */
+  updateFieldSheet(change: (data: VracuChecklistData) => VracuChecklistData): void {
+    const changed = change(this.data());
+    if (changed === this.data()) return;
+    const updatedData = applyDeclaredAnswers(applySection8AutoRules(syncFieldPlants(changed), this.alertThresholds()).updatedData);
+    updatedData.istisanAssessment = calculateIstisanRisk(updatedData, this.alertThresholds());
+    this.data.set(updatedData);
+  }
+
   // --- AUTOMATIC CROSS-SECTION HOOKS (SECTION 8 -> SECTION 5 & SECTION 7) ---
   runSection8AutoRules(): void {
     const current = this.data();
     const { updatedData, notifications } = applySection8AutoRules(current, this.alertThresholds());
-    this.data.set({ ...updatedData });
+    this.data.set({ ...applyDeclaredAnswers(updatedData) });
     if (notifications.length > 0) {
       this.showSaveNotification(`Sincronizzazione automatica: ${notifications.join(' · ')}`);
     }
@@ -3973,7 +4034,7 @@ export class VracuService {
   async generateStatoDiFattoForComponent(componentId: string, onlyIfEmpty = false): Promise<'written' | 'proposed' | 'kept'> {
     const current = this.data();
     const existing = current.sez9Components[componentId]?.statoDiFatto?.trim() || '';
-    if (onlyIfEmpty && existing) return 'kept';
+    if (onlyIfEmpty && !isGeneratedStatoDiFatto(current, componentId, existing)) return 'kept';
     const { esito, changed } = this.esitoForGeneration(current, componentId);
     const ctx = buildComponentStatoDiFattoContext(current, componentId, esito);
     this.generatingComponentId.set(componentId);
@@ -4014,13 +4075,14 @@ export class VracuService {
         ...ctx.warnings
       ].filter(Boolean);
       const tail = notes.length ? ` Nota: ${notes.join(' ')}` : '';
-      if (latest && latest !== finalParagraph.trim() && !this.isGeneratedStatoDiFatto(this.data(), componentId, latest)) {
+      if (latest && latest !== finalParagraph.trim() && !isGeneratedStatoDiFatto(this.data(), componentId, latest)) {
         if (onlyIfEmpty) return 'kept';
         this.generatedProposal.set({ target: componentId, text: finalParagraph, esito });
         this.showSaveNotification(`"${ctx.componentTitle}": il testo che hai scritto è stato conservato. Il testo generato è sotto, da confermare.${tail}`);
         return 'proposed';
       }
-      this.updateSez9Component(componentId, esito, finalParagraph);
+      if (this.generatedProposal()?.target === componentId) this.generatedProposal.set(null);
+      this.updateSez9Component(componentId, esito, finalParagraph, true);
       if (!onlyIfEmpty || notes.length) {
         this.showSaveNotification(`Stato di fatto per "${ctx.componentTitle}" (${SEZ9_ESITO_LABELS[esito]}) generato dai rilievi${usedAi ? ' e riformulato con IA' : ''}.${tail}`);
       }
@@ -4028,14 +4090,6 @@ export class VracuService {
     } finally {
       this.generatingComponentId.set(null);
     }
-  }
-
-  /** Il testo coincide con uno dei paragrafi generati in automatico (per qualsiasi esito): non l'ha scritto il tecnico. */
-  private isGeneratedStatoDiFatto(data: VracuChecklistData, componentId: string, text: string): boolean {
-    const t = text.trim();
-    return (Object.keys(SEZ9_ESITO_LABELS) as Sez9Esito[]).some(
-      (e) => buildComponentStatoDiFattoContext(data, componentId, e).deterministicParagraph.trim() === t
-    );
   }
 
   /**
@@ -4046,12 +4100,13 @@ export class VracuService {
   selectSez9Esito(componentId: string, esito: Sez9Esito): void {
     const before = this.data();
     const text = before.sez9Components[componentId]?.statoDiFatto?.trim() || '';
-    const wasGenerated = !text || this.isGeneratedStatoDiFatto(before, componentId, text);
+    const wasGenerated = !text || isGeneratedStatoDiFatto(before, componentId, text);
     this.updateSez9Component(componentId, esito, before.sez9Components[componentId]?.statoDiFatto);
     const ctx = buildComponentStatoDiFattoContext(this.data(), componentId, esito);
     const warn = ctx.warnings.length ? ` Nota: ${ctx.warnings.join(' ')}` : '';
     if (wasGenerated) {
-      this.updateSez9Component(componentId, esito, ctx.deterministicParagraph);
+      if (this.generatedProposal()?.target === componentId) this.generatedProposal.set(null);
+      this.updateSez9Component(componentId, esito, ctx.deterministicParagraph, true);
       if (text || warn) this.showSaveNotification(`Stato di fatto di "${ctx.componentTitle}" riscritto per l'esito «${SEZ9_ESITO_LABELS[esito]}».${warn}`);
     } else {
       this.generatedProposal.set({ target: componentId, text: ctx.deterministicParagraph, esito });
@@ -4139,7 +4194,7 @@ export class VracuService {
     } else {
       const comp = this.data().sez9Components[proposal.target];
       const esito = proposal.esito || comp?.esito || buildComponentStatoDiFattoContext(this.data(), proposal.target).suggestedEsito;
-      this.updateSez9Component(proposal.target, esito, merge(comp?.statoDiFatto || ''));
+      this.updateSez9Component(proposal.target, esito, merge(comp?.statoDiFatto || ''), mode === 'replace');
     }
     this.generatedProposal.set(null);
   }
@@ -4150,7 +4205,7 @@ export class VracuService {
 
   // --- CHECK-LIST MANUTENZIONE TMV E MISCELATORI (SEZ. 8-TER) ---
   private updateTmvAuditState(updater: (current: TmvAuditData) => TmvAuditData): void {
-    this.data.update((d) => {
+    this.updateDeclared((d) => {
       const currentTmv = d.tmvAudit || createDefaultTmvAuditData();
       const nextTmv = updater(currentTmv);
       const nextData: VracuChecklistData = {

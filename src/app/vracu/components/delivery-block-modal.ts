@@ -25,7 +25,7 @@ import { CrossConsistencyCheckResult } from '../vracu.types';
                 Controllo di Coerenza Incrociata · Blocco Pre-Consegna
               </div>
               <h2 id="delivery-block-title" class="text-base font-extrabold tracking-tight text-white truncate">
-                Esportazione {{ exportFormat() }} bloccata
+                Emissione del documento definitivo bloccata
               </h2>
             </div>
           </div>
@@ -52,7 +52,7 @@ import { CrossConsistencyCheckResult } from '../vracu.types';
                 }
               </p>
               <p class="text-xs text-rose-800 mt-1">
-                Risolvi i punti elencati qui sotto per riabilitare immediatamente l’esportazione in PDF, Word (.docx) e Report HTML.
+                Risolvi i punti elencati per emettere il definitivo. Nel frattempo PDF, Word e HTML restano esportabili come bozza.
               </p>
             </div>
           </div>

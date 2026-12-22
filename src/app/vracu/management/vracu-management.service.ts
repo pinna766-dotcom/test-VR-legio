@@ -921,13 +921,13 @@ export class VracuManagementService {
     surveyOld.general.tecnico = 'Ing. Marco Ferri';
     surveyOld.legionellaHeader.dataConsegna = dateOld;
     surveyOld.lastSavedTimestamp = `${dateOld}T16:30:00.000Z`;
-    surveyOld.frAnswers['FR.AF.3'] = {
+    surveyOld.frAnswers['FR.AF.1'] = {
       risposta: 'NO',
-      note: 'Serbatoio accumulo AFS con sedimenti sul fondo, pulizia programmata.'
+      note: 'Pulizia annuale del serbatoio AFS non eseguita (sedimenti sul fondo) e nessuna azione di controllo alternativa documentata.'
     };
-    surveyOld.frAnswers['FR.AC.5'] = {
+    surveyOld.frAnswers['FR.AC.6'] = {
       risposta: 'NO',
-      note: 'Sbilanciamento termico su colonna ricircolo ala est (< 50 °C).'
+      note: 'Erogazione ACS a 44,5 °C al terminale distale: colonna di ricircolo ala est sbilanciata.'
     };
     if (surveyOld.temperatureRows && surveyOld.temperatureRows.length > 0) {
       surveyOld.temperatureRows = surveyOld.temperatureRows.map((row, idx) =>
@@ -956,8 +956,8 @@ export class VracuManagementService {
     surveyNew.legionellaHeader.dataConsegna = dateNew;
     surveyNew.lastSavedTimestamp = `${dateNew}T15:45:00.000Z`;
     // Simula risoluzione dei 2 FR NO e ripristino temperature / analitica nel follow-up
-    surveyNew.frAnswers['FR.AF.3'] = { risposta: 'SI', note: 'Pulizia serbatoio eseguita e verbalizzata.' };
-    surveyNew.frAnswers['FR.AC.5'] = { risposta: 'SI', note: 'Bilanciamento colonne ricircolo ripristinato.' };
+    surveyNew.frAnswers['FR.AF.1'] = { risposta: 'SI', note: 'Pulizia serbatoio eseguita e verbalizzata.' };
+    surveyNew.frAnswers['FR.AC.6'] = { risposta: 'SI', note: 'Colonne ribilanciate: erogazione ACS sopra i 50 °C a tutti i terminali provati.' };
     surveyNew.temperatureRows = (surveyNew.temperatureRows || []).map((row, idx) =>
       idx === 0
         ? { ...row, tempAcs: '53.2', acsConforme: true, note: 'Temperatura ACS ripristinata dopo bilanciamento.' }

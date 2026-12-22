@@ -12,8 +12,8 @@
     "badgeClass": "bg-red-100 text-red-900 border-2 border-red-600 font-bold",
     "azioniPrescritte": [
       "Attivazione immediata delle misure straordinarie di contenimento e isolamento/filtrazione terminale (0,2 µm) ove applicabile su utenze vulnerabili.",
-      "Verifica urgente delle non conformità termiche/analitiche e revisione immediata del Piano di Sicurezza dell'Acqua / autocontrollo.",
-      "Bonifica tempestiva dei rami morti censiti e verifica dell'efficacia tramite campionamento di controllo.",
+      "Verifica urgente delle non conformità accertate e riesame del piano di gestione o delle misure di autocontrollo in uso.",
+      "Attuazione delle azioni correttive confermate dal tecnico e verifica della loro efficacia con un controllo documentato.",
       "Affidamento degli interventi correttivi straordinari a personale tecnico qualificato con registrazione documentale."
     ],
     "giudizioSintetico": "Rischio ELEVATO (E) rilevato nella matrice ISTISAN 22/32 Tabella 6 su almeno un evento pericoloso. Richieste misure immediate di mitigazione e controllo straordinario prima di qualsiasi ulteriore esposizione critica.",
@@ -23,7 +23,7 @@
         "title": "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
         "description": "Proliferazione batterica legata a temperature critiche (25–45 °C), biofilm, aerosol o esiti analitici.",
         "score": 1,
-        "level": "MEDIO",
+        "level": "ELEVATO",
         "criticalPoints": [
           "Presenza di rami morti o linee a flusso rallentato non eliminate"
         ]
@@ -33,7 +33,7 @@
         "title": "Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parti B e D)",
         "description": "Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.",
         "score": 0,
-        "level": "BASSO",
+        "level": "INCOMPLETO",
         "criticalPoints": [
           "Nessuna criticità chimica o presenza piombo rilevata sulle voci verificate"
         ]
@@ -43,7 +43,7 @@
         "title": "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
         "description": "Ristagno idrico, rami morti, depositi/sedimenti in serbatoi e accumuli o cali di portata.",
         "score": 1,
-        "level": "MEDIO",
+        "level": "ALTO",
         "criticalPoints": [
           "Tratti di conduttura con ristagno e assenza di ricircolo attivo"
         ]
@@ -51,9 +51,9 @@
       {
         "id": "gestionale",
         "title": "Pericolo Gestionale e Manutenzione (D.Lgs. 18/2023)",
-        "description": "Tenuta registro igiene, piano di autocontrollo/PSA, GIDI, formazione e controlli periodici.",
+        "description": "Tenuta del registro d’igiene, piano di gestione, GIDI, formazione e controlli periodici.",
         "score": 0,
-        "level": "BASSO",
+        "level": "INCOMPLETO",
         "criticalPoints": [
           "Documentazione gestionale verificata senza criticità rilevate"
         ]
@@ -107,13 +107,13 @@
   },
   "plant": [
     {
-      "siCount": 6,
+      "siCount": 5,
       "noCount": 0,
-      "naCount": 0,
+      "naCount": 1,
       "nonVerificatoCount": 0,
       "unansweredCount": 0,
-      "applicableCount": 6,
-      "answeredApplicableCount": 6,
+      "applicableCount": 5,
+      "answeredApplicableCount": 5,
       "totalItems": 6,
       "completionPercentage": 100,
       "noCodes": [],
@@ -127,13 +127,13 @@
       "badgeClass": "bg-emerald-50 text-emerald-800 border border-emerald-300"
     },
     {
-      "siCount": 6,
+      "siCount": 5,
       "noCount": 1,
-      "naCount": 0,
+      "naCount": 1,
       "nonVerificatoCount": 0,
       "unansweredCount": 0,
-      "applicableCount": 7,
-      "answeredApplicableCount": 7,
+      "applicableCount": 6,
+      "answeredApplicableCount": 6,
       "totalItems": 7,
       "completionPercentage": 100,
       "noCodes": [
@@ -250,10 +250,9 @@
         "status": "CONFORME",
         "blocking": false,
         "message": "Tutte le temperature ACS rilevate sono ≥ 50 °C, coerenti con FR.AC.6.",
-        "sectionsInvolved": "Sez. 8.1 / 8.6 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)",
+        "sectionsInvolved": "Sez. 8.1 (Temperature ACS) ↔ Sez. 5 (FR.AC.6)",
         "matrixComponents": [
-          "Temperature",
-          "Rete di ricircolo ACS"
+          "Temperature"
         ],
         "sectionId": "sec-5",
         "targetId": "fr-FR.AC.6"

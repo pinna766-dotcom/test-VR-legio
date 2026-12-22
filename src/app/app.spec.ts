@@ -99,8 +99,8 @@ describe('Verifica prima della consegna', () => {
     const id = 'NC-QA-1';
     // The report becomes a draft, and the final check must say why.
     expect(service.finalReview().draft).toBe(true);
-    expect(service.finalReview().actions.find(a => a.action.id === id)?.missing).toEqual(['evidenza di chiusura']);
-    service.updateSelectedCorrectiveAction(id, { evidenzaChiusura: 'Rapporto di intervento' });
+    expect(service.finalReview().actions.find(a => a.action.id === id)?.missing).toEqual(['evidenza di chiusura', 'verifica dell’efficacia']);
+    service.updateSelectedCorrectiveAction(id, { evidenzaChiusura: 'Rapporto di intervento', verificaEfficacia: 'Nuova misura della temperatura miscelata' });
     expect(service.finalReview().incompleteActions).toBe(0);
     const actions = service.reportData().reportCorrectiveActions!;
     expect(actions.length).toBe(1);
