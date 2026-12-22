@@ -596,3 +596,56 @@ for (const [device, viewport] of [['PC', { width: 1366, height: 850 }], ['smartp
     }
   });
 }
+
+for (const [device, viewport] of [['PC', { width: 1366, height: 850 }], ['smartphone', { width: 390, height: 844 }]]) {
+  test(`note suggerite per No e N.A., ${device}: entra solo ciò che si sceglie`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport, isMobile: device === 'smartphone', hasTouch: device === 'smartphone' });
+    try {
+      await context.setOffline(true);
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
+      await den(page).fill('Edificio di prova');
+      await page.getByRole('button', { name: 'Tutte', exact: true }).first().click();
+
+      // No: la nota resta vuota finché non si tocca una frase
+      const d1 = page.locator('[id="sez7-D1"]');
+      const note = d1.getByRole('textbox');
+      const box = d1.getByRole('group', { name: 'Suggerimenti per la nota di D1' });
+      await expect(box).toHaveCount(0);
+      await d1.getByRole('button', { name: 'No', exact: true }).click();
+      await expect(box.getByText('Da precisare nella nota:')).toBeVisible();
+      await expect(note).toHaveValue('');
+      await box.getByRole('button', { name: 'Rompigetto con incrostazioni' }).click();
+      await box.getByRole('button', { name: 'Rompigetto con annerimenti' }).click();
+      await expect(note).toHaveValue('Rompigetto con incrostazioni; Rompigetto con annerimenti');
+      await box.getByRole('button', { name: 'Rompigetto con annerimenti' }).click();
+      await expect(note).toHaveValue('Rompigetto con incrostazioni');
+      if (process.env.SCREENSHOTS) await d1.screenshot({ path: `${process.env.SCREENSHOTS}/${device}-no.png` });
+
+      // Cambiando risposta il motivo del «No» non resta sotto un «N.A.»
+      await d1.getByRole('button', { name: 'N.A.', exact: true }).click();
+      await expect(note).toHaveValue('');
+      await box.getByRole('button', { name: 'Rompigetto non presenti' }).click();
+      await expect(note).toHaveValue('Rompigetto non presenti');
+
+      // Una nota scritta a mano resta anche cambiando risposta
+      await note.fill('Verificati tre bagni');
+      await d1.getByRole('button', { name: 'No', exact: true }).click();
+      await expect(note).toHaveValue('Verificati tre bagni');
+
+      // Sez. 5: i fattori compensabili chiedono la misura di compenso
+      const fr = page.locator('[id="fr-FR.AC.3"]');
+      await fr.getByRole('button', { name: 'N.A.', exact: true }).click();
+      await expect(fr.getByText(/misure di compenso già in atto/)).toBeVisible();
+      if (process.env.SCREENSHOTS) await fr.screenshot({ path: `${process.env.SCREENSHOTS}/${device}-na.png` });
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}

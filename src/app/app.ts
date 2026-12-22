@@ -74,6 +74,7 @@ import { SamplingCalculatorSection } from './vracu/components/sampling-calculato
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 import { PlantSurveySection } from './vracu/components/plant-survey-section';
 import { AnswerHintBox, AnswerHintsBar } from './vracu/components/answer-hint';
+import { NoteSuggestionsBox } from './vracu/components/note-suggestions';
 import { FieldSheetSection } from './vracu/components/field-sheet-section';
 import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
@@ -121,7 +122,8 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     LabImportSection,
     SurveyWorkflowSection,
     AnswerHintBox,
-    AnswerHintsBar
+    AnswerHintsBar,
+    NoteSuggestionsBox
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',

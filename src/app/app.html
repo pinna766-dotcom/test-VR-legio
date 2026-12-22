@@ -4296,6 +4296,7 @@
                     </div>
                   </div>
                   <app-answer-hint target="fr" [code]="factor.code" />
+                  <app-note-suggestions target="fr" [code]="factor.code" [answer]="ansState?.risposta" [note]="ansState?.note || ''" />
                 </div>
               }
             </div>
@@ -5737,6 +5738,7 @@
                   </div>
                 </div>
                 <app-answer-hint target="sez7" [code]="item.cod" />
+                <app-note-suggestions target="sez7" [code]="item.cod" [answer]="state?.risposta" [note]="state?.rilievoStatoDiFatto || ''" />
               </div>
             }
           </div>
