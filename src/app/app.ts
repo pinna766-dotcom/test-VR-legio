@@ -65,6 +65,7 @@ import { TemplateModal } from './vracu/components/template-modal';
 import { PhotoViewerModal } from './vracu/components/photo-viewer-modal';
 import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
+import { MissingDataAlert, type MissingDataTarget } from './vracu/components/missing-data-alert';
 import { FinalReportCheck } from './vracu/components/final-report-check';
 import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
@@ -109,6 +110,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     WordPreviewModal,
     ReportSections,
     FinalReportCheck,
+    MissingDataAlert,
     ResetConfirmModal,
     SettingsModal,
     SamplingCalculatorSection,
@@ -1247,6 +1249,19 @@ export class App {
     }, 60);
   }
 
+  /** Dall'avviso dei dati mancanti alla domanda: chiude le anteprime e mostra il campo anche se era nascosto. */
+  openMissingData({ sectionId, targetId }: MissingDataTarget): void {
+    this.vracuService.isWordPreviewModalOpen.set(false);
+    this.vracuService.isReportPreviewModalOpen.set(false);
+    this.fieldQuickMode.set(false);
+    if (targetId && this.isCollapsed(targetId)) this.vracuService.setSectionCollapsed(targetId, false);
+    if (sectionId === 'sec-azioni') {
+      this.correctiveFilterCategory.set('all');
+      this.correctiveSearchQuery.set('');
+    }
+    this.navigateToReviewTarget({ sectionId, targetId: targetId || sectionId, label: '' });
+  }
+
   navigateToCrossCheck(check: CrossConsistencyCheckResult): void {
     this.vracuService.dismissDeliveryBlockModal();
     this.vracuService.isWordPreviewModalOpen.set(false);
@@ -1340,7 +1355,7 @@ export class App {
   readonly uncompiledFilter = signal<'all' | UncompiledCategory>('all');
 
   readonly filteredUncompiledFields = computed<UncompiledFieldItem[]>(() => {
-    const all = this.vracuService.uncompiledFields();
+    const all = this.vracuService.otherUncompiledFields();
     const filter = this.uncompiledFilter();
     if (filter === 'all') return all;
     return all.filter((item) => item.category === filter);

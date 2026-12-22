@@ -18,11 +18,12 @@ import {
   REPORT_DEFAULT_TEXTS,
   resolveReportText
 } from '../vracu.report-text';
+import { MissingDataAlert, type MissingDataTarget } from './missing-data-alert';
 import { EditableReportText } from './editable-report-text';
 
 @Component({
   selector: 'app-report-preview-modal',
-  imports: [MatIconModule, EditableReportText, CongruenceReportPreview],
+  imports: [MatIconModule, EditableReportText, MissingDataAlert, CongruenceReportPreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="print-report fixed inset-0 z-50 flex flex-col bg-slate-950/85 backdrop-blur-md animate-fade-in print:bg-white print:p-0">
@@ -157,23 +158,7 @@ import { EditableReportText } from './editable-report-text';
       @if (vracuService.finalReview().draft) {
         <div class="hidden print:block font-bold mb-4">BOZZA · Documento non definitivo: restano verifiche o contraddizioni aperte</div>
       }
-      @if (vracuService.hasDeliveryBlockers()) {
-        <div class="shrink-0 bg-rose-900 border-b border-rose-700 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
-          <div class="flex items-center gap-2 min-w-0">
-            <mat-icon class="text-base! w-4! h-4! text-rose-300 shrink-0">gpp_bad</mat-icon>
-            <span class="font-semibold truncate">
-              Definitivo bloccato: {{ vracuService.deliveryBlockers().length }} {{ vracuService.deliveryBlockers().length === 1 ? 'controllo incrociato bloccante' : 'controlli incrociati bloccanti' }} da risolvere. Stampa ed esportazioni escono come bozza.
-            </span>
-          </div>
-          <button
-            type="button"
-            (click)="vracuService.openDeliveryBlockModal('PDF')"
-            class="px-3 py-1 rounded-lg bg-white text-rose-900 hover:bg-rose-50 font-extrabold text-[11px] transition cursor-pointer shrink-0"
-          >
-            Vedi blocchi e risolvi
-          </button>
-        </div>
-      }
+      <app-missing-data-alert class="shrink-0" [inPreview]="true" (goTo)="goTo.emit($event)" />
 
       @if (editMode()) {
         <div class="shrink-0 bg-sky-50 border-b border-sky-200 px-4 sm:px-6 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-xs text-brand-900 print:hidden">
@@ -933,6 +918,7 @@ import { EditableReportText } from './editable-report-text';
 export class ReportPreviewModal {
   readonly vracuService = inject(VracuService);
   readonly closeModal = output<void>();
+  readonly goTo = output<MissingDataTarget>();
 
   included(id: ReportSectionId): boolean {
     return includesReportSection(this.vracuService.data(), id);

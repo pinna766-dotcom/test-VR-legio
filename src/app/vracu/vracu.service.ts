@@ -464,7 +464,7 @@ export class VracuService {
 
   // Automatic Cross-Consistency Engine (Section 11 + Pre-Delivery Gate)
   readonly crossConsistencyReport = computed<CrossConsistencyReport>(() => {
-    return evaluateCrossConsistencyChecks(this.data(), this.alertThresholds());
+    return evaluateCrossConsistencyChecks(this.reportData(), this.alertThresholds());
   });
 
   readonly deliveryBlockers = computed<CrossConsistencyCheckResult[]>(() => {
@@ -527,8 +527,14 @@ export class VracuService {
     return this.uncompiledFields().length;
   });
 
+  /** Campi vuoti che non tengono la relazione in bozza: gli altri sono già nell'avviso dei dati mancanti. */
+  readonly otherUncompiledFields = computed<UncompiledFieldItem[]>(() => {
+    const listed = new Set(this.finalReview().reasons.map(r => r.targetId).filter(Boolean));
+    return this.uncompiledFields().filter(item => !item.targetId || !listed.has(item.targetId));
+  });
+
   readonly uncompiledCategoryCounts = computed(() => {
-    const list = this.uncompiledFields();
+    const list = this.otherUncompiledFields();
     let anagrafica = 0;
     let nonVerificato = 0;
     let firme = 0;
@@ -2941,6 +2947,8 @@ export class VracuService {
   readonly sectionExcluded = computed(() => effectiveExclusions(this.sectionItems(), this.data().pdfExcluded));
   readonly isReportExtract = computed(() => isExtract(this.sectionItems(), this.sectionExcluded()));
   readonly reviewRequest = signal<'PDF' | 'Word' | 'review' | null>(null);
+  /** Voce della verifica finale da raggiungere all'apertura. */
+  readonly reviewFocus = signal<string | null>(null);
   // Same data as the exported report: it includes the prescriptions confirmed in the non-conformity register.
   readonly finalReview = computed(() => reviewFinalReport(this.reportData(), this.alertThresholds()));
 

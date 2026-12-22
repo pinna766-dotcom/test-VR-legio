@@ -36,6 +36,17 @@ export class FinalReportCheck implements AfterViewInit {
     const panel = this.dialog().nativeElement;
     if (panel.showModal) panel.showModal();
     else panel.open = true;
+    const focus = this.s.reviewFocus();
+    if (!focus) return;
+    this.s.reviewFocus.set(null);
+    const entry = [...panel.querySelectorAll<HTMLElement>('[data-reason], [data-action]')]
+      .find(el => el.dataset['reason'] === focus || el.dataset['action'] === focus);
+    if (!entry) return;
+    // Per un'azione si apre sul primo campo vuoto.
+    const field = entry.matches('textarea') ? entry
+      : [...entry.querySelectorAll<HTMLInputElement>('input')].find(input => !input.value.trim()) ?? entry.querySelector<HTMLElement>('input');
+    entry.scrollIntoView?.({ block: 'center' });
+    field?.focus();
   }
 
   close(): void {

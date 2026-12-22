@@ -1,6 +1,7 @@
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { buildRecommendedCorrectiveActions } from './vracu.actions';
 import { integrityChecks } from './vracu.integrity';
+import { prescribedActions } from './vracu.prescriptions';
 import { formatMeasure, isAbove, isBelow, measureDelta, measureValue, readMeasure } from './vracu.measure';
 import {
   alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, temperatureReadings, type TemperatureReading
@@ -2738,7 +2739,7 @@ export function evaluateCrossConsistencyChecks(
     );
   });
   const superamentiCount = superamentiRows.length;
-  const selectedActionsCount = (data.selectedCorrectiveActions || []).length;
+  const selectedActionsCount = prescribedActions(data).length;
 
   const executedLegRows = populatedLegRows.filter(isLegionellaRowExecuted);
   if (executedLegRows.length > 0 && data.structure?.campionamentiEffettuati === 'NO') {

@@ -809,6 +809,8 @@
           </div>
         </div>
 
+        <app-missing-data-alert id="missing-data" (goTo)="openMissingData($event)" />
+
         <app-report-sections id="survey-report" />
 
         <app-field-quick-mode-bar [active]="fieldQuickMode()" (toggleMode)="fieldQuickMode.set(!fieldQuickMode())"
@@ -825,12 +827,12 @@
                 </span>
                 <div class="min-w-0 space-y-0.5">
                   <div class="font-bold text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>Campi non ancora compilati o non verificati:</span>
+                    <span>Altri campi vuoti o non verificati (non tengono la relazione in bozza):</span>
                     <span class="font-mono tabular-nums text-amber-900">{{ uncompiledCounts.total }}</span>
                   </div>
                   <div class="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                     <span [class.text-rose-700]="uncompiledCounts.anagrafica > 0" [class.font-semibold]="uncompiledCounts.anagrafica > 0">
-                      Anagrafica obbligatoria: {{ uncompiledCounts.anagrafica }}
+                      Anagrafica: {{ uncompiledCounts.anagrafica }}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span [class.text-amber-800]="uncompiledCounts.nonVerificato > 0" [class.font-semibold]="uncompiledCounts.nonVerificato > 0">
@@ -9147,15 +9149,15 @@
   }
 
   @if (vracuService.isReportPreviewModalOpen()) {
-    <app-report-preview-modal (closeModal)="vracuService.isReportPreviewModalOpen.set(false)" />
+    <app-report-preview-modal (goTo)="openMissingData($event)" (closeModal)="vracuService.isReportPreviewModalOpen.set(false)" />
   }
 
   @if (vracuService.isWordPreviewModalOpen()) {
-    <app-word-preview-modal (closeModal)="vracuService.isWordPreviewModalOpen.set(false)" />
+    <app-word-preview-modal (goTo)="openMissingData($event)" (closeModal)="vracuService.isWordPreviewModalOpen.set(false)" />
   }
 
   @if (vracuService.reviewRequest()) {
-    <app-final-report-check (goTo)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)" />
+    <app-final-report-check (goTo)="openMissingData($event)" />
   }
 
   @if (vracuService.isResetConfirmModalOpen()) {
