@@ -190,6 +190,12 @@ describe('testi della relazione', () => {
 });
 
 describe('§ 8.5 lavoratori', () => {
+  test('la relazione si dichiara integrazione al DVR aziendale, anche se il § 8.5 è escluso', () => {
+    const d = pratica();
+    expect(text(d)).toContain('integra il DVR aziendale');
+    d.pdfExcluded = ['8.5'];
+    expect(text(d)).toContain('costituisce un’integrazione al documento di valutazione dei rischi (DVR) aziendale');
+  });
   test('senza dati lo dichiara, con i dati li riporta e non inventa il resto', () => {
     const d = pratica();
     expect(text(d)).toContain('non sono stati forniti in sede di sopralluogo');

@@ -373,7 +373,7 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
 function writeWorkers(w: PdfWriter, data: VracuChecklistData) {
   w.section('8.5', PDF_TITLES['8.5']);
   const x = workerExposure(data);
-  w.paragraph('Legionella è classificata tra gli agenti biologici del gruppo 2 (D.Lgs. 81/2008, Allegato XLVI). La valutazione dell’esposizione dei lavoratori spetta al datore di lavoro (artt. 17 e 271) e confluisce nel documento di valutazione dei rischi (DVR). La presente relazione fornisce gli elementi tecnici sugli impianti e non sostituisce tale valutazione.');
+  w.paragraph('Legionella è classificata tra gli agenti biologici del gruppo 2 (D.Lgs. 81/2008, Allegato XLVI). La valutazione dell’esposizione dei lavoratori spetta al datore di lavoro (artt. 17 e 271) e confluisce nel documento di valutazione dei rischi (DVR). La presente relazione integra il DVR aziendale con gli elementi tecnici sugli impianti e non lo sostituisce: il datore di lavoro la recepisce nel DVR e completa la valutazione dei lavoratori esposti.');
   if (!hasWorkerData(x)) {
     w.paragraph('I dati sull’organizzazione della prevenzione e sui lavoratori esposti non sono stati forniti in sede di sopralluogo. Il DVR deve riportare le fasi lavorative con rischio di esposizione, il numero dei lavoratori addetti, le generalità del RSPP, i metodi di lavoro e le misure di prevenzione e protezione applicate (art. 271, comma 5).');
     return;

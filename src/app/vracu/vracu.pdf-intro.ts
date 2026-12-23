@@ -285,6 +285,7 @@ export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary
   const site = g.denominazione?.trim() ? ' della struttura «' + g.denominazione.trim() + '»' : ' della struttura in esame';
   w.paragraph('La presente relazione valuta il rischio di esposizione a Legionella e la sicurezza dell’acqua destinata al consumo umano nelle reti di distribuzione interna' + site + '. ' +
     (g.dataSopralluogo ? 'La valutazione si basa sui dati raccolti durante il sopralluogo del ' + reportDate(g.dataSopralluogo) + '.' : 'La data del sopralluogo non è riportata nella documentazione disponibile.'));
+  w.paragraph('Il presente documento costituisce un’integrazione al documento di valutazione dei rischi (DVR) aziendale, per il rischio di esposizione a Legionella (D.Lgs. 81/2008, Titolo X).');
   w.paragraph(previousAssessment(data, reportDate(s.dataUltimoDVRL)));
   if (sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
   if (data.reportTextOverrides?.report?.['sez1.notaGenerale'] && w.include?.('1.note', 'Nota del tecnico') !== false) {
