@@ -1,3 +1,4 @@
+import { matrixOmitted } from './vracu.matrix-choice';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import { evaluateCrossConsistencyChecks, evaluateSection11MatrixRow } from './vracu.logic';
 import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES } from './vracu-workflow';
@@ -84,6 +85,7 @@ export function technicalChapterNumbers(
   data: VracuChecklistData, format: keyof typeof technicalOrder, showDisinfection: boolean
 ): ReadonlyMap<ReportSectionId, number> {
   const chapters = technicalOrder[format].filter(id => includesReportSection(data, id)
+    && !(id === 'psa' && matrixOmitted(data))
     && (id !== 'lead' || (data.leadRows ?? []).some(isDocumentedLeadSample))
     && (id !== 'photos' || Boolean(data.photos?.length))
     && (id !== 'disinfection' || showDisinfection));

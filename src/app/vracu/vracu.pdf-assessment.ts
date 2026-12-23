@@ -1,3 +1,5 @@
+import { unmeasuredNoNote } from './vracu.readings';
+import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
 import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu.constants';
 import {
@@ -30,7 +32,7 @@ const links: Record<string, { checks: string[]; actions: string[] }> = {
   consegna: { checks: ['A1', 'A11'], actions: ['AC-AFS-04'] },
   distribuzione: { checks: ['A2', 'A3', 'A4', 'A5', 'A7'], actions: ['AC-AFS-03', 'AC-SPEC-01'] },
   serbatoi_afs: { checks: ['A9', 'A10'], actions: ['AC-AFS-01'] },
-  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03'] },
+  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03', 'AC-ACS-05', 'AC-ACS-06'] },
   ricircolo_acs: { checks: ['B7', 'B8'], actions: ['AC-ACS-04'] },
   scambiatori: { checks: ['B9'], actions: [] },
   temperature: { checks: ['B6', 'F4'], actions: ['AC-AFS-03', 'AC-ACS-03'] },
@@ -50,6 +52,9 @@ const shortCriteria: Record<string, string> = {
   clorocopertura: 'La verifica riguarda la concentrazione residua del disinfettante ai punti distali e la sua compatibilità con i requisiti di potabilità. In assenza di residuo, la valutazione considera le altre misure di controllo disponibili.'
 };
 
+const readable = (title: string) => title.toLocaleLowerCase('it').replace(/^./, c => c.toUpperCase())
+  .replace(/\b(acs|uta)\b/gi, acronym => acronym.toUpperCase());
+
 const observations = [
   {
     id: 'consegna', title: 'Punto di consegna', frCodes: [],
@@ -65,8 +70,7 @@ const observations = [
   },
   ...VRACU_SCHEMA.section9.map(component => ({
     ...component,
-    title: component.title.toLocaleLowerCase('it').replace(/^./, c => c.toUpperCase())
-      .replace(/\b(acs|uta)\b/gi, acronym => acronym.toUpperCase()),
+    title: readable(component.title),
     statoCorretto: component.statoCorretto.replace(/; (.)/g, (_, c: string) => '. ' + c.toUpperCase())
   }))
 ];
@@ -78,7 +82,10 @@ const surveyLabels: Record<Sez9ComponentState['esito'], string> = {
 
 function observationState(data: VracuChecklistData, id: string) {
   const state = data.sez9Components[id];
-  const finding = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
+  // Il generatore cita il componente con il titolo maiuscolo della lista: in stampa si usa la forma leggibile, il testo salvato non cambia.
+  const name = VRACU_SCHEMA.section9.find(c => c.id === id)?.title;
+  const saved = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
+  const finding = name ? saved.replaceAll(`"${name}"`, `"${readable(name)}"`) : saved;
   const inspected = links[id]?.checks.some(cod => ['SI', 'NO'].includes(data.sez7Answers[cod]?.risposta));
   const showTable = state?.esito !== 'non_presente' && (inspected || !!finding || !isUnverifiedState(state?.esito));
   return { state, finding, showTable };
@@ -134,7 +141,7 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     for (const item of related) {
       const answer = data.sez7Answers[item.cod];
       const note = observationNote(data, item.cod);
-      const text = answer.risposta === 'SI' && note ? note : [item.domanda, note].filter(Boolean).join('\n');
+      const text = answer.risposta === 'SI' && note ? note : [item.domanda, note, unmeasuredNoNote(data, item.cod)].filter(Boolean).join('\n');
       rows.push([`${item.cod} · ${item.metodo}\n${formatFourStateLabel(answer.risposta)}`, text]);
       remaining.delete(item);
     }
@@ -203,7 +210,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
 
   if (w.include?.('8.2.istisan', 'Sicurezza della rete idrica interna · ISTISAN 22/32') === false) return;
   const assessment = calculateIstisanRisk(data, thresholds);
-  w.label('Sicurezza della rete idrica interna · Rapporti ISTISAN 22/32');
+  // Il tecnico può omettere il riquadro della matrice non usata. Le segnalazioni del sopralluogo restano.
+  if (!matrixOmitted(data)) w.label('Sicurezza della rete idrica interna · Rapporti ISTISAN 22/32');
   if (nodes.length) {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.intro',
       'Per ciascun evento pericoloso, la rivalutazione del rischio tiene conto delle misure di controllo documentate. Il rischio atteso è una stima riferita allo scenario successivo agli interventi. Il punteggio è espresso come prodotto della probabilità (P) per la gravità (G).'));
@@ -224,6 +232,10 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       );
       w.paragraph(summary);
     }
+  } else if (matrixOmitted(data)) {
+    // Nessun testo
+  } else if (matrixWaived(data) && matrixReason(data)) {
+    w.paragraph(matrixReason(data));
   } else {
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.notaVuota', 'La matrice di rischio dei Rapporti ISTISAN 22/32 non è stata compilata: nessun evento pericoloso è stato valutato con probabilità e gravità.' +
       (plants.length ? ' Il livello di rischio degli impianti è quello ricavato dalla lista di controllo dell’Allegato 12, riportato sopra.' : '')));

@@ -117,7 +117,7 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
       add('sez7', 'B5', 'NO', note);
       add('fr', 'FR.AC.7', 'NO', note);
     } else if (open.length) suspend(unsureNote(open));
-    else if (d.sez7Answers['B4']?.risposta === 'NO') suspend('B4 = NO: senza misura al fondo la voce resta «non verificata» (note di Sez. 7).');
+    else if (d.sez7Answers['B4']?.risposta === 'NO') suspend('B4 = NO: senza misura al fondo rispondi No (60 °C non dimostrati) oppure N.A. con nota. Sì non è ammesso.');
     else if (bottom.length < hotStore.length) suspend(`Misura non riferita al fondo, il punto più freddo (${names(hotStore.filter((r) => !r.fondo))}).`);
     else if (new Set(bottom.map((r) => r.name)).size < declared) suspend(`Misurati ${new Set(bottom.map((r) => r.name)).size} accumuli su ${declared} dichiarati in Sez. 3.2.`);
     else {

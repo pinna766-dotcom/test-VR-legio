@@ -76,7 +76,10 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
     if (h.bollitoriIsolati === 'NO') add('B3', 'NO', 'Accumuli non isolati termicamente (Sez. 3.2)');
     else if (h.bollitoriIsolati === 'SI') add('B3', 'GUIDA', 'L’isolamento è dichiarato in Sez. 3.2: la domanda chiede anche coperture integre e nessuna dispersione.');
     if (s7('B2') === 'NO') add('FR.AC.1', 'NO', 'Accumuli senza valvola di fondo accessibile e manovrabile (B2 = No): lo spurgo da quella valvola non è eseguibile');
-    if (s7('B4') === 'NO') add(['B5', 'FR.AC.7'], 'GUIDA', 'B4 = No: il fondo non è misurabile, quindi la voce resta «non verificata» (note di Sez. 7).');
+    if (s7('B4') === 'NO') {
+      add('B5', 'GUIDA', 'B4 = No: il fondo non è misurabile. Rispondi No (60 °C non dimostrati) oppure N.A. con la nota che lo spiega. Sì non è ammesso.');
+      add('FR.AC.7', 'GUIDA', 'B4 = No: il fondo non è misurabile. Rispondi No: il monitoraggio non dimostra i 60 °C, e il fattore conta nel livello di rischio. N.A. esclude il fattore dal conteggio e l’Allegato 12 lo ammette solo con misure di compenso già in atto, da descrivere nella nota.');
+    }
   }
 
   // --- 3.2 Ricircolo: B8 non ha colonne da misurare; B7 chiede proprio se la rete c'è

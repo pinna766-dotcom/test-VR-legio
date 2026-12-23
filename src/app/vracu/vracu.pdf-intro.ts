@@ -1,3 +1,4 @@
+import { unmeasuredNoNote } from './vracu.readings';
 import { samplingHistoryLabel, samplingHistoryNote } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
 import { PDF_TITLES, included } from './vracu.sections';
@@ -135,7 +136,7 @@ function preliminary(w: PdfWriter, data: VracuChecklistData) {
     w.label(plant.shortTitle);
     w.table(['Codice', 'Fattore di rischio', 'Risposta', 'Note e motivazione'], plant.factors.map(f => {
       const a = data.frAnswers[f.code];
-      const details = [a?.note?.trim(), a?.subValue && join(f.subField?.label, a.subValue)].filter(Boolean);
+      const details = [a?.note?.trim(), a?.subValue && join(f.subField?.label, a.subValue), unmeasuredNoNote(data, f.code)].filter(Boolean);
       return [f.code, f.label, formatFourStateLabel(a?.risposta),
         details.join('\n') || (a?.risposta === 'NO' || a?.risposta === 'NA' ? 'Motivazione non riportata' : '—')];
     }), [12, 49, 13, 26]);

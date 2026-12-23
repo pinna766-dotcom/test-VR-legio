@@ -4276,6 +4276,7 @@
                   </div>
                   <app-answer-hint target="fr" [code]="factor.code" />
                   <app-note-suggestions target="fr" [code]="factor.code" [answer]="ansState?.risposta" [note]="ansState?.note || ''" />
+                  @if (factor.code === 'FR.AC.7') { <app-storage-situation [code]="factor.code" /> }
                 </div>
               }
             </div>
@@ -4846,6 +4847,7 @@
 
           <div class="space-y-4">
             @if (realThreeStageNodes().length === 0) {
+              <app-matrix-choice-section />
               <div class="p-6 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50/70 text-center space-y-3">
                 <div class="w-10 h-10 rounded-full bg-slate-100 border border-stone-200 text-slate-700 flex items-center justify-center mx-auto">
                   <mat-icon>playlist_add</mat-icon>
@@ -5718,6 +5720,7 @@
                 </div>
                 <app-answer-hint target="sez7" [code]="item.cod" />
                 <app-note-suggestions target="sez7" [code]="item.cod" [answer]="state?.risposta" [note]="state?.rilievoStatoDiFatto || ''" />
+                @if (item.cod === 'B5') { <app-storage-situation [code]="item.cod" /> }
               </div>
             }
           </div>

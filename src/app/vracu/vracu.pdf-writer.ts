@@ -1,4 +1,4 @@
-import { reportDate, emphasizedColumn, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
+import { reportDate, emphasizedColumn, fitColumns, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
 import { builtInFontText } from './vracu.pdf-fonts';
 import type { FinalReport } from './vracu.final-report';
 import { jsPDF } from 'jspdf';
@@ -126,9 +126,14 @@ export class ReportLayout {
   table(headers: string[], rows: string[][], widths?: number[]): void {
     if (!rows.length) return;
     const weights = widths || headers.map(() => 1);
-    const total = weights.reduce((sum, w) => sum + w, 0);
     const size = tableSize(headers.length, this.pt);
-    const cols = weights.map(v => this.width * v / total);
+    // Una parola più larga della colonna verrebbe spezzata a metà: la colonna si allarga a spese delle altre.
+    const widest = (text: string, bold: boolean) => {
+      this.style(size, this.c.ink, bold);
+      return Math.max(0, ...this.printable(text).split(/\s+/).map(word => this.doc.getTextWidth(word)));
+    };
+    const cols = fitColumns(weights, this.width, headers.map((h, i) => 3.9 + Math.max(widest(h, true),
+      ...rows.map(row => widest(String(row[i] ?? ''), emphasizedColumn(h))))));
     const rowHeight = (row: string[], bold: boolean) => {
       this.style(size, this.c.ink, bold);
       return 4 + Math.max(...row.map((v, i) => this.lines(String(v ?? ''), cols[i] - 4).length)) * size * 0.42;

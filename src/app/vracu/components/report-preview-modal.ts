@@ -1,3 +1,4 @@
+import { matrixOmitted, matrixReason, matrixWaived } from '../vracu.matrix-choice';
 import { reportActionFindingText, reportCorrectiveActions } from '../vracu-report-actions';
 import { includesReportSection, technicalChapterNumbers, type ReportSectionId } from '../vracu-report-sections';
 import { CongruenceReportPreview } from './congruence-report-preview';
@@ -466,6 +467,7 @@ import { EditableReportText } from './editable-report-text';
             @if (included('psa-details')) {
             @if (realThreeStageNodes().length === 0) {
               <div class="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600 italic">
+                @if (matrixReason(); as reason) { <p class="m-0 whitespace-pre-line">{{ reason }}</p> } @else {
                 <app-editable-report-text
                   label="Nota assenza eventi PSA"
                   [value]="getReportText('psa.notaVuota', defaultTexts['psa.notaVuota'])"
@@ -476,6 +478,7 @@ import { EditableReportText } from './editable-report-text';
                   (valueChange)="updateReportText('psa.notaVuota', $event, defaultTexts['psa.notaVuota'])"
                   (resetValue)="resetReportText('psa.notaVuota')"
                 />
+                }
               </div>
             } @else {
               <table class="w-full text-[11px] border border-slate-300 border-collapse mb-3">
@@ -921,7 +924,8 @@ export class ReportPreviewModal {
   readonly goTo = output<MissingDataTarget>();
 
   included(id: ReportSectionId): boolean {
-    return includesReportSection(this.vracuService.data(), id);
+    const data = this.vracuService.data();
+    return includesReportSection(data, id) && !(id === 'psa' && matrixOmitted(data));
   }
 
   readonly numbers = computed(() => {
@@ -1018,6 +1022,11 @@ export class ReportPreviewModal {
     { title: 'Impianti Aeraulici - UTA (FR.IA)', eval: this.vracuService.riskIa() },
     { title: 'Altri Impianti Idrici (FR.ALTRI)', eval: this.vracuService.riskAltri() }
   ]);
+
+  readonly matrixReason = computed(() => {
+    const d = this.vracuService.data();
+    return matrixWaived(d) ? matrixReason(d) : '';
+  });
 
   readonly realThreeStageNodes = computed(() =>
     (this.vracuService.data().threeStageRiskNodes || []).filter((n) => !n?.isExample)

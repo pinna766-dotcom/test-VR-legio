@@ -5,7 +5,7 @@ import { integrityChecks } from './vracu.integrity';
 import { prescribedActions } from './vracu.prescriptions';
 import { formatMeasure, isAbove, isBelow, measureDelta, measureValue, readMeasure } from './vracu.measure';
 import {
-  alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, temperatureReadings, type TemperatureReading
+  alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, storageUnmeasured, temperatureReadings, unmeasuredNoNote, type TemperatureReading
 } from './vracu.readings';
 import { monitoringFrequency } from './vracu.frequencies';
 import { formatFourStateLabel, plantLabel } from './vracu.labels';
@@ -656,7 +656,7 @@ export function calculateIstisanRisk(
     // Un «No» senza una misura fuori soglia può voler dire «non misurata»: non si scrive che la temperatura è fuori soglia.
     const declared = ([['FR.AC.6', 'erogazione ACS'], ['FR.AC.7', 'stoccaggio ACS'], ['FR.AF.5', 'erogazione AFS'], ['FR.AF.6', 'stoccaggio AFS']] as const)
       .filter(([code]) => data.frAnswers[code]?.risposta === 'NO').map(([code, name]) => `${name} (${code})`).join(', ');
-    add(criticalPointsBio, `Temperatura non dimostrata conforme: ${declared}. Nessuna misura registrata risulta fuori soglia`, ['AC-ACS-03', 'AC-ACS-04', 'AC-AFS-03']);
+    add(criticalPointsBio, `Temperatura non dimostrata conforme: ${declared}. Nessuna misura registrata risulta fuori soglia`, ['AC-ACS-03', 'AC-ACS-04', 'AC-ACS-05', 'AC-AFS-03']);
   }
 
   const defaultOrdLimit = getDefaultLegionellaLimit(
@@ -1928,7 +1928,7 @@ export function checkAccessibilityDependencyWarnings(
       sectionId: 'sec-7',
       targetId: 'sez7-B5',
       code: 'B5',
-      message: 'Incongruenza B4/B5: il fondo accumulo non è misurabile (B4 = NO), quindi B5 non può essere dichiarato conforme (SI). Va marcato come "non verificata" / non applicabile.',
+      message: 'Incongruenza B4/B5: il fondo accumulo non è misurabile (B4 = NO), quindi B5 non può essere dichiarato conforme (SI). Rispondi No (requisito non dimostrato) oppure N.A. con nota.',
       hint: 'Modifica la voce B5 oppure rendi misurabile il fondo accumulo (B4).'
     });
   }
@@ -3139,7 +3139,7 @@ export function validateSurveyState(
   const answered = (code: string) => data.sez7Answers[code]?.risposta === 'SI' || data.sez7Answers[code]?.risposta === 'NO';
   const has81 = data.temperatureRows.some((r) => r.tempAcs?.trim() || r.tempAfs?.trim());
   const missingValue = [
-    answered('B5') && !has81 && (data.altreMisureNonPresente || !data.altreMisureRows.some((r) => /fondo dell/i.test(r.grandezza) && r.valoreRilevato?.trim())) ? 'B5 (tab. 8.7)' : '',
+    answered('B5') && !(storageUnmeasured(data) && data.sez7Answers['B5']?.risposta === 'NO') && !has81 && (data.altreMisureNonPresente || !data.altreMisureRows.some((r) => /fondo dell/i.test(r.grandezza) && r.valoreRilevato?.trim())) ? 'B5 (tab. 8.7)' : '',
     answered('B6') && !has81 ? 'B6 (tab. 8.1)' : '',
     answered('B8') && !has81 && !data.ricircoloRows.some((r) => r.tempRitorno?.trim()) ? 'B8 (tab. 8.6)' : ''
   ].filter(Boolean);
@@ -4980,6 +4980,7 @@ export function buildComponentStatoDiFattoContext(
       const observed = data.sez7Answers[item.cod]?.rilievoStatoDiFatto?.trim();
       return observed
         ? `${trimFinalStop(observed)} (voce ${item.cod})`
+        : unmeasuredNoNote(data, item.cod) ? `temperatura al fondo dell'accumulo non misurabile, rispetto dei 60 °C non dimostrato (voce ${item.cod})`
         : `esito negativo della verifica «${trimFinalStop(item.domanda)}» (voce ${item.cod})`;
     });
     details.push(`Difformità rilevate in sopralluogo: ${noDetails.join('; ')}.`);

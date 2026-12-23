@@ -1098,6 +1098,8 @@ export interface VracuChecklistData {
 
   // Matrice del rischio a 3 stadi (PSA / ISTISAN 22/32)
   threeStageRiskNodes?: ThreeStageRiskNode[];
+  /** Matrice P × G non applicata: motivata in relazione, oppure riquadro omesso. */
+  matriceIstisan?: { scelta?: 'motivata' | 'omessa'; motivazione?: string };
 
   // Azioni correttive selezionate per il piano d'intervento e report finale
   selectedCorrectiveActions?: SelectedCorrectiveAction[];

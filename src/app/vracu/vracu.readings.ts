@@ -98,3 +98,23 @@ export function returnOutOfAlert(row: { tempRitorno?: string; esito?: string }, 
   if (m.state !== 'vuoto') return isBelow(m, t.acsRicircoloMinC);
   return row.esito === 'CRITICO_LT_50' ? true : row.esito === 'CONFORME_GE_50' ? false : null;
 }
+
+/**
+ * Il fondo dell'accumulo ACS non è misurabile (B4 = No) e nessuna misura di stoccaggio è registrata: un «No» a B5 o
+ * FR.AC.7 dice che il requisito non è dimostrato, non che l'acqua è sotto i 60 °C.
+ */
+export function storageUnmeasured(d: VracuChecklistData): boolean {
+  return d.sez7Answers?.['B4']?.risposta === 'NO'
+    && !temperatureReadings(d).some((r) => r.kind === 'accumulo' && r.circuit === 'ACS' && r.measure.value !== null);
+}
+
+export const STORAGE_UNMEASURED_NOTE = 'Temperatura al fondo dell’accumulo non misurabile: il rispetto dei 60 °C non è dimostrato. La risposta non attesta una temperatura inferiore.';
+
+/** Precisazione da stampare accanto a un «No» sullo stoccaggio dato senza misura. */
+export function unmeasuredNoNote(d: VracuChecklistData, code: string): string {
+  const s7 = d.sez7Answers?.['B5'], fr = d.frAnswers?.['FR.AC.7'];
+  const [answer, note] = code === 'B5' ? [s7?.risposta, s7?.rilievoStatoDiFatto] : code === 'FR.AC.7' ? [fr?.risposta, fr?.note] : [];
+  if (answer !== 'NO' || !storageUnmeasured(d)) return '';
+  // La nota scelta tra le situazioni lo dice già
+  return /non dimostrat/i.test(note || '') ? '' : STORAGE_UNMEASURED_NOTE;
+}

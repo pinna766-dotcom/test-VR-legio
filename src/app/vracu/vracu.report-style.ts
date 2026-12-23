@@ -144,6 +144,25 @@ export function tableSize(columnCount: number, size: ReportSize = reportSize) {
   return columnCount > 5 ? size.compact : size.table;
 }
 
+/**
+ * Larghezze delle colonne secondo i pesi, ma mai sotto il minimo richiesto da ciascuna. Un minimo oltre il 40% della
+ * tabella (indirizzi web, codici lunghi) si limita; se i minimi non ci stanno tutti valgono i soli pesi.
+ */
+export function fitColumns(weights: number[], width: number, minimum: number[]): number[] {
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const min = minimum.map(m => Math.min(m, width * 0.4));
+  if (min.reduce((sum, m) => sum + m, 0) > width) return weights.map(w => width * w / total);
+  const fixed = new Set<number>();
+  for (;;) {
+    const free = width - [...fixed].reduce((sum, i) => sum + min[i], 0);
+    const share = weights.reduce((sum, w, i) => fixed.has(i) ? sum : sum + w, 0);
+    const cols = weights.map((w, i) => fixed.has(i) ? min[i] : free * w / share);
+    const short = cols.flatMap((c, i) => !fixed.has(i) && c < min[i] ? [i] : []);
+    if (!short.length) return cols;
+    short.forEach(i => fixed.add(i));
+  }
+}
+
 // The assessment remains legible in monochrome and does not rely on cell colour.
 export function emphasizedColumn(header: string): boolean {
   return ['Risposta', 'Livello', 'Priorità', 'Coerenza'].includes(header);
