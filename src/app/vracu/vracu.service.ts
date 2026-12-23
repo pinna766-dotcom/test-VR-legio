@@ -3015,7 +3015,7 @@ export class VracuService {
   readonly hasCustomReportStyle = computed(() => !isDefaultReportStyle(this.data().reportStyle));
   readonly hasCustomReportOrder = computed(() => !isDefaultReportOrder(this.sectionItems(), this.data().reportOrder));
   /** Sections in printed order with printed numbers. */
-  readonly orderedSectionItems = computed(() => orderedOutline(this.sectionItems(), this.data().reportOrder));
+  readonly orderedSectionItems = computed(() => orderedOutline(this.sectionItems(), this.data().reportOrder, this.sectionExcluded()));
 
   setReportStyle(patch: Partial<ReportStyle>): void {
     this.data.update(data => {
@@ -4419,7 +4419,7 @@ export class VracuService {
    * so its § and chapter references stay right after any later change of order.
    */
   setFinalReportText(scope: ReportTextScope, key: string, value: string): void {
-    const numbering = reportNumbering(this.sectionItems(), this.data().reportOrder);
+    const numbering = reportNumbering(this.sectionItems(), this.data().reportOrder, this.sectionExcluded());
     this.setReportTextOverride(scope, key, canonicalReferences(value, numbering));
   }
 

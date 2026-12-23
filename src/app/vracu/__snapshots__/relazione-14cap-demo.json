@@ -2358,33 +2358,41 @@
       "text": "Esito della matrice · Rischio Elevato (E) · P=4×G=5=20/25"
     },
     {
+      "kind": "label",
+      "text": "Segnalazioni emerse dal sopralluogo"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni correttive del § 8.4, che indica responsabile, termine ed evidenza di chiusura."
+    },
+    {
       "kind": "table",
       "headers": [
-        "Ambito di verifica",
-        "Segnalazioni",
-        "Livello indicativo",
-        "Approfondimento"
+        "Ambito",
+        "Segnalazione",
+        "Gestione (§ 8.4)"
       ],
       "rows": [
         [
-          "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
-          "1",
-          "Elevato (E)",
-          "Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione."
+          "Pericolo Microbiologico\nLivello · Elevato (E)",
+          "Presenza di rami morti non eliminati",
+          "AC-ACS-02"
         ],
         [
-          "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
-          "1",
-          "Alto (A)",
-          "Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata."
+          "Pericolo Fisico e Stagnazione Idrica\nLivello · Alto (A)",
+          "Ristagno nei tratti ciechi della rete",
+          "AC-ACS-02"
         ]
       ],
       "widths": [
-        27,
-        15,
-        15,
-        43
+        28,
+        47,
+        25
       ]
+    },
+    {
+      "kind": "note",
+      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione."
     },
     {
       "kind": "heading",

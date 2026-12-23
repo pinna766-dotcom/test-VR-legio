@@ -1,6 +1,6 @@
 import { declarationConflicts } from './vracu.declared-answers';
 import { CORRECTIVE_ACTIONS_CATALOG } from './vracu.constants';
-import { legacyPsaAction, planActionTexts } from './vracu.actions';
+import { deniedActionTexts, legacyPsaAction, planActionTexts } from './vracu.actions';
 import { deniedNo, measuredNa, pendingNa } from './vracu.integrity';
 import { evaluateCrossConsistencyChecks, staleStatiDiFatto } from './vracu.logic';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
@@ -140,6 +140,9 @@ function changesFor(check: CrossConsistencyCheckResult, data: VracuChecklistData
         { path: ['sez9Components', x.id, 'testoGenerato'], label: '', before: data.sez9Components[x.id].testoGenerato ?? '', after: x.proposed },
         { path: ['sez9Components', x.id, 'testoDaiDati'], label: '', before: data.sez9Components[x.id].testoDaiDati ?? '', after: x.proposed }
       ]);
+    case 'cross-azione-testo-smentito':
+      return deniedActionTexts(data).map(x => ({ path: ['selectedCorrectiveActions', String(x.index), 'description'],
+        label: x.action.id + ' · descrizione', before: x.action.description, after: x.proposed }));
     case 'cross-piano-non-pertinente': {
       const psa = legacyPsaAction(data);
       const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === 'AC-GEST-05');

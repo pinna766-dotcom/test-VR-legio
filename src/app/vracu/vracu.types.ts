@@ -33,6 +33,13 @@ export interface IstisanHazardVector {
   score: number; // Numero rilievi/evidenze o livello dominio (senza somma ponderata non documentata)
   level: IstisanRiskLevel;
   criticalPoints: string[];
+  /** Le stesse segnalazioni, con il testo per la relazione e le azioni di catalogo che le gestiscono. */
+  points: HazardPoint[];
+}
+
+export interface HazardPoint {
+  text: string;
+  actions: string[];
 }
 
 export interface IstisanRiskAssessment {

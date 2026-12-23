@@ -1,10 +1,10 @@
-import type { ReportSection } from './vracu.sections';
+import { included, PDF_TITLES, type ReportSection } from './vracu.sections';
 
 /**
  * Custom order of the final report, saved in the survey.
  * Chapter 1 (Premessa) stays first and chapter 14 (Allegati) stays last: annexes are numbered on their own
- * and the extract notice relies on a stable frame. Numbering follows the order, also for excluded chapters,
- * so an extract keeps the numbers of the complete report.
+ * and the extract notice relies on a stable frame. Numbering follows the printed content: an excluded chapter or
+ * section leaves no gap, because a reader takes «§ 8.2» without «§ 8.1» for a mistake. The cover lists what is left out.
  */
 export interface ReportOrder {
   chapters?: string[];
@@ -58,19 +58,29 @@ export function isDefaultReportOrder(outline: readonly ReportSection[], order?: 
   return Object.entries(resolved.sections).every(([chapter, ids]) => ids.join() === movableSections(outline, chapter).join());
 }
 
-/** Old number → printed number, for chapters and numbered sections. Empty when the order is the default. */
-export function reportNumbering(outline: readonly ReportSection[], order?: ReportOrder | null): Map<string, string> {
+/**
+ * Old number → printed number, for the chapters and numbered sections that are printed.
+ * Empty when order and content are the default ones. An excluded item has no printed number.
+ */
+export function reportNumbering(
+  outline: readonly ReportSection[], order?: ReportOrder | null, excluded: readonly string[] = []
+): Map<string, string> {
   const map = new Map<string, string>();
-  if (isDefaultReportOrder(outline, order)) return map;
+  const printed = (id: string) => included(excluded, id);
+  const complete = outline.every(item => !numeric.test(item.id) || item.id.startsWith(LAST_CHAPTER + '.') || printed(item.id));
+  if (complete && isDefaultReportOrder(outline, order)) return map;
   const resolved = resolveReportOrder(outline, order);
-  const chapters = [FIRST_CHAPTER, ...resolved.chapters, LAST_CHAPTER];
-  chapters.forEach((chapter, i) => {
+  [FIRST_CHAPTER, ...resolved.chapters, LAST_CHAPTER].filter(printed).forEach((chapter, i) => {
     const n = String(i + 1);
     map.set(chapter, n);
-    (resolved.sections[chapter] ?? []).forEach((section, j) => map.set(section, n + '.' + (j + 1)));
+    (resolved.sections[chapter] ?? []).filter(printed).forEach((section, j) => map.set(section, n + '.' + (j + 1)));
   });
   return map;
 }
+
+/** A chapter or section left out of the report being written: it has a title but no printed number. */
+const omitted = (id: string, map: ReadonlyMap<string, string>) => map.size > 0 && !map.has(id) && !!PDF_TITLES[id];
+const omittedText = (id: string) => `«${PDF_TITLES[id]}» (non incluso)`;
 
 let active: Map<string, string> | null = null;
 
@@ -98,6 +108,7 @@ export function withNumbering<T>(map: Map<string, string>, write: () => T): T {
 /** Replace the leading number of a heading ("8.2 · Esito") with the printed one. */
 export function renumberHeading(id: string, text: string): string {
   if (!numeric.test(id) || !text.startsWith(id + ' · ')) return text;
+  if (active && omitted(id, active)) return text.slice(id.length + 3);
   return num(id) + text.slice(id.length);
 }
 
@@ -158,8 +169,13 @@ export function moveInOrder(outline: readonly ReportSection[], order: ReportOrde
 }
 
 /** Outline in printed order with printed numbers, for the selection lists. */
-export function orderedOutline(outline: readonly ReportSection[], order?: ReportOrder | null): ReportSection[] {
-  const map = reportNumbering(outline, order);
+export function orderedOutline(
+  outline: readonly ReportSection[], order?: ReportOrder | null, excluded: readonly string[] = []
+): ReportSection[] {
+  let annex = 0;
+  outline = outline.map(item => /^Allegato \d+ · /.test(item.title)
+    ? { ...item, title: item.title.replace(/^Allegato \d+ · /, included(excluded, item.id) ? `Allegato ${++annex} · ` : '') } : item);
+  const map = reportNumbering(outline, order, excluded);
   if (!map.size) return [...outline];
   const resolved = resolveReportOrder(outline, order);
   const items = outline.map((item, i) => ({ item, i }));
@@ -191,23 +207,29 @@ function isExternal(text: string, start: number, end: number): boolean {
 /**
  * Rewrite the report's own references (§ 8.2, «capitolo 7», «capitoli 5 e 8») in a text written by the technician.
  * `map` goes from one numbering to another; only ids present in it change, and references to laws,
- * guidelines or ISTISAN reports are left as written.
+ * guidelines or ISTISAN reports are left as written. With `titles`, a reference to a part left out of the
+ * report becomes its title: its old number would point the reader to another section.
  */
-export function mapReferences(text: string, map: ReadonlyMap<string, string>): string {
+export function mapReferences(text: string, map: ReadonlyMap<string, string>, titles = false): string {
   if (!map.size || !text) return text;
-  const swap = (id: string) => map.get(id) ?? id;
+  const gone = (id: string) => titles && omitted(id, map);
+  const known = (id: string) => map.has(id) || gone(id);
+  const swap = (id: string) => map.get(id) ?? (gone(id) ? omittedText(id) : id);
+  // «§ 8.3» → «titolo» (non incluso); per un capitolo resta la parola, così si può tornare al numero.
+  const drop = (id: string) => (id.includes('.') ? '' : 'capitolo ') + omittedText(id);
   return text
     .replace(/§\s?(\d+(?:\.\d+)?)(?![\d.]*\d)/g, (match, id: string, offset: number) =>
-      map.has(id) && !isExternal(text, offset, offset + match.length) ? match.replace(id, swap(id)) : match)
+      known(id) && !isExternal(text, offset, offset + match.length) ? gone(id) ? drop(id) : match.replace(id, swap(id)) : match)
     .replace(/\b([Cc]apitol[oi]\s+)(\d+(?:(?:\s*,\s*|\s+e\s+)\d+)*)(?![.\d]*\d)/g, (match, word: string, list: string, offset: number) => {
       if (isExternal(text, offset, offset + match.length)) return match;
-      return word + list.replace(/\d+/g, (n: string) => (map.has(n) ? swap(n) : n));
+      return word + list.replace(/\d+/g, (n: string) => swap(n));
     });
 }
 
 /** Printed numbers in a text written while a custom order is shown → numbers of the default order. */
 export function canonicalReferences(text: string, map: ReadonlyMap<string, string>): string {
-  return mapReferences(text, new Map([...map].map(([from, to]) => [to, from])));
+  const stored = mapReferences(text, new Map([...map].map(([from, to]) => [to, from])));
+  return Object.keys(PDF_TITLES).reduce((s, id) => s.replaceAll(omittedText(id), (id.includes('.') ? '§ ' : '') + id), stored);
 }
 
 /**
@@ -225,6 +247,9 @@ const surveyReference = new RegExp(String.raw`\b[Ss]ez(?:\.|ion[ei])\s?(${SECTIO
 function reportPlaces(ids: string[]): string | null {
   const places = [...new Set(ids.map((id) => SURVEY_SECTIONS[id]))];
   if (places.some((place) => !place)) return null;
+  // The section that holds this data may be left out: the reader is then sent to the survey form.
+  const current = active;
+  if (current?.size && places.some((place) => omitted(place, current))) return 'scheda di sopralluogo';
   return places.map((id) => (id.includes('.') ? sec(id) : 'cap. ' + num(id))).join(' e ');
 }
 
@@ -241,5 +266,5 @@ export function surveyTableReference(text: string): string {
 
 /** Renumber a technician's text with the numbering of the report being written. */
 export function renumberText(text: string): string {
-  return active?.size ? mapReferences(text, active) : text;
+  return active?.size ? mapReferences(text, active, true) : text;
 }

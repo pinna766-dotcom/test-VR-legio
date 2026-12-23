@@ -6,7 +6,7 @@ import type { AlertThresholdsPreferences, ReviewTarget, VracuChecklistData } fro
 
 /** Segnalazioni che non bloccano il lavoro ma tengono la relazione in bozza finché il tecnico non le risolve. */
 const DRAFT_CHECKS = new Set(['COERENZA-SUPERAMENTO-AZIONI', 'MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE',
-  'NO-SMENTITO', 'RISPOSTE-OPPOSTE', 'NA-MISURATO', 'NA-DA-VERIFICARE', 'STATO-DI-FATTO-SUPERATO', 'PIANO-NON-PERTINENTE']);
+  'NO-SMENTITO', 'RISPOSTE-OPPOSTE', 'NA-MISURATO', 'NA-DA-VERIFICARE', 'STATO-DI-FATTO-SUPERATO', 'PIANO-NON-PERTINENTE', 'AZIONE-TESTO-SMENTITO']);
 
 /** Un punto che tiene la relazione in bozza, con il campo in cui risolverlo. */
 export interface DraftReason {

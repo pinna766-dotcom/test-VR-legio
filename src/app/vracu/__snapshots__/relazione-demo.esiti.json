@@ -23,6 +23,15 @@
         "title": "Pericolo Microbiologico (Legionella spp., Pseudomonas, Biofilm)",
         "description": "Proliferazione batterica legata a temperature critiche (25–45 °C), biofilm, aerosol o esiti analitici.",
         "score": 1,
+        "points": [
+          {
+            "text": "Presenza di rami morti non eliminati",
+            "actions": [
+              "AC-AFS-02",
+              "AC-ACS-02"
+            ]
+          }
+        ],
         "level": "ELEVATO",
         "criticalPoints": [
           "Presenza di rami morti o linee a flusso rallentato non eliminate"
@@ -33,6 +42,7 @@
         "title": "Pericolo Chimico e Cessione Materiali (D.Lgs. 18/2023 All. I Parti B e D)",
         "description": "Cessione metalli (Pb, Ni, Cu), corrosione condutture, idoneità materiali ReMaF e sottoprodotti.",
         "score": 0,
+        "points": [],
         "level": "INCOMPLETO",
         "criticalPoints": [
           "Nessuna criticità chimica o presenza piombo rilevata sulle voci verificate"
@@ -43,6 +53,15 @@
         "title": "Pericolo Fisico e Stagnazione Idrica (ISTISAN 22/32)",
         "description": "Ristagno idrico, rami morti, depositi/sedimenti in serbatoi e accumuli o cali di portata.",
         "score": 1,
+        "points": [
+          {
+            "text": "Ristagno nei tratti ciechi della rete",
+            "actions": [
+              "AC-AFS-02",
+              "AC-ACS-02"
+            ]
+          }
+        ],
         "level": "ALTO",
         "criticalPoints": [
           "Tratti di conduttura con ristagno e assenza di ricircolo attivo"
@@ -53,6 +72,7 @@
         "title": "Pericolo Gestionale e Manutenzione (D.Lgs. 18/2023)",
         "description": "Tenuta del registro d’igiene, piano di gestione, GIDI, formazione e controlli periodici.",
         "score": 0,
+        "points": [],
         "level": "INCOMPLETO",
         "criticalPoints": [
           "Documentazione gestionale verificata senza criticità rilevate"

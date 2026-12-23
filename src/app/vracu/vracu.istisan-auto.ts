@@ -11,7 +11,7 @@
  * condivisi prima della valutazione e registrati).
  */
 import { parseLegionellaSampleReading, calculateLeadAssessment } from './vracu.analytical';
-import { buildComponentStatoDiFattoContext, createEmptyThreeStageNode, recalculateThreeStageNode } from './vracu.logic';
+import { buildComponentStatoDiFattoContext, createEmptyThreeStageNode, normalizeLeadPipeState, recalculateThreeStageNode } from './vracu.logic';
 import { formatMeasure, isAbove, isBelow } from './vracu.measure';
 import { temperatureReadings } from './vracu.readings';
 import type {
@@ -27,9 +27,9 @@ const REF_TAB6 = 'ISTISAN 22/32, Tab. 6, pag. 65';
 /** Testo dei criteri, riportato nella relazione quando almeno un evento nasce da una proposta. */
 export const ISTISAN_AUTO_CRITERIA: readonly string[] = [
   'Criteri di assegnazione dei punteggi adottati dal valutatore (ISTISAN 22/32 pag. 66), in applicazione dei descrittori della Tabella 6 (pag. 65). I punteggi sono proposti dall\'applicazione a partire dai dati raccolti e confermati dal tecnico evento per evento.',
-  'Gravità G: pericolo microbiologico (Legionella) = 5 «evidenza di effetti sulla salute, in genere correlabile a parametri microbiologici»; pericolo chimico con effetti a lungo termine (piombo) = 4. La gravità non viene ridotta dalle misure di controllo (Tab. 8, pag. 72).',
-  'Probabilità iniziale P0, valutata senza considerare le misure di controllo (pag. 63): 5 se la contaminazione è avvenuta ripetutamente (positività confermata o casi di legionellosi associati); 4 se è avvenuta una volta o se è presente un fattore strutturale che ne rende plausibile il ripetersi (ristagno, accumuli, linee a limitato utilizzo, esercizio stagionale, aerosol); 3 negli altri casi in cui il componente è presente o non verificato (massima precauzione, pag. 66). Valori 1 e 2 solo per scelta motivata del tecnico.',
-  'Efficacia delle misure (pag. 66-67): misura priva di evidenze documentali o strumentali = inefficace; misura con riscontri strumentali fuori soglia = inefficace; positività in atto sul circuito = al più parzialmente efficace; riscontri strumentali e documentali conformi senza positività = efficace.',
+  'Gravità G: pericolo microbiologico (Legionella) = 5 «evidenza di effetti sulla salute, in genere correlabile a parametri microbiologici»; pericolo chimico con effetti a lungo termine (piombo, cessione dai materiali a contatto) = 4. La gravità non viene ridotta dalle misure di controllo (Tab. 8, pag. 72).',
+  'Probabilità iniziale P0, valutata senza considerare le misure di controllo (pag. 63): 5 se la contaminazione è avvenuta ripetutamente (positività confermata o casi di legionellosi associati); 4 se è avvenuta una volta o se è presente un fattore strutturale che ne rende plausibile il ripetersi (ristagno, accumuli, linee a limitato utilizzo, esercizio stagionale, aerosol, tubazioni in piombo accertate, terminali usurati o corrosi); 3 negli altri casi in cui il componente è presente o non verificato (massima precauzione, pag. 66) e per le carenze di gestione o di documentazione senza storico di contaminazione. Valori 1 e 2 solo per scelta motivata del tecnico.',
+  'Efficacia delle misure (pag. 66-67): misura priva di evidenze documentali o strumentali, oppure con sola verifica documentale negativa = inefficace; misura con riscontri strumentali fuori soglia = inefficace; positività in atto sul circuito = al più parzialmente efficace; riscontri strumentali e documentali conformi senza positività = efficace.',
   'Rivalutazione (pag. 67): P rivalutata = P0 se la misura è inefficace o non verificata, P0 − 1 se parzialmente efficace (come nell\'esempio di Tab. 8), P0 − 2 con minimo 2 se efficace; G rivalutata = G0. Il rischio atteso dopo le azioni di miglioramento resta attribuito dal tecnico.'
 ];
 
@@ -61,6 +61,8 @@ interface EventDef {
   /** Fattori strutturali che rendono plausibile il ripetersi dell'evento (P0 = 4). */
   structural: (d: VracuChecklistData) => string[];
   measure: (d: VracuChecklistData) => MeasureCheck;
+  /** Motivo di P0 = 3 quando l'evento non nasce dalla presenza di un componente. */
+  motivoBase?: string;
 }
 
 // ---------- lettura dati ----------
@@ -143,6 +145,20 @@ export function legionellaPositives(d: VracuChecklistData, c: Circuit): { punto:
     }
   }
   return out;
+}
+
+function leadPipes(d: VracuChecklistData): 'accertata' | 'sospetta' | 'no' {
+  const states = [d.coldWater?.presenzaTubazioniPiombo, d.hotWater?.presenzaTubazioniPiombo].map(normalizeLeadPipeState);
+  return states.includes('accertata') ? 'accertata' : states.includes('sospetta') ? 'sospetta' : 'no';
+}
+
+/** Carenze dichiarate su piano, registro e formazione (Sez. 2 e 7). */
+function managementGaps(d: VracuChecklistData): string[] {
+  return [
+    (d.structure?.pianoGestione === 'NO' || sez7(d, 'F1') === 'NO') && 'piano di gestione assente o non applicato',
+    (d.structure?.registroIgiene === 'NO' || sez7(d, 'F2') === 'NO') && 'registro degli interventi assente',
+    sez7(d, 'F5') === 'NO' && 'personale privo di formazione documentata'
+  ].filter((x): x is string => !!x);
 }
 
 // ---------- catalogo degli eventi (ISTISAN 22/32 § 5.5.2, pag. 61-63) ----------
@@ -394,8 +410,8 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
     circuito: 'AFS',
     misura: 'Sostituzione dei componenti in piombo e flussaggio prima dell\'uso',
     descrizioneMisura: 'Individuazione e sostituzione dei tratti in piombo, flussaggio dei punti dopo ristagno.',
-    present: (d) => (d.leadRows || []).some((r) => (r.valoreRilevatoUgL || '').trim()),
-    structural: () => [],
+    present: (d) => (d.leadRows || []).some((r) => (r.valoreRilevatoUgL || '').trim()) || leadPipes(d) !== 'no',
+    structural: (d) => (leadPipes(d) === 'accertata' ? ['tubazioni o raccordi in piombo accertati'] : []),
     measure: (d) => {
       const a = calculateLeadAssessment(d.leadRows || [], { referenceDate: d.general?.dataSopralluogo });
       const st: 'ok' | 'ko' | 'none' = a.esitoGlobale === 'SUPERAMENTO' ? 'ko' : a.esitoGlobale === 'CONFORME' ? 'ok' : 'none';
@@ -406,6 +422,52 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
         evidenzaDocumentale: []
       };
     }
+  },
+  {
+    id: 'auto-cessione',
+    componentId: null,
+    sistema: 'Rete di distribuzione interna',
+    componente: 'Materiali a contatto e terminali',
+    pericolo: 'Chimico: cessione di metalli e altre sostanze dai materiali',
+    tipo: 'chimico',
+    evento: 'Cessione di elementi chimici da materiali a contatto con l\'acqua (ISTISAN 22/32 § 5.5.2, pag. 62)',
+    fonte: 'Materiali privi di conformità documentata, terminali usurati o corrosi',
+    esposizione: 'Ingestione di acqua al punto d\'uso',
+    circuito: 'ANY',
+    misura: 'Materiali conformi e documentati, sostituzione dei terminali usurati',
+    descrizioneMisura: 'Dichiarazioni di conformità dei materiali a contatto archiviate e sostituzione degli elementi usurati o corrosi.',
+    present: (d) => d.structure?.remfa?.conformitaDm174 === 'NO' || sez7(d, 'D9') === 'NO',
+    structural: (d) => (sez7(d, 'D9') === 'NO' ? ['segni di usura o corrosione ai terminali'] : []),
+    motivoBase: 'conformità dei materiali non documentata, senza superamenti accertati',
+    measure: (d) => {
+      const s = sez7Strumentale(d, ['D9']);
+      const c = d.structure?.remfa?.conformitaDm174;
+      return {
+        // L'esame visivo dei terminali non sostituisce la conformità mancante dei materiali.
+        strumentale: c === 'NO' && s.state === 'ok' ? 'none' : s.state,
+        documentale: c === 'SI' ? 'ok' : c === 'NO' ? 'ko' : 'none',
+        evidenzaStrumentale: s.text,
+        evidenzaDocumentale: c === 'SI' || c === 'NO' ? [`Conformità dei materiali a contatto: ${c}`] : []
+      };
+    }
+  },
+  {
+    id: 'auto-gestione',
+    componentId: null,
+    sistema: 'Gestione degli impianti idrici',
+    componente: 'Piano di gestione, registro e formazione',
+    pericolo: 'Microbiologico, per carenza gestionale: Legionella spp. e biofilm',
+    tipo: 'microbiologico',
+    evento: 'Cattiva gestione e manutenzione delle reti (ISTISAN 22/32 § 5.5.2, pag. 63)',
+    fonte: 'Controlli non pianificati o non registrati',
+    esposizione: AEROSOL,
+    circuito: 'ANY',
+    misura: 'Piano di gestione applicato, registro degli interventi e formazione degli addetti',
+    descrizioneMisura: 'Piano adottato e applicato, controlli registrati e personale formato.',
+    present: (d) => managementGaps(d).length > 0,
+    structural: () => [],
+    motivoBase: 'carenza gestionale accertata senza storico di contaminazione',
+    measure: (d) => ({ strumentale: 'none', documentale: 'ko', evidenzaStrumentale: [], evidenzaDocumentale: managementGaps(d) })
   }
 ];
 
@@ -453,7 +515,7 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
     regole.push(`P0 = 4: fattore strutturale presente (${structural.join('; ')}), «plausibile che si ripetano le condizioni» (${REF_TAB6}).`);
   } else {
     p0 = 3;
-    regole.push(`P0 = 3: componente presente senza storico di contaminazione né fattori strutturali rilevati, «plausibile, soprattutto in certe circostanze»; valori inferiori solo per scelta motivata del tecnico (${REF_TAB6}; massima precauzione, pag. 66).`);
+    regole.push(`P0 = 3: ${def.motivoBase ?? 'componente presente senza storico di contaminazione né fattori strutturali rilevati'}, «plausibile, soprattutto in certe circostanze»; valori inferiori solo per scelta motivata del tecnico (${REF_TAB6}; massima precauzione, pag. 66).`);
   }
   regole.push('P0 valutata senza considerare le misure di controllo esistenti (ISTISAN 22/32 § 5.6.1, pag. 63).');
 
@@ -463,6 +525,9 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
   if (check.strumentale === 'none' && check.documentale === 'none') {
     giudizio = 'INEFFICACE';
     regole.push('Misura: INEFFICACE perché priva di evidenze documentali o strumentali; «fintanto che dati specifici non ne attestino la validità» (ISTISAN 22/32 pag. 67).');
+  } else if (check.strumentale === 'none' && check.documentale === 'ko') {
+    giudizio = 'INEFFICACE';
+    regole.push('Misura: INEFFICACE perché la verifica documentale è negativa e mancano riscontri strumentali; «fintanto che dati specifici non ne attestino la validità» (ISTISAN 22/32 pag. 67).');
   } else if (check.strumentale === 'ko') {
     giudizio = 'INEFFICACE';
     regole.push('Misura: INEFFICACE per riscontri strumentali fuori soglia (validazione in situ, ISTISAN 22/32 pag. 67).');
@@ -502,6 +567,7 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
     }
   }
   evid.push(...check.evidenzaStrumentale);
+  if (check.documentale === 'ko') evid.push(...check.evidenzaDocumentale);
 
   return {
     def,

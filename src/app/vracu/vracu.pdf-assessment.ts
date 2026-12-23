@@ -241,20 +241,37 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
 
   // Gli indicatori segnalano ambiti da approfondire. Gli esiti sui singoli campioni
   // e i relativi limiti compaiono solo nelle tabelle analitiche dei capitoli 6 e 7.
-  const hazards = assessment.pericoli.filter(h => h.score > 0);
-  if (hazards.length) {
-    const focus = {
-      microbiologico: 'Confronto tra gli esiti analitici di ciascun impianto, le temperature rilevate, gli eventuali ristagni e le condizioni di esposizione.',
-      fisico: 'Verifica del ricambio idrico nei tratti a basso utilizzo, dello stato degli accumuli e della manutenzione documentata.',
-      chimico: 'Esame dei materiali della rete e dei trattamenti. Per il piombo, confronto con il limite applicabile alla data di ciascun prelievo.',
-      gestionale: 'Confronto tra incarichi assegnati, piano di controllo, registrazioni e attività effettivamente svolte.'
-    };
-    // Il livello di un ambito nasce dalla matrice: se non è compilata la colonna non esiste, non è «incompleta».
-    if (nodes.length) w.table(['Ambito di verifica', 'Segnalazioni', 'Livello indicativo', 'Approfondimento'], hazards.map(h => [
-      h.title, String(h.score), levelText(h.level), focus[h.id]
-    ]), [27, 15, 15, 43]);
-    else w.table(['Ambito di verifica', 'Segnalazioni', 'Approfondimento'], hazards.map(h => [h.title, String(h.score), focus[h.id]]), [31, 15, 54]);
+  const hazards = assessment.pericoli.filter(h => h.points.length);
+  const points = hazards.flatMap(h => h.points.map(p => ({ ...p, area: h.title.replace(/ \(.*$/, ''), level: h.level })));
+  if (!points.length) return;
+  w.label('Segnalazioni emerse dal sopralluogo');
+  const area = (p: (typeof points)[number]) => p.area + (nodes.length ? '\nLivello · ' + levelText(p.level) : '');
+  if (!included(data.pdfExcluded, '8.4')) {
+    w.table(['Ambito', 'Segnalazione'], points.map(p => [area(p), p.text]), [32, 68]);
+    return;
   }
+  // Ogni segnalazione rimanda all'azione che la gestisce: senza azione resta aperta e la relazione lo dice.
+  const selected = data.selectedCorrectiveActions || [];
+  const proposals = actionProposals(data, thresholds);
+  const rows = points.map(p => {
+    const relevant = p.actions.filter(id => proposals.has(id));
+    const wanted = relevant.length ? relevant : p.actions;
+    const inPlan = (id: string) => selected.filter(a => {
+      const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
+      return !!item && isActionCovered([a], item);
+    });
+    const ids = [...new Set(wanted.flatMap(id => inPlan(id).map(a => a.id)))];
+    const open = !ids.length || relevant.some(id => !inPlan(id).length);
+    return { p, ids, open };
+  });
+  const pending = rows.filter(r => r.open).length;
+  w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
+    ? `Per ${pending === rows.length ? 'nessuna' : rows.length - pending} è prescritta un’azione che la copre per intero: ${pending === 1 ? 'una resta aperta e richiede' : pending + ' restano aperte e richiedono'} una decisione del tecnico.`
+    : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
+  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open }) => [
+    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : [])].join('\n')
+  ]), [28, 47, 25]);
+  w.note('La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione.');
 }
 
 function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[]) {

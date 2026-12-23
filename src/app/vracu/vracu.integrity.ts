@@ -1,5 +1,5 @@
 import { measuredAnswers } from './vracu.answer-rules';
-import { actionsToReview, legacyPsaAction } from './vracu.actions';
+import { actionsToReview, deniedActionTexts, legacyPsaAction } from './vracu.actions';
 import { declarationConflicts, declaredAnswers } from './vracu.declared-answers';
 import { eventsWithoutComponent } from './vracu.istisan-auto';
 import { staleStatiDiFatto } from './vracu.logic';
@@ -180,6 +180,13 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
     .map((x) => ({ text: `${x.code} = Sì, ma altrove è scritto: ${x.note.charAt(0).toLowerCase()}${x.note.slice(1)}`, target: answerTarget(x.target, x.code) }));
   if (docs?.registriManutenzione && s?.registroIgiene === 'NO') statements.push({ text: 'Registri di manutenzione consegnati (Sez. 1), ma registro d’igiene dichiarato assente (Sez. 2)', target: target('sec-2', 'field-structure-registro', 'Registro di igiene') });
   if (docs?.rapportiProvaPrecedenti && s?.campionamentiEffettuati === 'NO') statements.push({ text: 'Rapporti di prova precedenti consegnati (Sez. 1), ma campionamenti dichiarati non effettuati (Sez. 2)', target: target('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati') });
+  // La nota proposta per F3 resta scritta anche se poi si dichiarano o si registrano dei campionamenti.
+  const noSampling = /nessun campionamento/i.test(d.sez7Answers?.['F3']?.rilievoStatoDiFatto || '');
+  const results = (d.legionellaRows || []).filter((r) => (r.valoreRilevato || '').trim()).length;
+  if (noSampling && (s?.campionamentiEffettuati === 'SI' || results)) statements.push({
+    text: `F3 riporta «nessun campionamento», ma ${[s?.campionamentiEffettuati === 'SI' ? 'in Sez. 2 i campionamenti sono dichiarati effettuati' : '', results ? `in Sez. 8.8 ci sono risultati di Legionella (${results})` : ''].filter(Boolean).join(' e ')}`,
+    target: answerTarget('sez7', 'F3')
+  });
   if (docs?.precedenteDVR && s?.valutazioneEffettuata === 'NO') statements.push({ text: 'Valutazione precedente consegnata (Sez. 1), ma dichiarata non effettuata (Sez. 2)', target: target('sec-2', 'field-structure-valutazione', 'Precedente valutazione') });
   if (statements.length) {
     push('DICHIARAZIONI-DISCORDANTI', 'Dichiarazioni discordanti tra le sezioni', false,
@@ -268,6 +275,15 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
       `${psa.action.id} · ${psa.action.title}: l’Allegato VIII del D.Lgs. 18/2023 prevede il Piano di Sicurezza dell’Acqua per la Classe A. Per la classe indicata il documento richiesto è: ${psa.required}.`,
       'Sostituisci l’azione con quella adeguata alla classe. Se vuoi comunque raccomandare un PSA, scrivilo come azione personalizzata.',
       [target('sec-azioni', `azione-${psa.action.id}`, psa.action.id)], 'Sez. 2 ↔ Piano d’intervento');
+  }
+
+  // 5e. Testo standard che prescrive di rimuovere un difetto non trovato
+  const deniedTexts = deniedActionTexts(d);
+  if (deniedTexts.length) {
+    push('AZIONE-TESTO-SMENTITO', 'Testo dell’azione non coerente con gli esiti', false,
+      deniedTexts.map((x) => `${x.action.id} · «${x.action.description}»`).join(' ') + ' Gli esiti di Sez. 7 non confermano questo testo.',
+      'Applica il testo proposto, che segue gli esiti del sopralluogo, oppure riscrivi la descrizione dell’azione.',
+      deniedTexts.map((x) => target('sec-azioni', `azione-${x.action.id}`, x.action.id)), 'Sez. 7 ↔ Piano d’intervento');
   }
 
   // 6. Azioni confermate su rilievi che non ci sono più
