@@ -41,7 +41,7 @@ function pratica(): VracuChecklistData {
 }
 
 const checks = (d: VracuChecklistData) => evaluateCrossConsistencyChecks(d, DEFAULT_ALERT_THRESHOLDS).checks;
-const open = (d: VracuChecklistData) => checks(d).filter((c) => c.status !== 'OK').map((c) => c.id);
+const open = (d: VracuChecklistData) => checks(d).filter((c) => c.status === 'INCOERENZA' || c.status === 'BLOCCO').map((c) => c.id);
 const fixOf = (d: VracuChecklistData, code: string) => qualityFixes(d, DEFAULT_ALERT_THRESHOLDS).find((f) => f.code === code);
 const text = (d: VracuChecklistData) => JSON.stringify(buildFinalReport(d).blocks);
 
@@ -87,8 +87,8 @@ describe('B6 = No con 58 e 60 °C', () => {
 
 describe('stato di fatto degli accumuli', () => {
   const write = (d: VracuChecklistData) => {
-    const t = buildComponentStatoDiFattoContext(d, 'accumuli_acs', 'conforme').deterministicParagraph;
-    d.sez9Components['accumuli_acs'] = { ...d.sez9Components['accumuli_acs'], esito: 'conforme', statoDiFatto: t, testoGenerato: t, testoDaiDati: t };
+    const t = buildComponentStatoDiFattoContext(d, 'accumuli_acs', 'rilevato').deterministicParagraph;
+    d.sez9Components['accumuli_acs'] = { ...d.sez9Components['accumuli_acs'], esito: 'rilevato', statoDiFatto: t, testoGenerato: t, testoDaiDati: t };
     return t;
   };
   const boiler = (d: VracuChecklistData) => ({ ...d, hotWater: { ...d.hotWater, numeroBollitori: '1', capacitaTotale: '80', bollitoriIsolati: 'SI' as const } });
@@ -152,10 +152,10 @@ describe('piano previsto dall’Allegato VIII', () => {
   });
   test('l’azione PSA salvata in Classe D si sostituisce mantenendo responsabile e termine', () => {
     const d = pratica();
-    d.selectedCorrectiveActions = [{ ...createSelectedActionFromCatalog(PSA_ACTION, d), responsabile: 'Gestore', dataTermine: '2026-12-31' }];
+    d.selectedCorrectiveActions = [{ ...createSelectedActionFromCatalog(PSA_ACTION, d), responsabile: 'Gestore', scadenza: '2026-12-31' }];
     expect(open(d)).toContain('cross-piano-non-pertinente');
     const fixed = applyQualityFix(d, fixOf(d, 'PIANO-NON-PERTINENTE')!);
-    expect(fixed.selectedCorrectiveActions![0]).toMatchObject({ id: 'AC-GEST-05', responsabile: 'Gestore', dataTermine: '2026-12-31' });
+    expect(fixed.selectedCorrectiveActions![0]).toMatchObject({ id: 'AC-GEST-05', responsabile: 'Gestore', scadenza: '2026-12-31' });
     expect(fixed.selectedCorrectiveActions![0].title).toMatch(/verifica igienico-sanitaria/);
     expect(open(fixed)).not.toContain('cross-piano-non-pertinente');
     d.structure.classePriorita = 'CLASSE_A';
