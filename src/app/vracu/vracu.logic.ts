@@ -5585,7 +5585,7 @@ export function collectUncompiledFields(data: VracuChecklistData): UncompiledFie
     { cond: isUnverifiedState(cw.epocaCostruzioneEdificio), id: 'nv-sez3-cw-epoca', label: 'AFS: Epoca di costruzione edificio', targetId: 'field-cw-piombo' },
     { cond: isUnverifiedState(cw.presenzaTubazioniPiombo), id: 'nv-sez3-cw-piombo', label: 'AFS: Presenza tubazioni in piombo', targetId: 'field-cw-piombo' },
     { cond: isUnverifiedState(cw.serbatoiRaccolta), id: 'nv-sez3-cw-serbatoi', label: 'AFS: Serbatoi di raccolta', targetId: 'field-cw-serbatoi' },
-    { cond: isUnverifiedState(cw.puliziaAnnuale), id: 'nv-sez3-cw-pulizia', label: 'AFS: Pulizia annuale serbatoi', targetId: 'field-cw-serbatoi' },
+    { cond: !!cw.serbatoiRaccolta?.startsWith('SI_') && isUnverifiedState(cw.puliziaAnnuale), id: 'nv-sez3-cw-pulizia', label: 'AFS: Pulizia annuale serbatoi', targetId: 'field-cw-serbatoi' },
     { cond: isUnverifiedState(cw.modifiche12Mesi), id: 'nv-sez3-cw-modifiche', label: 'AFS: Modifiche negli ultimi 12 mesi', targetId: 'field-cw-modifiche' },
     { cond: isUnverifiedState(hw.epocaCostruzioneEdificio), id: 'nv-sez3-hw-epoca', label: 'ACS: Epoca di costruzione edificio', targetId: 'field-hw-piombo' },
     { cond: isUnverifiedState(hw.presenzaTubazioniPiombo), id: 'nv-sez3-hw-piombo', label: 'ACS: Presenza tubazioni in piombo', targetId: 'field-hw-piombo' },
@@ -5593,7 +5593,7 @@ export function collectUncompiledFields(data: VracuChecklistData): UncompiledFie
     { cond: isUnverifiedState(hw.terminaliPriviACS), id: 'nv-sez3-hw-terminali', label: 'ACS: Terminali privi di acqua calda', targetId: 'field-hw-produzione' },
     { cond: isUnverifiedState(hw.bollitoriAccumuloPresenti), id: 'nv-sez3-hw-bollitori', label: 'ACS: Presenza bollitori / accumuli', targetId: 'field-hw-bollitori' },
     { cond: isUnverifiedState(hw.reteRicircoloPresente), id: 'nv-sez3-hw-ricircolo', label: 'ACS: Presenza rete di ricircolo', targetId: 'field-hw-ricircolo' },
-    { cond: isUnverifiedState(hw.disinfezioneSemestraleBollitori), id: 'nv-sez3-hw-disinf', label: 'ACS: Disinfezione semestrale bollitori', targetId: 'field-hw-modifiche' },
+    { cond: hw.bollitoriAccumuloPresenti !== 'NO' && hw.bollitoriAccumuloPresenti !== 'NA' && isUnverifiedState(hw.disinfezioneSemestraleBollitori), id: 'nv-sez3-hw-disinf', label: 'ACS: Disinfezione semestrale bollitori', targetId: 'field-hw-modifiche' },
     { cond: isUnverifiedState(hw.modifiche12Mesi), id: 'nv-sez3-hw-modifiche', label: 'ACS: Modifiche negli ultimi 12 mesi', targetId: 'field-hw-modifiche' },
     { cond: isUnverifiedState(ct.presente), id: 'nv-sez3-ct-presente', label: '3.3 Torri evaporative / condensatori (presenza)', targetId: 'field-ct-presente' },
     { cond: isUnverifiedState(uta.presente), id: 'nv-sez3-uta-presente', label: '3.4 Impianti aeraulici UTA (presenza)', targetId: 'field-uta-presente' }

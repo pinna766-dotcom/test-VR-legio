@@ -54,7 +54,7 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
   const all: Reading[] = temperatureReadings(d).filter((r) => r.measure.state !== 'non_misurabile').map((r) => ({ ...r, value: r.measure.value ?? NaN }));
   const pick = (kind: Reading['kind'], circuit: Reading['circuit']) => all.filter((r) => r.kind === kind && r.circuit === circuit);
   const hot = pick('terminale', 'ACS'), cold = pick('terminale', 'AFS');
-  const hotStore = pick('accumulo', 'ACS'), coldStore = pick('accumulo', 'AFS');
+  const hotStore = pick('accumulo', 'ACS'), coldStore = pick('accumulo', 'AFS').filter((r) => !r.bollitore);
   /** «<60» rispetto a 50, «>45» rispetto a 50: il limite scritto non dice da che parte sta la misura. */
   const unsure = (list: Reading[], test: typeof isBelow, limit: number) => list.filter((r) => test(r.measure, limit) === null);
   const unsureNote = (list: Reading[]) => `Il valore scritto non permette il confronto con il limite della domanda (${list.map((r) => `${r.name}: «${r.raw}»`).join('; ')}).`;
