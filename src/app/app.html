@@ -2451,40 +2451,7 @@
         </div>
 
         <!-- Campionamenti microbiologici -->
-        <div id="field-structure-campionamenti" class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
-          <label class="font-semibold text-stone-700">Campionamenti microbiologici di controllo presenza Legionella spp. effettuati:</label>
-          <div class="flex flex-wrap items-center gap-4">
-            <label class="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="radio" name="campionamentiEffettuati" value="SI"
-                     [checked]="vracuService.data().structure.campionamentiEffettuati === 'SI'"
-                     (change)="vracuService.updateStructure('campionamentiEffettuati', 'SI')" />
-              <span>Sì</span>
-            </label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="radio" name="campionamentiEffettuati" value="NO"
-                     [checked]="vracuService.data().structure.campionamentiEffettuati === 'NO'"
-                     (change)="vracuService.updateStructure('campionamentiEffettuati', 'NO')" />
-              <span>No</span>
-            </label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="radio" name="campionamentiEffettuati" value="NA"
-                     [checked]="vracuService.data().structure.campionamentiEffettuati === 'NA'"
-                     (change)="vracuService.updateStructure('campionamentiEffettuati', 'NA')" />
-              <span>N.A.</span>
-            </label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-600">
-              <input type="radio" name="campionamentiEffettuati" value="NON_VERIFICATO"
-                     [checked]="isUnverified(vracuService.data().structure.campionamentiEffettuati)"
-                     (change)="vracuService.updateStructure('campionamentiEffettuati', 'NON_VERIFICATO')" />
-              <span>Non verificato</span>
-            </label>
-          </div>
-          @if (vracuService.data().structure.campionamentiEffettuati === 'NA') {
-            <input type="text" [value]="getNaMotivo('campionamentiEffettuati')" (input)="updateNaMotivo('campionamentiEffettuati', $any($event.target).value)"
-                   placeholder="Motivazione N.A. campionamenti microbiologici..."
-                   class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
-          }
-        </div>
+        <app-sampling-history-section />
 
         <!-- Registro igiene -->
         <div id="field-structure-registro" class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
@@ -7065,6 +7032,11 @@
                     <input type="text" [id]="'cross-punto-' + row.id" [value]="row.puntoPrelievo" (input)="onLegionellaFieldChange(idx, 'puntoPrelievo', $any($event.target).value)" placeholder="es. Edificio B - P1 - Stanza 105 - Doccia" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs font-medium" />
                     @if (row.puntoPrelievo) {
                       <div class="mt-1 text-[11px] text-slate-600 break-all">Codice punto: <code>{{ samplingPointCode(row) }}</code></div>
+                    }
+                    @if (row.puntoPrelievo) {
+                      <label class="mt-1 flex items-center gap-1 text-[11px] text-slate-600">Prelievo del
+                        <input type="date" [id]="'cross-data-' + row.id" [value]="row.dataPrelievo || ''" (input)="onLegionellaFieldChange(idx, 'dataPrelievo', $any($event.target).value)" class="px-1 py-0.5 bg-stone-50 border rounded" />
+                      </label>
                     }
                     @if (row.labResultSource; as source) {
                       <div class="text-[11px] text-slate-600">RdP {{ source.reportId }} · {{ source.sampleId }} · {{ source.result }} {{ source.unit }}</div>

@@ -1,3 +1,4 @@
+import { previousSamples } from './vracu.sampling-history';
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { buildRecommendedCorrectiveActions } from './vracu.actions';
 import { integrityChecks } from './vracu.integrity';
@@ -2748,17 +2749,18 @@ export function evaluateCrossConsistencyChecks(
   const superamentiCount = superamentiRows.length;
   const selectedActionsCount = prescribedActions(data).length;
 
-  const executedLegRows = populatedLegRows.filter(isLegionellaRowExecuted);
+  // Un campione prelevato per questa valutazione non smentisce «mai effettuati», che riguarda i precedenti.
+  const executedLegRows = previousSamples(data);
   if (executedLegRows.length > 0 && data.structure?.campionamentiEffettuati === 'NO') {
     checks.push({
       id: 'cross-campionamenti-azioni',
       code: 'COERENZA-CAMPIONAMENTI-SEZ2',
-      title: 'Campioni Legionella in Sez. 8.8 ma Sez. 2 dichiara «NO»',
+      title: 'Campioni Legionella in Sez. 8.8 ma Sez. 2 dichiara «Mai effettuati»',
       category: 'Normativa / Analisi',
       status: 'INCOERENZA',
       blocking: false,
-      message: `Incoerenza rilevata: risultano ${executedLegRows.length} prelievi o referti Legionella in Sez. 8.8, ma in Sezione 2 la voce "Campionamenti microbiologici effettuati" è impostata su «NO».`,
-      hint: 'Aggiornare la risposta in Sezione 2 su «SÌ» oppure correggere i dati di prelievo in Sezione 8.8.',
+      message: `Prelievi o risultati di Legionella in Sez. 8.8: ${executedLegRows.length}. In Sez. 2 i campionamenti precedenti sono indicati come «Mai effettuati».`,
+      hint: 'Se i campioni sono di questa valutazione, indica in Sez. 8.8 la data di prelievo. Se sono precedenti, correggi la risposta in Sez. 2. Se non sono mai stati eseguiti, togli i risultati.',
       sectionsInvolved: 'Sez. 2 (Campionamenti) ↔ Sez. 8.8 (Prelievi Legionella)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
@@ -8254,6 +8256,8 @@ export function migrateLegacyStructureData(
     dataUltimoDVRL: s.dataUltimoDVRL || '',
     pianoGestione: s.pianoGestione || 'NON_VERIFICATO',
     campionamentiEffettuati: s.campionamentiEffettuati || 'NON_VERIFICATO',
+    ...(s.refertiCampionamenti === 'visionati' || s.refertiCampionamenti === 'non_disponibili' ? { refertiCampionamenti: s.refertiCampionamenti } : {}),
+    ...(s.noteCampionamenti ? { noteCampionamenti: s.noteCampionamenti } : {}),
     registroIgiene: s.registroIgiene || 'NON_VERIFICATO',
     localiPrioritari: s.localiPrioritari || 'NON_VERIFICATO',
     localiPrioritariQuali: s.localiPrioritariQuali || '',

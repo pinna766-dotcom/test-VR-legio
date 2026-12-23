@@ -2179,6 +2179,10 @@ export class VracuService {
     this.data.update((d) => ({ ...d, esposizioneLavoratori: { ...workerExposure(d), ...changes } }));
   }
 
+  updateSamplingHistory(change: (d: VracuChecklistData) => VracuChecklistData): void {
+    this.updateDeclared(change);
+  }
+
   updateStructure<K extends keyof VracuChecklistData['structure']>(key: K, value: VracuChecklistData['structure'][K]): void {
     this.updateDeclared((d) => {
       const nextStructure: VracuChecklistData['structure'] = {

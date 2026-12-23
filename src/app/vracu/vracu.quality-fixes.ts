@@ -164,10 +164,6 @@ function changesFor(check: CrossConsistencyCheckResult, data: VracuChecklistData
       if (data.structure?.repartiCriticiPartoAcqua === 'SI') return [];
       return [{ path: ['structure', 'tabellaRiferimento'], label: 'Tabella di riferimento LG 2015',
         before: data.structure?.tabellaRiferimento ?? '', after: 'TABELLA_11' }];
-    case 'cross-campionamenti-azioni':
-      if (check.code !== 'COERENZA-CAMPIONAMENTI-SEZ2') return [];
-      return [{ path: ['structure', 'campionamentiEffettuati'], label: 'Campionamenti effettuati (Sez. 2)',
-        before: data.structure?.campionamentiEffettuati ?? '', after: 'SI' }];
     default:
       return [];
   }

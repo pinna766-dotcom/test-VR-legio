@@ -1,3 +1,4 @@
+import { samplingHistory } from './vracu.sampling-history';
 import { measuredAnswers } from './vracu.answer-rules';
 import { VRACU_SCHEMA } from './vracu.constants';
 import { isUnverifiedState } from './vracu.logic';
@@ -131,7 +132,12 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   if (s.registroIgiene === 'NO') add('F2', 'NO', 'Registro d’igiene e manutenzione inesistente (Sez. 2)');
   else if (s.registroIgiene === 'SI') add('F2', 'GUIDA', 'Il registro esiste (Sez. 2): la domanda chiede anche che sia aggiornato e tracciabile.');
   if (s.campionamentiEffettuati === 'NO') add('F3', 'NO', 'Nessun campionamento precedente (Sez. 2): non esistono rapporti di prova');
-  else if (s.campionamentiEffettuati === 'SI') add('F3', 'GUIDA', 'I campionamenti sono stati eseguiti (Sez. 2): Sì solo se i rapporti di prova sono disponibili.');
+  else if (s.campionamentiEffettuati === 'SI') {
+    const history = samplingHistory(d);
+    if (history === 'visionati') add('F3', 'SI', 'Referti dei campionamenti precedenti visionati (Sez. 2)');
+    else if (history === 'non_disponibili') add('F3', 'NO', 'Campionamenti precedenti dichiarati, referti non esibiti (Sez. 2)');
+    else add('F3', 'GUIDA', 'I campionamenti sono stati eseguiti (Sez. 2): Sì solo se i rapporti di prova sono disponibili.');
+  }
   if (s.legionellaCasiSegnalati === 'SI') add('F6', 'NO', 'Casi di legionellosi segnalati (Sez. 2)');
   else if (s.legionellaCasiSegnalati === 'NO') add('F6', 'SI', 'Nessun caso di legionellosi segnalato (Sez. 2)');
   if (s.periodoEsercizio === 'annuale') add('F10', 'GUIDA', 'Esercizio annuale (Sez. 2): N.A. solo se non ci sono nemmeno chiusure o reparti inutilizzati programmati.');

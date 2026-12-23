@@ -1,3 +1,4 @@
+import { previousSamples, samplingHistory } from './vracu.sampling-history';
 import { measuredAnswers } from './vracu.answer-rules';
 import { actionsToReview, deniedActionTexts, legacyPsaAction } from './vracu.actions';
 import { declarationConflicts, declaredAnswers } from './vracu.declared-answers';
@@ -179,19 +180,46 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
   const statements = declared.filter((x) => x.esito === 'NO' && !x.auto && answer(x.target, x.code) === 'SI')
     .map((x) => ({ text: `${x.code} = Sì, ma altrove è scritto: ${x.note.charAt(0).toLowerCase()}${x.note.slice(1)}`, target: answerTarget(x.target, x.code) }));
   if (docs?.registriManutenzione && s?.registroIgiene === 'NO') statements.push({ text: 'Registri di manutenzione consegnati (Sez. 1), ma registro d’igiene dichiarato assente (Sez. 2)', target: target('sec-2', 'field-structure-registro', 'Registro di igiene') });
-  if (docs?.rapportiProvaPrecedenti && s?.campionamentiEffettuati === 'NO') statements.push({ text: 'Rapporti di prova precedenti consegnati (Sez. 1), ma campionamenti dichiarati non effettuati (Sez. 2)', target: target('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati') });
+  if (docs?.rapportiProvaPrecedenti && s?.campionamentiEffettuati === 'NO') statements.push({ text: 'Rapporti di prova precedenti consegnati (Sez. 1), ma campionamenti dichiarati mai effettuati (Sez. 2)', target: target('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati') });
   // La nota proposta per F3 resta scritta anche se poi si dichiarano o si registrano dei campionamenti.
   const noSampling = /nessun campionamento/i.test(d.sez7Answers?.['F3']?.rilievoStatoDiFatto || '');
-  const results = (d.legionellaRows || []).filter((r) => (r.valoreRilevato || '').trim()).length;
+  const results = previousSamples(d).filter((r) => (r.valoreRilevato || '').trim()).length;
   if (noSampling && (s?.campionamentiEffettuati === 'SI' || results)) statements.push({
     text: `F3 riporta «nessun campionamento», ma ${[s?.campionamentiEffettuati === 'SI' ? 'in Sez. 2 i campionamenti sono dichiarati effettuati' : '', results ? `in Sez. 8.8 ci sono risultati di Legionella (${results})` : ''].filter(Boolean).join(' e ')}`,
     target: answerTarget('sez7', 'F3')
   });
+  if (s?.refertiCampionamenti === 'visionati' && answer('sez7', 'F3') === 'NO') statements.push({ text: 'Referti dei campionamenti precedenti visionati (Sez. 2), ma F3 = No', target: answerTarget('sez7', 'F3') });
   if (docs?.precedenteDVR && s?.valutazioneEffettuata === 'NO') statements.push({ text: 'Valutazione precedente consegnata (Sez. 1), ma dichiarata non effettuata (Sez. 2)', target: target('sec-2', 'field-structure-valutazione', 'Precedente valutazione') });
   if (statements.length) {
     push('DICHIARAZIONI-DISCORDANTI', 'Dichiarazioni discordanti tra le sezioni', false,
       statements.map((x) => x.text).join('; ') + '.', 'Verifica quale delle due informazioni è corretta. Nessuna viene modificata in automatico.',
       statements.map((x) => x.target), 'Sez. 1, 2 e 3 ↔ Sez. 7');
+  }
+
+  // 4b. Campionamenti precedenti: un risultato vale solo se il suo referto è stato visionato
+  const history = samplingHistory(d);
+  const samplingField = target('sec-2', 'field-structure-campionamenti', 'Campionamenti precedenti');
+  const earlier = previousSamples(d);
+  const samples = earlier.map((r) => target('sec-8', `cross-punto-${r.id}`, `8.8 · ${r.puntoPrelievo.trim()}`));
+  if (docs?.rapportiProvaPrecedenti && history === 'non_disponibili') {
+    push('REFERTI-CAMPIONAMENTI', 'Referti consegnati ma dichiarati non disponibili', false,
+      'In Sez. 1 i rapporti di prova precedenti risultano consegnati, in Sez. 2 i referti sono indicati come non disponibili.',
+      'Correggi la dichiarazione sbagliata.', [samplingField], 'Sez. 1 ↔ Sez. 2');
+  } else if (history === 'da_precisare') {
+    push('REFERTI-CAMPIONAMENTI', 'Referti dei campionamenti precedenti da precisare', false,
+      'I campionamenti precedenti sono dichiarati, ma non è indicato se i referti sono stati visionati.' + (earlier.length ? ` La relazione usa i dati di ${earlier.length} campioni di Sez. 8.8.` : ''),
+      'In Sez. 2 scegli «Sì, referti visionati» oppure «Effettuati, referti non disponibili».', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8.8');
+  } else if (history === 'non_disponibili' && earlier.length) {
+    push('REFERTI-CAMPIONAMENTI', 'Risultati inseriti senza referto', false,
+      `In Sez. 2 i referti non sono disponibili, ma la Sez. 8.8 contiene dati di campioni precedenti: ${earlier.length}. La relazione li userebbe nella valutazione.`,
+      'Togli i risultati, oppure procurati i referti e correggi la Sez. 2. Se i campioni sono di questa valutazione, indica la data di prelievo.', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8.8');
+  } else if (s?.refertiCampionamenti === 'visionati') {
+    const undated = earlier.filter((r) => !r.dataPrelievo && !d.legionellaHeader?.dataConsegna);
+    if (!earlier.length || undated.length) {
+      push('REFERTI-DA-RIPORTARE', 'Dati dei referti visionati da completare', false,
+        earlier.length ? `Campioni precedenti senza data di prelievo: ${undated.length}.` : 'I referti risultano visionati, ma in Sez. 8.8 non c’è alcun risultato precedente.',
+        'Riporta in Sez. 8.8 punto, data di prelievo e risultato di ogni referto.', undated.length ? undated.map((r) => target('sec-8', `cross-data-${r.id}`, `8.8 · ${r.puntoPrelievo.trim()}`)) : [target('sec-8', 'sec-8-legionella', 'Campionamento Legionella')], 'Sez. 2 ↔ Sez. 8.8');
+    }
   }
 
   // 5. Misura che smentisce un «Sì» non coperto dai controlli dedicati (FR.AC.6, FR.AF.5, B6, B8, FR.AC.7, B5, rami morti)

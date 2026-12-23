@@ -256,6 +256,10 @@ export interface StructureIdentification {
   dataUltimoDVRL: string;
   pianoGestione: FourState;
   campionamentiEffettuati: FourState;
+  /** Con campionamenti effettuati: referti visionati oppure solo dichiarati. Assente nelle pratiche più vecchie. */
+  refertiCampionamenti?: SamplingReports;
+  /** Note del tecnico che sostituiscono il testo standard, una per risposta. */
+  noteCampionamenti?: Partial<Record<SamplingReports | 'mai', string>>;
   registroIgiene: FourState;
   localiPrioritari: FourState;
   localiPrioritariQuali: string;
@@ -556,8 +560,11 @@ export interface InternalThresholdAlert {
   notaSeparazione: string;
 }
 
+export type SamplingReports = 'visionati' | 'non_disponibili';
+
 export interface LegionellaSamplingRow {
   id: string;
+  dataPrelievo?: string;
   planPointId?: string;
   controlPointCode?: string;
   labResultSource?: LabResultSource;

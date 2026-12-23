@@ -1,3 +1,4 @@
+import { hasCurrentSamples } from './vracu.sampling-history';
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
 import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
@@ -141,7 +142,7 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
   if (s?.remfa?.archiviazione5Anni === 'NO') add('AC-GEST-02', fact('2:archivio', 'Gestione', 'Dichiarazioni di conformità non archiviate (Sez. 2)'));
   if (s?.remfa?.conformitaDm174 === 'NO') add('AC-GEST-02', fact('2:materiali', 'Gestione', 'Conformità dei materiali a contatto non documentata (Sez. 2)'));
   from('AC-GEST-02', 'F2');
-  if (s?.campionamentiEffettuati === 'NO') add('AC-GEST-03', fact('2:campionamenti', 'Gestione', 'Nessun campionamento precedente (Sez. 2)'));
+  if (s?.campionamentiEffettuati === 'NO' && !hasCurrentSamples(d)) add('AC-GEST-03', fact('2:campionamenti', 'Gestione', 'Nessun campionamento precedente (Sez. 2)'));
   from('AC-GEST-06', 'F5');
 
   // Miscelatori

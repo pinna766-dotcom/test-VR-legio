@@ -1,3 +1,4 @@
+import { samplingHistoryLabel } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { isDocumentedLeadSample } from './vracu-report-samples';
@@ -352,7 +353,7 @@ ${included('structure') ? `
         <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${htmlText(data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio']))}</div></div>
         <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata']))} ${htmlText(data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : '')}</div></div>
         <div class="info-item"><div class="info-label">Piano Gestione Rischio</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione']))}</div></div>
-        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.campionamentiEffettuati, na['campionamentiEffettuati']))}</div></div>
+        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${htmlText(samplingHistoryLabel(data, na['campionamentiEffettuati']))}</div></div>
         <div class="info-item"><div class="info-label">Registro d'Igiene Presente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene']))}</div></div>
         <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${htmlText(data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari']))}</div></div>
         <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${htmlText(data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile']))}</div></div>
