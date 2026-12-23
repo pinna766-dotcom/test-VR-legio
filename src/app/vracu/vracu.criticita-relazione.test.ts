@@ -4,12 +4,13 @@ import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.co
 import { reviewFinalReport } from './vracu.final-check';
 import { buildFinalReport } from './vracu.final-report';
 import {
-  buildComponentStatoDiFattoContext, classificationReason, createDemoChecklistData, createInitialChecklistData,
+  buildComponentStatoDiFattoContext, calculateIstisanRisk, classificationReason, createDemoChecklistData, createInitialChecklistData,
   evaluateCrossConsistencyChecks, refreshStatiDiFatto, staleStatiDiFatto
 } from './vracu.logic';
 import { builtInFontText, fontFile } from './vracu.pdf-fonts';
 import { applyQualityFix, qualityFixes, undoQualityFix } from './vracu.quality-fixes';
 import { surveyTableReference, translateSurveyReferences } from './vracu.report-order';
+import { applyIstisanAutoProposals, ISTISAN_EVENT_CATALOG, proposeForEvent } from './vracu.istisan-auto';
 import type { FourState, VracuChecklistData } from './vracu.types';
 
 /** Dati sintetici che riproducono le contraddizioni segnalate su una relazione reale. */
@@ -224,5 +225,106 @@ describe('simbolo ≥ nel PDF', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+describe('AC-TERM-01 con terminali puliti', () => {
+  const catalog = (id: string) => CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === id)!;
+  const answers = (d: VracuChecklistData, a: FourState) => ['D1', 'D2', 'D9'].forEach((c) => s7(d, c, a));
+  const create = (d: VracuChecklistData, id: string) => createSelectedActionFromCatalog(catalog(id), d);
+
+  test('il testo segue D1, D2 e D9', () => {
+    const d = pratica();
+    answers(d, 'SI');
+    expect(create(d, 'AC-TERM-01').description).toContain('puliti e privi di usura');
+    expect(create(d, 'AC-TERM-01').description).not.toMatch(/incrostat/);
+    s7(d, 'D9', 'NO');
+    expect(create(d, 'AC-TERM-01').description).toMatch(/^Sostituzione dei terminali incrostati, usurati o corrosi/);
+    s7(d, 'D9', 'NON_VERIFICATO');
+    expect(create(d, 'AC-TERM-01').description).toContain('dei soli elementi che all’ispezione');
+  });
+  test('un testo salvato smentito si segnala e si corregge con conferma; quello del tecnico non si tocca', () => {
+    const d = pratica();
+    answers(d, 'SI');
+    d.selectedCorrectiveActions = [{ ...create(d, 'AC-TERM-01'), description: catalog('AC-TERM-01').description }];
+    expect(open(d)).toContain('cross-azione-testo-smentito');
+    expect(reviewFinalReport(d).draft).toBe(true);
+    const fixed = applyQualityFix(d, fixOf(d, 'AZIONE-TESTO-SMENTITO')!);
+    expect(fixed.selectedCorrectiveActions![0].description).toContain('puliti e privi di usura');
+    expect(open(fixed)).not.toContain('cross-azione-testo-smentito');
+    d.selectedCorrectiveActions[0].description = 'Sostituire i terminali incrostati del secondo piano.';
+    expect(open(d)).not.toContain('cross-azione-testo-smentito');
+  });
+  test('il testo di catalogo resta valido quando il difetto c’è', () => {
+    const d = pratica();
+    s7(d, 'D1', 'NO');
+    d.selectedCorrectiveActions = [{ ...create(d, 'AC-TERM-01'), description: catalog('AC-TERM-01').description }];
+    expect(open(d)).not.toContain('cross-azione-testo-smentito');
+  });
+});
+
+describe('Segnalazioni e matrice ISTISAN 22/32', () => {
+  const outcome = (d: VracuChecklistData) => {
+    const blocks = buildFinalReport(d).blocks;
+    const table = blocks.find((b) => b.kind === 'table' && b.headers[1] === 'Segnalazione');
+    return table?.kind === 'table' ? table : undefined;
+  };
+  test('ogni segnalazione conteggiata è elencata con l’azione che la gestisce o come aperta', () => {
+    const d = pratica();
+    d.structure.pianoGestione = 'NO';
+    d.structure.registroIgiene = 'NO';
+    s7(d, 'F1', 'NO');
+    s7(d, 'F2', 'NO');
+    s7(d, 'F5', 'NO');
+    const rows = outcome(d)!.rows;
+    const total = calculateIstisanRisk(d, DEFAULT_ALERT_THRESHOLDS).pericoli.reduce((n, h) => n + h.score, 0);
+    expect(rows).toHaveLength(total);
+    expect(rows.every((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
+    d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-GEST-06')!, d)];
+    expect(outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2]).toBe('AC-GEST-06');
+  });
+  test('con § 8.4 escluso la tabella non rimanda alle azioni', () => {
+    const d = pratica();
+    s7(d, 'F5', 'NO');
+    d.pdfExcluded = ['8.4'];
+    expect(outcome(d)!.headers).toHaveLength(2);
+  });
+  test('la proposta copre accumulo ACS, piombo, cessione dai materiali e carenza di piano e registro', () => {
+    const d = pratica();
+    d.structure.pianoGestione = 'NO';
+    d.structure.registroIgiene = 'NO';
+    d.structure.remfa!.conformitaDm174 = 'NO';
+    d.coldWater.presenzaTubazioniPiombo = 'accertata' as typeof d.coldWater.presenzaTubazioniPiombo;
+    const { nodes } = applyIstisanAutoProposals(d);
+    const by = (id: string) => nodes.find((n) => n.sorgenteAutomatica === id);
+    expect(nodes.some((n) => /accumul/i.test(n.componente || ''))).toBe(true);
+    expect(by('auto-piombo')).toMatchObject({ probabilitaIniziale: 4, gravitaIniziale: 4 });
+    expect(by('auto-cessione')).toMatchObject({ probabilitaIniziale: 3, gravitaIniziale: 4, giudizioEfficaciaMisura: 'INEFFICACE' });
+    expect(by('auto-gestione')).toMatchObject({ probabilitaIniziale: 3, gravitaIniziale: 5, giudizioEfficaciaMisura: 'INEFFICACE' });
+    expect(nodes.every((n) => !n.confermaTecnico)).toBe(true);
+  });
+  test('nessun evento in più quando le carenze non sono dichiarate', () => {
+    const ids = applyIstisanAutoProposals(createInitialChecklistData()).nodes.map((n) => n.sorgenteAutomatica);
+    expect(ids).not.toEqual(expect.arrayContaining(['auto-gestione']));
+    expect(ids).not.toEqual(expect.arrayContaining(['auto-cessione']));
+    const def = ISTISAN_EVENT_CATALOG.find((x) => x.id === 'auto-gestione')!;
+    expect(proposeForEvent(createInitialChecklistData(), def).check.evidenzaDocumentale).toEqual([]);
+  });
+  test('una temperatura non misurata non viene descritta come fuori soglia', () => {
+    const d = pratica();
+    fr(d, 'FR.AC.7', 'NO', 'Misura non effettuata');
+    const row = outcome(d)!.rows.find((r) => r[1].startsWith('Temperatura'))!;
+    expect(row[1]).toContain('stoccaggio ACS (FR.AC.7). Nessuna misura registrata risulta fuori soglia');
+    d.temperatureRows[0].tempAcs = '40';
+    expect(outcome(d)!.rows.find((r) => r[1].startsWith('Temperatura'))![1]).toContain('fuori soglia in almeno un punto');
+  });
+  test('F3 con «nessun campionamento» e campionamenti dichiarati viene segnalato', () => {
+    const d = pratica();
+    s7(d, 'F3', 'NO', 'Nessun campionamento precedente (Sez. 2): non esistono rapporti di prova');
+    d.structure.campionamentiEffettuati = 'NO';
+    const found = () => checks(d).some((c) => c.id === 'cross-dichiarazioni-discordanti' && c.status === 'INCOERENZA');
+    expect(found()).toBe(false);
+    d.structure.campionamentiEffettuati = 'SI';
+    expect(found()).toBe(true);
   });
 });

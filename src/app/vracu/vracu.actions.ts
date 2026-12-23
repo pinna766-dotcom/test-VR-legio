@@ -1,3 +1,4 @@
+import { hasCurrentSamples } from './vracu.sampling-history';
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
 import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
@@ -87,7 +88,8 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     }
   }
 
-  from('AC-TERM-01', 'D1', 'D2', 'D3');
+  // L'usura dei terminali si risolve sui terminali: la sostituzione delle condutture (AC-SPEC-01) è un altro intervento.
+  from('AC-TERM-01', 'D1', 'D2', 'D3', 'D9');
   from('AC-TERM-02', 'FR.AF.3', 'FR.AC.4', 'D6');
   from('AC-DIS-01', 'C1', 'C2', 'C4');
   from('AC-DIS-02', 'C7', 'C9');
@@ -118,7 +120,7 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
       add('AC-GEST-03', o);
     }
   }
-  from('AC-SPEC-01', 'D9');
+  if (d.coldWater?.materialeCondutture?.acciaioZincato || hot?.materialeCondutture?.acciaioZincato) from('AC-SPEC-01', 'D9');
 
   // Un'azione per impianto: torri, UTA e altri impianti hanno gestori, tempi e verifiche diversi
   if (!gone(d.coolingTowers?.presente)) from('AC-SPEC-04', 'FR.TC.1', 'FR.TC.2', 'FR.TC.3', 'E7', 'E8');
@@ -140,7 +142,7 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
   if (s?.remfa?.archiviazione5Anni === 'NO') add('AC-GEST-02', fact('2:archivio', 'Gestione', 'Dichiarazioni di conformità non archiviate (Sez. 2)'));
   if (s?.remfa?.conformitaDm174 === 'NO') add('AC-GEST-02', fact('2:materiali', 'Gestione', 'Conformità dei materiali a contatto non documentata (Sez. 2)'));
   from('AC-GEST-02', 'F2');
-  if (s?.campionamentiEffettuati === 'NO') add('AC-GEST-03', fact('2:campionamenti', 'Gestione', 'Nessun campionamento precedente (Sez. 2)'));
+  if (s?.campionamentiEffettuati === 'NO' && !hasCurrentSamples(d)) add('AC-GEST-03', fact('2:campionamenti', 'Gestione', 'Nessun campionamento precedente (Sez. 2)'));
   from('AC-GEST-06', 'F5');
 
   // Miscelatori
@@ -226,6 +228,56 @@ export function legacyPsaAction(data: VracuChecklistData): { action: SelectedCor
   return { action: data.selectedCorrectiveActions![index], index, required: required?.plan || 'nessun piano obbligatorio ai sensi dell’Allegato VIII' };
 }
 
+/**
+ * Testi di catalogo che danno per accertato un difetto visibile: si scrive il difetto solo se il sopralluogo l'ha trovato.
+ * `difetto` sono le domande a vista che lo accertano; il primo testo vale con almeno un «No», il secondo se tutte sono «Sì»,
+ * il terzo se nessuna è stata verificata del tutto.
+ */
+const DEFECT_TEXTS: Record<string, { difetto: string[]; presente: string; assente: string; aperto: string }> = {
+  'AC-TERM-01': {
+    difetto: ['D1', 'D2', 'D9'],
+    presente: 'Sostituzione dei terminali incrostati, usurati o corrosi e avvio di un programma registrato di pulizia e decalcificazione trimestrale di rompigetto, flessibili e soffioni doccia.',
+    assente: 'Programma registrato di pulizia e decalcificazione trimestrale di rompigetto, flessibili e soffioni doccia, con sostituzione semestrale di rompigetto e guarnizioni. Al sopralluogo i terminali risultano puliti e privi di usura: l’azione riguarda la periodicità e la registrazione degli interventi.',
+    aperto: 'Programma registrato di pulizia e decalcificazione trimestrale di rompigetto, flessibili e soffioni doccia, con sostituzione semestrale di rompigetto e guarnizioni e dei soli elementi che all’ispezione risultano incrostati o usurati.'
+  },
+  'AC-AFS-01': {
+    difetto: ['A9'],
+    presente: 'Ripristino di coperture e sfiati se non integri, svuotamento completo, rimozione dei depositi, pulizia meccanica delle pareti e disinfezione, con verbale di intervento (almeno annuale).',
+    assente: 'Svuotamento, pulizia e disinfezione almeno annuali dei serbatoi, con verbale di intervento. Al sopralluogo non risultano depositi visibili: l’azione riguarda la periodicità e la registrazione degli interventi.',
+    aperto: 'Ispezione interna, svuotamento, pulizia e disinfezione almeno annuali dei serbatoi, con verbale di intervento.'
+  },
+  'AC-DIS-01': {
+    difetto: ['C1'],
+    presente: 'Pulizia o sostituzione degli elementi filtranti con sedimenti, verifica della perdita di carico ΔP, pulizia del catino del sale e disinfezione delle resine dell’addolcitore, se presente.',
+    assente: 'Programma registrato di pulizia o sostituzione degli elementi filtranti, verifica della perdita di carico ΔP, pulizia del catino del sale e disinfezione delle resine dell’addolcitore, se presente. Al sopralluogo i filtri risultano privi di sedimenti visibili.',
+    aperto: 'Ispezione dei filtri e programma registrato di pulizia o sostituzione degli elementi filtranti, verifica della perdita di carico ΔP, pulizia del catino del sale e disinfezione delle resine dell’addolcitore, se presente.'
+  }
+};
+
+function defectText(data: VracuChecklistData, id: string): string | undefined {
+  const texts = DEFECT_TEXTS[id];
+  if (!texts) return undefined;
+  const answers = texts.difetto.map((c) => data.sez7Answers?.[c]?.risposta);
+  if (answers.includes('NO')) return texts.presente;
+  return answers.includes('SI') && answers.every((a) => a === 'SI' || a === 'NA') ? texts.assente : texts.aperto;
+}
+
+/**
+ * Azioni in piano con un testo generato che gli esiti attuali smentiscono («sostituzione dei terminali incrostati» con
+ * terminali puliti). Un testo scritto o ritoccato dal tecnico non si giudica.
+ */
+export function deniedActionTexts(data: VracuChecklistData): { action: SelectedCorrectiveAction; index: number; proposed: string }[] {
+  return (data.selectedCorrectiveActions || []).flatMap((action, index) => {
+    const id = idOf(action), texts = DEFECT_TEXTS[id], proposed = defectText(data, id);
+    const current = action.description?.trim();
+    if (action.isCustom || !texts || !proposed || !current || current === proposed) return [];
+    const catalog = CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === id)?.description;
+    // Il testo di catalogo dichiara il difetto: resta valido quando il difetto c'è.
+    const same = current === catalog ? proposed === texts.presente : ![texts.presente, texts.assente, texts.aperto].includes(current);
+    return same ? [] : [{ action, index, proposed }];
+  });
+}
+
 /** Testo dell'azione sul piano, adeguato alla classe della struttura. */
 export function planActionTexts(data: VracuChecklistData): Partial<Pick<SelectedCorrectiveAction, 'title' | 'description'>> {
   const required = requiredPlan(data);
@@ -249,6 +301,7 @@ export function createSelectedActionFromCatalog(
     verificaEfficacia: item.defaultVerifica,
     isCustom: false,
     ...(item.id === 'AC-GEST-05' ? planActionTexts(data) : {}),
+    ...(defectText(data, item.id) ? { description: defectText(data, item.id)! } : {}),
     ...(origini?.length ? { origini } : { senzaRilievi: true })
   };
 }

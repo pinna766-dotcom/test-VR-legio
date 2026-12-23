@@ -106,7 +106,7 @@ function legionellaRow(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEval
     legionella_pneumophila_sg2_14: 'L. pneumophila sg 2–14'
   };
   return [
-    lines(r.puntoPrelievo?.trim() || 'Punto non identificato', r.circuito),
+    lines(r.puntoPrelievo?.trim() || 'Punto non identificato', r.circuito, r.dataPrelievo ? 'Prelievo del ' + reportDate(r.dataPrelievo) : ''),
     lines(words(r.tipologiaPrelievo), words(r.configurazione)),
     r.tempPrelievo || '—',
     r.parametroRicercato ? parameters[r.parametroRicercato] : '—',

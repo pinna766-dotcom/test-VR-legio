@@ -87,7 +87,10 @@ test('L’estratto elimina i rimandi alle parti escluse anche nel registro auton
   expect(text(d, '2.1', '4.1', '10', '12.1', '14.1')).toMatch(/capitoli 5 e 8.*capitolo 8.*§ 6\.3.*capitolo 10.*capitolo 9.*§ 6\.3/);
   d.pdfExcluded = ['5.1', '6.1', '6.3', '8.1', '9', '14.1'];
   expect(text(d, '1')).not.toContain('ricerca di Legionella');
-  expect(text(d, '2.1', '4.1', '10', '12.1')).not.toMatch(/capitoli 5 e 8|capitolo 8|capitoli da 4 a 8|capitolo 9|§ 6\.3|Allegato 1\b/);
+  expect(text(d, '2.1', '4.1', '10', '12.1')).not.toMatch(/capitoli 5 e 8|capitolo 8|capitoli da 4 a 8|§ 6\.3|Allegato 1\b/);
+  // Escluso il 9, il piano di autocontrollo diventa il capitolo 9 e i rimandi lo seguono.
+  expect(text(d, '12.1')).not.toContain('capitolo 10');
+  expect(buildFinalReport(d).contents.map(h => h.text)).toContain('9 · Piano di autocontrollo');
   d.pdfExcluded = ['6', '8', '9', '10'];
   expect(text(d, '12.1')).not.toMatch(/capitol[oi] /);
   const register = text(d, '14.1');

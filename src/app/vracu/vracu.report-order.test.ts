@@ -55,11 +55,46 @@ describe('ordine dei capitoli della relazione', () => {
     expect(i84).toBeLessThan(i83);
   });
 
-  test('un estratto conserva la numerazione dell’ordine scelto', () => {
-    const order = moveInOrder(outline, undefined, '', '8', -1);
-    const list = headings({ ...data, reportOrder: order, pdfExcluded: ['7'] });
-    expect(list.some(t => t.startsWith('7 · Analisi del rischio'))).toBe(true);
+  test('un estratto è numerato in sequenza: capitoli, sottocapitoli e allegati senza salti', () => {
+    // Ordine personalizzato in cui l'analisi del rischio (8) è il capitolo 10, senza 6.1 e 8.3.
+    let order = moveInOrder(outline, undefined, '', '8', 1);
+    order = moveInOrder(outline, order, '', '8', 1);
+    order = moveInOrder(outline, order, '', '6', 1);
+    expect(reportNumbering(outline, order).get('8')).toBe('10');
+    const d = { ...data, reportOrder: order, pdfExcluded: ['6.1', '8.3', '14.1'] };
+    const report = buildFinalReport(d, DEFAULT_ALERT_THRESHOLDS);
+    const list = report.contents.map(h => h.text);
+    expect(list).toContain('10.2 · Esito della valutazione');
+    expect(list).toContain('10.3 · Azioni da intraprendere e priorità');
+    const chapters = list.filter(t => /^\d+ · /.test(t)).map(t => parseInt(t, 10));
+    expect(chapters).toEqual(chapters.map((_, i) => i + 1));
+    for (const chapter of chapters) {
+      const sections = list.filter(t => t.startsWith(chapter + '.')).map(t => Number(t.split(' ')[0].split('.')[1]));
+      expect(sections).toEqual(sections.map((_, i) => i + 1));
+    }
+    const annexes = list.filter(t => t.startsWith('Allegato ')).map(t => Number(t.split(' ')[1]));
+    expect(annexes).toEqual(annexes.map((_, i) => i + 1));
+    expect(JSON.stringify(report)).toContain('Parti non incluse: Campionamento Legionella; Analisi storica degli eventi; Registro di autocontrollo');
+    // Nessun rimando resta con un numero che non esiste.
+    const sections = new Set(list.map(t => t.split(' ')[0]));
+    const used = [...JSON.stringify(report.blocks).matchAll(/§ (\d+\.\d+)(?!\.?\d)/g)].map(m => m[1]);
+    expect(used.filter(id => !sections.has(id) && +id.split('.')[0] >= 6)).toEqual([]);
+  });
+
+  test('escludere un capitolo rinumera i successivi e l’elenco delle sezioni', () => {
+    const list = headings({ ...data, pdfExcluded: ['7'] });
+    expect(list).toContain('7.2 · Esito della valutazione');
     expect(list.some(t => t.startsWith('8 · Interventi'))).toBe(false);
+    const titles = orderedOutline(outline, undefined, ['7']).map(i => i.title);
+    expect(titles).toContain('Interventi in funzione delle concentrazioni');
+    expect(titles).toContain('7 · Analisi del rischio');
+  });
+
+  test('un rimando del tecnico a una parte esclusa diventa il suo titolo e torna al numero salvato', () => {
+    const map = reportNumbering(outline, undefined, ['8.3']);
+    const printed = mapReferences('Vedi § 8.3 e § 8.4.', map, true);
+    expect(printed).toBe('Vedi «Analisi storica degli eventi» (non incluso) e § 8.3.');
+    expect(canonicalReferences(printed, map)).toBe('Vedi § 8.3 e § 8.4.');
   });
 
   test('ordini salvati con capitoli sconosciuti o mancanti vengono completati', () => {

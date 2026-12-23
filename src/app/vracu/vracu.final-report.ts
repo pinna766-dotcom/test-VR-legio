@@ -63,12 +63,14 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
     { id: '14.3', title: 'Matrice di congruenza', description: 'Verifica della coerenza tra i rilievi, i fattori di rischio e le misure di controllo.' },
     { id: '14.4', title: 'Documentazione fotografica', description: 'Numero di fotografie allegate · ' + photos.length }
   ];
-  const entries = annexes.flatMap(({ id, title, description }, i) =>
-    (id !== '14.4' || photos.length) && w.include(id) ? [[String(i + 1), title, description]] : []);
+  // Un allegato escluso non lascia un salto nella numerazione.
+  const attached = annexes.filter(({ id }) => (id !== '14.4' || photos.length) && w.include(id));
+  const annexNumber = (index: number) => attached.indexOf(annexes[index]) + 1;
+  const entries = attached.map(({ title, description }, i) => [String(i + 1), title, description]);
   if (entries.length) w.table(['Allegato', 'Contenuto', 'Descrizione'], entries, [14, 33, 53]);
   const annex = (index: number) => {
     const { id, title } = annexes[index];
-    w.annex(id, 'Allegato ' + (index + 1) + ' · ' + title);
+    w.annex(id, 'Allegato ' + annexNumber(index) + ' · ' + title);
   };
   w.paragraph('La valutazione richiede un riesame in caso di modifiche agli impianti, alle condizioni di esercizio o alle caratteristiche della popolazione esposta. Il riesame è inoltre previsto dopo interventi di bonifica e in presenza di segnalazioni o nuovi esiti analitici che modificano il quadro di rischio.');
   if (w.include('14.schemi', 'Schemi e planimetrie')) {
@@ -171,7 +173,14 @@ function previousTopic(key: string): string | undefined {
 }
 
 export const draftNotice = 'Documento in bozza. I dati, le valutazioni e le sottoscrizioni sono soggetti alla verifica del tecnico incaricato.';
-export const extractNotice = 'Estratto della relazione tecnica. La numerazione e i riferimenti interni corrispondono alla versione integrale.';
+/** Un estratto dichiara che cosa manca: la numerazione è continua e da sola non lo rivela. */
+export function extractNotice(items: ReportSection[], excluded: readonly string[]): string {
+  const out = (id: string) => !included(excluded, id);
+  const missing = items.filter(item => out(item.id) && (!item.parent || !out(item.parent)));
+  const main = missing.filter(item => /^\d+(\.\d+)?$/.test(item.id)).map(item => item.title.replace(/^(?:Allegato )?[\d.]+ · /, ''));
+  const parts = [...main, ...(missing.length > main.length ? ['alcune tabelle di dettaglio'] : [])];
+  return 'Estratto della relazione tecnica. Parti non incluse: ' + parts.join('; ') + '.';
+}
 
 /**
  * Pass `issue` only for an issued revision: its number and date go into the cover and the running footer.
@@ -181,8 +190,8 @@ export function buildFinalReport(
   data: VracuChecklistData, thresholds?: AlertThresholdsPreferences, issue?: SurveyIssueMetadata, reconstructed = false
 ) {
   const outline = data.pdfExcluded?.length || data.reportOrder ? reportOutline(data, thresholds) : [];
-  const numbering = reportNumbering(outline, data.reportOrder);
   const pdfExcluded = effectiveExclusions(outline, data.pdfExcluded);
+  const numbering = reportNumbering(outline, data.reportOrder, pdfExcluded);
   data = { ...data, pdfExcluded };
   const blocks: ReportBlock[] = [];
   const previous = Object.entries(data.reportTextOverrides?.word || {});
@@ -235,7 +244,7 @@ export function buildFinalReport(
   const revision = issue ? (reconstructed ? 'Copia rigenerata · ' : '') + reportRevisionLabel(data, issue) + '   /   ' : '';
   const footer = revision + text('footer.text', resolveReportText(data.reportTextOverrides, 'word', 'footer.text',
     'VRACU   /   Rischio di legionellosi e piano di autocontrollo'));
-  const notices = [references, draft ? draftNotice : '', isExtract(outline, pdfExcluded) ? extractNotice : ''].filter(Boolean);
+  const notices = [references, draft ? draftNotice : '', isExtract(outline, pdfExcluded) ? extractNotice(outline, pdfExcluded) : ''].filter(Boolean);
   const tagline = cover('tagline', WORD_DEFAULT_TEXTS['cover.tagline']);
   const surveyDate = reportDate(g.dataSopralluogo);
   const taglineText = tagline === WORD_DEFAULT_TEXTS['cover.tagline']

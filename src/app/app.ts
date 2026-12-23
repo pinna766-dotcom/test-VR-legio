@@ -75,6 +75,7 @@ import { SettingsModal } from './vracu/components/settings-modal';
 import { SamplingCalculatorSection } from './vracu/components/sampling-calculator-section';
 import { TmvChecklistSection } from './vracu/components/tmv-checklist-section';
 import { PlantSurveySection } from './vracu/components/plant-survey-section';
+import { SamplingHistorySection } from './vracu/components/sampling-history-section';
 import { WorkerExposureSection } from './vracu/components/worker-exposure-section';
 import { AnswerHintBox, AnswerHintsBar } from './vracu/components/answer-hint';
 import { DeclarationConflictBox } from './vracu/components/declaration-conflict';
@@ -120,6 +121,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     TmvChecklistSection,
     PlantSurveySection,
     WorkerExposureSection,
+    SamplingHistorySection,
     FieldSheetSection,
     VracuManagementHub,
     NonConformitiesRegister,
