@@ -3089,7 +3089,8 @@ export function validateSurveyState(
   // 3. Esiste un fattore FR a «NO» senza il relativo "Stato di fatto" compilato nel componente corrispondente in Sezione 9?
   for (const comp of VRACU_SCHEMA.section9) {
     const compState = data.sez9Components[comp.id];
-    const hasUnaddressedNo = comp.frCodes.some((frCode) => data.frAnswers[frCode]?.risposta === 'NO');
+    const negative = comp.frCodes.filter((frCode) => data.frAnswers[frCode]?.risposta === 'NO');
+    const hasUnaddressedNo = negative.length > 0;
 
     if (hasUnaddressedNo) {
       if (!compState?.statoDiFatto || compState.statoDiFatto.trim().length < 5) {
@@ -3099,7 +3100,7 @@ export function validateSurveyState(
           sectionId: 'sec-9',
           targetId: `sez9-${comp.id}`,
           code: comp.id,
-          message: `Incongruenza di vigilanza: il componente "${comp.title}" ha fattori di rischio a «NO» (${comp.frCodes.join(', ')}) ma il relativo campo "Stato di fatto" in Sezione 9 è vuoto o incompleto.`,
+          message: `Incongruenza di vigilanza: il componente "${comp.title}" ha fattori di rischio a «NO» (${negative.join(', ')}) ma il relativo campo "Stato di fatto" in Sezione 9 è vuoto o incompleto.`,
           hint: 'Descrivi dettagliatamente lo stato di fatto del componente per colmare la distanza dallo stato corretto.'
         });
       }
@@ -3439,7 +3440,7 @@ export function validateSurveyState(
     normClassDiag &&
     proposalDiag.classeProposta &&
     normClassDiag !== proposalDiag.classeProposta &&
-    (!data.structure?.classePrioritaMotivazione || !data.structure.classePrioritaMotivazione.trim())
+    !classificationReason(data.structure?.classePrioritaMotivazione)
   ) {
     issues.push({
       severity: 'WARNING',
@@ -4851,9 +4852,16 @@ export function buildComponentStatoDiFattoContext(
   if (componentId === 'accumuli_acs' || componentId === 'temperature') {
     const h = data.hotWater;
     if (componentId === 'accumuli_acs' && (!isUnverifiedState(h.bollitoriAccumuloPresenti) || h.numeroBollitori?.trim() || h.capacitaTotale?.trim())) {
-      sez8Measurements.push(
-        `Dati tecnici Sez. 3.2: accumuli ACS ${formatFourStateLabel(data.hotWater.bollitoriAccumuloPresenti)}, n. bollitori ${data.hotWater.numeroBollitori || 'non indicato'}, capacità totale ${data.hotWater.capacitaTotale || 'non indicata'} L, isolamento termico ${formatFourStateLabel(data.hotWater.bollitoriIsolati)}, collegamento ${plantLabel('collegamento', data.hotWater.collegamentoBollitori)}, disinfezione semestrale ${formatFourStateLabel(data.hotWater.disinfezioneSemestraleBollitori)}`
-      );
+      // Solo i dati rilevati: una voce vuota non si descrive come «non indicata».
+      const known = (label: string, value: string) => isUnverifiedState(value) ? '' : `${label} ${formatFourStateLabel(value)}`;
+      sez8Measurements.push(`Dati tecnici Sez. 3.2: ${[
+        known('accumuli ACS', h.bollitoriAccumuloPresenti),
+        h.numeroBollitori?.trim() && `n. bollitori ${h.numeroBollitori.trim()}`,
+        h.capacitaTotale?.trim() && `capacità totale ${h.capacitaTotale.trim()} L`,
+        known('isolamento termico', h.bollitoriIsolati),
+        !isUnverifiedState(h.collegamentoBollitori) && `collegamento ${plantLabel('collegamento', h.collegamentoBollitori)}`,
+        known('disinfezione semestrale', h.disinfezioneSemestraleBollitori)
+      ].filter(Boolean).join(', ')}`);
     }
     for (const r of data.temperatureRows || []) {
       if (componentId === 'accumuli_acs' && !(controlPointKind(data, r) === 'accumulo' && r.tempAcs?.trim())) continue;
@@ -4943,7 +4951,6 @@ export function buildComponentStatoDiFattoContext(
   // Il testo segue l'esito scelto dal tecnico; senza scelta, quello suggerito dai dati.
   const esitoTesto: Sez9Esito = esito || suggestedEsito;
   const name = `"${compDef.title}"`;
-  const frList = compDef.frCodes.join(', ');
   // Note scritte dal tecnico in sopralluogo, anche sulle voci conformi o non applicabili.
   const sez7Note = (cod: string) => trimFinalStop(data.sez7Answers[cod]?.rilievoStatoDiFatto || '');
   const frNote = (code: string) => trimFinalStop(data.frAnswers[code]?.note || '');
@@ -4998,19 +5005,33 @@ export function buildComponentStatoDiFattoContext(
 
   const parts: string[] = [];
   const warnings: string[] = [];
+  const answered = (value: string) => compDef.frCodes.filter((c) => data.frAnswers[c]?.risposta === value);
+  const openCodes = compDef.frCodes.filter((c) => isUnverifiedState(data.frAnswers[c]?.risposta));
+  // Un fattore con risposta Sì è già stato valutato: non può comparire tra quelli da valutare o a rischio.
+  const riskCodes = [...frNoItems.map((f) => f.code), ...openCodes].join(', ');
   switch (esitoTesto) {
-    case 'non_presente':
-      parts.push(
-        `Il componente ${name} non è presente nell'impianto idrico/aeraulico a servizio della struttura${frList ? `: i fattori di rischio correlati (${frList}) non sono applicabili` : ''}.`
-      );
+    case 'non_presente': {
+      // «Assenza di rami morti» è una condizione favorevole: chi li cerca e non li trova risponde Sì, non N.A.
+      const isDefect = componentId === 'rami_morti';
+      const yes = answered('SI');
+      const open = openCodes;
+      const notApplicable = isDefect ? answered('NA') : [...answered('NA'), ...open];
+      const list = (codes: string[]) => compDef.frCodes.filter((c) => codes.includes(c)).join(', ');
+      parts.push(isDefect
+        ? 'Nel corso del sopralluogo non sono stati individuati rami morti né linee a limitato utilizzo.'
+        : `Il componente ${name} non è presente nell'impianto idrico/aeraulico a servizio della struttura${!yes.length && notApplicable.length ? `: i fattori di rischio correlati (${list(notApplicable)}) non sono applicabili` : ''}.`);
+      if (yes.length) parts.push(`Fattori di rischio correlati con esito positivo: ${list(yes)}.`);
+      if ((isDefect || yes.length) && notApplicable.length) parts.push(`Fattori di rischio correlati non applicabili: ${list(notApplicable)}.`);
+      if (isDefect && open.length) parts.push(`Restano da verificare i fattori di rischio ${list(open)}.`);
       if (naNotes.length > 0) parts.push(`Annotazioni del sopralluogo: ${naNotes.join('; ')}.`);
-      if (hasAnyPositiveEvidence || sez7NoItems.length > 0 || frNoItems.length > 0) {
+      if ((isDefect ? sez8Measurements.length > 0 || surveyItems.length > 0 : hasAnyPositiveEvidence) || sez7NoItems.length > 0 || frNoItems.length > 0) {
         warnings.push('hai indicato «componente non presente», ma per questo componente risultano rilievi o misure registrati: controlla l\'esito.');
       }
       break;
+    }
     case 'non_verificato':
       parts.push(
-        `Il componente ${name} non è stato verificato nel corso del presente sopralluogo. In assenza di verifica${frList ? ` i fattori di rischio correlati (${frList})` : ' i fattori di rischio correlati'} restano da valutare e non possono essere considerati conformi: la verifica va programmata nel prossimo sopralluogo.`
+        `Il componente ${name} non è stato verificato nel corso del presente sopralluogo. ${!compDef.frCodes.length || openCodes.length ? `In assenza di verifica i fattori di rischio correlati${openCodes.length ? ` (${openCodes.join(', ')})` : ''} restano da valutare e non possono essere considerati conformi: la` : 'La'} verifica va programmata nel prossimo sopralluogo.`
       );
       {
         const why = [
@@ -5031,7 +5052,7 @@ export function buildComponentStatoDiFattoContext(
         parts.push('Sono disponibili soltanto i riscontri indiretti di seguito riportati.', ...details);
       }
       parts.push(
-        `In mancanza di un rilievo diretto il rischio associato${frList ? ` ai fattori ${frList}` : ''} non può essere escluso: occorre rendere il componente ispezionabile o acquisire la documentazione tecnica e le registrazioni di manutenzione.`
+        `In mancanza di un rilievo diretto il rischio associato${riskCodes ? ` ai fattori ${riskCodes}` : ''} non può essere escluso: occorre rendere il componente ispezionabile o acquisire la documentazione tecnica e le registrazioni di manutenzione.`
       );
       break;
     case 'rilevato_parte':
@@ -5050,7 +5071,7 @@ export function buildComponentStatoDiFattoContext(
     default:
       parts.push(
         deviations
-          ? `Il componente ${name} è stato rilevato in sopralluogo, con ispezione visiva, verifica documentale e misure di campo, e presenta scostamenti rispetto allo stato corretto di riferimento${frList ? ` (${frList})` : ''}.`
+          ? `Il componente ${name} è stato rilevato in sopralluogo, con ispezione visiva, verifica documentale e misure di campo, e presenta scostamenti rispetto allo stato corretto di riferimento${frNoItems.length ? ` (${frNoItems.map((f) => f.code).join(', ')})` : ''}.`
           : `Il componente ${name} è stato rilevato in sopralluogo, con ispezione visiva, verifica documentale e misure di campo: le voci verificate risultano allineate ai requisiti tecnici e normativi (D.Lgs. 18/2023 e Linee Guida 7 maggio 2015).`
       );
       parts.push(...details);
@@ -5091,6 +5112,7 @@ const GENERATED_OPENERS = [
   "non è presente nell'impianto idrico/aeraulico",
   'non è stato verificato nel corso del presente sopralluogo'
 ];
+const NO_DEAD_LEGS_OPENER = 'Nel corso del sopralluogo non sono stati individuati rami morti né linee a limitato utilizzo.';
 const LEGACY_GENERATED = [
   /^In sede di sopralluogo tecnico si accerta che il componente "/,
   /^Componente ".*" allo stato NON VERIFICATO:/,
@@ -5115,7 +5137,45 @@ export function isGeneratedStatoDiFatto(data: VracuChecklistData, componentId: s
     const head = `Il componente "${compDef.title}" `;
     if (t.startsWith(head) && GENERATED_OPENERS.some((o) => t.slice(head.length).startsWith(o))) return true;
   }
+  if (componentId === 'rami_morti' && t.startsWith(NO_DEAD_LEGS_OPENER)) return true;
   return LEGACY_GENERATED.some((r) => r.test(t));
+}
+
+/**
+ * Un testo generato e mai ritoccato segue i dati: chi scrive lo stato di fatto e poi compila la Sez. 3.2 non deve
+ * ritrovare «non indicato» in relazione. I testi scritti o corretti dal tecnico e quelli riformulati con IA non si
+ * toccano: se i dati cambiano li segnala `staleStatiDiFatto`.
+ */
+export function refreshStatiDiFatto(data: VracuChecklistData): VracuChecklistData {
+  let next = data;
+  for (const { id } of VRACU_SCHEMA.section9) {
+    const state = data.sez9Components?.[id];
+    if (!state?.esito || !state.statoDiFatto?.trim() || state.statoDiFatto !== state.testoGenerato) continue;
+    if (state.testoDaiDati && state.testoDaiDati !== state.testoGenerato) continue; // riformulato con IA
+    if (!isGeneratedOpening(id, state.statoDiFatto)) continue;
+    const text = buildComponentStatoDiFattoContext(data, id, state.esito).deterministicParagraph;
+    if (text === state.statoDiFatto && state.testoDaiDati === text) continue;
+    next = { ...next, sez9Components: { ...next.sez9Components, [id]: { ...state, statoDiFatto: text, testoGenerato: text, testoDaiDati: text } } };
+  }
+  return next;
+}
+
+function isGeneratedOpening(componentId: string, text: string): boolean {
+  return isGeneratedStatoDiFatto({ sez9Components: {} } as unknown as VracuChecklistData, componentId, text);
+}
+
+/** Stati di fatto scritti su dati che nel frattempo sono cambiati, con il testo che i dati attuali darebbero. */
+export function staleStatiDiFatto(data: VracuChecklistData): { id: string; title: string; current: string; proposed: string; generated: boolean }[] {
+  return VRACU_SCHEMA.section9.flatMap(({ id, title }) => {
+    const state = data.sez9Components?.[id];
+    const current = state?.statoDiFatto?.trim();
+    if (!state?.esito || !current) return [];
+    const generated = isGeneratedOpening(id, current);
+    if (!generated && !state.testoDaiDati) return [];
+    const proposed = buildComponentStatoDiFattoContext(data, id, state.esito).deterministicParagraph;
+    if (current === proposed || state.testoDaiDati === proposed) return [];
+    return [{ id, title, current, proposed, generated: state.statoDiFatto === state.testoGenerato || (generated && !state.testoDaiDati) }];
+  });
 }
 
 /**
@@ -8199,6 +8259,19 @@ export function migrateLegacyStructureData(
   };
 }
 
+/**
+ * Istruzioni per chi compila, mostrate accanto alla proposta di classe: non motivano una classificazione.
+ * Le versioni precedenti le registravano come motivazione alla conferma, quindi si riconoscono anche nelle pratiche salvate.
+ */
+const CLASS_GUIDE = /^(Selezionare la (sottocategoria|tipologia) specifica|Proposta Classe [AB] (per indicatori|in attesa))/;
+const CLASS_GUIDE_TAIL = / Se la struttura eroga prestazioni sanitarie in regime ambulatoriale o di ricovero, verificare l'inquadramento in Classe B o Classe A\.$/;
+
+/** Motivazione della classe senza le istruzioni di compilazione: è il solo testo che può entrare nella relazione. */
+export function classificationReason(text: string | undefined): string {
+  const value = (text || '').trim();
+  return CLASS_GUIDE.test(value) ? '' : value.replace(CLASS_GUIDE_TAIL, '');
+}
+
 export function proposePriorityClassForStructure(
   structure: Partial<StructureIdentification>
 ): {
@@ -8429,7 +8502,7 @@ export function evaluateStructurePriorityClassification(
     propostaMotivazioneAutomatica: proposal.motivazioneAutomatica,
     confermataDaTecnico: Boolean(s.classePrioritaConfermata),
     classificazioneModificataManualmente,
-    motivazioneRegistrata: s.classePrioritaMotivazione || '',
+    motivazioneRegistrata: classificationReason(s.classePrioritaMotivazione),
     obblighiApplicabili,
     raccomandazioni,
     riferimentoNormativo,

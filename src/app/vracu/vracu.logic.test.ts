@@ -1712,7 +1712,7 @@ test('the report lists every ISTISAN event, flags incomplete surveys, and valida
   for (const domain of initialIstisan.pericoli) {
     assert.equal(domain.level, 'INCOMPLETO', `Unverified domain ${domain.id} must be INCOMPLETO, never BASSO`);
   }
-  assert.ok(JSON.stringify(buildFinalReport(initial).blocks).includes('Valutazione incompleta'));
+  assert.ok(JSON.stringify(buildFinalReport(initial).blocks).includes('non è stata compilata'));
 
   // Clearing documentary + instrumental evidence on a measure marked EFFICACE triggers ISTISAN-MISURA-SENZA-EVIDENZA
   const tampered = createDemoChecklistData();
@@ -1846,7 +1846,7 @@ test('PARTE B - New survey has NO precompiled three-stage risk nodes, examples s
 
   const reportWithExamplesOnly = JSON.stringify(buildFinalReport(surveyWithInjectedExamples).blocks);
   assert.ok(examples.every((ex) => !reportWithExamplesOnly.includes(ex.nomeNodo)));
-  assert.ok(reportWithExamplesOnly.includes('non riporta eventi pericolosi'));
+  assert.ok(reportWithExamplesOnly.includes('non è stata compilata'));
 
   const htmlWithExamplesOnly = generateStandaloneHtml(
     surveyWithInjectedExamples,

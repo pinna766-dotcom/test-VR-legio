@@ -55,7 +55,8 @@ test('PDF · il registro corrisponde al piano, distingue le misure rilevate ed e
   const result = capture(d);
   assert.match(result.text, /Centro di prova.*Referente di prova.*riapertura/);
   assert.deepEqual(result.plan[0], ['Rete', 'Lettura di prova', 'Quindicinale', 'Squadra B']);
-  assert.match(result.notes, /Quindicinale.*Squadra B.*Proposta da confermare/);
+  assert.match(result.notes, /Quindicinale.*Squadra B.*Controllo raccomandato/);
+  assert.doesNotMatch(result.notes + result.text, /da confermare|conferma del tecnico/);
   assert.deepEqual(result.sheets, result.plan.map(([component, task]) => `${component} · ${task}`));
   assert.match(result.sheets.join(' '), /Boiler elettrici.*Vasche idromassaggio/);
   assert.doesNotMatch(result.sheets.join(' '), /Esempio|Torri evaporative|Ricircolo ACS|Accumuli ACS|Piscine/);

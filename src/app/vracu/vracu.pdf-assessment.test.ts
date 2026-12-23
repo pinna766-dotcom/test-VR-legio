@@ -45,7 +45,8 @@ test('Capitolo 8 · scheda vuota e voci didattiche non generano esiti o eventi f
   ];
   data.legionellaHeader.rapportiAttesiEntro = '2027-12-01';
   const text = assessment(data);
-  expect(text).toContain('Valutazione incompleta');
+  expect(text).toContain('non è stata compilata');
+  expect(text).not.toMatch(/valutazione incompleta|non riporta eventi/i);
   expect(text).not.toMatch(/Esempio escluso|03\/08\/2021|01\/12\/2027|Stato corretto|Sopralluogo tecnico presso|Basso \(B\)/);
 });
 

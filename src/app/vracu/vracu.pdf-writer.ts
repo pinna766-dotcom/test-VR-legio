@@ -1,4 +1,5 @@
 import { reportDate, emphasizedColumn, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
+import { builtInFontText } from './vracu.pdf-fonts';
 import type { FinalReport } from './vracu.final-report';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -46,6 +47,11 @@ export class ReportLayout {
     this.height = doc.internal.pageSize.getHeight();
   }
 
+  /** Text as the selected font can print it. */
+  private printable(text: string): string {
+    return this.font === 'helvetica' ? builtInFontText(text) : text;
+  }
+
   private style(size: number, color: string, bold = false): void {
     this.doc.setFont(this.font, bold ? 'bold' : 'normal').setFontSize(size).setTextColor('#' + color);
   }
@@ -60,7 +66,7 @@ export class ReportLayout {
   }
 
   private lines(text: string, width: number): string[] {
-    return this.doc.splitTextToSize(text.trim(), width);
+    return this.doc.splitTextToSize(this.printable(text.trim()), width);
   }
 
   private singleLine(text: string, width: number): string {
@@ -129,7 +135,7 @@ export class ReportLayout {
     };
     this.ensure(rowHeight(headers, true) + rowHeight(rows[0], false));
     autoTable(this.doc, {
-      startY: this.y, head: [headers], body: rows,
+      startY: this.y, head: [headers.map(h => this.printable(h))], body: rows.map(row => row.map(v => this.printable(String(v ?? '')))),
       margin: { left, right: left, top, bottom }, theme: 'grid', rowPageBreak: 'avoid',
       styles: {
         font: this.font, fontSize: size, textColor: '#' + this.c.ink, lineColor: '#' + this.c.rule,
@@ -160,7 +166,7 @@ export class ReportLayout {
       doc.text('VRACU', left, 20);
       this.style(this.pt.note, this.c.bandText, true);
       doc.text(status, right, 20, { align: 'right' });
-      if (look.label) doc.text(look.label, right, 25, { align: 'right' });
+      if (look.label) doc.text(this.printable(look.label), right, 25, { align: 'right' });
       this.y = 34;
       this.block(title, this.pt.title, this.c.bandText, true);
       this.block(subtitle, this.pt.subtitle, this.c.bandText, true);
@@ -176,7 +182,7 @@ export class ReportLayout {
       doc.text(status, right, 25, { align: 'right' });
       if (look.label) {
         this.style(this.pt.note, this.c.accent, true);
-        doc.text(look.label, right, 29.5, { align: 'right' });
+        doc.text(this.printable(look.label), right, 29.5, { align: 'right' });
       }
       this.rule(31, true);
       this.y = 36;
@@ -238,7 +244,7 @@ export class ReportLayout {
     people.forEach((p, i) => {
       const x = left + i * (col + 8);
       this.style(this.pt.note, this.c.ink, true);
-      this.doc.text(p.role, x, this.y + 4);
+      this.doc.text(this.printable(p.role), x, this.y + 4);
       this.style(this.pt.note, this.c.ink);
       this.doc.text(names[i], x, this.y + 9);
       if (!this.image(p.url, x, this.y + 7 + h, col, 17) && p.url) {

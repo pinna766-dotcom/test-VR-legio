@@ -169,6 +169,13 @@
     },
     {
       "kind": "heading",
+      "id": "8.5",
+      "text": "8.5 · Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X)",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
       "id": "9",
       "text": "9 · Comunicazione del rischio",
       "sub": false,
@@ -2325,7 +2332,7 @@
         [
           "Impianti Speciali · UTA e trattamento aria\nRistagno di condensa sulle batterie fredde UTA con possibile sviluppo microbico.",
           "6/25\nMedio (M)",
-          "Pulizia e sanificazione semestrale vasche condensa e controllo sifoni\nEfficace\nRapporto manutenzione impianti aeraulici 2026-09-20.\nIspezione Sez. 5 FR.IA (tutte le voci applicabili conformi).",
+          "Pulizia e sanificazione semestrale vasche condensa e controllo sifoni\nEfficace\nRapporto manutenzione impianti aeraulici 2026-09-20.\nIspezione cap. 4 FR.IA (tutte le voci applicabili conformi).",
           "3/25\nBasso (B)",
           "3/25\nBasso (B)"
         ]
@@ -2476,7 +2483,7 @@
       "rows": [
         [
           "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (Sez. 8.5); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
           "Ing. Marco Rossi",
           "Entro 30 giorni",
           "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
@@ -2558,6 +2565,27 @@
         14,
         15
       ]
+    },
+    {
+      "kind": "heading",
+      "id": "8.5",
+      "text": "8.5 · Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X)",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.5",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Legionella è classificata tra gli agenti biologici del gruppo 2 (D.Lgs. 81/2008, Allegato XLVI). La valutazione dell’esposizione dei lavoratori spetta al datore di lavoro (artt. 17 e 271) e confluisce nel documento di valutazione dei rischi (DVR). La presente relazione fornisce gli elementi tecnici sugli impianti e non sostituisce tale valutazione."
+    },
+    {
+      "kind": "paragraph",
+      "text": "I dati sull’organizzazione della prevenzione e sui lavoratori esposti non sono stati forniti in sede di sopralluogo. Il DVR deve riportare le fasi lavorative con rischio di esposizione, il numero dei lavoratori addetti, le generalità del RSPP, i metodi di lavoro e le misure di prevenzione e protezione applicate (art. 271, comma 5)."
     },
     {
       "kind": "heading",
@@ -2713,7 +2741,7 @@
     },
     {
       "kind": "label",
-      "text": "Controlli ordinari proposti"
+      "text": "Controlli ordinari raccomandati"
     },
     {
       "kind": "table",
@@ -2842,7 +2870,7 @@
     },
     {
       "kind": "note",
-      "text": "Le frequenze e gli incarichi proposti sono indicativi e richiedono la conferma del tecnico. Se esiste un piano approvato, valgono le indicazioni previste per le attività che disciplina. Per le altre attività occorre considerare le condizioni di esercizio e le istruzioni dei costruttori."
+      "text": "Le frequenze e gli incarichi sono raccomandazioni. Il gestore li recepisce nel piano adottato. Se esiste un piano approvato, valgono le indicazioni previste per le attività che disciplina. Per le altre attività occorre considerare le condizioni di esercizio e le istruzioni dei costruttori."
     },
     {
       "kind": "paragraph",
@@ -3197,7 +3225,7 @@
     },
     {
       "kind": "note",
-      "text": "Le schede relative ai controlli proposti sono utilizzabili previa conferma del tecnico. Per i controlli già registrati non è necessaria una seconda annotazione."
+      "text": "Le schede dei controlli raccomandati si utilizzano dopo l’adozione del piano da parte del gestore. Per i controlli già registrati non è necessaria una seconda annotazione."
     },
     {
       "kind": "ensure",
@@ -3521,7 +3549,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — A ogni modifica   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — A ogni modifica   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3573,7 +3601,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Annuale   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Annuale   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3625,7 +3653,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Mensile   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3677,7 +3705,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Semestrale   /   Incaricato — Tecnico qualificato"
+      "text": "Controllo raccomandato   /   Periodicità — Semestrale   /   Incaricato — Tecnico qualificato"
     },
     {
       "kind": "table",
@@ -3729,7 +3757,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Mensile   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3781,7 +3809,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Annuale   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Annuale   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3833,7 +3861,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Mensile   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3885,7 +3913,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3937,7 +3965,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — In funzione del trattamento   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — In funzione del trattamento   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -3989,7 +4017,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Mensile   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Mensile   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4041,7 +4069,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Trimestrale   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Trimestrale   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4093,7 +4121,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4145,7 +4173,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — In funzione dell’utilizzo   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — In funzione dell’utilizzo   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4197,7 +4225,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4249,7 +4277,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Personale incaricato"
+      "text": "Controllo raccomandato   /   Periodicità — Secondo il manuale del costruttore   /   Incaricato — Personale incaricato"
     },
     {
       "kind": "table",
@@ -4301,7 +4329,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Alla riattivazione e durante l’uso   /   Incaricato — Manutentore"
+      "text": "Controllo raccomandato   /   Periodicità — Alla riattivazione e durante l’uso   /   Incaricato — Manutentore"
     },
     {
       "kind": "table",
@@ -4353,7 +4381,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Secondo il programma di campionamento (§ 6.3)   /   Incaricato — Referente e laboratorio"
+      "text": "Controllo raccomandato   /   Periodicità — Secondo il programma di campionamento (§ 6.3)   /   Incaricato — Referente e laboratorio"
     },
     {
       "kind": "table",
@@ -4405,7 +4433,7 @@
     },
     {
       "kind": "note",
-      "text": "Proposta da confermare   /   Periodicità — Annuale e a ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
+      "text": "Controllo raccomandato   /   Periodicità — Annuale e a ogni variazione rilevante   /   Incaricato — Gestore e valutatore"
     },
     {
       "kind": "table",
@@ -4478,7 +4506,7 @@
         [
           "Portata ai terminali",
           "A8",
-          "8.2",
+          "§ 6.2",
           "—",
           "Verifica della portata",
           "Dati coerenti"
@@ -4486,7 +4514,7 @@
         [
           "Disinfettante residuo",
           "C1 – C10",
-          "8.7",
+          "§ 6.2",
           "—",
           "Controllo del dosaggio e del residuo",
           "Dati coerenti"
@@ -4494,7 +4522,7 @@
         [
           "Filtri",
           "C1 – C3",
-          "8.3",
+          "§ 6.2",
           "—",
           "Pulizia e sostituzione filtri",
           "Dati coerenti"
@@ -4502,23 +4530,23 @@
         [
           "Flussaggi",
           "D5 – D6",
-          "8.5",
+          "§ 6.2",
           "FR.AF.3 · FR.AC.4",
           "Flussaggio ricircoli e punti poco utilizzati",
           "Dati coerenti"
         ],
         [
           "Accumuli ACS",
-          "sez. 3.2 + rilievi B2 – B5, B12 – B14",
-          "8.1 · 8.7",
+          "§ 5.1 + rilievi B2 – B5, B12 – B14",
+          "§ 6.2",
           "FR.AC.1 · FR.AC.2 · FR.AC.7",
           "Spurgo · disinfezione accumuli",
           "Dati coerenti"
         ],
         [
           "Serbatoi AFS",
-          "sez. 3.1 + rilievi A9 – A10",
-          "8.1",
+          "§ 5.1 + rilievi A9 – A10",
+          "§ 6.2",
           "FR.AF.1 · FR.AF.6",
           "Pulizia serbatoi AFS",
           "Dati coerenti"
@@ -4526,7 +4554,7 @@
         [
           "Rete di ricircolo ACS",
           "rilievi ricircolo B7 – B8, B11",
-          "8.6",
+          "§ 6.2",
           "FR.AC.4 · FR.AC.6",
           "Verifica del bilanciamento",
           "Dati coerenti"
@@ -4534,7 +4562,7 @@
         [
           "Scambiatori",
           "rilievi scambiatori B9",
-          "8.7",
+          "§ 6.2",
           "—",
           "Ispezione e pulizia scambiatori",
           "Dati insufficienti"
@@ -4542,7 +4570,7 @@
         [
           "Addolcitori",
           "C4 – C6",
-          "8.3 · 8.7",
+          "§ 6.2",
           "—",
           "Rigenerazione · disinfezione resine",
           "Dati coerenti"
@@ -4557,8 +4585,8 @@
         ],
         [
           "Temperature",
-          "sez. 4 + B4 – B6, B8",
-          "8.1",
+          "§ 8.1 + B4 – B6, B8",
+          "§ 6.2",
           "FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7",
           "Monitoraggio e registrazione temperature",
           "Dati coerenti"
@@ -4566,7 +4594,7 @@
         [
           "Rami morti e linee a limitato utilizzo",
           "A6, B11, D5",
-          "8.5",
+          "§ 6.2",
           "FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5",
           "Intercettazione rami morti",
           "Dati coerenti"
@@ -4574,7 +4602,7 @@
         [
           "UTA e umidificazione",
           "rilievi aeraulici E1 – E6",
-          "8.7",
+          "§ 6.2",
           "FR.IA.1 · FR.IA.2",
           "Ispezione e sanificazione UTA",
           "Dati coerenti"
@@ -4582,7 +4610,7 @@
         [
           "Torri evaporative",
           "rilievi torri E7 – E9",
-          "8.7",
+          "§ 6.2",
           "FR.TC.1 · FR.TC.2 · FR.TC.3",
           "Trattamento · pulizia stagionale",
           "Dati coerenti"

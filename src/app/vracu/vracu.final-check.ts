@@ -5,7 +5,8 @@ import { included } from './vracu.sections';
 import type { AlertThresholdsPreferences, ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /** Segnalazioni che non bloccano il lavoro ma tengono la relazione in bozza finché il tecnico non le risolve. */
-const DRAFT_CHECKS = new Set(['COERENZA-SUPERAMENTO-AZIONI', 'MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE']);
+const DRAFT_CHECKS = new Set(['COERENZA-SUPERAMENTO-AZIONI', 'MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE',
+  'NO-SMENTITO', 'RISPOSTE-OPPOSTE', 'NA-MISURATO', 'NA-DA-VERIFICARE', 'STATO-DI-FATTO-SUPERATO', 'PIANO-NON-PERTINENTE']);
 
 /** Un punto che tiene la relazione in bozza, con il campo in cui risolverlo. */
 export interface DraftReason {
@@ -39,6 +40,8 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   const issues: { message: string; sectionId: string; targetId?: string }[] = [];
   if (!general.denominazione.trim()) issues.push({ message: 'Indicare la denominazione della struttura.', sectionId: 'sec-1', targetId: 'field-general-denominazione' });
   if (!general.dataSopralluogo?.trim()) issues.push({ message: 'Indicare la data del sopralluogo.', sectionId: 'sec-1', targetId: 'field-general-data' });
+  // La relazione scrive «in attesa di conferma»: non può stare in un documento firmato.
+  if (!data.structure.classePrioritaConfermata) issues.push({ message: 'Confermare la classificazione della struttura (Allegato VIII).', sectionId: 'sec-2', targetId: 'field-structure-priorita' });
   if (!firme.tecnicoFirmaDataUrl?.trim()) issues.push({ message: 'Manca la firma del tecnico incaricato.', sectionId: 'sec-10', targetId: 'field-firme-tecnico' });
   // Una matrice iniziata e non completata non può stare in un definitivo. Se non è usata, non blocca:
   // il metodo dell'Allegato 12 resta sufficiente (la relazione dichiara che la matrice non è compilata).

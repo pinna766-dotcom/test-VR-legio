@@ -66,7 +66,7 @@ describe('ordine dei capitoli della relazione', () => {
     const resolved = resolveReportOrder(outline, { chapters: ['99', '9', '9'], sections: { '8': ['8.9'] } });
     expect(resolved.chapters[0]).toBe('9');
     expect(new Set(resolved.chapters).size).toBe(resolved.chapters.length);
-    expect(resolved.sections['8']).toEqual(['8.1', '8.2', '8.3', '8.4']);
+    expect(resolved.sections['8']).toEqual(['8.1', '8.2', '8.3', '8.4', '8.5']);
   });
 
   test('elenco delle sezioni nell’ordine di stampa', () => {

@@ -45,8 +45,10 @@ import {
   VracuChecklistData,
   VracuPhoto,
   VracuSnapshot,
-  VracuTemplateType
+  VracuTemplateType,
+  type WorkerExposure
 } from './vracu.types';
+import { workerExposure } from './vracu.workers';
 import {
   applySection8AutoRules,
   applyStructuralTemplate,
@@ -85,7 +87,9 @@ import {
   migrateLegacyStructureData,
   normalizeLeadPipeState,
   normalizePriorityClass,
+  classificationReason,
   proposePriorityClassForStructure,
+  refreshStatiDiFatto,
   recalculateSurveyForAlertThresholds,
   recalculateThreeStageNode,
   resolveCasesPresence,
@@ -279,6 +283,7 @@ export class VracuService {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastLocalSaveRevision = 0;
   private lastAutosavedData: VracuChecklistData | null = null;
+  private observedData: VracuChecklistData | null = null;
   private lastPeriodicSnapshotJson = '';
 
   toggleSection(sectionId: string): void {
@@ -644,7 +649,18 @@ export class VracuService {
         this.debounceTimer = null;
       }
 
+      const previous = this.observedData;
+      this.observedData = current;
       if (current === this.lastAutosavedData) return;
+
+      // Solo dopo una modifica della stessa pratica: aprire un sopralluogo già emesso non ne cambia i testi.
+      if (previous !== current && previous?.surveyId === current.surveyId) {
+        const refreshed = refreshStatiDiFatto(current);
+        if (refreshed !== current) {
+          this.data.set(refreshed);
+          return;
+        }
+      }
 
       if (this.isPristineEmptyDraft()) {
         this.isPristineEmptyDraft.set(false);
@@ -2159,6 +2175,10 @@ export class VracuService {
     }));
   }
 
+  updateWorkerExposure(changes: Partial<WorkerExposure>): void {
+    this.data.update((d) => ({ ...d, esposizioneLavoratori: { ...workerExposure(d), ...changes } }));
+  }
+
   updateStructure<K extends keyof VracuChecklistData['structure']>(key: K, value: VracuChecklistData['structure'][K]): void {
     this.updateDeclared((d) => {
       const nextStructure: VracuChecklistData['structure'] = {
@@ -2221,9 +2241,9 @@ export class VracuService {
       }
       nextStructure.classePrioritaConfermata = false;
       // Una motivazione generata per la tipologia precedente non può giustificare la nuova classe.
-      const written = nextStructure.classePrioritaMotivazione?.trim();
-      if (!written || written === proposePriorityClassForStructure(d.structure).motivazioneAutomatica.trim()) {
-        nextStructure.classePrioritaMotivazione = proposal.motivazioneAutomatica;
+      const written = classificationReason(nextStructure.classePrioritaMotivazione);
+      if (!written || written === classificationReason(proposePriorityClassForStructure(d.structure).motivazioneAutomatica)) {
+        nextStructure.classePrioritaMotivazione = classificationReason(proposal.motivazioneAutomatica);
       }
       return this.alignLegionellaLimits(d, nextStructure);
     });
@@ -2244,12 +2264,13 @@ export class VracuService {
         classePrioritaProposta: summary.classeProposta,
         classePrioritaConfermata: true,
         classePrioritaDataVerifica: today,
-        classePrioritaMotivazione:
-          d.structure.classePrioritaMotivazione?.trim() ||
-          summary.propostaMotivazioneAutomatica
+        // La motivazione proposta vale solo per la classe proposta, e senza le istruzioni di compilazione.
+        classePrioritaMotivazione: classificationReason(d.structure.classePrioritaMotivazione) ||
+          (summary.classificazioneModificataManualmente ? '' : classificationReason(summary.propostaMotivazioneAutomatica))
       }
     }));
-    this.showSaveNotification(`Classificazione "${summary.classeLabel}" confermata e motivazione registrata.`);
+    const reason = this.data().structure.classePrioritaMotivazione;
+    this.showSaveNotification(`Classificazione "${summary.classeLabel}" confermata${reason ? ' e motivazione registrata' : '. Scrivi la motivazione: la proposta automatica non basta'}.`);
   }
 
   revokePriorityConfirmation(): void {
@@ -2425,7 +2446,10 @@ export class VracuService {
             ...current,
             esito,
             ...(statoDiFatto !== undefined ? { statoDiFatto } : {}),
-            ...(generated && statoDiFatto !== undefined ? { testoGenerato: statoDiFatto } : {})
+            ...(generated && statoDiFatto !== undefined ? { testoGenerato: statoDiFatto } : {}),
+            // Chi scrive il testo lo scrive sui dati di adesso: da qui si vede se poi cambiano.
+            ...(statoDiFatto !== undefined && (generated || statoDiFatto !== current.statoDiFatto) && esito
+              ? { testoDaiDati: buildComponentStatoDiFattoContext(d, id, esito).deterministicParagraph } : {})
           }
         }
       };
