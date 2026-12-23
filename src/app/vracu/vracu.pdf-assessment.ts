@@ -266,7 +266,7 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   });
   const pending = rows.filter(r => r.open).length;
   w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
-    ? `Per ${pending === rows.length ? 'nessuna' : rows.length - pending} è prescritta un’azione che la copre per intero: ${pending === 1 ? 'una resta aperta e richiede' : pending + ' restano aperte e richiedono'} una decisione del tecnico.`
+    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}: ${pending === 1 ? 'una resta aperta e richiede' : pending + ' restano aperte e richiedono'} una decisione del tecnico.`
     : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
   w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open }) => [
     area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : [])].join('\n')
