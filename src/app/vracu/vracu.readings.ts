@@ -1,5 +1,5 @@
 import { isAbove, isBelow, readMeasure, type Measure } from './vracu.measure';
-import type { AlertThresholdsPreferences, TempMeasurementRow, VracuChecklistData } from './vracu.types';
+import type { AlertThresholdsPreferences, ReviewTarget, TempMeasurementRow, VracuChecklistData } from './vracu.types';
 
 export type ControlPointKind = 'terminale' | 'accumulo' | 'ricircolo' | 'altro';
 
@@ -34,19 +34,29 @@ export interface TemperatureReading {
   /** Tempo di scorrimento annotato (solo 8.1). */
   flow: string;
   fondo: boolean;
+  /** Il punto è un bollitore: la lettura AFS presa lì non riguarda un serbatoio di acqua fredda. */
+  bollitore: boolean;
 }
+
+/** Cella in cui è scritta la misura. */
+export const readingTarget = (r: TemperatureReading): ReviewTarget => ({
+  sectionId: 'sec-8',
+  targetId: r.table === '8.6' ? `cross-ritorno-${r.id}` : r.table === '8.7' ? `cross-accumulo-${r.id}` : `cross-temp-${r.circuit.toLowerCase()}-${r.id}`,
+  label: `${r.table} · ${r.name} · ${r.raw} °C`
+});
 
 /** Tutte le temperature della Sez. 8. Calcoli, controlli e relazione partono da questo elenco. */
 export function temperatureReadings(d: VracuChecklistData): TemperatureReading[] {
   const out: TemperatureReading[] = [];
-  const add = (x: Omit<TemperatureReading, 'measure' | 'raw' | 'flow'> & { raw: string | undefined; flow?: string }) => {
+  const add = (x: Omit<TemperatureReading, 'measure' | 'raw' | 'flow' | 'bollitore'> & { bollitore?: boolean } & { raw: string | undefined; flow?: string }) => {
     const raw = (x.raw || '').trim();
-    if (raw) out.push({ ...x, raw, flow: (x.flow || '').trim(), measure: readMeasure(raw) });
+    if (raw) out.push({ ...x, bollitore: !!x.bollitore, raw, flow: (x.flow || '').trim(), measure: readMeasure(raw) });
   };
   for (const row of d.temperatureRows || []) {
     const kind = controlPointKind(d, row);
     const name = (row.puntoControllo || '').trim() || 'Punto non denominato';
-    const base = { id: row.id, table: '8.1' as const, kind, name, flow: row.tempoScorrimento, fondo: /fondo/i.test(name) };
+    const base = { id: row.id, table: '8.1' as const, kind, name, flow: row.tempoScorrimento, fondo: /fondo/i.test(name),
+      bollitore: /bollitor|\bboiler|scaldac/i.test(name) || d.schedaCampo?.punti.find((p) => p.righe.temperatura === row.id)?.tipo === 'fondo_bollitore' };
     add({ ...base, circuit: 'ACS', raw: row.tempAcs });
     add({ ...base, circuit: 'AFS', raw: row.tempAfs });
   }

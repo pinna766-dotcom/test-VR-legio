@@ -1297,6 +1297,7 @@
               }
             </div>
           }
+          <app-declaration-conflict source="quick-plant-bar" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- Global Expand / Collapse Bar -->
@@ -2564,6 +2565,7 @@
                    placeholder="Motivazione N.A. locali prioritari..."
                    class="w-full px-2.5 py-1 bg-amber-50 border border-amber-300 rounded text-xs" />
           }
+          <app-declaration-conflict source="field-structure-locali-prioritari" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- Utenza fragile -->
@@ -2751,6 +2753,7 @@
               </div>
             </div>
           }
+          <app-declaration-conflict source="field-structure-disinfezione" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- REQUISITI ReMaF E CONFORMITÀ MATERIALI (D.M. 174/2004, PT4/PT5, CONSERVAZIONE 5 ANNI) -->
@@ -3183,6 +3186,7 @@
               </div>
             </div>
           }
+          <app-declaration-conflict source="field-cw-serbatoi" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- Modifiche 12 mesi AFS -->
@@ -3562,6 +3566,7 @@
                        placeholder="Motivazione N.A..." class="w-full px-2 py-1 bg-amber-50 border border-amber-300 rounded text-[11px]" />
               }
             }
+            <app-declaration-conflict source="field-hw-ricircolo" (goTo)="openMissingData($event)" />
           </div>
         </div>
 
@@ -3695,6 +3700,7 @@
                      class="w-full mt-1 px-2.5 py-1 bg-stone-50 border border-stone-200 rounded text-xs" />
             </div>
           }
+          <app-declaration-conflict source="field-hw-bollitori" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- Disinfezione e Modifiche 12 mesi ACS -->
@@ -3840,6 +3846,7 @@
               </div>
             }
           </div>
+          <app-declaration-conflict source="field-ct-presente" (goTo)="openMissingData($event)" />
         </div>
 
         <!-- 3.4 Impianti aeraulici -->
@@ -3909,6 +3916,7 @@
               </div>
             }
           </div>
+          <app-declaration-conflict source="field-uta-presente" (goTo)="openMissingData($event)" />
         </div>
       </div>
 
@@ -7560,6 +7568,7 @@
 
       @if (!isCollapsed('sec-tmv')) {
         <div class="p-5 sm:p-6">
+          <app-declaration-conflict source="sec-tmv" (goTo)="openMissingData($event)" />
           <app-tmv-checklist-section (jumpToRiskMatrix)="setSection('sec-6')" />
         </div>
       }

@@ -1,3 +1,4 @@
+import { declarationConflicts } from './vracu.declared-answers';
 import { evaluateCrossConsistencyChecks } from './vracu.logic';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 
@@ -99,6 +100,16 @@ function changesFor(check: CrossConsistencyCheckResult, data: VracuChecklistData
       }
       return changes;
     }
+    case 'cross-componente-assente':
+      return declarationConflicts(data).flatMap(x => x.risposte.filter(r => !/^FR\.(TC|IA)/.test(r.code)).flatMap((r): QualityChange[] => {
+        const [root, noteKey, where] = r.target === 'fr' ? ['frAnswers', 'note', ''] : ['sez7Answers', 'rilievoStatoDiFatto', 'Sez. 7 · '];
+        const note = String(get(data, [root, r.code, noteKey]) ?? '');
+        // La nota di prima descriveva un componente che non c'è: resta visibile nella proposta e si può annullare.
+        return [
+          { path: [root, r.code, 'risposta'], label: where + r.code, before: r.risposta, after: 'NA' },
+          { path: [root, r.code, noteKey], label: where + r.code + ' · nota', before: note, after: x.note }
+        ];
+      }));
     case 'cross-classe-tabella':
       // Critical wards and water births need the < LoD criterion: the technician chooses.
       if (data.structure?.repartiCriticiPartoAcqua === 'SI') return [];

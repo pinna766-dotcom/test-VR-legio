@@ -1,7 +1,7 @@
 import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
 import { normalizeFieldSheet } from './vracu.field-points';
-import { answerHints, applyAnswerHints, applyDeclaredAnswers, type AnswerHint } from './vracu.declared-answers';
+import { alignToDeclaration, answerHints, applyAnswerHints, applyDeclaredAnswers, declarationConflicts, type AnswerHint, type DeclarationConflict } from './vracu.declared-answers';
 import {
   applyNoteSuggestion, currentAnswer, currentNote, noteAfterAnswerChange, noteFacts, noteSuggestions, refreshTmvNotes, toggleNotePhrase,
   type NoteSuggestions, type NoteTarget
@@ -2278,6 +2278,14 @@ export class VracuService {
 
   acceptAnswerHints(hints: readonly AnswerHint[]): void {
     this.data.update((d) => applyDeclaredAnswers(applyAnswerHints(d, hints)));
+  }
+
+  /** Componenti dichiarati assenti ma ancora valutati o misurati altrove. */
+  readonly declarationConflicts = computed(() => declarationConflicts(this.data()));
+
+  alignToDeclaration(conflict: DeclarationConflict): void {
+    this.data.update((d) => alignToDeclaration(d, conflict));
+    this.showSaveNotification(`Portate a N.A.: ${conflict.risposte.map((x) => x.code).join(', ')}.`);
   }
 
   private readonly noteFacts = computed(() => noteFacts(this.data()));

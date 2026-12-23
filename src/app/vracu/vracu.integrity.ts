@@ -1,9 +1,9 @@
 import { measuredAnswers } from './vracu.answer-rules';
 import { actionsToReview } from './vracu.actions';
-import { declaredAnswers } from './vracu.declared-answers';
+import { declarationConflicts, declaredAnswers } from './vracu.declared-answers';
 import { eventsWithoutComponent } from './vracu.istisan-auto';
 import { isAbove, isBelow, measureProblem, readMeasure } from './vracu.measure';
-import { temperatureReadings, type TemperatureReading } from './vracu.readings';
+import { readingTarget, temperatureReadings, type TemperatureReading } from './vracu.readings';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /**
@@ -95,7 +95,7 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
     push('MISURE-DISCORDANTI', 'Letture discordanti dello stesso punto', false,
       `Lo stesso punto ha letture ai due lati del limite: ${split.map((l) => `${l[0].name} (${l[0].circuit}) ${l.map((r) => `${r.raw} °C`).join(' e ')}`).join('; ')}. Sono conservate entrambe e i calcoli usano la più sfavorevole.`,
       'Verifica se sono misure in momenti o condizioni diverse e annotalo nel nome del punto, oppure correggi quella sbagliata.',
-      split.flat().map((r) => target('sec-8', r.table === '8.6' ? `cross-ritorno-${r.id}` : r.table === '8.7' ? `cross-accumulo-${r.id}` : `cross-temp-${r.circuit.toLowerCase()}-${r.id}`, `${r.table} · ${r.name} · ${r.raw} °C`)),
+      split.flat().map(readingTarget),
       'Sez. 8 (temperature)', ['Temperature']);
   }
 
@@ -112,22 +112,20 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
   // 4. Componente dichiarato assente ma valutato o misurato; dichiarazione smentita da una risposta «Sì»
   const answer = (t: string, code: string) => t === 'fr' ? d.frAnswers?.[code]?.risposta : d.sez7Answers?.[code]?.risposta;
   const declared = declaredAnswers(d).filter((x): x is typeof x & { target: 'fr' | 'sez7' } => x.target !== 'sez9');
-  const seen = new Set<string>();
-  const absent = declared.filter((x) => {
-    const key = x.target + x.code;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    // Torri, UTA e altri impianti a fattore FR hanno già il loro controllo (COERENZA-IMPIANTI-ASSENTI).
-    return x.auto && x.esito === 'NA' && ['SI', 'NO'].includes(answer(x.target, x.code) || '') && !/^FR\.(TC|IA)/.test(x.code);
-  });
-  const contrast = declared.filter((x) => x.note.startsWith('Dati in contrasto'));
-  if (absent.length || contrast.length) {
-    const blocking = contrast.length > 0 || absent.some((x) => x.target === 'fr');
-    const reasons = [...new Set(absent.map((x) => x.note))].map((note) => `${note}, ma ${absent.filter((x) => x.note === note).map((x) => `${x.code} = ${answer(x.target, x.code) === 'SI' ? 'Sì' : 'No'}`).join(', ')}`);
+  // Torri, UTA e altri impianti a fattore FR hanno già il loro controllo (COERENZA-IMPIANTI-ASSENTI).
+  const conflicts = declarationConflicts(d)
+    .map((x) => ({ ...x, risposte: x.risposte.filter((r) => !/^FR\.(TC|IA)/.test(r.code)) }))
+    .filter((x) => x.risposte.length || x.misure.length);
+  if (conflicts.length) {
+    const blocking = conflicts.some((x) => x.misure.length || x.risposte.some((r) => r.target === 'fr'));
     push('COMPONENTE-ASSENTE', 'Componente dichiarato assente ma valutato o misurato', blocking,
-      [...reasons, ...new Set(contrast.map((x) => x.note.replace(/ Correggi il dato sbagliato\.$/, '')))].join('; ') + '.',
-      'Correggi la presenza del componente oppure porta le voci a «N.A.». Le risposte già scritte non vengono cancellate.',
-      [...absent, ...contrast].map((x) => answerTarget(x.target, x.code)), 'Sez. 2, 3 e 8-ter ↔ Sez. 5, 7 e 8', ['Accumuli ACS', 'Serbatoi AFS', 'Rete di ricircolo ACS']);
+      conflicts.map((x) => `${x.note}, ma ${[
+        x.risposte.map((r) => `${r.code} = ${r.risposta === 'SI' ? 'Sì' : 'No'}`).join(', '),
+        x.misure.length ? `in Sez. 8 c’è una misura: ${x.misure.map((m) => m.label).join('; ')}` : ''
+      ].filter(Boolean).join(' e ')}`).join('; ') + '.',
+      'Se il componente non c’è, porta a «N.A.» le voci indicate e togli le misure: passare da «No» a «N.A.» nella dichiarazione non basta. Se c’è, correggi la dichiarazione.',
+      conflicts.flatMap((x) => [x.source, ...x.risposte.map((r) => answerTarget(r.target, r.code)), ...x.misure]),
+      'Sez. 2, 3 e 8-ter ↔ Sez. 5, 7 e 8', ['Accumuli ACS', 'Serbatoi AFS', 'Rete di ricircolo ACS']);
   }
 
   const docs = d.general?.documentazioneConsegnata;

@@ -2,7 +2,8 @@ import { measuredAnswers } from './vracu.answer-rules';
 import { VRACU_SCHEMA } from './vracu.constants';
 import { isUnverifiedState } from './vracu.logic';
 import { formatMeasure, isBelow, readMeasure } from './vracu.measure';
-import type { VracuChecklistData } from './vracu.types';
+import { readingTarget, temperatureReadings, type TemperatureReading } from './vracu.readings';
+import type { ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /**
  * Risposte che discendono da ciò che il tecnico ha già dichiarato in altre sezioni.
@@ -18,6 +19,10 @@ export interface DeclaredAnswer {
   esito: 'SI' | 'NO' | 'NA' | 'GUIDA';
   note: string;
   auto?: boolean;
+  /** Campo in cui il componente è dichiarato assente. */
+  source?: string;
+  /** Misure che smentiscono l'assenza dichiarata. */
+  misure?: ReviewTarget[];
 }
 
 const PREFIX = { fr: 'fr:', sez7: 's7:', sez9: 's9:' } as const;
@@ -26,11 +31,11 @@ const keyOf = (x: { target: 'fr' | 'sez7' | 'sez9'; code: string }) => PREFIX[x.
 export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   const out: DeclaredAnswer[] = [];
   const has = (target: DeclaredAnswer['target'], code: string) => out.some((x) => x.target === target && x.code === code);
-  const add = (codes: string | string[], esito: DeclaredAnswer['esito'], note: string, auto = false) => {
+  const add = (codes: string | string[], esito: DeclaredAnswer['esito'], note: string, source?: string) => {
     for (const code of [codes].flat()) {
       const target = code.startsWith('FR.') ? 'fr' : /^[A-F]\d+$/.test(code) ? 'sez7' : 'sez9';
       // Vale la prima regola: le assenze precedono le indicazioni di dettaglio.
-      if (!has(target, code)) out.push({ target, code, esito, note, ...(auto ? { auto } : {}) });
+      if (!has(target, code)) out.push({ target, code, esito, note, ...(source ? { auto: true, source } : {}) });
     }
   };
   /** «NO» o «N.A.» in una dichiarazione di presenza: il componente non c'è. `null` se c'è o non si sa. */
@@ -45,7 +50,7 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
 
   // --- 3.1 Accumuli AFS: FR.AF.1, FR.AF.6 («non applicabile se non presenti»), A9 e A10 («se presenti»)
   const noTank = absent(c.serbatoiRaccolta, 'Nessun serbatoio di accumulo AFS', 'Sez. 3.1', 'cw_serbatoiRaccolta');
-  if (noTank) add(['FR.AF.1', 'FR.AF.6', 'A9', 'A10'], 'NA', noTank, true);
+  if (noTank) add(['FR.AF.1', 'FR.AF.6', 'A9', 'A10'], 'NA', noTank, 'field-cw-serbatoi');
   else if (c.serbatoiRaccolta?.startsWith('SI_')) {
     if (c.puliziaAnnuale === 'SI') {
       add('FR.AF.1', 'SI', 'Svuotamento e pulizia almeno annuale effettuati (Sez. 3.1): non serve un’azione alternativa');
@@ -58,7 +63,7 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
 
   // --- 3.2 Accumuli ACS: FR.AC.1/2/7, B2-B5, B12-B14
   const noStore = absent(h.bollitoriAccumuloPresenti, 'Nessun bollitore o accumulo ACS', 'Sez. 3.2', 'hw_bollitoriAccumuloPresenti');
-  if (noStore) add(['FR.AC.1', 'FR.AC.2', 'FR.AC.7', 'B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14', 'accumuli_acs'], 'NA', noStore, true);
+  if (noStore) add(['FR.AC.1', 'FR.AC.2', 'FR.AC.7', 'B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14', 'accumuli_acs'], 'NA', noStore, 'field-hw-bollitori');
   else if (h.bollitoriAccumuloPresenti === 'SI') {
     if (h.disinfezioneSemestraleBollitori === 'SI') {
       add('FR.AC.2', 'SI', 'Disinfezione almeno semestrale effettuata (Sez. 3.2): non serve un’azione alternativa');
@@ -76,7 +81,7 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   // --- 3.2 Ricircolo: B8 non ha colonne da misurare; B7 chiede proprio se la rete c'è
   const noLoop = absent(h.reteRicircoloPresente, 'Rete di ricircolo ACS assente', 'Sez. 3.2', 'hw_reteRicircoloPresente');
   if (noLoop) {
-    add(['B8', 'ricircolo_acs'], 'NA', noLoop, true);
+    add(['B8', 'ricircolo_acs'], 'NA', noLoop, 'field-hw-ricircolo');
     add('B7', h.reteRicircoloPresente === 'NA' ? 'NA' : 'NO', noLoop);
     add('B11', 'GUIDA', 'Senza ricircolo tutta la rete ACS è non ricircolata: Sì solo se i tratti dal produttore ai terminali sono brevi.');
   } else if (h.reteRicircoloPresente === 'SI') {
@@ -86,12 +91,12 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
 
   // --- 3.3 Torri, 3.4 impianti aeraulici, altri impianti (i fattori FR li allinea syncPlantPresence)
   const noTower = absent(d.coolingTowers.presente, 'Torri e condensatori evaporativi assenti', 'Sez. 3.3', 'ct_presente');
-  if (noTower) add(['E7', 'E8'], 'NA', noTower, true);
+  if (noTower) add(['E7', 'E8'], 'NA', noTower, 'field-ct-presente');
   const noUta = absent(d.aeraulic.presente, 'Impianti aeraulici assenti', 'Sez. 3.4', 'uta_presente');
   const noHumidifier = absent(d.aeraulic.umidificazioneAcquaLiquida, 'Umidificazione ad acqua liquida assente', 'Sez. 3.4', 'uta_umidificazioneAcquaLiquida');
-  if (noUta) add(['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], 'NA', noUta, true);
+  if (noUta) add(['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], 'NA', noUta, 'field-uta-presente');
   else if (d.aeraulic.presente === 'SI' && noHumidifier) {
-    add(['FR.IA.1', 'E2', 'E3'], 'NA', noHumidifier, true);
+    add(['FR.IA.1', 'E2', 'E3'], 'NA', noHumidifier, 'field-uta-presente');
     add('E1', 'SI', `${noHumidifier}: le UTA sono prive della sezione`);
   } else if (d.aeraulic.umidificazioneAcquaLiquida === 'SI' && d.aeraulic.statoUmidificazione === 'dismessa') {
     add(['FR.IA.1', 'E3'], 'GUIDA', 'Umidificazione dismessa (Sez. 3.4): N.A. solo se è scollegata in modo definitivo. Alla riaccensione la voce torna applicabile e va elencata in Sez. 10.');
@@ -99,10 +104,10 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
     add('FR.IA.1', 'GUIDA', 'Umidificazione ferma, non scollegata (Sez. 3.4): se scegli N.A. vale finché resta ferma, e va elencata in Sez. 10.');
   }
   const noIrrigation = absent(other?.irrigazione, 'Impianto di irrigazione assente', 'Sez. 3.5', 'plant_irrigazione');
-  if (noIrrigation) add('E10', 'NA', noIrrigation, true);
+  if (noIrrigation) add('E10', 'NA', noIrrigation, 'quick-plant-bar');
   const pools = [other?.fontane, other?.vasche, other?.riuniti, other?.piscine];
   const gone = (v: string | undefined) => v === 'assente' || v === 'na' || v === 'NO' || v === 'NA';
-  if (pools.every(gone)) add('E11', 'NA', 'Fontane, vasche idromassaggio, riuniti odontoiatrici e piscine assenti (dichiarati in Sez. 3)', true);
+  if (pools.every(gone)) add('E11', 'NA', 'Fontane, vasche idromassaggio, riuniti odontoiatrici e piscine assenti (dichiarati in Sez. 3)', 'quick-plant-bar');
   if (noTower && noIrrigation && gone(other?.fontane) && gone(other?.vasche) && (noUta || noHumidifier)) {
     add('E9', 'NA', 'Nessun impianto che produce aerosol tra quelli censiti in Sez. 3');
   }
@@ -110,17 +115,17 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   // --- 8-ter Miscelatori
   const noMixer = d.tmvAudit?.presente === 'NO' ? 'Miscelatori termostatici assenti (dichiarato in Sez. 8-ter)'
     : d.tmvAudit?.presente === 'NA' ? `Miscelatori termostatici: N.A. in Sez. 8-ter${d.tmvAudit.naMotivo?.trim() ? ` (${d.tmvAudit.naMotivo.trim()})` : ''}` : null;
-  if (noMixer) add('B10', 'NA', noMixer, true);
+  if (noMixer) add('B10', 'NA', noMixer, 'sec-tmv');
 
   // --- 2 Struttura e gestione
   const noDosing = absent(s.sistemaDisinfezione, 'Nessun sistema di disinfezione o dosaggio', 'Sez. 2', 'sistemaDisinfezione');
-  if (noDosing) add(['C7', 'C8'], 'NA', noDosing, true);
+  if (noDosing) add(['C7', 'C8'], 'NA', noDosing, 'field-structure-disinfezione');
   else if (s.sistemaDisinfezione === 'SI') {
     if (s.schedaSicurezzaDisponibile === 'NO') add('C8', 'NO', 'Scheda di sicurezza del disinfettante non disponibile (Sez. 2)');
     else if (s.schedaSicurezzaDisponibile === 'SI') add('C8', 'GUIDA', 'La scheda di sicurezza è disponibile (Sez. 2): verifica anche che il prodotto sia PT5 o presidio medico-chirurgico per acque destinate al consumo umano.');
   }
   const noPriority = absent(s.localiPrioritari, 'Nessun locale prioritario', 'Sez. 2', 'localiPrioritari');
-  if (noPriority) add(['D8', 'F8'], 'NA', noPriority, true);
+  if (noPriority) add(['D8', 'F8'], 'NA', noPriority, 'field-structure-locali-prioritari');
   if (s.pianoGestione === 'NO') add('F1', 'NO', 'Piano di gestione o autocontrollo inesistente (Sez. 2)');
   else if (s.pianoGestione === 'SI') add('F1', 'GUIDA', 'Il piano esiste (Sez. 2): la domanda chiede anche che sia applicato.');
   if (s.registroIgiene === 'NO') add('F2', 'NO', 'Registro d’igiene e manutenzione inesistente (Sez. 2)');
@@ -165,10 +170,64 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
   if (s7('C1') === 'NA') add(['C2', 'C3'], 'NA', 'Filtri non presenti (C1 = N.A.)');
 
   // Una misura registrata smentisce l'assenza dichiarata: non si compila, si segnala.
-  const measured = new Set(measuredAnswers(d).map(keyOf));
-  return out.map((x) => x.auto && measured.has(keyOf(x))
-    ? { target: x.target, code: x.code, esito: 'GUIDA', note: `Dati in contrasto: ${x.note}, ma in Sez. 8 ci sono misure su questo componente. Correggi il dato sbagliato.` }
-    : x);
+  // Conta solo un valore letto su quel componente: «N.A.», un trattino o un testo non provano che ci sia.
+  const readings = temperatureReadings(d).filter((r) => r.measure.value !== null);
+  return out.map((x) => {
+    const test = x.auto ? MEASURED_COMPONENT[x.code] : undefined;
+    const misure = test ? readings.filter(test).map(readingTarget) : [];
+    return misure.length
+      ? { target: x.target, code: x.code, esito: 'GUIDA', source: x.source, misure,
+          note: `Dati in contrasto: ${x.note}, ma in Sez. 8 c’è una misura su questo componente (${misure.map((m) => m.label).join('; ')}). Correggi il dato sbagliato.` }
+      : x;
+  });
+}
+
+const hotStore = (r: TemperatureReading) => r.kind === 'accumulo' && r.circuit === 'ACS';
+const MEASURED_COMPONENT: Record<string, (r: TemperatureReading) => boolean> = {
+  'FR.AF.6': (r) => r.kind === 'accumulo' && r.circuit === 'AFS' && !r.bollitore,
+  'FR.AC.7': hotStore, B5: hotStore, B4: (r) => hotStore(r) && r.fondo,
+  B8: (r) => r.kind === 'ricircolo' && r.circuit === 'ACS'
+};
+
+/** Un componente dichiarato assente, con le risposte e le misure che lo danno per presente. */
+export interface DeclarationConflict {
+  source: ReviewTarget;
+  note: string;
+  risposte: { target: 'fr' | 'sez7'; code: string; risposta: 'SI' | 'NO' }[];
+  misure: ReviewTarget[];
+}
+
+const sourceTarget = (id: string): ReviewTarget => ({
+  sectionId: id === 'sec-tmv' ? id : id.startsWith('field-structure') ? 'sec-2' : 'sec-3', targetId: id, label: 'Presenza del componente'
+});
+
+/** «No» e «N.A.» dicono entrambi che il componente non c'è: il contrasto resta finché non cambiano le voci collegate. */
+export function declarationConflicts(d: VracuChecklistData): DeclarationConflict[] {
+  const map = new Map<string, DeclarationConflict>();
+  for (const x of declaredAnswers(d)) {
+    if (!x.source || x.target === 'sez9') continue;
+    const risposta = (x.target === 'fr' ? d.frAnswers?.[x.code] : d.sez7Answers?.[x.code])?.risposta;
+    const answered = !x.misure && (risposta === 'SI' || risposta === 'NO');
+    if (!answered && !x.misure) continue;
+    const note = x.note.replace(/^Dati in contrasto: /, '').replace(/, ma in Sez\. 8 c’è una misura.*$/, '');
+    const key = `${x.source}|${note}`;
+    const group = map.get(key) ?? { source: sourceTarget(x.source), note, risposte: [], misure: [] };
+    map.set(key, group);
+    if (answered) group.risposte.push({ target: x.target, code: x.code, risposta });
+    for (const m of x.misure ?? []) if (!group.misure.some((o) => o.targetId === m.targetId)) group.misure.push(m);
+  }
+  return [...map.values()];
+}
+
+/** Porta a «N.A.» le risposte rimaste su un componente assente. Quelle di prima restano nello storico. */
+export function alignToDeclaration(d: VracuChecklistData, conflict: DeclarationConflict): VracuChecklistData {
+  const risposteArchiviate = { ...d.risposteArchiviate };
+  for (const x of conflict.risposte) {
+    const nota = (x.target === 'fr' ? d.frAnswers[x.code]?.note : d.sez7Answers[x.code]?.rilievoStatoDiFatto)?.trim() || '';
+    risposteArchiviate[PREFIX[x.target] + x.code] = { risposta: x.risposta, nota };
+  }
+  return applyDeclaredAnswers(applyAnswerHints({ ...d, risposteArchiviate },
+    conflict.risposte.map(({ target, code }) => ({ target, code, esito: 'NA' as const, note: conflict.note }))));
 }
 
 const COMPONENT_NAMES: Record<string, string> = { accumuli_acs: 'Accumuli di acqua calda sanitaria', ricircolo_acs: 'Rete di ricircolo ACS' };
