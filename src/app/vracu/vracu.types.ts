@@ -629,6 +629,8 @@ export interface Sez9ComponentState {
   statoDiFatto: string;
   /** Ultimo testo scritto dal generatore: se il campo è ancora uguale, non l'ha modificato il tecnico. */
   testoGenerato?: string;
+  /** Testo che i dati davano quando il tecnico ha scritto o generato questo: se ora ne darebbero un altro, va riletto. */
+  testoDaiDati?: string;
 }
 
 export interface Sez10NaCommitmentRow {
@@ -1096,6 +1098,9 @@ export interface VracuChecklistData {
   // Rilievo strutturato della rete: consegna, colonne, zone e punti d'uso, connessioni (ISTISAN 22/32 § 5.4.2)
   rilievoImpianto?: PlantSurvey;
 
+  // Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X): dati forniti dal datore di lavoro
+  esposizioneLavoratori?: WorkerExposure;
+
   // Scheda di campo: punti di campionamento e terminali esaminati, collegati alle righe di Sez. 8
   schedaCampo?: FieldSheet;
 
@@ -1121,6 +1126,27 @@ export interface VracuChecklistData {
   reportTextOverrides?: ReportTextOverrides;
 
   lastSavedTimestamp?: string;
+}
+
+export interface WorkerJob {
+  id: string;
+  mansione: string;
+  addetti: string;
+  attivita: string;
+  misure: string;
+}
+
+export interface WorkerExposure {
+  datoreLavoro: string;
+  rspp: string;
+  medicoCompetente: string;
+  rls: string;
+  dvrRiferimento: string;
+  dvrData: string;
+  dvrLegionella: FourState;
+  formazione: FourState;
+  mansioni: WorkerJob[];
+  note: string;
 }
 
 export type ReportTextScope = 'word' | 'report';
@@ -1452,6 +1478,8 @@ export interface SelectedCorrectiveAction {
   verificaEfficacia?: string;
   /** Rilievi presenti quando il tecnico ha confermato l'azione. */
   origini?: ActionOrigin[];
+  /** Il tecnico l'ha scelta o riconfermata senza un rilievo che la proponesse. */
+  senzaRilievi?: boolean;
   isCustom?: boolean;
   findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }

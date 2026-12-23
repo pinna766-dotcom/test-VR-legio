@@ -210,6 +210,35 @@ export function canonicalReferences(text: string, map: ReadonlyMap<string, strin
   return mapReferences(text, new Map([...map].map(([from, to]) => [to, from])));
 }
 
+/**
+ * Sections of the survey form → place in the report. The form has its own numbering («Sez. 3.2», «tab. 8.1»), which
+ * means nothing to the reader of the report and collides with its chapters.
+ */
+const SURVEY_SECTIONS: Record<string, string> = {
+  '1': '3', '2': '3', '3': '5', '3.1': '5.1', '3.2': '5.1', '3.3': '5.2', '3.4': '5.2', '3.5': '5.1', '3.A': '5.1', '3.B': '5.1',
+  '4': '8.1', '5': '4', '6': '8.2', '7': '8.1', '8': '6', '8.1': '6.2', '8.2': '6.2', '8.3': '6.2', '8.4': '6.2', '8.5': '6.2', '8.6': '6.2',
+  '8.7': '6.2', '8.8': '6.1', '8-bis': '6.2', '8-ter': '6.2', '9': '8.1', '10': '14'
+};
+const SECTION_ID = String.raw`\d+(?:-(?:bis|ter)|\.(?:\d+|[AB]))?`;
+const surveyReference = new RegExp(String.raw`\b[Ss]ez(?:\.|ion[ei])\s?(${SECTION_ID}(?:(?:\s?[/,·]\s?|\s+e\s+)${SECTION_ID})*)(?![\w-]|\.\d)`, 'g');
+
+function reportPlaces(ids: string[]): string | null {
+  const places = [...new Set(ids.map((id) => SURVEY_SECTIONS[id]))];
+  if (places.some((place) => !place)) return null;
+  return places.map((id) => (id.includes('.') ? sec(id) : 'cap. ' + num(id))).join(' e ');
+}
+
+/** «Sez. 3.2» in a text of the survey → «§ 5.1» of the report. Sections of external sources stay as written. */
+export function translateSurveyReferences(text: string): string {
+  return text.replace(surveyReference, (match, list: string, offset: number) =>
+    isExternal(text, offset, offset + match.length) ? match : reportPlaces(list.match(new RegExp(SECTION_ID, 'g')) ?? []) ?? match);
+}
+
+/** Column of survey tables («8.3 · 8.7») → report sections. */
+export function surveyTableReference(text: string): string {
+  return reportPlaces(text.split('·').map((id) => id.trim())) ?? text;
+}
+
 /** Renumber a technician's text with the numbering of the report being written. */
 export function renumberText(text: string): string {
   return active?.size ? mapReferences(text, active) : text;

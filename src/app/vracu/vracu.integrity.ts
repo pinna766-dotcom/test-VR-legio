@@ -1,8 +1,9 @@
 import { measuredAnswers } from './vracu.answer-rules';
-import { actionsToReview } from './vracu.actions';
+import { actionsToReview, legacyPsaAction } from './vracu.actions';
 import { declarationConflicts, declaredAnswers } from './vracu.declared-answers';
 import { eventsWithoutComponent } from './vracu.istisan-auto';
-import { isAbove, isBelow, measureProblem, readMeasure } from './vracu.measure';
+import { staleStatiDiFatto } from './vracu.logic';
+import { isAbove, isBelow, measureProblem, measureValue, readMeasure } from './vracu.measure';
 import { readingTarget, temperatureReadings, type TemperatureReading } from './vracu.readings';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, ReviewTarget, VracuChecklistData } from './vracu.types';
 
@@ -58,6 +59,51 @@ function measureCells(d: VracuChecklistData): Cell[] {
       cells.push({ raw, label: `8-ter · ${what} · ${p}`, target: target('sec-tmv', 'sec-tmv', `8-ter · ${p}`), range: temp });
   }
   return cells;
+}
+
+/** Una nota che rimanda a una verifica ancora da fare; un riesame alla riapertura è invece un N.A. temporaneo motivato. */
+const PENDING_NOTE = /\b(da (verificare|accertare|controllare|appurare)|non (è stat[oa] )?verificat[oaie]|non verificabil[ei]|in attesa di (verifica|riscontro))\b/i;
+const TEMPORARY_NOTE = /riattiv|riaccens|riavvi|riapertur|stagional/i;
+
+/** «N.A.» usato al posto di «Non verificato»: la domanda si applica, manca la risposta. */
+export function pendingNa(d: VracuChecklistData): { target: 'fr' | 'sez7'; code: string; note: string }[] {
+  const pending = (note: string | undefined) => !!note && PENDING_NOTE.test(note) && !TEMPORARY_NOTE.test(note);
+  return [
+    ...Object.entries(d.frAnswers || {}).flatMap(([code, a]) => a?.risposta === 'NA' && pending(a.note) ? [{ target: 'fr' as const, code, note: a.note.trim() }] : []),
+    ...Object.entries(d.sez7Answers || {}).flatMap(([code, a]) => a?.risposta === 'NA' && pending(a.rilievoStatoDiFatto) ? [{ target: 'sez7' as const, code, note: a.rilievoStatoDiFatto.trim() }] : [])
+  ];
+}
+
+/** Voci a misura dichiarate «N.A.» in Sez. 7 con il valore già scritto in Sez. 8. */
+export function measuredNa(d: VracuChecklistData): { code: string; text: string }[] {
+  const na = (code: string) => d.sez7Answers?.[code]?.risposta === 'NA';
+  const out: { code: string; text: string }[] = [];
+  const residual = (d.disinfettanteRows || []).filter((r) => measureValue(r.disinfettanteResiduo) !== null);
+  if (na('C9') && residual.length) {
+    out.push({ code: 'C9', text: `residuo ${residual.map((r) => `${r.puntoMisura?.trim() || 'punto senza nome'}: ${r.disinfettanteResiduo.trim()} mg/L`).join('; ')} (Sez. 8.4)` });
+  }
+  const hardness = (d.filtriRows || []).filter((r) => measureValue(r.durezzaValle) !== null);
+  if (na('C6') && hardness.length) {
+    out.push({ code: 'C6', text: `durezza a valle ${hardness.map((r) => `${r.componenteUbicazione?.trim() || 'trattamento'}: ${r.durezzaValle.trim()} °f`).join('; ')} (Sez. 8.3)` });
+  }
+  const absent = new Set(declaredAnswers(d).filter((x) => x.esito === 'NA').map((x) => x.code));
+  for (const code of ['A8', 'B5', 'B6', 'B8']) {
+    if (na(code) && !absent.has(code) && measuredAnswers(d).some((x) => x.code === code)) out.push({ code, text: 'misure registrate in Sez. 8' });
+  }
+  return out;
+}
+
+/** Stessa verifica chiesta in Sez. 7 e in Sez. 5. Il valore esatto del limite è l'unico caso in cui possono divergere. */
+const TWINS = [['B6', 'FR.AC.6', 'temperatura di erogazione ACS'], ['B5', 'FR.AC.7', 'temperatura di stoccaggio ACS']] as const;
+
+/** Risposte «No» che le misure smentiscono: ogni valore letto rispetta il limite scritto nella domanda. */
+export function deniedNo(d: VracuChecklistData): { target: 'fr' | 'sez7'; code: string; proven: boolean; note: string }[] {
+  const checked = new Set(['B5', 'B6', 'B8', 'FR.AC.6', 'FR.AC.7', 'FR.AF.5', 'FR.AF.6']);
+  return measuredAnswers(d).flatMap((x) => {
+    const answer = x.target === 'fr' ? d.frAnswers?.[x.code]?.risposta : d.sez7Answers?.[x.code]?.risposta;
+    const text = x.esito === 'SI' ? x.note : x.entroLimiti;
+    return checked.has(x.code) && answer === 'NO' && text ? [{ target: x.target, code: x.code, proven: x.esito === 'SI', note: text }] : [];
+  });
 }
 
 export function integrityChecks(d: VracuChecklistData, thresholds: AlertThresholdsPreferences): CrossConsistencyCheckResult[] {
@@ -151,6 +197,53 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
       'Correggi la risposta o il rilievo. La nota del tecnico resta scritta.', denied.map((x) => answerTarget(x.target, x.code)), 'Sez. 8 ↔ Sez. 5 e 7');
   }
 
+  // 5a. Il caso opposto: un «No» smentito dalle misure diventa un falso allarme e trascina un'azione urgente
+  const wrongNo = deniedNo(d);
+  if (wrongNo.length) {
+    push('NO-SMENTITO', 'Risposta «No» smentita dalle misure', false,
+      wrongNo.map((x) => `${x.code} = No, ma le misure rispettano il limite: ${x.note}`).join('; ') + '.',
+      wrongNo.every((x) => x.proven) ? 'Correggi la risposta, oppure registra in Sez. 8 la misura fuori limite che giustifica il «No».'
+        : 'Annota in Sez. 8.1 il tempo di scorrimento e correggi la risposta, oppure registra la misura fuori limite che giustifica il «No».',
+      wrongNo.map((x) => answerTarget(x.target, x.code)), 'Sez. 8 ↔ Sez. 5 e 7', ['Temperature']);
+  }
+
+  const atLimit = temperatureReadings(d).some((r) => r.circuit === 'ACS' && r.measure.value === (r.kind === 'accumulo' ? 60 : 50));
+  const opposite = TWINS.filter(([s7, fr]) => {
+    const a = answer('sez7', s7), b = answer('fr', fr);
+    return (a === 'NO' && b === 'SI') || (a === 'SI' && b === 'NO' && !atLimit);
+  });
+  if (opposite.length) {
+    push('RISPOSTE-OPPOSTE', 'Risposte opposte alla stessa verifica', false,
+      opposite.map(([s7, fr, what]) => `${what}: ${s7} = ${answer('sez7', s7) === 'SI' ? 'Sì' : 'No'}, ${fr} = ${answer('fr', fr) === 'SI' ? 'Sì' : 'No'}`).join('; ') + '.',
+      'Le due domande riguardano lo stesso limite: verifica le misure di Sez. 8 e correggi la risposta sbagliata.',
+      opposite.flatMap(([s7, fr]) => [answerTarget('sez7', s7), answerTarget('fr', fr)]), 'Sez. 5 ↔ Sez. 7', ['Temperature']);
+  }
+
+  const naMeasured = measuredNa(d);
+  if (naMeasured.length) {
+    push('NA-MISURATO', 'Voce «N.A.» con una misura registrata', false,
+      naMeasured.map((x) => `${x.code} = N.A., ma è registrata la misura: ${x.text}`).join('; ') + '.',
+      'Se la misura è stata fatta la voce si applica: valuta il valore e rispondi Sì o No.',
+      naMeasured.map((x) => answerTarget('sez7', x.code)), 'Sez. 8 ↔ Sez. 7');
+  }
+
+  const naPending = pendingNa(d);
+  if (naPending.length) {
+    push('NA-DA-VERIFICARE', '«N.A.» usato per una verifica non eseguita', false,
+      naPending.map((x) => `${x.code} = N.A. con la nota «${x.note}»`).join('; ') + '.',
+      '«N.A.» significa che la domanda non riguarda questo impianto. Se la verifica manca, la risposta è «Non verificato».',
+      naPending.map((x) => answerTarget(x.target, x.code)), 'Sez. 5 e 7');
+  }
+
+  // 5b-bis. Testi di Sez. 9 scritti prima che cambiassero i dati
+  const stale = staleStatiDiFatto(d);
+  if (stale.length) {
+    push('STATO-DI-FATTO-SUPERATO', 'Stato di fatto non aggiornato ai dati', false,
+      `Dopo la scrittura del testo sono cambiati i dati di: ${stale.map((x) => x.title.toLocaleLowerCase('it')).join('; ')}.`,
+      'Rigenera il testo in Sez. 9 o rileggilo e correggilo a mano.',
+      stale.map((x) => target('sec-9', `sez9-${x.id}`, x.title)), 'Sez. 3, 5, 7 e 8 ↔ Sez. 9');
+  }
+
   // 5b. Eventi della matrice generati per un componente che nel frattempo risulta assente
   const orphan = eventsWithoutComponent(d);
   if (orphan.length) {
@@ -166,6 +259,15 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
     push('CINETICA-NON-MISURATA', 'Cinetica di disinfezione senza misure', false,
       'La cinetica contiene i valori tipici proposti dalle versioni precedenti (0,2 mg/L, 30 min, pH 7,4, 20 °C), ma nella Sez. 8.4 non c’è alcuna misura di residuo o pH.',
       'Scrivi i valori misurati oppure svuota i campi della cinetica.', [target('sec-8', 'sec-8-disinfettante', 'Cinetica di disinfezione')], 'Sez. 8.4');
+  }
+
+  // 5d. Azione delle versioni precedenti che prescrive un PSA dove l'Allegato VIII non lo chiede
+  const psa = legacyPsaAction(d);
+  if (psa) {
+    push('PIANO-NON-PERTINENTE', 'Piano prescritto non adeguato alla classe', false,
+      `${psa.action.id} · ${psa.action.title}: l’Allegato VIII del D.Lgs. 18/2023 prevede il Piano di Sicurezza dell’Acqua per la Classe A. Per la classe indicata il documento richiesto è: ${psa.required}.`,
+      'Sostituisci l’azione con quella adeguata alla classe. Se vuoi comunque raccomandare un PSA, scrivilo come azione personalizzata.',
+      [target('sec-azioni', `azione-${psa.action.id}`, psa.action.id)], 'Sez. 2 ↔ Piano d’intervento');
   }
 
   // 6. Azioni confermate su rilievi che non ci sono più

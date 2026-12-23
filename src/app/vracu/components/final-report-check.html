@@ -65,7 +65,7 @@
             <div class="mt-2 rounded-xl p-3" [class.bg-red-50]="fix.blocking" [class.bg-slate-50]="!fix.blocking">
               <p class="font-semibold">{{ fix.blocking ? 'Blocca la consegna · ' : '' }}{{ fix.title }}</p>
               <ul class="list-disc pl-5 my-1">
-                @for (change of fix.changes; track $index) { <li>{{ describe(change) }}</li> }
+                @for (change of fix.changes; track $index) { @if (change.label) { <li>{{ describe(change) }}</li> } }
               </ul>
               <details>
                 <summary class="text-xs">Motivo</summary>

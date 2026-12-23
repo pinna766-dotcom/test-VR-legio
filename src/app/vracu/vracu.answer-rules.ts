@@ -19,6 +19,8 @@ export interface MeasuredAnswer {
   code: string;
   esito: 'SI' | 'NO' | 'SOSPESO';
   note: string;
+  /** Tutti i valori letti rispettano il limite: non basta per un «Sì», ma basta a mettere in dubbio un «No». */
+  entroLimiti?: string;
 }
 
 /** Valori scritti nelle domande (Allegato 12 e Sez. 7). */
@@ -47,7 +49,7 @@ function terminalNote(limit: string, list: Reading[]): string {
 
 export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
   const out: MeasuredAnswer[] = [];
-  const add = (target: 'fr' | 'sez7', code: string, esito: MeasuredAnswer['esito'], note: string) => out.push({ target, code, esito, note });
+  const add = (target: 'fr' | 'sez7', code: string, esito: MeasuredAnswer['esito'], note: string, entroLimiti?: string) => out.push({ target, code, esito, note, ...(entroLimiti ? { entroLimiti } : {}) });
 
   // --- Temperature: ogni misura risponde per il punto e per il circuito a cui si riferisce
   // Un valore illeggibile o a metà non sparisce: tiene sospesa la risposta (value = NaN, mai confrontato).
@@ -76,8 +78,9 @@ export function measuredAnswers(d: VracuChecklistData): MeasuredAnswer[] {
       add('sez7', 'B6', 'SOSPESO', unsureNote(open));
       add('fr', 'FR.AC.6', 'SOSPESO', unsureNote(open));
     } else if (noFlow(hot).length) {
-      add('sez7', 'B6', 'SOSPESO', flowMissing(hot));
-      add('fr', 'FR.AC.6', 'SOSPESO', flowMissing(hot));
+      const all = `ACS ≥ ${T_EROGAZIONE} °C in ${count(hot.length, 'punto misurato', 'punti misurati')} (${hot.map((r) => `${r.name}: ${formatMeasure(r.measure)} °C`).join('; ')})`;
+      add('sez7', 'B6', 'SOSPESO', flowMissing(hot), all);
+      add('fr', 'FR.AC.6', 'SOSPESO', flowMissing(hot), hot.some((r) => r.value === T_EROGAZIONE) ? undefined : all);
     } else {
       add('sez7', 'B6', 'SI', `ACS ≥ ${T_EROGAZIONE} °C in ${measured(hot, 'min')}`);
       const edge = hot.filter((r) => r.value === T_EROGAZIONE);

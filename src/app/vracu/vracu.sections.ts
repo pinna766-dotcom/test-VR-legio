@@ -25,6 +25,7 @@ export const PDF_TITLES: Record<string, string> = {
   '8.2': 'Esito della valutazione',
   '8.3': 'Analisi storica degli eventi',
   '8.4': 'Azioni da intraprendere e priorità',
+  '8.5': 'Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X)',
   '9': 'Comunicazione del rischio',
   '10': 'Piano di autocontrollo',
   '11': 'Normativa di riferimento',

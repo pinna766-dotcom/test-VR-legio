@@ -16,6 +16,7 @@ import { effectivenessCheck, missingActionFields, prescribedActions } from './vr
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
+import { hasWorkerData, workerExposure } from './vracu.workers';
 import { sec } from './vracu.report-order';
 import { resolveReportText, splitReportBulletLines } from './vracu.report-text';
 import type {
@@ -156,8 +157,11 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
   return no;
 }
 
+/** Livello per la relazione: l'avviso esteso per chi compila resta a schermo. */
+const levelText = (level: IstisanRiskLevel) => level === 'INCOMPLETO' ? 'Non attribuito' : getIstisanLevelDisplayLabel(level);
+
 function score(value: number | null, level: IstisanRiskLevel): string {
-  return value == null ? 'Non valutato' : `${value}/25\n${getIstisanLevelDisplayLabel(level)}`;
+  return value == null ? 'Non valutato' : `${value}/25\n${levelText(level)}`;
 }
 
 // Evidenziamo l'oggetto della verifica anche quando manca una nota del tecnico.
@@ -221,7 +225,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       w.paragraph(summary);
     }
   } else {
-    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.notaVuota', 'La documentazione disponibile non riporta eventi pericolosi da sottoporre a valutazione per la rete idrica interna.'));
+    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'psa.notaVuota', 'La matrice di rischio dei Rapporti ISTISAN 22/32 non è stata compilata: nessun evento pericoloso è stato valutato con probabilità e gravità.' +
+      (plants.length ? ' Il livello di rischio degli impianti è quello ricavato dalla lista di controllo dell’Allegato 12, riportato sopra.' : '')));
   }
   if (assessment.hasOverride) {
     w.label('Giudizio di sintesi del tecnico');
@@ -230,7 +235,7 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   if (assessment.livelloRischio !== 'INCOMPLETO') {
     w.paragraph(`${assessment.isIncompleta ? 'Esito provvisorio' : 'Esito della matrice'} · ${assessment.livelloLabel}`);
   }
-  if (assessment.isIncompleta) {
+  if (assessment.isIncompleta && nodes.length) {
     w.note('Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo.');
   }
 
@@ -244,9 +249,11 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       chimico: 'Esame dei materiali della rete e dei trattamenti. Per il piombo, confronto con il limite applicabile alla data di ciascun prelievo.',
       gestionale: 'Confronto tra incarichi assegnati, piano di controllo, registrazioni e attività effettivamente svolte.'
     };
-    w.table(['Ambito di verifica', 'Segnalazioni', 'Livello indicativo', 'Approfondimento'], hazards.map(h => [
-      h.title, String(h.score), getIstisanLevelDisplayLabel(h.level), focus[h.id]
+    // Il livello di un ambito nasce dalla matrice: se non è compilata la colonna non esiste, non è «incompleta».
+    if (nodes.length) w.table(['Ambito di verifica', 'Segnalazioni', 'Livello indicativo', 'Approfondimento'], hazards.map(h => [
+      h.title, String(h.score), levelText(h.level), focus[h.id]
     ]), [27, 15, 15, 43]);
+    else w.table(['Ambito di verifica', 'Segnalazioni', 'Approfondimento'], hazards.map(h => [h.title, String(h.score), focus[h.id]]), [31, 15, 54]);
   }
 }
 
@@ -362,6 +369,36 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
   if (notes.length && w.include?.('8.4.note', 'Note al piano di intervento') !== false) w.bullets(notes);
 }
 
+/** Esposizione dei lavoratori: la valutazione è del datore di lavoro, la relazione riporta ciò che è stato fornito. */
+function writeWorkers(w: PdfWriter, data: VracuChecklistData) {
+  w.section('8.5', PDF_TITLES['8.5']);
+  const x = workerExposure(data);
+  w.paragraph('Legionella è classificata tra gli agenti biologici del gruppo 2 (D.Lgs. 81/2008, Allegato XLVI). La valutazione dell’esposizione dei lavoratori spetta al datore di lavoro (artt. 17 e 271) e confluisce nel documento di valutazione dei rischi (DVR). La presente relazione integra il DVR aziendale con gli elementi tecnici sugli impianti e non lo sostituisce: il datore di lavoro la recepisce nel DVR e completa la valutazione dei lavoratori esposti.');
+  if (!hasWorkerData(x)) {
+    w.paragraph('I dati sull’organizzazione della prevenzione e sui lavoratori esposti non sono stati forniti in sede di sopralluogo. Il DVR deve riportare le fasi lavorative con rischio di esposizione, il numero dei lavoratori addetti, le generalità del RSPP, i metodi di lavoro e le misure di prevenzione e protezione applicate (art. 271, comma 5).');
+    return;
+  }
+  const missing = 'Dato non fornito';
+  w.table(['Elemento', 'Dati forniti'], [
+    ['Datore di lavoro', x.datoreLavoro.trim() || missing],
+    ['Responsabile del servizio di prevenzione e protezione (RSPP)', x.rspp.trim() || missing],
+    ['Medico competente', x.medicoCompetente.trim() || missing],
+    ['Rappresentante dei lavoratori per la sicurezza (RLS)', x.rls.trim() || missing],
+    ['Documento di valutazione dei rischi (DVR)', [x.dvrRiferimento.trim(), reportDate(x.dvrData)].filter(Boolean).join(' · ') || missing],
+    ['Rischio Legionella valutato nel DVR', isUnverifiedState(x.dvrLegionella) ? missing : formatFourStateLabel(x.dvrLegionella)],
+    ['Formazione degli addetti sul rischio Legionella', isUnverifiedState(x.formazione) ? missing : formatFourStateLabel(x.formazione)]
+  ], [38, 62]);
+  const jobs = x.mansioni.filter(m => [m.mansione, m.addetti, m.attivita, m.misure].some(v => v.trim()));
+  if (jobs.length) {
+    w.table(['Mansione', 'Addetti', 'Attività con possibile esposizione ad aerosol', 'Misure e DPI indicati'],
+      jobs.map(m => [m.mansione, m.addetti, m.attivita, m.misure].map(v => v.trim() || missing)), [22, 12, 33, 33]);
+  } else {
+    w.paragraph('Le mansioni esposte e il numero degli addetti non sono stati forniti.');
+  }
+  if (x.dvrLegionella === 'NO') w.paragraph('Il rischio da esposizione a Legionella non risulta valutato nel DVR. Si raccomanda al datore di lavoro di integrarlo, con la collaborazione del RSPP e del medico competente.');
+  if (x.note.trim()) w.bullets([x.note.trim()]);
+}
+
 export function writeAssessment(w: PdfWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): void {
   const actions = prescribedActions(data);
   const nodes = (data.threeStageRiskNodes || []).filter(n => !n.isExample).map(recalculateThreeStageNode);
@@ -370,4 +407,5 @@ export function writeAssessment(w: PdfWriter, data: VracuChecklistData, threshol
   writeOutcome(w, data, nodes, thresholds);
   writeHistory(w, data, nodes);
   writeActions(w, data, actions, nodes, negative, thresholds);
+  writeWorkers(w, data);
 }

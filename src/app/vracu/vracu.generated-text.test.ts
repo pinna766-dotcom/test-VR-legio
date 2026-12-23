@@ -141,7 +141,11 @@ describe('stato di fatto Sez. 9: il testo segue l\'esito scelto', () => {
     expect(t['rilevato'].deterministicParagraph).toMatch(/è stato rilevato in sopralluogo/);
     expect(t['rilevato_parte'].deterministicParagraph).toMatch(/rilevato solo in parte[\s\S]*limitato alle parti ispezionate/);
     expect(t['non_rilevabile'].deterministicParagraph).toMatch(/non è stato possibile rilevarlo direttamente[\s\S]*non può essere escluso/);
-    expect(t['non_presente'].deterministicParagraph).toMatch(/non è presente[\s\S]*non sono applicabili/);
+    expect(t['non_presente'].deterministicParagraph).toMatch(/non è presente/);
+    // «Non applicabili» solo per i fattori che lo sono: nel fascicolo demo hanno già una risposta Sì o No.
+    expect(t['non_presente'].deterministicParagraph).not.toMatch(/non sono applicabili/);
+    for (const c of ['FR.AC.3', 'FR.AC.4', 'FR.AC.6', 'FR.AC.7']) demo.frAnswers[c] = { risposta: 'NA', note: '' };
+    expect(buildComponentStatoDiFattoContext(demo, 'ricircolo_acs', 'non_presente').deterministicParagraph).toMatch(/non è presente[\s\S]*non sono applicabili/);
     expect(t['non_verificato'].deterministicParagraph).toMatch(/non è stato verificato[\s\S]*prossimo sopralluogo/);
     // Le dichiarazioni di assenza o mancata verifica non riportano misure.
     expect(t['non_presente'].deterministicParagraph).not.toContain('Misure e riscontri');

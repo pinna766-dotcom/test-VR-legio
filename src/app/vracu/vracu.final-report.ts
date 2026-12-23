@@ -13,7 +13,8 @@ import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from '.
 import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.types';
 import { reportRevisionLabel, type SurveyIssueMetadata } from './vracu-workflow';
 import {
-  renumberHeading, renumberText, reorderBlocks, reportNumbering, resolveReportOrder, sec, withNumbering
+  renumberHeading, renumberText, reorderBlocks, reportNumbering, resolveReportOrder, sec, surveyTableReference,
+  translateSurveyReferences, withNumbering
 } from './vracu.report-order';
 
 
@@ -113,7 +114,7 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
     w.table(['Componente', 'Rilievo', 'Misura', 'Fattori di rischio', 'Controllo associato', 'Coerenza'],
       VRACU_SCHEMA.section11.map(r => {
         const result = evaluateSection11MatrixRow(data, r, thresholds, cross);
-        return [r.componente, r.voceRilievoSez7, r.misuraSez8, r.fattoriFr, r.rigaPianoAutocontrollo,
+        return [r.componente, r.voceRilievoSez7, surveyTableReference(r.misuraSez8), r.fattoriFr, r.rigaPianoAutocontrollo,
           outcomes[result.status]];
       }), [18, 17, 10, 19, 20, 16]);
     w.note('L’esito riguarda esclusivamente la coerenza dei dati registrati. Non costituisce un’attestazione di conformità dell’impianto.' +
@@ -121,7 +122,7 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
   }
   if (photos.length && w.include('14.4')) {
     annex(2);
-    photos.forEach((p, i) => w.photo(i + 1, [p.componentLabel || 'Rilievo', p.sectionRef].filter(Boolean).join(' · '), p.dataUrl, p.caption));
+    photos.forEach((p, i) => w.photo(i + 1, p.componentLabel || 'Rilievo', p.dataUrl, p.caption));
   }
 }
 
@@ -187,6 +188,8 @@ export function buildFinalReport(
   const previous = Object.entries(data.reportTextOverrides?.word || {});
   let visible = false;
   const push = (block: ReportBlock) => { if (visible) blocks.push(block); };
+  // I testi del sopralluogo rimandano alle sezioni della scheda: il lettore della relazione vede solo i capitoli.
+  const t = translateSurveyReferences;
   function heading(id: string, text: string, sub = false, annex = false) {
     visible = included(data.pdfExcluded, id);
     if (!visible) return;
@@ -202,14 +205,14 @@ export function buildFinalReport(
     chapter: (n, title) => heading(String(n), n + ' · ' + title),
     section: (id, title) => heading(id, id + ' · ' + title, true),
     annex: (id, title) => heading(id, title, false, true),
-    label: text => push({ kind: 'label', text }),
-    paragraph: text => push({ kind: 'paragraph', text }),
-    note: text => push({ kind: 'note', text }),
-    bullets: items => push({ kind: 'bullets', items: items.flatMap(splitReportBulletLines) }),
-    table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers, rows, widths }); },
+    label: text => push({ kind: 'label', text: t(text) }),
+    paragraph: text => push({ kind: 'paragraph', text: t(text) }),
+    note: text => push({ kind: 'note', text: t(text) }),
+    bullets: items => push({ kind: 'bullets', items: items.flatMap(splitReportBulletLines).map(t) }),
+    table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers, rows: rows.map(row => row.map(cell => t(String(cell ?? '')))), widths }); },
     ensure: height => push({ kind: 'ensure', height }),
     signatures: people => push({ kind: 'signatures', people }),
-    photo: (number, title, url, caption) => push({ kind: 'photo', number, title, url, caption })
+    photo: (number, title, url, caption) => push({ kind: 'photo', number, title: t(title), url, caption: t(caption) })
   }, data, thresholds));
   if (numbering.size) blocks.splice(0, blocks.length, ...reorderBlocks(blocks, resolveReportOrder(outline, data.reportOrder)));
   const contents = blocks.filter((b): b is Heading => b.kind === 'heading');

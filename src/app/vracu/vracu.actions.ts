@@ -193,6 +193,45 @@ export function openActionProposals(data: VracuChecklistData, thresholds: AlertT
   });
 }
 
+const VERIFICATION_PLAN = 'Piano di verifica igienico-sanitaria degli impianti idrici interni';
+const SELF_CONTROL_PLAN = 'Piano di autocontrollo degli impianti idrici interni';
+
+/** Documento chiesto dall'Allegato VIII del D.Lgs. 18/2023 (testo del D.Lgs. 102/2025) per la classe indicata. */
+export function requiredPlan(data: VracuChecklistData): { plan: string; description: string } | null {
+  const s = data.structure;
+  const minimum = 'con il controllo almeno di piombo, Legionella spp. e Legionella pneumophila';
+  switch (s?.penitenziarioDerogaClasseD ? 'CLASSE_D' : normalizePriorityClass(s?.classePriorita)) {
+    case 'CLASSE_A':
+      return { plan: 'Piano di Sicurezza dell’Acqua (PSA) del sistema idrico interno',
+        description: 'Redazione, approvazione e applicazione del Piano di Sicurezza dell’Acqua del sistema idrico di distribuzione interno, previsto dall’Allegato VIII del D.Lgs. 18/2023 per la Classe A, con particolare attenzione a piombo e Legionella.' };
+    case 'CLASSE_B':
+    case 'CLASSE_C':
+      return { plan: SELF_CONTROL_PLAN,
+        description: `Redazione, approvazione e applicazione del piano di autocontrollo degli impianti idrici interni, previsto dall’Allegato VIII del D.Lgs. 18/2023 per le Classi B e C, ${minimum}.` };
+    case 'CLASSE_D':
+      return { plan: VERIFICATION_PLAN,
+        description: `Redazione e applicazione del piano di verifica igienico-sanitaria degli impianti idrici interni, minimo previsto dall’Allegato VIII del D.Lgs. 18/2023 per la Classe D, ${minimum}. Il piano di autocontrollo è raccomandato. L’eventuale adozione di un Piano di Sicurezza dell’Acqua si valuta in base agli esiti della verifica (Rapporti ISTISAN 22/32).` };
+    default:
+      return null;
+  }
+}
+
+/** Azione «nomina GIDI e PSA» delle versioni precedenti, prescritta a una struttura che non è in Classe A. */
+export function legacyPsaAction(data: VracuChecklistData): { action: SelectedCorrectiveAction; index: number; required: string } | null {
+  const index = (data.selectedCorrectiveActions || []).findIndex((a) => !a.isCustom && idOf(a) === 'AC-GEST-01');
+  const required = requiredPlan(data);
+  const cls = normalizePriorityClass(data.structure?.classePriorita);
+  if (index < 0 || cls === 'CLASSE_A') return null;
+  if (!required && cls !== 'NON_PRIORITARIO') return null;
+  return { action: data.selectedCorrectiveActions![index], index, required: required?.plan || 'nessun piano obbligatorio ai sensi dell’Allegato VIII' };
+}
+
+/** Testo dell'azione sul piano, adeguato alla classe della struttura. */
+export function planActionTexts(data: VracuChecklistData): Partial<Pick<SelectedCorrectiveAction, 'title' | 'description'>> {
+  const required = requiredPlan(data);
+  return required ? { title: `Adozione o aggiornamento · ${required.plan}`, description: required.description } : {};
+}
+
 export function createSelectedActionFromCatalog(
   item: CorrectiveActionCatalogItem, data: VracuChecklistData, thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS
 ): SelectedCorrectiveAction {
@@ -209,7 +248,8 @@ export function createSelectedActionFromCatalog(
     evidenzaChiusura: item.defaultEvidenza,
     verificaEfficacia: item.defaultVerifica,
     isCustom: false,
-    ...(origini?.length ? { origini } : {})
+    ...(item.id === 'AC-GEST-05' ? planActionTexts(data) : {}),
+    ...(origini?.length ? { origini } : { senzaRilievi: true })
   };
 }
 
@@ -249,15 +289,25 @@ export interface ActionReview {
   message: string;
 }
 
+/** Azioni sulle temperature e domande che le giustificano quando la risposta è «No». */
+const THERMAL_ACTIONS: Record<string, string[]> = {
+  'AC-ACS-03': ['B6', 'FR.AC.6', 'B5', 'FR.AC.7'], 'AC-AFS-03': ['FR.AF.5', 'FR.AF.6'], 'AC-ACS-04': ['B8']
+};
+
 /** Azioni confermate su rilievi che nel frattempo sono spariti o cambiati. Non si toccano: si segnalano. */
 export function actionsToReview(data: VracuChecklistData, thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS): ActionReview[] {
   const selected = data.selectedCorrectiveActions || [];
-  if (!selected.some((a) => a.origini?.length)) return [];
+  if (!selected.some((a) => a.origini?.length || THERMAL_ACTIONS[idOf(a)])) return [];
   const proposals = actionProposals(data, thresholds);
   return selected.flatMap((action): ActionReview[] => {
-    if (!action.origini?.length) return [];
     const now = proposals.get(idOf(action)) || [];
     const name = `${action.id} · ${action.title}`;
+    if (!action.origini?.length) {
+      // Azioni salvate prima che i rilievi d'origine venissero registrati: si segnala solo quella che le risposte attuali smentiscono.
+      const answers = (THERMAL_ACTIONS[idOf(action)] || []).filter((c) => (c.startsWith('FR.') ? data.frAnswers?.[c] : data.sez7Answers?.[c])?.risposta === 'SI');
+      return !action.isCustom && !action.senzaRilievi && !now.length && answers.length
+        ? [{ action, stato: 'rilievo_assente', message: `${name}: nessun rilievo attuale la giustifica (${answers.map((c) => `${c} = Sì`).join(', ')}).` }] : [];
+    }
     if (!now.length) return [{ action, stato: 'rilievo_assente', message: `${name}: i rilievi che la giustificavano non risultano più (${action.origini.map((o) => o.label).join('; ')}).` }];
     const lost = action.origini.filter((o) => !now.some((x) => x.key === o.key));
     const fresh = now.filter((o) => !action.origini!.some((x) => x.key === o.key));
@@ -281,8 +331,9 @@ export function reconfirmAction(data: VracuChecklistData, id: string, thresholds
       if (a.id !== id) return a;
       const next = { ...a };
       delete next.origini;
+      delete next.senzaRilievi;
       const origini = proposals.get(idOf(a));
-      return origini?.length ? { ...next, origini } : next;
+      return origini?.length ? { ...next, origini } : { ...next, senzaRilievi: true };
     })
   };
 }

@@ -1,5 +1,8 @@
 import { declarationConflicts } from './vracu.declared-answers';
-import { evaluateCrossConsistencyChecks } from './vracu.logic';
+import { CORRECTIVE_ACTIONS_CATALOG } from './vracu.constants';
+import { legacyPsaAction, planActionTexts } from './vracu.actions';
+import { deniedNo, measuredNa, pendingNa } from './vracu.integrity';
+import { evaluateCrossConsistencyChecks, staleStatiDiFatto } from './vracu.logic';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 
 /**
@@ -36,6 +39,9 @@ function get(data: unknown, path: string[]): unknown {
 
 function set<T>(data: T, path: string[], value: unknown): T {
   const [key, ...rest] = path;
+  if (Array.isArray(data)) {
+    return data.map((item, i) => (String(i) === key ? (rest.length ? set(item, rest, value) : value) : item)) as T;
+  }
   const node = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
   return { ...node, [key]: rest.length ? set(node[key], rest, value) : value } as T;
 }
@@ -46,6 +52,12 @@ function fr(data: VracuChecklistData, code: string, answer: 'NO' | 'NA', note: s
   // The note is the justification printed for an N.A. answer: add one only where the technician wrote none.
   if (!state?.note?.trim()) changes.push({ path: ['frAnswers', code, 'note'], label: code + ' · nota', before: '', after: note });
   return changes;
+}
+
+/** Cambia la sola risposta: la nota del tecnico resta scritta. */
+function answerOnly(data: VracuChecklistData, target: 'fr' | 'sez7', code: string, after: string): QualityChange {
+  const path = [target === 'fr' ? 'frAnswers' : 'sez7Answers', code, 'risposta'];
+  return { path, label: (target === 'fr' ? '' : 'Sez. 7 · ') + code, before: String(get(data, path) ?? ''), after };
 }
 
 function sez7(data: VracuChecklistData, code: string, note: string): QualityChange[] {
@@ -110,6 +122,40 @@ function changesFor(check: CrossConsistencyCheckResult, data: VracuChecklistData
           { path: [root, r.code, noteKey], label: where + r.code + ' · nota', before: note, after: x.note }
         ];
       }));
+    case 'cross-no-smentito':
+      // Solo dove le misure bastano a rispondere Sì; se manca il tempo di scorrimento decide il tecnico.
+      return deniedNo(data).filter(x => x.proven).flatMap((x): QualityChange[] => {
+        const path = x.target === 'fr' ? ['frAnswers', x.code, 'note'] : ['sez7Answers', x.code, 'rilievoStatoDiFatto'];
+        const change = answerOnly(data, x.target, x.code, 'SI');
+        // La nota spiegava il «No»: resta visibile qui e si può annullare.
+        return [change, { path, label: change.label + ' · nota', before: String(get(data, path) ?? ''), after: x.note }];
+      });
+    case 'cross-na-misurato':
+      return measuredNa(data).map(x => answerOnly(data, 'sez7', x.code, 'NON_VERIFICATO'));
+    case 'cross-na-da-verificare':
+      return pendingNa(data).map(x => answerOnly(data, x.target, x.code, 'NON_VERIFICATO'));
+    case 'cross-stato-di-fatto-superato':
+      return staleStatiDiFatto(data).filter(x => x.generated).flatMap((x): QualityChange[] => [
+        { path: ['sez9Components', x.id, 'statoDiFatto'], label: 'Sez. 9 · ' + x.title, before: x.current, after: x.proposed },
+        { path: ['sez9Components', x.id, 'testoGenerato'], label: '', before: data.sez9Components[x.id].testoGenerato ?? '', after: x.proposed },
+        { path: ['sez9Components', x.id, 'testoDaiDati'], label: '', before: data.sez9Components[x.id].testoDaiDati ?? '', after: x.proposed }
+      ]);
+    case 'cross-piano-non-pertinente': {
+      const psa = legacyPsaAction(data);
+      const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === 'AC-GEST-05');
+      const texts = planActionTexts(data);
+      if (!psa || !item || !texts.title || (data.selectedCorrectiveActions || []).some(a => (a.catalogId || a.id) === item.id)) return [];
+      const a = psa.action, base = ['selectedCorrectiveActions', String(psa.index)];
+      const change = (key: string, label: string, before: string | undefined, after: string): QualityChange =>
+        ({ path: [...base, key], label, before: before ?? '', after });
+      // Responsabile, termine e priorità decisi dal tecnico restano. La nomina del GIDI torna tra le proposte, se manca.
+      return [
+        change('id', 'Azione', a.id, item.id), change('catalogId', '', a.catalogId, item.id),
+        change('title', 'Titolo', a.title, texts.title), change('description', 'Descrizione', a.description, texts.description ?? ''),
+        change('evidenzaChiusura', 'Evidenza di chiusura', a.evidenzaChiusura, item.defaultEvidenza),
+        change('verificaEfficacia', 'Verifica dell’efficacia', a.verificaEfficacia, item.defaultVerifica ?? '')
+      ];
+    }
     case 'cross-classe-tabella':
       // Critical wards and water births need the < LoD criterion: the technician chooses.
       if (data.structure?.repartiCriticiPartoAcqua === 'SI') return [];

@@ -170,6 +170,13 @@
     },
     {
       "kind": "heading",
+      "id": "8.5",
+      "text": "8.5 · Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X)",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "heading",
       "id": "9",
       "text": "9 · Comunicazione del rischio",
       "sub": false,
@@ -249,6 +256,10 @@
     {
       "kind": "paragraph",
       "text": "La presente relazione valuta il rischio di esposizione a Legionella e la sicurezza dell’acqua destinata al consumo umano nelle reti di distribuzione interna della struttura in esame. La valutazione si basa sui dati raccolti durante il sopralluogo del 01/12/2026."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Il presente documento costituisce un’integrazione al documento di valutazione dei rischi (DVR) aziendale, per il rischio di esposizione a Legionella (D.Lgs. 81/2008, Titolo X)."
     },
     {
       "kind": "paragraph",
@@ -831,11 +842,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "La documentazione disponibile non riporta eventi pericolosi da sottoporre a valutazione per la rete idrica interna."
-    },
-    {
-      "kind": "note",
-      "text": "Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo."
+      "text": "La matrice di rischio dei Rapporti ISTISAN 22/32 non è stata compilata: nessun evento pericoloso è stato valutato con probabilità e gravità."
     },
     {
       "kind": "heading",
@@ -870,6 +877,27 @@
     {
       "kind": "paragraph",
       "text": "Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili."
+    },
+    {
+      "kind": "heading",
+      "id": "8.5",
+      "text": "8.5 · Esposizione dei lavoratori (D.Lgs. 81/2008, Titolo X)",
+      "sub": true,
+      "annex": false
+    },
+    {
+      "kind": "editorial",
+      "key": "final.8.5",
+      "text": "",
+      "legacy": false
+    },
+    {
+      "kind": "paragraph",
+      "text": "Legionella è classificata tra gli agenti biologici del gruppo 2 (D.Lgs. 81/2008, Allegato XLVI). La valutazione dell’esposizione dei lavoratori spetta al datore di lavoro (artt. 17 e 271) e confluisce nel documento di valutazione dei rischi (DVR). La presente relazione integra il DVR aziendale con gli elementi tecnici sugli impianti e non lo sostituisce: il datore di lavoro la recepisce nel DVR e completa la valutazione dei lavoratori esposti."
+    },
+    {
+      "kind": "paragraph",
+      "text": "I dati sull’organizzazione della prevenzione e sui lavoratori esposti non sono stati forniti in sede di sopralluogo. Il DVR deve riportare le fasi lavorative con rischio di esposizione, il numero dei lavoratori addetti, le generalità del RSPP, i metodi di lavoro e le misure di prevenzione e protezione applicate (art. 271, comma 5)."
     },
     {
       "kind": "heading",
@@ -1239,7 +1267,7 @@
         [
           "Portata ai terminali",
           "A8",
-          "8.2",
+          "§ 6.2",
           "—",
           "Verifica della portata",
           "Dati insufficienti"
@@ -1247,7 +1275,7 @@
         [
           "Disinfettante residuo",
           "C1 – C10",
-          "8.7",
+          "§ 6.2",
           "—",
           "Controllo del dosaggio e del residuo",
           "Dati insufficienti"
@@ -1255,7 +1283,7 @@
         [
           "Filtri",
           "C1 – C3",
-          "8.3",
+          "§ 6.2",
           "—",
           "Pulizia e sostituzione filtri",
           "Dati insufficienti"
@@ -1263,23 +1291,23 @@
         [
           "Flussaggi",
           "D5 – D6",
-          "8.5",
+          "§ 6.2",
           "FR.AF.3 · FR.AC.4",
           "Flussaggio ricircoli e punti poco utilizzati",
           "Dati insufficienti"
         ],
         [
           "Accumuli ACS",
-          "sez. 3.2 + rilievi B2 – B5, B12 – B14",
-          "8.1 · 8.7",
+          "§ 5.1 + rilievi B2 – B5, B12 – B14",
+          "§ 6.2",
           "FR.AC.1 · FR.AC.2 · FR.AC.7",
           "Spurgo · disinfezione accumuli",
           "Dati insufficienti"
         ],
         [
           "Serbatoi AFS",
-          "sez. 3.1 + rilievi A9 – A10",
-          "8.1",
+          "§ 5.1 + rilievi A9 – A10",
+          "§ 6.2",
           "FR.AF.1 · FR.AF.6",
           "Pulizia serbatoi AFS",
           "Dati insufficienti"
@@ -1287,7 +1315,7 @@
         [
           "Rete di ricircolo ACS",
           "rilievi ricircolo B7 – B8, B11",
-          "8.6",
+          "§ 6.2",
           "FR.AC.4 · FR.AC.6",
           "Verifica del bilanciamento",
           "Dati insufficienti"
@@ -1295,7 +1323,7 @@
         [
           "Scambiatori",
           "rilievi scambiatori B9",
-          "8.7",
+          "§ 6.2",
           "—",
           "Ispezione e pulizia scambiatori",
           "Dati insufficienti"
@@ -1303,7 +1331,7 @@
         [
           "Addolcitori",
           "C4 – C6",
-          "8.3 · 8.7",
+          "§ 6.2",
           "—",
           "Rigenerazione · disinfezione resine",
           "Dati insufficienti"
@@ -1318,8 +1346,8 @@
         ],
         [
           "Temperature",
-          "sez. 4 + B4 – B6, B8",
-          "8.1",
+          "§ 8.1 + B4 – B6, B8",
+          "§ 6.2",
           "FR.AF.5 · FR.AF.6 · FR.AC.6 · FR.AC.7",
           "Monitoraggio e registrazione temperature",
           "Dati insufficienti"
@@ -1327,7 +1355,7 @@
         [
           "Rami morti e linee a limitato utilizzo",
           "A6, B11, D5",
-          "8.5",
+          "§ 6.2",
           "FR.AF.2 · FR.AF.3 · FR.AF.4 · FR.AC.3 · FR.AC.4 · FR.AC.5",
           "Intercettazione rami morti",
           "Dati insufficienti"
@@ -1335,7 +1363,7 @@
         [
           "UTA e umidificazione",
           "rilievi aeraulici E1 – E6",
-          "8.7",
+          "§ 6.2",
           "FR.IA.1 · FR.IA.2",
           "Ispezione e sanificazione UTA",
           "Dati insufficienti"
@@ -1343,7 +1371,7 @@
         [
           "Torri evaporative",
           "rilievi torri E7 – E9",
-          "8.7",
+          "§ 6.2",
           "FR.TC.1 · FR.TC.2 · FR.TC.3",
           "Trattamento · pulizia stagionale",
           "Dati insufficienti"

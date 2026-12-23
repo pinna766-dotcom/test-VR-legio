@@ -180,14 +180,14 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData, thresholds?: A
       table(confirmed);
     }
     if (suggested.length) {
-      w.label('Misure proposte nella valutazione del rischio, da confermare');
+      w.label('Misure raccomandate nella valutazione del rischio');
       table(suggested);
     }
   }
-  if (proposed.length && w.include?.('10.proposte', 'Controlli ordinari proposti') !== false) {
-    w.label('Controlli ordinari proposti');
+  if (proposed.length && w.include?.('10.proposte', 'Controlli ordinari raccomandati') !== false) {
+    w.label('Controlli ordinari raccomandati');
     table(proposed);
-    w.note('Le frequenze e gli incarichi proposti sono indicativi e richiedono la conferma del tecnico. Se esiste un piano approvato, valgono le indicazioni previste per le attività che disciplina. Per le altre attività occorre considerare le condizioni di esercizio e le istruzioni dei costruttori.');
+    w.note('Le frequenze e gli incarichi sono raccomandazioni. Il gestore li recepisce nel piano adottato. Se esiste un piano approvato, valgono le indicazioni previste per le attività che disciplina. Per le altre attività occorre considerare le condizioni di esercizio e le istruzioni dei costruttori.');
   }
   if (!proposed.length && !recorded.length)
     w.paragraph('I dati disponibili non consentono di definire i controlli per i singoli impianti. A tal fine occorre completare il censimento e individuare i punti di verifica.');
@@ -239,7 +239,7 @@ export function writeRegister(w: PdfWriter, data: VracuChecklistData): void {
   const recorded = standalone || included(data.pdfExcluded, '10.misure') ? recordedControls(data) : [];
   const proposed = standalone || included(data.pdfExcluded, '10.proposte') ? proposedControls(data) : [];
   const rows = [...recorded, ...proposed];
-  if (proposed.length) w.note('Le schede relative ai controlli proposti sono utilizzabili previa conferma del tecnico. Per i controlli già registrati non è necessaria una seconda annotazione.');
+  if (proposed.length) w.note('Le schede dei controlli raccomandati si utilizzano dopo l’adozione del piano da parte del gestore. Per i controlli già registrati non è necessaria una seconda annotazione.');
   const grid = () => w.table(['Data', 'Punto di controllo e valore o esito', 'Operatore', 'Note', 'Firma'],
     Array.from({ length: 3 }, () => ['', '\n', '', '', '']), [15, 30, 19, 21, 15]);
   if (!rows.length) {
@@ -249,7 +249,7 @@ export function writeRegister(w: PdfWriter, data: VracuChecklistData): void {
   rows.forEach((op, index) => {
     w.ensure(index < recorded.length ? 76 : 64);
     w.label(`${op.component} · ${op.task}`);
-    const status = index < recorded.length ? 'Misura indicata dal tecnico' : 'Proposta da confermare';
+    const status = index < recorded.length && recorded[index].byTechnician ? 'Misura indicata dal tecnico' : 'Controllo raccomandato';
     w.note(`${status}   /   Periodicità — ${op.frequency}   /   Incaricato — ${op.operator}`);
     grid();
   });
