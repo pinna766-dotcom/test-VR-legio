@@ -1768,7 +1768,11 @@
     },
     {
       "kind": "paragraph",
-      "text": "Verifiche riportate con esito documentato · 28. 2 verifiche hanno dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
+      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Sono state documentate 28 verifiche con esito: 26 positive e 2 negative. Il conteggio dei fattori di rischio è riportato separatamente al § 4.1."
     },
     {
       "kind": "table",
