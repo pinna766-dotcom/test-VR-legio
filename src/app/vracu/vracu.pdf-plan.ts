@@ -240,7 +240,7 @@ export function writeRegister(w: PdfWriter, data: VracuChecklistData): void {
   const proposed = standalone || included(data.pdfExcluded, '10.proposte') ? proposedControls(data) : [];
   const rows = [...recorded, ...proposed];
   if (proposed.length) w.note('Le schede dei controlli raccomandati si utilizzano dopo l’adozione del piano da parte del gestore. Per i controlli già registrati non è necessaria una seconda annotazione.');
-  const grid = () => w.table(['Data', 'Punto di controllo e valore o esito', 'Operatore', 'Note', 'Firma'],
+  const grid = () => w.table(['Data', 'Punto, valore o esito', 'Operatore', 'Note', 'Firma'],
     Array.from({ length: 3 }, () => ['', '\n', '', '', '']), [15, 30, 19, 21, 15]);
   if (!rows.length) {
     w.label('Componente e operazione ________________________________________');

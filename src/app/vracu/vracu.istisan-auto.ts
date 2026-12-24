@@ -13,7 +13,7 @@
 import { parseLegionellaSampleReading, calculateLeadAssessment } from './vracu.analytical';
 import { buildComponentStatoDiFattoContext, createEmptyThreeStageNode, normalizeLeadPipeState, recalculateThreeStageNode } from './vracu.logic';
 import { formatMeasure, isAbove, isBelow } from './vracu.measure';
-import { temperatureReadings } from './vracu.readings';
+import { temperatureReadings, storageUnmeasured } from './vracu.readings';
 import type {
   ControlMeasureEffectiveness,
   IstisanAutoProposal,
@@ -187,6 +187,10 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
       const frAc7 = fr(d, 'FR.AC.7');
       const frState = frAc7 === 'SI' ? 'ok' : frAc7 === 'NO' ? 'ko' : 'none';
       const doc = docCheck(d, ['B12']);
+      // Un «No» dato perché il fondo non si può misurare non prova che la misura di controllo sia inefficace.
+      if (storageUnmeasured(d)) return {
+        strumentale: 'none', documentale: doc.documentale, evidenzaStrumentale: [], evidenzaDocumentale: doc.evidenzaDocumentale
+      };
       return {
         strumentale: combine(s.state, frState),
         documentale: doc.documentale,

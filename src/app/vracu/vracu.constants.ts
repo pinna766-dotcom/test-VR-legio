@@ -658,7 +658,7 @@ export const VRACU_SCHEMA = {
   ] as Sez7ItemDef[],
 
   section7Notes: {
-    accessibilita: 'Le voci di accessibilità comandano tutte le altre: A9, B2, B4 e B9 determinano il metodo di tutte le voci che ne dipendono; dove il componente non è accessibile o non è misurabile (es. B4 = NO), la voce dipendente (es. B5) non può essere dichiarata conforme (SI), ma va marcata come "non verificata".',
+    accessibilita: 'Le voci di accessibilità comandano tutte le altre: A9, B2, B4 e B9 determinano il metodo di tutte le voci che ne dipendono; dove il componente non è accessibile o non è misurabile (es. B4 = NO), la voce dipendente (es. B5) non può essere dichiarata conforme (SI), ma va marcata come NO (requisito non dimostrato), N.A. con nota o "non verificata".',
     qualita: 'Che cosa fa la differenza fra un buon sopralluogo e uno mediocre: ogni misura deve avere un valore in Sezione 8; ogni NO deve avere una nota nella colonna Rilievo / stato di fatto; i punti devono essere identificati in modo univoco (edificio – piano – locale – terminale).'
   },
 
@@ -956,6 +956,28 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda bilanciamento colonne e ΔT mandata-ritorno',
     defaultVerifica: 'Ritorno ≥ 50 °C alla base di ogni colonna, a pompa in funzione'
+  },
+  {
+    id: 'AC-ACS-05',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Punto di misura e prelievo sul fondo dell’accumulo ACS',
+    description: 'Verifica della valvola di fondo dell’accumulo. Se accessibile e manovrabile, misura della temperatura a regime sull’acqua prelevata, dopo lo scarto del sedimento. In caso contrario, installazione alla base di un rubinetto idoneo allo spurgo, al prelievo e alla misura.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Temperatura al fondo registrata con data, punto e strumento. Foto o rapporto dell’eventuale installazione',
+    defaultVerifica: 'Temperatura al fondo ≥ 60 °C a regime. Se inferiore, verifica e regolazione termica dell’accumulo'
+  },
+  {
+    id: 'AC-ACS-06',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Valvole di intercettazione a monte e a valle dell’accumulo ACS',
+    description: 'Installazione o ripristino delle valvole di intercettazione a monte e a valle dell’accumulo, per isolarlo durante spurgo, disinfezione e manutenzione. L’intervento non deve escludere il dispositivo di sicurezza contro la sovrapressione.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Rapporto d’intervento idraulico e foto delle valvole',
+    defaultVerifica: 'Prova di chiusura: accumulo isolato, svuotabile e protetto dalla sovrapressione'
   },
 
   // Terminali e Punti di Erogazione

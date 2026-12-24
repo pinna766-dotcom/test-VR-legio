@@ -4,7 +4,7 @@ import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import { evaluateTmvMaintenance, normalizeLeadPipeState, normalizePriorityClass, sanitizeAlertThresholds } from './vracu.logic';
 import { formatMeasure } from './vracu.measure';
-import { alertLimit, outOfAlert, temperatureReadings } from './vracu.readings';
+import { alertLimit, outOfAlert, storageUnmeasured, temperatureReadings } from './vracu.readings';
 import type {
   ActionOrigin, AlertThresholdsPreferences, CorrectiveActionCatalogItem, SelectedCorrectiveAction, VracuChecklistData
 } from './vracu.types';
@@ -79,7 +79,14 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
   from('AC-AFS-04', 'A11');
   if (hasStorage) from('AC-ACS-01', 'FR.AC.1', 'FR.AC.2', 'B12');
   from('AC-ACS-02', 'FR.AC.3', 'B11');
-  from('AC-ACS-03', 'FR.AC.6', 'B6', ...(hasStorage ? ['FR.AC.7', 'B5'] : []));
+  // Senza punto di misura e senza alcuna lettura, il «No» sullo stoccaggio dice che la temperatura non è nota, non che è bassa:
+  // prima si rende misurabile il fondo dell'accumulo, poi si decide se regolare.
+  const unmeasured = storageUnmeasured(d);
+  from('AC-ACS-03', 'FR.AC.6', 'B6', ...(hasStorage && !unmeasured ? ['FR.AC.7', 'B5'] : []));
+  if (hasStorage) {
+    from('AC-ACS-05', 'B4', 'B2', ...(unmeasured ? ['FR.AC.7', 'B5'] : []));
+    from('AC-ACS-06', 'B14');
+  }
   if (hasLoop) {
     from('AC-ACS-04', 'B7', 'B8');
     if (hot?.ricircoloInFunzione === 'NO') add('AC-ACS-04', fact('3.2:ricircolo', 'Acqua calda sanitaria', 'Ricircolo presente ma non in funzione (Sez. 3.2)'));
@@ -245,6 +252,13 @@ const DEFECT_TEXTS: Record<string, { difetto: string[]; presente: string; assent
     presente: 'Ripristino di coperture e sfiati se non integri, svuotamento completo, rimozione dei depositi, pulizia meccanica delle pareti e disinfezione, con verbale di intervento (almeno annuale).',
     assente: 'Svuotamento, pulizia e disinfezione almeno annuali dei serbatoi, con verbale di intervento. Al sopralluogo non risultano depositi visibili: l’azione riguarda la periodicità e la registrazione degli interventi.',
     aperto: 'Ispezione interna, svuotamento, pulizia e disinfezione almeno annuali dei serbatoi, con verbale di intervento.'
+  },
+  // Linee guida 2015 § 5.2: il secondo rubinetto (almeno a 1/3 dell'altezza) serve solo se quello di base non è adatto alla misura.
+  'AC-ACS-05': {
+    difetto: ['B2'],
+    presente: 'Ripristino della valvola di fondo dell’accumulo oppure installazione alla base di un rubinetto accessibile, idoneo allo spurgo, al prelievo e alla misura. Se il punto alla base non è adatto alla misura, installazione di un secondo rubinetto ad almeno un terzo dell’altezza del serbatoio o di un termometro in pozzetto nella parte bassa. Misura e registrazione della temperatura a regime.',
+    assente: 'Misura della temperatura a regime sull’acqua prelevata dalla valvola di fondo esistente, dopo lo scarto del sedimento, e registrazione del valore. Se la valvola non è adatta alla misura, installazione di un rubinetto di prelievo ad almeno un terzo dell’altezza del serbatoio o di un termometro in pozzetto nella parte bassa.',
+    aperto: 'Verifica della valvola di fondo dell’accumulo. Se accessibile e manovrabile, misura della temperatura a regime sull’acqua prelevata, dopo lo scarto del sedimento. In caso contrario, installazione alla base di un rubinetto idoneo allo spurgo, al prelievo e alla misura.'
   },
   'AC-DIS-01': {
     difetto: ['C1'],

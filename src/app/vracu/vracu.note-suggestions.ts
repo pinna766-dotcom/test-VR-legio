@@ -1,3 +1,4 @@
+import { storageUnmeasured } from './vracu.readings';
 import { COMPENSABLE_FR, measuredAnswers } from './vracu.answer-rules';
 import { applyAnswerHints, declaredAnswers } from './vracu.declared-answers';
 import { isNaState } from './vracu.labels';
@@ -132,7 +133,9 @@ export function noteSuggestions(
   const avvisi: string[] = [];
   let precisa = '';
 
-  if (component && !dati.length) {
+  if (code === 'B5' && storageUnmeasured(d)) {
+    frasi.push('Misura non eseguibile: l’accumulo non ha un punto di misura al fondo (B4 = No)');
+  } else if (component && !dati.length) {
     if (present) {
       if (!compensable) avvisi.push(`N.A. in contrasto con i dati: il componente risulta presente${component.dove ? ` in ${component.dove}` : ''}. Se non hai potuto verificare, usa «Non verif.».`);
     } else {

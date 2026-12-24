@@ -2179,6 +2179,14 @@ export class VracuService {
     this.data.update((d) => ({ ...d, esposizioneLavoratori: { ...workerExposure(d), ...changes } }));
   }
 
+  updateMatrixChoice(choice: VracuChecklistData['matriceIstisan']): void {
+    this.data.update((d) => ({ ...d, matriceIstisan: choice }));
+  }
+
+  updateStorageSituation(change: (d: VracuChecklistData) => VracuChecklistData): void {
+    this.updateDeclared(change);
+  }
+
   updateSamplingHistory(change: (d: VracuChecklistData) => VracuChecklistData): void {
     this.updateDeclared(change);
   }

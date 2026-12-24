@@ -8,7 +8,7 @@ import { buildFinalReport, printableImage, type Signer } from './vracu.final-rep
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 import type { SurveyIssueMetadata } from './vracu-workflow';
 import { loadReportFonts } from './vracu.pdf-fonts';
-import { reportDate, emphasizedColumn, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
+import { reportDate, emphasizedColumn, fitColumns, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
 import { runningFooter } from './vracu.pdf-writer';
 
 const page = { width: 11906, height: 16838 };
@@ -40,8 +40,10 @@ function wordKit(look: ResolvedReportStyle) {
   function table(headers: string[], rows: string[][], weights = headers.map(() => 1)) {
     // Keep the blank rows of each register form together with their heading.
     const form = rows.every(row => row.every(value => !value.trim()));
-    const total = weights.reduce((sum, n) => sum + n, 0);
-    const columns = weights.map(n => Math.floor(width * n / total));
+    // Come nel PDF, nessuna colonna più stretta della sua parola più lunga. Larghezza stimata: 0,58 em a carattere, in twip.
+    const longest = (text: string) => Math.max(0, ...String(text ?? '').split(/\s+/).map(word => word.length));
+    const columns = fitColumns(weights, width, headers.map((h, i) =>
+      200 + Math.max(longest(h), ...rows.map(row => longest(row[i]))) * tableSize(headers.length, pt) * 20 * 0.58)).map(Math.floor);
     columns[columns.length - 1] += width - columns.reduce((sum, n) => sum + n, 0);
     return new Table({
       layout: TableLayoutType.FIXED, columnWidths: columns,

@@ -1,3 +1,4 @@
+import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
@@ -53,7 +54,7 @@ export function generateStandaloneHtml(
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
   const actions = reportCorrectiveActions(data);
-  const included = (id: ReportSectionId) => includesReportSection(data, id);
+  const included = (id: ReportSectionId) => includesReportSection(data, id) && !(id === 'psa' && matrixOmitted(data));
   const numbers = technicalChapterNumbers(data, 'html', Boolean(data.disinfectionKinetics?.includiNelReport));
   const congruence = buildCongruenceReportSection(data, thresholds);
   const priorityInfo = evaluateStructurePriorityClassification(data);
@@ -421,7 +422,7 @@ ${included('psa') ? `
           ${(() => {
             const realNodes = (data.threeStageRiskNodes || []).filter((n) => !n?.isExample);
             if (realNodes.length === 0) {
-              return `<tr><td colspan="6" style="text-align:center;color:var(--muted);font-style:italic;padding:14px;">${formatHtmlMultiline(rText('psa.notaVuota', REPORT_DEFAULT_TEXTS['psa.notaVuota']))}</td></tr>`;
+              return `<tr><td colspan="6" style="text-align:center;color:var(--muted);font-style:italic;padding:14px;">${formatHtmlMultiline((matrixWaived(data) && matrixReason(data)) || rText('psa.notaVuota', REPORT_DEFAULT_TEXTS['psa.notaVuota']))}</td></tr>`;
             }
             return realNodes
               .map((n) => {

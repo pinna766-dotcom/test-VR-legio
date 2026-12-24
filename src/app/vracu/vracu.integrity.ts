@@ -1,3 +1,4 @@
+import { matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { previousSamples, samplingHistory } from './vracu.sampling-history';
 import { measuredAnswers } from './vracu.answer-rules';
 import { actionsToReview, deniedActionTexts, legacyPsaAction } from './vracu.actions';
@@ -5,7 +6,7 @@ import { declarationConflicts, declaredAnswers } from './vracu.declared-answers'
 import { eventsWithoutComponent } from './vracu.istisan-auto';
 import { staleStatiDiFatto } from './vracu.logic';
 import { isAbove, isBelow, measureProblem, measureValue, readMeasure } from './vracu.measure';
-import { readingTarget, temperatureReadings, type TemperatureReading } from './vracu.readings';
+import { readingTarget, temperatureReadings, type TemperatureReading, storageUnmeasured } from './vracu.readings';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /**
@@ -262,6 +263,14 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
       naMeasured.map((x) => answerTarget('sez7', x.code)), 'Sez. 8 ↔ Sez. 7');
   }
 
+  // L'Allegato 12 ammette N.A. sullo stoccaggio, con accumulo presente, solo se ci sono misure di compenso descritte
+  const storageNa = d.frAnswers?.['FR.AC.7'];
+  if (storageNa?.risposta === 'NA' && storageUnmeasured(d) && !/compens|disinfe|biocid|cloro/i.test(storageNa.note || '')) {
+    push('NA-SENZA-COMPENSO', 'FR.AC.7 = N.A. senza misure di compenso', false,
+      'L’accumulo ACS non è misurabile al fondo e FR.AC.7 è N.A., quindi non entra nel livello di rischio. L’Allegato 12 lo ammette solo con misure di compenso già in atto.',
+      'Descrivi nella nota la misura di compenso in atto, oppure rispondi No.', [answerTarget('fr', 'FR.AC.7')], 'Sez. 5 ↔ Sez. 7');
+  }
+
   const naPending = pendingNa(d);
   if (naPending.length) {
     push('NA-DA-VERIFICARE', '«N.A.» usato per una verifica non eseguita', false,
@@ -277,6 +286,13 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
       `Dopo la scrittura del testo sono cambiati i dati di: ${stale.map((x) => x.title.toLocaleLowerCase('it')).join('; ')}.`,
       'Rigenera il testo in Sez. 9 o rileggilo e correggilo a mano.',
       stale.map((x) => target('sec-9', `sez9-${x.id}`, x.title)), 'Sez. 3, 5, 7 e 8 ↔ Sez. 9');
+  }
+
+  // 5a-bis. Matrice dichiarata non applicata senza spiegare perché
+  if (matrixWaived(d) && !matrixReason(d)) {
+    push('MATRICE-DA-MOTIVARE', 'Matrice ISTISAN non applicata senza motivazione', false,
+      'In Sez. 6 la matrice P × G risulta non applicata, ma manca la motivazione.',
+      'Scrivi la motivazione in Sez. 6, oppure togli la scelta.', [target('sec-6', 'field-matrice-istisan', 'Matrice ISTISAN non applicata')], 'Sez. 2 ↔ Sez. 6');
   }
 
   // 5b. Eventi della matrice generati per un componente che nel frattempo risulta assente

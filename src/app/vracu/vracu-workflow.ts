@@ -4,7 +4,7 @@ import type {
   AlertThresholdsPreferences, CrossConsistencyCheckResult, LegionellaSamplingRow, VracuChecklistData
 } from './vracu.types';
 
-export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.5';
+export const CROSS_CHECK_RULESET = 'VRACU-S11-2026.12.6';
 
 export interface SurveyIssueMetadata {
   number: number;

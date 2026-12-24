@@ -113,7 +113,9 @@ test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti n
   d.pdfExcluded = ['8.1.accumuli_acs'];
   const partial = assessment(d);
   expect(partial).toContain('Una voce è stata dichiarata non applicabile, con la motivazione indicata.');
-  expect(partial).not.toMatch(/§ 8\.1|Verifica incompleta|Accesso non richiesto/);
+  expect(partial).not.toMatch(/§ 8\.1|Accesso non richiesto/);
+  // Il rilievo resta tra quelli senza azione, non nella descrizione dei componenti
+  expect(partial.split('8.2 ·')[0]).not.toContain('Verifica incompleta');
   d.pdfExcluded = ['8.1'];
   expect(assessment(d)).not.toContain('§ 8.1');
 });
