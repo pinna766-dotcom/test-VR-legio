@@ -1359,48 +1359,70 @@
     {
       "kind": "table",
       "headers": [
-        "Punto di controllo",
+        "Punto di misura",
         "ACS (°C)",
         "AFS (°C)",
-        "Scorrimento (s)",
-        "Ora"
+        "Biossido di cloro residuo (mg/L)",
+        "pH",
+        "CE (µS/cm)"
       ],
       "rows": [
         [
           "Centrale Termica - Bollitore 1 Fondo",
           "61.4",
           "—",
-          "immediata",
-          "09:40"
-        ],
-        [
-          "Piano 2 - Bagno Stanza 208 (Punto più distale)",
-          "51.8",
-          "17.4",
-          "45 secondi",
-          "10:15"
+          "—",
+          "—",
+          "—"
         ],
         [
           "Piano 1 - Doccia Stanza 102 (Punto prossimale)",
           "53.6",
           "16.8",
-          "20 secondi",
-          "10:45"
+          "—",
+          "—",
+          "—"
+        ],
+        [
+          "Piano 2 - Bagno Stanza 208 (Punto più distale)",
+          "51.8",
+          "17.4",
+          "—",
+          "—",
+          "—"
         ],
         [
           "Piano Terra - Base Colonna Ricircolo Sud",
           "51.2",
           "—",
-          "continuo",
-          "11:00"
+          "—",
+          "—",
+          "—"
+        ],
+        [
+          "Stazione dosaggio centrale",
+          "—",
+          "—",
+          "0.24",
+          "7.35",
+          "410"
+        ],
+        [
+          "Terminale distale Piano 2 Stanza 208",
+          "—",
+          "—",
+          "0.18",
+          "7.38",
+          "415"
         ]
       ],
       "widths": [
-        40,
-        16,
-        16,
-        16,
-        12
+        34,
+        14,
+        14,
+        15,
+        9,
+        14
       ]
     },
     {
@@ -1434,39 +1456,6 @@
         18,
         22,
         18
-      ]
-    },
-    {
-      "kind": "table",
-      "headers": [
-        "Punto di misura",
-        "Disinfettante residuo (mg/L)",
-        "pH",
-        "Conducibilità (µS/cm)",
-        "Torbidità e aspetto"
-      ],
-      "rows": [
-        [
-          "Stazione dosaggio centrale",
-          "0.24",
-          "7.35",
-          "410",
-          "Limpida, inodore"
-        ],
-        [
-          "Terminale distale Piano 2 Stanza 208",
-          "0.18",
-          "7.38",
-          "415",
-          "Limpida, inodore"
-        ]
-      ],
-      "widths": [
-        34,
-        18,
-        10,
-        17,
-        21
       ]
     },
     {
@@ -1711,6 +1700,39 @@
       "text": "Tabella 11 — Impianti idrici in strutture nosocomiali / sanitarie"
     },
     {
+      "kind": "note",
+      "text": "Linee guida 2015 · Tabella 11 · Tipi di intervento indicati per concentrazione di Legionella (UFC/L) negli impianti idrici a rischio legionellosi esercitati in strutture nosocomiali/sanitarie"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Legionella (UFC/L)",
+        "Intervento richiesto"
+      ],
+      "rows": [
+        [
+          "Sino a 100\nFascia riscontrata",
+          "Nessuno."
+        ],
+        [
+          "Tra 101 e 1.000",
+          "In assenza di casi:\n· se meno del 30% dei campioni prelevati risulta positivo, l’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi, dopo aver verificato che le correnti pratiche di controllo del rischio siano correttamente applicate. Se il risultato viene confermato, si deve effettuare una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive;\n· se oltre il 30% dei campioni prelevati risulta positivo, l’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi, dopo aver verificato che le correnti pratiche di controllo del rischio siano correttamente applicate. Se il risultato viene confermato, si deve effettuare una disinfezione e una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive.\nIn presenza di casi:\na prescindere dal numero di campioni positivi, effettuare una revisione della valutazione del rischio ed effettuare una disinfezione dell’impianto."
+        ],
+        [
+          "Tra 1.001 e 10.000",
+          "In assenza di casi:\n· se meno del 20% dei campioni prelevati risulta positivo, l’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi, dopo aver verificato che le correnti pratiche di controllo del rischio siano correttamente applicate. Se il risultato viene confermato, si deve effettuare una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive;\n· se oltre il 20% dei campioni prelevati risulta positivo, è necessaria la disinfezione dell’impianto e deve essere effettuata una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi.\nSi raccomanda un’aumentata sorveglianza clinica, in particolare per i pazienti a rischio. Evitare l’uso dell’acqua dell’impianto idrico per docce o abluzioni che possano provocare la formazione di aerosol.\nIn presenza di casi:\na prescindere dal numero di campioni positivi, è necessario effettuare la disinfezione dell’impianto e una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato dopo la disinfezione, almeno dagli stessi erogatori risultati positivi."
+        ],
+        [
+          "Superiore a 10.000",
+          "Sia in presenza che in assenza di casi, l’impianto deve essere sottoposto a una disinfezione (sostituendo i terminali positivi) e a una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
       "kind": "paragraph",
       "text": "La fascia di concentrazione «Fino a 100 UFC/L» è stata determinata sulla base di 2 risultati valutabili."
     },
@@ -1768,7 +1790,11 @@
     },
     {
       "kind": "paragraph",
-      "text": "Verifiche riportate con esito documentato · 28. 2 verifiche hanno dato esito negativo. Il § 4.1 riporta il conteggio distinto dei fattori di rischio."
+      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive."
+    },
+    {
+      "kind": "paragraph",
+      "text": "L'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce. La sintesi dei fattori di rischio è riportata al § 4.1."
     },
     {
       "kind": "table",

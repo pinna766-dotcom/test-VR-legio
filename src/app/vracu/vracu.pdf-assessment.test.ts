@@ -103,14 +103,16 @@ test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti n
   expect(observationReportId(d, 'B3')).toBe('8.1.accumuli_acs');
   expect(observationReportId(d, 'F6')).toBe('8.1.altri');
   const text = assessment(d);
-  expect(text).toContain('Una verifica ha dato esito negativo');
-  expect(text).toContain('Voci dichiarate non applicabili · 2');
+  expect(text).toContain('L\'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.');
+  expect(text).toContain('Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.');
+  expect(text).not.toMatch(/verifiche? con esito (positivo|negativo)\./);
+  expect(text).toMatch(/confronta le condizioni di riferimento[\s\S]*ISTISAN 22\/32/);
   expect(text).toContain('Motivazione · Accesso non richiesto');
   expect(text).toContain('Motivazione non riportata');
   expect(text).toContain('esito negativo riportate al § 8.1');
   d.pdfExcluded = ['8.1.accumuli_acs'];
   const partial = assessment(d);
-  expect(partial).toContain('Voci dichiarate non applicabili · 1');
+  expect(partial).toContain('Una voce è stata dichiarata non applicabile, con la motivazione indicata.');
   expect(partial).not.toMatch(/§ 8\.1|Accesso non richiesto/);
   // Il rilievo resta tra quelli senza azione, non nella descrizione dei componenti
   expect(partial.split('8.2 ·')[0]).not.toContain('Verifica incompleta');

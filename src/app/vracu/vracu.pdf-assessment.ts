@@ -115,15 +115,20 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
   const yes = count('SI');
   const no = count('NO');
   const na = count('NA');
+  w.paragraph('Per ciascun componente dell\'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. ' +
+    'Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l\'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive.');
   if (yes + no) {
-    const result = no === 0 ? 'Nessuna delle verifiche con esito documentato ha dato risposta negativa.'
-      : (no === 1 ? 'Una verifica ha dato' : no + ' verifiche hanno dato') + ' esito negativo.';
-    const method = included(data.pdfExcluded, '4.1') ? ' Il ' + sec('4.1') + ' riporta il conteggio distinto dei fattori di rischio.' : '';
-    w.paragraph(`Verifiche riportate con esito documentato · ${yes + no}. ${result}${method}`);
-  } else if (visible.length || !checks.length) {
-    w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti. Il confronto con le condizioni di riferimento resta incompleto.');
+    const naText = !na ? ''
+      : na === 1 ? ' La voce dichiarata non applicabile è accompagnata dalla motivazione indicata e non concorre alla valutazione.'
+      : ' Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.';
+    const method = included(data.pdfExcluded, '4.1') ? ' La sintesi dei fattori di rischio è riportata al ' + sec('4.1') + '.' : '';
+    w.paragraph(`L'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.${naText}${method}`);
+  } else {
+    if (visible.length || !checks.length) {
+      w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti: il confronto con le condizioni di riferimento resta incompleto.');
+    }
+    if (na) w.paragraph(na === 1 ? 'Una voce è stata dichiarata non applicabile, con la motivazione indicata.' : `${na} voci sono state dichiarate non applicabili, con la motivazione indicata.`);
   }
-  if (na) w.paragraph(`Voci dichiarate non applicabili · ${na}. Le voci N.A. sono escluse dal conteggio degli esiti.`);
 
   const remaining = new Set(checks);
   for (const component of observations) {
