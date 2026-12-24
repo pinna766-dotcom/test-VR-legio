@@ -50,6 +50,7 @@ async function reportModules(t) {
         export { createDemoChecklistData } from './vracu.logic';
         export { buildFinalReport, reportOutline } from './vracu.final-report';
         export { toggleReportItem } from './vracu.sections';
+        export { layoutReport } from './vracu.print-layout';
         export { generateVracuWordDoc } from './vracu.docx';
         export { generateVracuPdf } from './vracu.pdf';
       `
@@ -61,7 +62,7 @@ async function reportModules(t) {
 
 const normalize = text => text.replace(/\s+/gu, ' ').trim();
 
-async function checkWord(blob, titles) {
+async function checkWord(blob, titles, layout) {
   const xml = unzipSync(new Uint8Array(await blob.arrayBuffer()))['word/document.xml'];
   const { document } = new JSDOM(strFromU8(xml), { contentType: 'application/xml' }).window;
   const elements = tag => Array.from(document.getElementsByTagNameNS('*', tag));
@@ -72,14 +73,19 @@ async function checkWord(blob, titles) {
   assert.deepEqual(headings.map(text), titles, 'Intestazioni Word');
   assert.deepEqual(elements('hyperlink').map(text), titles, 'Indice Word');
   assert.equal(elements('bookmarkStart').length, titles.length, 'Segnalibri Word');
+  // Same page breaks and contents as the layout, with the page numbers already written in the file.
+  const breaks = elements('pageBreakBefore').filter(n => n.getAttribute('w:val') !== 'false').length;
+  assert.equal(breaks + 1, layout.length, 'Pagine Word');
+  assert.deepEqual(elements('fldSimple').map(text), layout.flatMap(p => p.items).filter(i => i.toc).map(i => i.right), 'Numeri del sommario Word');
   return paragraphs.map(text).join(' ');
 }
 
-function checkPdf(pdf, titles) {
+function checkPdf(pdf, titles, layout) {
   const text = execFileSync('pdftotext', ['-layout', '-', '-'], {
     input: Buffer.from(pdf.output('arraybuffer')), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']
   });
   const pages = text.split('\f');
+  assert.equal(pages.length - 1, layout.length, 'Pagine PDF');
   const index = [...pages[1].matchAll(/^\s*((?:Allegato |\d+).*? · .*?)\s{2,}(\d+)\s*$/gmu)];
   assert.deepEqual(index.map(m => normalize(m[1])), titles, 'Indice PDF');
   for (const [, title, page] of index) {
@@ -96,9 +102,10 @@ test('Word e PDF generati dai medesimi rilievi', async t => {
   });
 
   async function check(data, expected, absent) {
-    const titles = api.buildFinalReport(data).contents.map(h => normalize(h.text));
-    const word = await checkWord(await api.generateVracuWordDoc(data), titles);
-    const pdf = checkPdf(await api.generateVracuPdf(data), titles);
+    const report = api.buildFinalReport(data), layout = await api.layoutReport(report);
+    const titles = report.contents.map(h => normalize(h.text));
+    const word = await checkWord(await api.generateVracuWordDoc(data), titles, layout);
+    const pdf = checkPdf(await api.generateVracuPdf(data), titles, layout);
     for (const [format, text] of Object.entries({ word, pdf })) {
       for (const value of expected) assert.ok(text.includes(value), format + ' senza ' + value);
       for (const value of absent) assert.ok(!text.includes(value), format + ' include ' + value);

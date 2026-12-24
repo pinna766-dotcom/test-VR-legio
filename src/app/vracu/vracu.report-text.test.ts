@@ -3,7 +3,9 @@ import { test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { generateVracuPdf } from './vracu.pdf';
 import { jsPDF } from 'jspdf';
-import { ReportLayout } from './vracu.pdf-writer';
+import { drawReportPages } from './vracu.pdf-writer';
+import { layoutReport } from './vracu.print-layout';
+import { printGeometry } from './vracu.print-model';
 import { registerReportPdfFont } from './vracu.pdf-fonts';
 import { reportFont, reportSize, resolveReportStyle } from './vracu.report-style';
 import assert from 'node:assert/strict';
@@ -366,17 +368,16 @@ test('PDF · l’intestazione di pagina dice «RELAZIONE TECNICA» come nel Word
     const d = createDemoChecklistData();
     const report = buildFinalReport(d);
     const look = resolveReportStyle(d.reportStyle);
-    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-    const w = new ReportLayout(doc, await registerReportPdfFont(doc, look.font, look.fontFiles), look);
-    w.cover(report);
-    for (const b of report.blocks) if (b.kind === 'heading') w.heading(b.text, b.sub, b.annex);
+    const pages = await layoutReport(report, look);
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const font = await registerReportPdfFont(doc, look.font, look.fontFiles);
     const heads: string[] = [];
     const text = doc.text.bind(doc) as (...a: unknown[]) => jsPDF;
     doc.text = ((value: unknown, x: number, y: number, ...rest: unknown[]) => {
-      if (y === 10 && typeof value === 'string' && x > 100) heads.push(value);
+      if (y === printGeometry.headerBaseline && typeof value === 'string' && x > 300) heads.push(value);
       return text(value, x, y, ...rest);
     }) as typeof doc.text;
-    w.finish(report.structure, report.date, report.footer, report.draft);
+    drawReportPages(doc, font, pages, look);
     assert.equal(heads.length, doc.getNumberOfPages() - 1);
     assert.deepEqual([...new Set(heads)], ['RELAZIONE TECNICA']);
   } finally {
