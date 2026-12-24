@@ -1359,48 +1359,70 @@
     {
       "kind": "table",
       "headers": [
-        "Punto di controllo",
+        "Punto di misura",
         "ACS (°C)",
         "AFS (°C)",
-        "Scorrimento (s)",
-        "Ora"
+        "Biossido di cloro residuo (mg/L)",
+        "pH",
+        "CE (µS/cm)"
       ],
       "rows": [
         [
           "Centrale Termica - Bollitore 1 Fondo",
           "61.4",
           "—",
-          "immediata",
-          "09:40"
-        ],
-        [
-          "Piano 2 - Bagno Stanza 208 (Punto più distale)",
-          "51.8",
-          "17.4",
-          "45 secondi",
-          "10:15"
+          "—",
+          "—",
+          "—"
         ],
         [
           "Piano 1 - Doccia Stanza 102 (Punto prossimale)",
           "53.6",
           "16.8",
-          "20 secondi",
-          "10:45"
+          "—",
+          "—",
+          "—"
+        ],
+        [
+          "Piano 2 - Bagno Stanza 208 (Punto più distale)",
+          "51.8",
+          "17.4",
+          "—",
+          "—",
+          "—"
         ],
         [
           "Piano Terra - Base Colonna Ricircolo Sud",
           "51.2",
           "—",
-          "continuo",
-          "11:00"
+          "—",
+          "—",
+          "—"
+        ],
+        [
+          "Stazione dosaggio centrale",
+          "—",
+          "—",
+          "0.24",
+          "7.35",
+          "410"
+        ],
+        [
+          "Terminale distale Piano 2 Stanza 208",
+          "—",
+          "—",
+          "0.18",
+          "7.38",
+          "415"
         ]
       ],
       "widths": [
-        40,
-        16,
-        16,
-        16,
-        12
+        34,
+        14,
+        14,
+        15,
+        9,
+        14
       ]
     },
     {
@@ -1434,39 +1456,6 @@
         18,
         22,
         18
-      ]
-    },
-    {
-      "kind": "table",
-      "headers": [
-        "Punto di misura",
-        "Disinfettante residuo (mg/L)",
-        "pH",
-        "Conducibilità (µS/cm)",
-        "Torbidità e aspetto"
-      ],
-      "rows": [
-        [
-          "Stazione dosaggio centrale",
-          "0.24",
-          "7.35",
-          "410",
-          "Limpida, inodore"
-        ],
-        [
-          "Terminale distale Piano 2 Stanza 208",
-          "0.18",
-          "7.38",
-          "415",
-          "Limpida, inodore"
-        ]
-      ],
-      "widths": [
-        34,
-        18,
-        10,
-        17,
-        21
       ]
     },
     {
