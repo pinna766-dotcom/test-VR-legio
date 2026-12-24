@@ -1,3 +1,4 @@
+import { measurementConditions } from './vracu.component-measures';
 import { PDF_TITLES, included } from './vracu.sections';
 import { LEGIONELLA_REFERENCE_TABLES } from './vracu.legionella-tables';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
@@ -230,6 +231,8 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
   const parameters = d.disinfettanteRows.filter(r => hasValue(r.puntoMisura, r.disinfettanteResiduo, r.ph, r.conducibilita));
   const withParameters = parameters.length > 0 && w.include?.('6.2.parameters', 'Cloro residuo, pH e conducibilità') !== false;
   writeFieldMeasurements(w, d, [...temperatureCells.values()], withParameters ? parameters : []);
+  const conditions = measurementConditions({ ...d, temperatureRows: temperatureCells.size ? d.temperatureRows : [], disinfettanteRows: withParameters ? d.disinfettanteRows : [] });
+  if (conditions.length) w.note(conditions.join('. ') + '.');
 
   const flows = d.portataRows.filter(r => hasValue(r.terminale, r.portataSingola, r.portataContemporanea, r.esito));
   if (flows.length && w.include?.('6.2.flows', 'Portate ai terminali') !== false) w.table(['Terminale', 'Linea', 'Portata singola (L/min)', 'Portata simultanea (L/min)', 'Esito'],

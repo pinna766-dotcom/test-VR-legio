@@ -817,7 +817,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive."
+      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive. Nello stato di fatto il codice tra parentesi rinvia alla verifica corrispondente."
     },
     {
       "kind": "paragraph",

@@ -1426,6 +1426,10 @@
       ]
     },
     {
+      "kind": "note",
+      "text": "Tempo di scorrimento: immediata, ore 09:40 · Centrale Termica - Bollitore 1 Fondo. Tempo di scorrimento: 45 secondi, ore 10:15 · Piano 2 - Bagno Stanza 208 (Punto più distale). Tempo di scorrimento: 20 secondi, ore 10:45 · Piano 1 - Doccia Stanza 102 (Punto prossimale). Tempo di scorrimento: continuo, ore 11:00 · Piano Terra - Base Colonna Ricircolo Sud. Aspetto dell’acqua: Limpida, inodore · tutti i punti di prelievo."
+    },
+    {
       "kind": "table",
       "headers": [
         "Terminale",
@@ -1790,11 +1794,11 @@
     },
     {
       "kind": "paragraph",
-      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive."
+      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive. Nello stato di fatto il codice tra parentesi rinvia alla verifica corrispondente."
     },
     {
       "kind": "paragraph",
-      "text": "L'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce. La sintesi dei fattori di rischio è riportata al § 4.1."
+      "text": "La sintesi dei fattori di rischio è riportata al § 4.1."
     },
     {
       "kind": "table",
@@ -2162,7 +2166,7 @@
         ],
         [
           "Fattori con risposta negativa",
-          "FR.AC.3"
+          "FR.AC.3 · rami morti"
         ],
         [
           "Azioni correttive (§ 8.4)",
@@ -2266,12 +2270,6 @@
       "legacy": false
     },
     {
-      "kind": "bullets",
-      "items": [
-        "Acqua calda sanitaria (FR.AC) · Le verifiche da approfondire riguardano i rami morti."
-      ]
-    },
-    {
       "kind": "table",
       "headers": [
         "Impianto",
@@ -2287,7 +2285,7 @@
         [
           "Acqua calda sanitaria (FR.AC)",
           "1 / 3 verde",
-          "FR.AC.3"
+          "FR.AC.3 · rami morti"
         ],
         [
           "Impianti aeraulici (FR.IA)",
@@ -2301,9 +2299,9 @@
         ]
       ],
       "widths": [
-        31,
-        39,
-        30
+        28,
+        28,
+        44
       ]
     },
     {
@@ -2500,16 +2498,6 @@
       "text": "Azioni correttive prescritte dal tecnico · 1. Interventi ad alta priorità · 1."
     },
     {
-      "kind": "label",
-      "text": "Interventi ad alta priorità"
-    },
-    {
-      "kind": "bullets",
-      "items": [
-        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni"
-      ]
-    },
-    {
       "kind": "table",
       "headers": [
         "Priorità",
@@ -2521,7 +2509,7 @@
       "rows": [
         [
           "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · FR.AC.3, B11 = No; Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2)",
           "Ing. Marco Rossi",
           "Entro 30 giorni",
           "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"

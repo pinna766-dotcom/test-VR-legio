@@ -138,8 +138,8 @@ describe('stato di fatto Sez. 9: il testo segue l\'esito scelto', () => {
     const t = Object.fromEntries(esiti.map((e) => [e, buildComponentStatoDiFattoContext(demo, 'ricircolo_acs', e)]));
     expect(new Set(esiti.map((e) => t[e].deterministicParagraph)).size).toBe(5);
     for (const e of esiti) expect(t[e].esitoTesto).toBe(e);
-    expect(t['rilevato'].deterministicParagraph).toMatch(/è stato rilevato in sopralluogo/);
-    expect(t['rilevato_parte'].deterministicParagraph).toMatch(/rilevato solo in parte[\s\S]*limitato alle parti ispezionate/);
+    expect(t['rilevato'].deterministicParagraph).toMatch(/^(Le voci verificate sono conformi|Scostamenti rispetto) all/);
+    expect(t['rilevato_parte'].deterministicParagraph).toMatch(/limitato alle parti ispezionate/);
     expect(t['non_rilevabile'].deterministicParagraph).toMatch(/non è stato possibile rilevarlo direttamente[\s\S]*non può essere escluso/);
     expect(t['non_presente'].deterministicParagraph).toMatch(/non è presente/);
     // «Non applicabili» solo per i fattori che lo sono: nel fascicolo demo hanno già una risposta Sì o No.
@@ -176,19 +176,25 @@ describe('stato di fatto Sez. 9: note del sopralluogo', () => {
     d.sez7Answers['C2'] = { ...d.sez7Answers['C2'], risposta: 'NON_VERIFICATO', rilievoStatoDiFatto: 'Registro manutenzioni non disponibile in sito.' };
     d.sez7Answers['C3'] = { ...d.sez7Answers['C3'], risposta: 'NA', rilievoStatoDiFatto: 'Manometri assenti a monte e a valle.' };
     const parte = buildComponentStatoDiFattoContext(d, 'filtri', 'rilevato_parte').deterministicParagraph;
-    expect(parte).toContain('Riscontri conformi annotati in sopralluogo: Filtro a cartuccia ispezionato, pulito (voce C1)');
-    expect(parte).toMatch(/\(voce C2\): Registro manutenzioni non disponibile in sito/);
-    expect(parte).toContain('Manometri assenti a monte e a valle (voce C3)');
-    const nv = buildComponentStatoDiFattoContext(d, 'filtri', 'non_verificato').deterministicParagraph;
-    expect(nv).toContain('Annotazioni del sopralluogo: Registro manutenzioni non disponibile in sito (voce C2)');
-    const np = buildComponentStatoDiFattoContext(d, 'filtri', 'non_presente').deterministicParagraph;
-    expect(np).toContain('Manometri assenti a monte e a valle (voce C3)');
+    // Le note stanno accanto alla loro domanda (§ 8.1): lo stato di fatto le richiama e non le riscrive.
+    expect(parte).toContain('Non è stato possibile verificare: documentazione della manutenzione dei filtri (C2)');
+    for (const esito of ['rilevato_parte', 'non_verificato', 'non_presente'] as const) {
+      const text = buildComponentStatoDiFattoContext(d, 'filtri', esito).deterministicParagraph;
+      d.sez9Components['filtri'] = { esito, statoDiFatto: text, testoGenerato: text };
+      const report = JSON.stringify(buildFinalReport(d));
+      for (const cod of ['C1', 'C2', 'C3']) {
+        const note = d.sez7Answers[cod].rilievoStatoDiFatto;
+        expect(text).not.toContain(note.replace(/\.$/, ''));
+        expect(report.split(note).length - 1, `${esito} ${cod}`).toBeGreaterThan(0);
+      }
+    }
   });
 
-  it('riporta le note dei fattori di rischio verificati', () => {
+  it('le note dei fattori di rischio restano nella lista di controllo della relazione', () => {
     const d = createDemoChecklistData();
-    const text = buildComponentStatoDiFattoContext(d, 'flussaggi', 'rilevato').deterministicParagraph;
-    expect(text).toContain('Flussaggi settimanali programmati e registrati su tutti i terminali poco usati (FR.AF.3)');
+    const note = 'Flussaggi settimanali programmati e registrati su tutti i terminali poco usati';
+    expect(buildComponentStatoDiFattoContext(d, 'flussaggi', 'rilevato').deterministicParagraph).not.toContain(note);
+    expect(JSON.stringify(buildFinalReport(d))).toContain(note);
   });
 });
 

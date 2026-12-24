@@ -11,6 +11,7 @@ import {
   recalculateThreeStageNode
 } from './vracu.logic';
 import { formatFourStateLabel } from './vracu.labels';
+import { CHECK_SUBJECTS, COMPONENT_CHECKS, factorLabel, isQuoted, printedNote, readable } from './vracu.component-checks';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { actionProposals, actionsToReview, isActionCovered, isActionRejected } from './vracu.actions';
@@ -28,23 +29,21 @@ import type {
 
 // Le azioni personalizzate non hanno un riferimento strutturato al componente.
 // Le riportiamo integralmente nel piano, senza dedurre il collegamento dal titolo.
-const links: Record<string, { checks: string[]; actions: string[] }> = {
-  consegna: { checks: ['A1', 'A11'], actions: ['AC-AFS-04'] },
-  distribuzione: { checks: ['A2', 'A3', 'A4', 'A5', 'A7'], actions: ['AC-AFS-03', 'AC-SPEC-01'] },
-  serbatoi_afs: { checks: ['A9', 'A10'], actions: ['AC-AFS-01'] },
-  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03', 'AC-ACS-05', 'AC-ACS-06'] },
-  ricircolo_acs: { checks: ['B7', 'B8'], actions: ['AC-ACS-04'] },
-  scambiatori: { checks: ['B9'], actions: [] },
-  temperature: { checks: ['B6', 'F4'], actions: ['AC-AFS-03', 'AC-ACS-03'] },
-  portata: { checks: ['A8'], actions: [] },
-  rami_morti: { checks: ['A6', 'B11'], actions: ['AC-AFS-02', 'AC-ACS-02'] },
-  filtri: { checks: ['C1', 'C2', 'C3'], actions: ['AC-DIS-01'] },
-  addolcitori: { checks: ['C4', 'C5', 'C6', 'C10'], actions: ['AC-DIS-01'] },
-  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02', 'AC-DIS-03'] },
-  terminali: { checks: ['B10', 'D1', 'D2', 'D3', 'D4', 'D7', 'D8', 'D9'], actions: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02'] },
-  flussaggi: { checks: ['D5', 'D6'], actions: ['AC-TERM-02'] },
-  uta_umidificazione: { checks: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], actions: ['AC-SPEC-05', 'AC-SPEC-02'] },
-  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-04', 'AC-SPEC-02'] }
+const linkedActions: Record<string, string[]> = {
+  consegna: ['AC-AFS-04'],
+  distribuzione: ['AC-AFS-03', 'AC-SPEC-01'],
+  serbatoi_afs: ['AC-AFS-01'],
+  accumuli_acs: ['AC-ACS-01', 'AC-ACS-03', 'AC-ACS-05', 'AC-ACS-06'],
+  ricircolo_acs: ['AC-ACS-04'],
+  temperature: ['AC-AFS-03', 'AC-ACS-03'],
+  rami_morti: ['AC-AFS-02', 'AC-ACS-02'],
+  filtri: ['AC-DIS-01'],
+  addolcitori: ['AC-DIS-01'],
+  clorocopertura: ['AC-DIS-02', 'AC-DIS-03'],
+  terminali: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02'],
+  flussaggi: ['AC-TERM-02'],
+  uta_umidificazione: ['AC-SPEC-05', 'AC-SPEC-02'],
+  torri_evaporative: ['AC-SPEC-04', 'AC-SPEC-02']
 };
 
 const shortCriteria: Record<string, string> = {
@@ -52,8 +51,6 @@ const shortCriteria: Record<string, string> = {
   clorocopertura: 'La verifica riguarda la concentrazione residua del disinfettante ai punti distali e la sua compatibilità con i requisiti di potabilità. In assenza di residuo, la valutazione considera le altre misure di controllo disponibili.'
 };
 
-const readable = (title: string) => title.toLocaleLowerCase('it').replace(/^./, c => c.toUpperCase())
-  .replace(/\b(acs|uta)\b/gi, acronym => acronym.toUpperCase());
 
 const observations = [
   {
@@ -86,7 +83,7 @@ function observationState(data: VracuChecklistData, id: string) {
   const name = VRACU_SCHEMA.section9.find(c => c.id === id)?.title;
   const saved = resolveReportText(data.reportTextOverrides, 'report', `sez9.statoDiFatto.${id}`, state?.statoDiFatto || '').trim();
   const finding = name ? saved.replaceAll(`"${name}"`, `"${readable(name)}"`) : saved;
-  const inspected = links[id]?.checks.some(cod => ['SI', 'NO'].includes(data.sez7Answers[cod]?.risposta));
+  const inspected = COMPONENT_CHECKS[id].some(cod => ['SI', 'NO'].includes(data.sez7Answers[cod]?.risposta));
   const showTable = state?.esito !== 'non_presente' && (inspected || !!finding || !isUnverifiedState(state?.esito));
   return { state, finding, showTable };
 }
@@ -94,14 +91,20 @@ function observationState(data: VracuChecklistData, id: string) {
 // Le voci senza una scheda di componente attiva confluiscono negli ulteriori rilievi.
 // Lo stesso criterio serve alla verifica finale per localizzare le motivazioni N.A.
 export function observationReportId(data: VracuChecklistData, cod: string): string {
-  const component = observations.find(({ id }) => links[id]?.checks.includes(cod));
+  const component = observations.find(({ id }) => COMPONENT_CHECKS[id].includes(cod));
   return component && observationState(data, component.id).showTable ? '8.1.' + component.id : '8.1.altri';
 }
 
-function observationNote(data: VracuChecklistData, cod: string): string {
-  const answer = data.sez7Answers[cod];
-  const note = answer.rilievoStatoDiFatto?.trim();
-  return answer.risposta === 'NA' ? (note ? 'Motivazione · ' + note : 'Motivazione non riportata') : note;
+/** Verifiche non applicabili con la stessa motivazione: codici e oggetto in un solo gruppo, motivazione scritta una volta. */
+function naGroups(data: VracuChecklistData, cods: string[]): { cods: string[]; subjects: string; reason: string }[] {
+  const groups = new Map<string, string[]>();
+  for (const cod of cods) {
+    const note = printedNote(data.sez7Answers[cod].rilievoStatoDiFatto, cod);
+    const reason = note ? 'Motivazione · ' + note : 'Motivazione non riportata';
+    groups.set(reason, [...(groups.get(reason) || []), cod]);
+  }
+  return [...groups].map(([reason, list]) => ({ cods: list, reason,
+    subjects: list.map(cod => (list.length > 1 ? cod + ' ' : '') + (CHECK_SUBJECTS[cod] || '')).join('; ').replace(/^./, c => c.toUpperCase()) }));
 }
 
 function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[]) {
@@ -116,13 +119,13 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
   const no = count('NO');
   const na = count('NA');
   w.paragraph('Per ciascun componente dell\'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. ' +
-    'Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l\'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive.');
+    'Le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive. Nello stato di fatto il codice tra parentesi rinvia alla verifica corrispondente.');
   if (yes + no) {
     const naText = !na ? ''
       : na === 1 ? ' La voce dichiarata non applicabile è accompagnata dalla motivazione indicata e non concorre alla valutazione.'
       : ' Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.';
     const method = included(data.pdfExcluded, '4.1') ? ' La sintesi dei fattori di rischio è riportata al ' + sec('4.1') + '.' : '';
-    w.paragraph(`L'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.${naText}${method}`);
+    if (naText || method) w.paragraph((naText + method).trim());
   } else {
     if (visible.length || !checks.length) {
       w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti: il confronto con le condizioni di riferimento resta incompleto.');
@@ -135,24 +138,36 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     const { id, title, frCodes } = component;
     const { state, finding, showTable } = observationState(data, id);
     if (!showTable) {
-      if (finding && w.include?.('8.1.' + id, title) !== false) w.note(`${title} · ${finding}`);
+      if (finding && w.include?.('8.1.' + id, title) !== false) w.note(`${title} · ${finding.replace(`Il componente "${title}" `, '').replace(/^./, c => c.toUpperCase())}`);
       continue;
     }
-    const related = checks.filter(item => links[id]?.checks.includes(item.cod));
+    const related = checks.filter(item => COMPONENT_CHECKS[id].includes(item.cod));
     const rows = [['Condizioni di riferimento', shortCriteria[id] || component.statoCorretto]];
     if (finding || !isUnverifiedState(state?.esito)) {
       rows.push(['Stato di fatto', [surveyLabels[state?.esito], finding].filter(Boolean).join('\n')]);
     }
     for (const item of related) {
-      const answer = data.sez7Answers[item.cod];
-      const note = observationNote(data, item.cod);
-      const text = answer.risposta === 'SI' && note ? note : [item.domanda, note, unmeasuredNoNote(data, item.cod)].filter(Boolean).join('\n');
-      rows.push([`${item.cod} · ${item.metodo}\n${formatFourStateLabel(answer.risposta)}`, text]);
       remaining.delete(item);
+      const answer = data.sez7Answers[item.cod];
+      if (answer.risposta === 'NA') continue;
+      const note = printedNote(answer.rilievoStatoDiFatto, item.cod);
+      const quoted = answer.risposta === 'NO' && isQuoted(data, item.cod, finding);
+      const text = answer.risposta === 'SI' && note ? note
+        : [item.domanda, !quoted && note, !quoted && unmeasuredNoNote(data, item.cod)].filter(Boolean).join('\n');
+      rows.push([`${item.cod} · ${item.metodo}\n${formatFourStateLabel(answer.risposta)}`, text]);
     }
-    const no = frCodes.filter(code => data.frAnswers[code]?.risposta === 'NO');
-    if (no.length) rows.push(['Fattori con risposta negativa', no.join(' · ')]);
-    const selected = actions.filter(a => !a.isCustom && links[id]?.actions.includes(a.catalogId || a.id));
+    for (const g of naGroups(data, related.map(i => i.cod).filter(cod => data.sez7Answers[cod].risposta === 'NA'))) {
+      rows.push([`${g.cods.join(', ')}\nN.A.`, `${g.subjects}\n${g.reason}`]);
+    }
+    // Le note dei fattori sono nella lista di controllo; se quella tabella è esclusa, restano leggibili qui.
+    const factors = frCodes.flatMap(code => {
+      const answer = data.frAnswers[code];
+      const plant = VRACU_SCHEMA.section5.find(p => p.factors.some(f => f.code === code));
+      const note = included(data.pdfExcluded, '4.' + plant?.id) ? '' : printedNote(answer?.note, code);
+      return answer?.risposta === 'NO' ? [factorLabel(code) + (note ? '\n' + note : '')] : [];
+    });
+    if (factors.length) rows.push(['Fattori con risposta negativa', factors.join('\n')]);
+    const selected = actions.filter(a => !a.isCustom && linkedActions[id]?.includes(a.catalogId || a.id));
     if (selected.length && included(data.pdfExcluded, '8.4')) {
       rows.push(['Azioni correttive (' + sec('8.4') + ')', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
     }
@@ -161,10 +176,12 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
 
   if (remaining.size && w.include?.('8.1.altri', 'Ulteriori rilievi e verifiche documentali') !== false) {
     w.label('Ulteriori rilievi e verifiche documentali');
-    w.table(['Rilievo', 'Verifica', 'Risposta', 'Osservazioni'], Array.from(remaining, ({ cod, domanda, metodo }) => {
-      const answer = data.sez7Answers[cod];
-      return [`${cod}\n${metodo}`, domanda, formatFourStateLabel(answer.risposta), observationNote(data, cod) || '—'];
-    }), [13, 42, 13, 32]);
+    const list = [...remaining];
+    const na = naGroups(data, list.map(i => i.cod).filter(cod => data.sez7Answers[cod].risposta === 'NA'));
+    const rows = list.filter(({ cod }) => data.sez7Answers[cod].risposta !== 'NA').map(({ cod, domanda, metodo }) => [
+      `${cod}\n${metodo}`, domanda, formatFourStateLabel(data.sez7Answers[cod].risposta), printedNote(data.sez7Answers[cod].rilievoStatoDiFatto, cod) || '—']);
+    w.table(['Rilievo', 'Verifica', 'Risposta', 'Osservazioni'],
+      [...rows, ...na.map(g => [g.cods.join(', '), g.subjects, 'N.A.', g.reason])], [13, 42, 13, 32]);
   }
   return no;
 }
@@ -176,35 +193,13 @@ function score(value: number | null, level: IstisanRiskLevel): string {
   return value == null ? 'Non valutato' : `${value}/25\n${levelText(level)}`;
 }
 
-// Evidenziamo l'oggetto della verifica anche quando manca una nota del tecnico.
-const topics: Record<string, string> = {
-  'FR.AF.1': 'la pulizia dei serbatoi', 'FR.AF.2': 'i rami morti', 'FR.AF.3': 'i tratti a basso utilizzo',
-  'FR.AF.4': 'l’isolamento delle linee', 'FR.AF.5': 'la temperatura ai terminali', 'FR.AF.6': 'la temperatura di stoccaggio',
-  'FR.AC.1': 'lo spurgo degli accumuli', 'FR.AC.2': 'la disinfezione degli accumuli', 'FR.AC.3': 'i rami morti',
-  'FR.AC.4': 'i tratti a basso utilizzo', 'FR.AC.5': 'l’isolamento delle linee',
-  'FR.AC.6': 'la temperatura ai terminali', 'FR.AC.7': 'la temperatura di stoccaggio',
-  'FR.TC.1': 'il trattamento biocida', 'FR.TC.2': 'il controllo di corrosioni e incrostazioni',
-  'FR.TC.3': 'la pulizia e la disinfezione', 'FR.IA.1': 'l’igiene dell’acqua di umidificazione',
-  'FR.IA.2': 'il programma di ispezione e sanificazione', 'FR.RO': 'la manutenzione dei riuniti odontoiatrici',
-  'FR.PI': 'la manutenzione delle piscine', 'FR.VI': 'la manutenzione delle vasche idromassaggio',
-  'FR.IR': 'l’esposizione agli aerosol dell’irrigazione', 'FR.FO': 'la manutenzione delle fontane'
-};
-
 function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[], thresholds?: AlertThresholdsPreferences) {
   w.section('8.2', PDF_TITLES['8.2']);
   const plants = pdfPlants(data).filter(({ risk }) => risk.level !== 'NON_PRESENTE' && risk.answeredApplicableCount);
   if (plants.length) {
-    const flagged = plants.filter(({ risk }) => risk.noCount);
-    if (flagged.length) {
-      const list = new Intl.ListFormat('it', { type: 'conjunction' });
-      w.bullets(flagged.map(({ plant, risk }) => {
-        const focus = list.format(risk.noCodes.map(code => topics[code] || code));
-        return `${plant.shortTitle} · Le verifiche da approfondire riguardano ${focus}.`;
-      }));
-    }
     w.table(['Impianto', 'Livello', 'Fattori con risposta negativa'], plants.map(({ plant, risk }) => [
-      plant.shortTitle, risk.provisionalLevelLabel || risk.levelLabel, risk.noCodes.join(' · ') || 'Nessuno tra quelli verificati'
-    ]), [31, 39, 30]);
+      plant.shortTitle, risk.provisionalLevelLabel || risk.levelLabel, risk.noCodes.map(factorLabel).join('\n') || 'Nessuno tra quelli verificati'
+    ]), [28, 28, 44]);
     if (plants.some(({ risk }) => !risk.isDefinitive)) {
       const reference = included(data.pdfExcluded, '4.1') ? ' indicate al ' + sec('4.1') : '';
       w.note(`Per gli impianti con livello di rischio provvisorio, il giudizio definitivo richiede il completamento delle verifiche${reference}.`);
@@ -320,11 +315,28 @@ function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   }
 }
 
-/** Rilievi che giustificano l'azione, raggruppati per impianto. */
-function originText(a: SelectedCorrectiveAction): string {
+/**
+ * Rilievi che giustificano l'azione, raggruppati per impianto. Una risposta «No» già descritta nella relazione si richiama con
+ * il codice; se la nota è cambiata dopo la conferma, o la sua tabella è esclusa, resta il testo registrato nell'azione.
+ */
+function originText(data: VracuChecklistData, a: SelectedCorrectiveAction): string {
   if (!a.origini?.length) return '';
+  const described = (key: string, label: string): string => {
+    const [, kind, code] = /^(fr|s7):(.+)$/.exec(key) || [];
+    if (!code) return '';
+    const answer = kind === 'fr' ? data.frAnswers[code] : data.sez7Answers[code];
+    const note = (kind === 'fr' ? data.frAnswers[code]?.note : data.sez7Answers[code]?.rilievoStatoDiFatto)?.trim() || '';
+    const written = label.replace(`${code} = No · `, '').replace(/…$/, '');
+    const plant = VRACU_SCHEMA.section5.find(p => p.factors.some(f => f.code === code));
+    const place = kind === 'fr' ? '4.' + plant?.id : observationReportId(data, code);
+    return answer?.risposta === 'NO' && note.startsWith(written) && included(data.pdfExcluded, place) ? code : '';
+  };
   const plants = [...new Set(a.origini.map(o => o.impianto))];
-  return 'Rilievi d’origine\n' + plants.map(p => `${p || 'Impianto non indicato'} · ${a.origini!.filter(o => o.impianto === p).map(o => o.label).join('; ')}`).join('\n');
+  return 'Rilievi d’origine\n' + plants.map(p => {
+    const list = a.origini!.filter(o => o.impianto === p).map(o => ({ code: described(o.key, o.label), label: o.label }));
+    const codes = list.filter(o => o.code).map(o => o.code);
+    return `${p || 'Impianto non indicato'} · ${[codes.length && codes.join(', ') + ' = No', ...list.filter(o => !o.code).map(o => o.label)].filter(Boolean).join('; ')}`;
+  }).join('\n');
 }
 
 /** Rilievi fuori criterio che nessuna azione confermata copre: una criticità aperta resta visibile anche nel definitivo. */
@@ -358,13 +370,9 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       w.label('Dati da completare per ciascuna azione');
       w.bullets(incomplete);
     }
-    if (urgent.length) {
-      w.label('Interventi ad alta priorità');
-      w.bullets(urgent.map(a => `${a.title?.trim() || a.id} · ${reportDate(a.scadenza?.trim()) || 'Termine non indicato'}`));
-    }
     w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Chiusura e verifica'], actions.map(a => [
       a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(a), reportActionFindingText(a)].filter(Boolean).join('\n'),
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(data, a), reportActionFindingText(a)].filter(Boolean).join('\n'),
       a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
     ]), [11, 37, 14, 12, 26]);
     const reviews = actionsToReview(data, thresholds);

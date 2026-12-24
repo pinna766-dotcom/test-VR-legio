@@ -72,7 +72,7 @@ test('Capitolo 8 · rispetta note, collegamenti alle azioni e priorità senza mo
   expect(detail).toContain('Testo rivisto');
   expect(detail).not.toMatch(/Testo da sostituire|Riesame del registro/);
   expect(detail).toContain('AC-ACS-01');
-  expect(outcome).toContain('lo spurgo degli accumuli');
+  expect(outcome).toContain('FR.AC.1 · spurgo degli accumuli');
   expect(outcome).toContain('provvisorio');
   const plan = outcome.split('8.4 ·')[1];
   expect(plan.indexOf('Alta / Urgente')).toBeLessThan(plan.indexOf('Ordinaria'));
@@ -103,7 +103,6 @@ test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti n
   expect(observationReportId(d, 'B3')).toBe('8.1.accumuli_acs');
   expect(observationReportId(d, 'F6')).toBe('8.1.altri');
   const text = assessment(d);
-  expect(text).toContain('L\'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.');
   expect(text).toContain('Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.');
   expect(text).not.toMatch(/verifiche? con esito (positivo|negativo)\./);
   expect(text).toMatch(/confronta le condizioni di riferimento[\s\S]*ISTISAN 22\/32/);
