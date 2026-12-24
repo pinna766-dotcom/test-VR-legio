@@ -7,6 +7,7 @@ import { writeAssessment } from './vracu.pdf-assessment';
 import { writeIntro } from './vracu.pdf-intro';
 import { writePlan, writeRegister } from './vracu.pdf-plan';
 import { samplingSummary, writeSampling } from './vracu.pdf-sampling';
+import { writeSummary } from './vracu.report-summary';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
 import { resolveReportText, splitReportBulletLines, WORD_DEFAULT_TEXTS } from './vracu.report-text';
@@ -129,7 +130,8 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
 }
 
 function writeBody(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertThresholdsPreferences) {
-  writeIntro(w, data, samplingSummary(data));
+  const sampling = samplingSummary(data);
+  writeIntro(w, data, sampling, () => writeSummary(w, data, sampling, thresholds));
   writeSampling(w, data, thresholds);
   writeAssessment(w, data, thresholds);
   writePlan(w, data, thresholds);

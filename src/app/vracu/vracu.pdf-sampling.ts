@@ -1,3 +1,4 @@
+import { measurementConditions } from './vracu.component-measures';
 import { PDF_TITLES, included } from './vracu.sections';
 import { LEGIONELLA_REFERENCE_TABLES } from './vracu.legionella-tables';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
@@ -73,6 +74,13 @@ export function samplingSummary(data: VracuChecklistData): string {
   return plants.length === 1
     ? `${summary} La fascia di riferimento è «${plants[0].fasciaLabel}».`
     : `${summary} Il ${chapterRef('7')} riporta gli esiti e le indicazioni di intervento per tipologia di impianto.`;
+}
+
+/** Fascia di ciascun impianto quando la frase riassuntiva, con più tipologie, rinvia soltanto al capitolo. */
+export function samplingBands(data: VracuChecklistData): string[] {
+  const plants = groups(data).plants.filter(ev => included(data.pdfExcluded, '6.1.' + ev.tabellaApplicata));
+  if (!included(data.pdfExcluded, '6.1') || plants.length < 2 || !includesEvaluation(data, plants)) return [];
+  return plants.filter(ev => ev.numeroCampioniValidi && !needsReview(ev)).map(ev => `${ev.tabellaTitolo} · ${ev.fasciaLabel}`);
 }
 
 function reading(raw?: string, lod?: number | null, loq?: number | null): string {
@@ -230,6 +238,8 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
   const parameters = d.disinfettanteRows.filter(r => hasValue(r.puntoMisura, r.disinfettanteResiduo, r.ph, r.conducibilita));
   const withParameters = parameters.length > 0 && w.include?.('6.2.parameters', 'Cloro residuo, pH e conducibilità') !== false;
   writeFieldMeasurements(w, d, [...temperatureCells.values()], withParameters ? parameters : []);
+  const conditions = measurementConditions({ ...d, temperatureRows: temperatureCells.size ? d.temperatureRows : [], disinfettanteRows: withParameters ? d.disinfettanteRows : [] });
+  if (conditions.length) w.note(conditions.join('. ') + '.');
 
   const flows = d.portataRows.filter(r => hasValue(r.terminale, r.portataSingola, r.portataContemporanea, r.esito));
   if (flows.length && w.include?.('6.2.flows', 'Portate ai terminali') !== false) w.table(['Terminale', 'Linea', 'Portata singola (L/min)', 'Portata simultanea (L/min)', 'Esito'],

@@ -1,3 +1,4 @@
+import { printedNote } from './vracu.component-checks';
 import { unmeasuredNoNote } from './vracu.readings';
 import { samplingHistoryLabel, samplingHistoryNote } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
@@ -136,7 +137,7 @@ function preliminary(w: PdfWriter, data: VracuChecklistData) {
     w.label(plant.shortTitle);
     w.table(['Codice', 'Fattore di rischio', 'Risposta', 'Note e motivazione'], plant.factors.map(f => {
       const a = data.frAnswers[f.code];
-      const details = [a?.note?.trim(), a?.subValue && join(f.subField?.label, a.subValue), unmeasuredNoNote(data, f.code)].filter(Boolean);
+      const details = [printedNote(a?.note, f.code), a?.subValue && join(f.subField?.label, a.subValue), unmeasuredNoNote(data, f.code)].filter(Boolean);
       return [f.code, f.label, formatFourStateLabel(a?.risposta),
         details.join('\n') || (a?.risposta === 'NO' || a?.risposta === 'NA' ? 'Motivazione non riportata' : '—')];
     }), [12, 49, 13, 26]);
@@ -281,7 +282,7 @@ function networkSurvey(w: PdfWriter, data: VracuChecklistData) {
   }
 }
 
-export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary: string) {
+export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary: string, summary: () => boolean = () => false) {
   const { general: g, structure: s } = data;
   w.chapter(1, PDF_TITLES['1']);
   const site = g.denominazione?.trim() ? ' della struttura «' + g.denominazione.trim() + '»' : ' della struttura in esame';
@@ -289,7 +290,8 @@ export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary
     (g.dataSopralluogo ? 'La valutazione si basa sui dati raccolti durante il sopralluogo del ' + reportDate(g.dataSopralluogo) + '.' : 'La data del sopralluogo non è riportata nella documentazione disponibile.'));
   w.paragraph('Il presente documento costituisce un’integrazione al documento di valutazione dei rischi (DVR) aziendale, per il rischio di esposizione a Legionella (D.Lgs. 81/2008, Titolo X).');
   w.paragraph(previousAssessment(data, reportDate(s.dataUltimoDVRL)));
-  if (sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
+  // La sintesi riporta già la frase sui risultati di laboratorio.
+  if (!summary() && sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
   if (data.reportTextOverrides?.report?.['sez1.notaGenerale'] && w.include?.('1.note', 'Nota del tecnico') !== false) {
     w.bullets([resolveReportText(data.reportTextOverrides, 'report', 'sez1.notaGenerale', '')]);
   }
