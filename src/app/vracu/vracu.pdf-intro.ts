@@ -282,7 +282,7 @@ function networkSurvey(w: PdfWriter, data: VracuChecklistData) {
   }
 }
 
-export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary: string) {
+export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary: string, summary: () => boolean = () => false) {
   const { general: g, structure: s } = data;
   w.chapter(1, PDF_TITLES['1']);
   const site = g.denominazione?.trim() ? ' della struttura «' + g.denominazione.trim() + '»' : ' della struttura in esame';
@@ -290,7 +290,8 @@ export function writeIntro(w: PdfWriter, data: VracuChecklistData, sampleSummary
     (g.dataSopralluogo ? 'La valutazione si basa sui dati raccolti durante il sopralluogo del ' + reportDate(g.dataSopralluogo) + '.' : 'La data del sopralluogo non è riportata nella documentazione disponibile.'));
   w.paragraph('Il presente documento costituisce un’integrazione al documento di valutazione dei rischi (DVR) aziendale, per il rischio di esposizione a Legionella (D.Lgs. 81/2008, Titolo X).');
   w.paragraph(previousAssessment(data, reportDate(s.dataUltimoDVRL)));
-  if (sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
+  // La sintesi riporta già la frase sui risultati di laboratorio.
+  if (!summary() && sampleSummary && included(data.pdfExcluded, '6.1')) w.paragraph(sampleSummary);
   if (data.reportTextOverrides?.report?.['sez1.notaGenerale'] && w.include?.('1.note', 'Nota del tecnico') !== false) {
     w.bullets([resolveReportText(data.reportTextOverrides, 'report', 'sez1.notaGenerale', '')]);
   }

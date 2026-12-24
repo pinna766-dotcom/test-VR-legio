@@ -8,7 +8,7 @@ import type { AlertThresholdsPreferences, VracuChecklistData } from './vracu.typ
  * Misure per lo stato di fatto: intervallo per grandezza e rinvio alla tabella che riporta ogni punto.
  * I valori fuori soglia si citano sempre uno per uno, con il punto; un valore non leggibile come numero resta com'è scritto.
  */
-const LIMITS = { acsErogazioneMinC: 50, acsRicircoloMinC: 50, acsAccumuloMinC: 60, afsMaxC: 20 } as AlertThresholdsPreferences;
+export const REFERENCE_LIMITS = { acsErogazioneMinC: 50, acsRicircoloMinC: 50, acsAccumuloMinC: 60, afsMaxC: 20 } as AlertThresholdsPreferences;
 
 interface Value { point: string; raw: string | undefined }
 
@@ -36,10 +36,10 @@ function temperatures(data: VracuChecklistData, keep: (r: TemperatureReading) =>
     groups.set(label, [...(groups.get(label) || []), r]);
   }
   return [...groups].map(([label, list]) => {
-    const out = list.filter(r => outOfAlert(r, LIMITS) === true && !already.includes(`${r.name} (`));
+    const out = list.filter(r => outOfAlert(r, REFERENCE_LIMITS) === true && !already.includes(`${r.name} (`));
     const text = range(label, '°C', list.map(r => ({ point: r.name, raw: r.raw })));
     if (!out.length) return text;
-    return `${text}, fuori soglia (${list[0].circuit === 'AFS' ? '≤' : '≥'} ${alertLimit(list[0], LIMITS)} °C): ${out.map(r => `${r.name} ${formatMeasure(r.measure)} °C`).join(', ')}`;
+    return `${text}, fuori soglia (${list[0].circuit === 'AFS' ? '≤' : '≥'} ${alertLimit(list[0], REFERENCE_LIMITS)} °C): ${out.map(r => `${r.name} ${formatMeasure(r.measure)} °C`).join(', ')}`;
   });
 }
 

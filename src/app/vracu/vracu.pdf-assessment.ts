@@ -340,7 +340,7 @@ function originText(data: VracuChecklistData, a: SelectedCorrectiveAction): stri
 }
 
 /** Rilievi fuori criterio che nessuna azione confermata copre: una criticità aperta resta visibile anche nel definitivo. */
-function openFindings(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): { pending: string[]; assessed: string[] } {
+export function openFindings(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): { pending: string[]; assessed: string[] } {
   const selected = data.selectedCorrectiveActions || [];
   const covered = new Set<string>();
   const uncovered = new Map<string, { text: string; rejected: boolean }>();

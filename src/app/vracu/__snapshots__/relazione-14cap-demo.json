@@ -265,8 +265,45 @@
       "text": "La struttura dichiara di avere già effettuato una valutazione del rischio di legionellosi in data 15/05/2024. La consegna del DVR precedente è documentata."
     },
     {
-      "kind": "paragraph",
-      "text": "Per la ricerca di Legionella sono disponibili 3 risultati valutabili. Il capitolo 7 riporta gli esiti e le indicazioni di intervento per tipologia di impianto."
+      "kind": "label",
+      "text": "Sintesi dei risultati"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Aspetto",
+        "Quadro sintetico"
+      ],
+      "rows": [
+        [
+          "Livello di rischio (§ 8.2)",
+          "Acqua fredda sanitaria (FR.AF) · 1 / 3 verde\nAcqua calda sanitaria (FR.AC) · 1 / 3 verde\nImpianti aeraulici (FR.IA) · 1 / 3 verde\nAltri impianti idrici · 1 / 3 verde\nMatrice ISTISAN 22/32 · Rischio Elevato (E) · P=4×G=5=20/25"
+        ],
+        [
+          "Analisi di laboratorio (§ 6.1)",
+          "Per la ricerca di Legionella sono disponibili 3 risultati valutabili. Il capitolo 7 riporta gli esiti e le indicazioni di intervento per tipologia di impianto.\nTabella 11 — Impianti idrici in strutture nosocomiali / sanitarie · Fino a 100 UFC/L\nEsclusione Tabella 11 — Reparti a rischio molto elevato e vasche parto in acqua · Non rilevabile (< LoD = 100 UFC/L)"
+        ],
+        [
+          "Verifiche con esito negativo (§ 8.1)",
+          "2 · schemi idraulici aggiornati (A2); tratti ACS non ricircolati (B11)."
+        ],
+        [
+          "Limiti del sopralluogo",
+          "38 verifiche della scheda di sopralluogo sono senza esito."
+        ],
+        [
+          "Interventi prescritti (§ 8.4)",
+          "Alta priorità · Bonifica e sezionamento a monte dei rami morti ACS · termine: Entro 30 giorni"
+        ]
+      ],
+      "widths": [
+        28,
+        72
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "La sintesi non sostituisce le valutazioni e le motivazioni riportate al capitolo 8."
     },
     {
       "kind": "table",

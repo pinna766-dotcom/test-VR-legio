@@ -266,8 +266,41 @@
       "text": "I dati disponibili non consentono di stabilire se il rischio di legionellosi sia già stato valutato."
     },
     {
-      "kind": "paragraph",
-      "text": "Alla data di redazione non sono disponibili risultati per la ricerca di Legionella."
+      "kind": "label",
+      "text": "Sintesi dei risultati"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Aspetto",
+        "Quadro sintetico"
+      ],
+      "rows": [
+        [
+          "Livello di rischio (§ 8.2)",
+          "Non attribuibile con i dati della lista di controllo."
+        ],
+        [
+          "Analisi di laboratorio (§ 6.1)",
+          "Alla data di redazione non sono disponibili risultati per la ricerca di Legionella."
+        ],
+        [
+          "Limiti del sopralluogo",
+          "66 verifiche della scheda di sopralluogo sono senza esito."
+        ],
+        [
+          "Interventi prescritti (§ 8.4)",
+          "Nessuna azione correttiva prescritta."
+        ]
+      ],
+      "widths": [
+        28,
+        72
+      ]
+    },
+    {
+      "kind": "note",
+      "text": "La sintesi non sostituisce le valutazioni e le motivazioni riportate al capitolo 8."
     },
     {
       "kind": "table",

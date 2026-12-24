@@ -76,6 +76,13 @@ export function samplingSummary(data: VracuChecklistData): string {
     : `${summary} Il ${chapterRef('7')} riporta gli esiti e le indicazioni di intervento per tipologia di impianto.`;
 }
 
+/** Fascia di ciascun impianto quando la frase riassuntiva, con più tipologie, rinvia soltanto al capitolo. */
+export function samplingBands(data: VracuChecklistData): string[] {
+  const plants = groups(data).plants.filter(ev => included(data.pdfExcluded, '6.1.' + ev.tabellaApplicata));
+  if (!included(data.pdfExcluded, '6.1') || plants.length < 2 || !includesEvaluation(data, plants)) return [];
+  return plants.filter(ev => ev.numeroCampioniValidi && !needsReview(ev)).map(ev => `${ev.tabellaTitolo} · ${ev.fasciaLabel}`);
+}
+
 function reading(raw?: string, lod?: number | null, loq?: number | null): string {
   return lines(raw?.trim() || 'Dato non disponibile', lod ? `LoD ${numberIt(lod)}` : '', loq ? `LoQ ${numberIt(loq)}` : '');
 }
