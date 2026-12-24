@@ -89,3 +89,4 @@ Le scelte si salvano nel sopralluogo (`reportStyle`, `reportOrder`) e valgono pe
 3. In **Ordine dei capitoli** sposta «Analisi del rischio» sopra «Interventi in funzione delle concentrazioni». Controlla sommario, titoli e rimandi interni (§ 7.2, § 7.4, «capitolo 8») in Word e PDF. «Capitolo 5.5 delle Linee guida» non deve cambiare. **Ripristina l’ordine originale** riporta la relazione identica a prima.
 4. Imposta FR.AC.6 = SÌ con una temperatura ACS di 42 °C: la **Verifica finale** mostra la correzione proposta con il valore prima e dopo. Applicala, verifica che il blocco scompaia, poi usa **Annulla**.
 5. Attiva **Modalità rapida sul campo**: in Sezione 5 e 7 restano solo le voci da verificare o da motivare; **Prossima** porta al campo mancante successivo.
+6. In anteprima scegli **Vedi pagine A4** e scarica PDF e Word. Apri il DOCX in Microsoft Word: il totale delle pagine e i numeri del sommario devono coincidere con il PDF.

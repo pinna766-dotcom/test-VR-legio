@@ -44,6 +44,12 @@ describe('Relazione finale', () => {
     fixture.detectChanges();
     expect(root.querySelector('[id="doc-cap-8.3"]')).toBeTruthy();
     expect(root.querySelector<HTMLInputElement>('#survey-report [data-section="8.3"]')!.checked).toBe(true);
+    root.querySelector<HTMLButtonElement>('app-word-preview-modal [data-view]')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelectorAll('app-print-page').length).toBeGreaterThan(10);
+    }, 10000);
+    expect(root.querySelector('app-print-page [data-toc="8.3"]')?.textContent).toMatch(/\d+/);
     service.clearSections();
     fixture.detectChanges();
     expect(service.sectionCount()).toBe(0);

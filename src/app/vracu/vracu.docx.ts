@@ -1,21 +1,38 @@
 import {
   AlignmentType, Bookmark, BorderStyle, Document, Footer, Header, HeadingLevel,
-  ImageRun, InternalHyperlink, ShadingType, LineRuleType, Packer, PageNumber, PageReference, Paragraph, Table, TableCell,
-  TableLayoutType, TableRow, Tab, TabStopType, TextRun, WidthType
+  HeightRule, ImageRun, InternalHyperlink, ShadingType, LineRuleType, Packer, PageNumber, Paragraph,
+  SimpleField, Table, TableCell,
+  TableLayoutType, TableRow, Tab, TabStopType, TextRun, VerticalAlignTable, WidthType, type ParagraphChild
 } from 'docx';
 import { jsPDF } from 'jspdf';
-import { buildFinalReport, printableImage, type Signer } from './vracu.final-report';
+import { buildFinalReport, printableImage } from './vracu.final-report';
 import type { AlertThresholdsPreferences, CrossConsistencyCheckResult, VracuChecklistData } from './vracu.types';
 import type { SurveyIssueMetadata } from './vracu-workflow';
 import { loadReportFonts } from './vracu.pdf-fonts';
-import { reportDate, emphasizedColumn, fitColumns, resolveReportStyle, tableSize, type ResolvedReportStyle } from './vracu.report-style';
-import { runningFooter } from './vracu.pdf-writer';
+import { reportDate, resolveReportStyle, type ResolvedReportStyle } from './vracu.report-style';
+import { layoutReport, runningFooter } from './vracu.print-layout';
+import { sheet, sourceText, type PrintImage, type PrintPage, type PrintTable, type PrintText } from './vracu.print-model';
 
-const page = { width: 11906, height: 16838 };
-const margin = { left: 965, right: 965, top: 1050, bottom: 1050, header: 500, footer: 500 };
+const twips = (points: number) => Math.round(points * 20);
+const page = { width: twips(sheet.width), height: twips(sheet.height) };
+// The bottom margin leaves one spare line, so a small difference in Word does not push text to a new page.
+const margin = { left: twips(sheet.left), right: twips(sheet.left), top: twips(sheet.top), bottom: twips(sheet.bottom - 11), header: 380, footer: 380 };
 const width = page.width - margin.left - margin.right;
 const rightTab = { type: TabStopType.RIGHT, position: width };
 const language = { value: 'it-IT' };
+
+const anchor = (id: string) => 'VRACU_' + id.replaceAll('.', '_');
+const contentsStyle = (sub: boolean) => sub ? 'VRACUContentsSection' : 'VRACUContentsChapter';
+const spacing = (line: number, before = 0) =>
+  ({ before: twips(before), after: 0, line: twips(line), lineRule: LineRuleType.EXACT });
+
+/** A live page reference that already shows its number, for viewers that do not update the fields. */
+class ContentsPageNumber extends SimpleField {
+  constructor(id: string, value: TextRun) {
+    super('PAGEREF ' + anchor(id));
+    this.root.push(value);
+  }
+}
 
 /** Word building blocks bound to one report style. */
 function wordKit(look: ResolvedReportStyle) {
@@ -37,29 +54,101 @@ function wordKit(look: ResolvedReportStyle) {
     });
   }
 
-  function table(headers: string[], rows: string[][], weights = headers.map(() => 1)) {
-    // Keep the blank rows of each register form together with their heading.
-    const form = rows.every(row => row.every(value => !value.trim()));
-    // Come nel PDF, nessuna colonna più stretta della sua parola più lunga. Larghezza stimata: 0,58 em a carattere, in twip.
-    const longest = (text: string) => Math.max(0, ...String(text ?? '').split(/\s+/).map(word => word.length));
-    const columns = fitColumns(weights, width, headers.map((h, i) =>
-      200 + Math.max(longest(h), ...rows.map(row => longest(row[i]))) * tableSize(headers.length, pt) * 20 * 0.58)).map(Math.floor);
+  function picture(item: PrintImage) {
+    return new ImageRun({
+      type: /^data:image\/png/i.test(item.url) ? 'png' : 'jpg',
+      data: Uint8Array.from(atob(item.url.split(',')[1]), ch => ch.charCodeAt(0)),
+      // docx expects CSS pixels.
+      transformation: { width: Math.round(item.width * 4 / 3), height: Math.round(item.height * 4 / 3) }
+    });
+  }
+
+  function pictureParagraph(item: PrintImage, before = 0, pageBreakBefore = false) {
+    return new Paragraph({ alignment: AlignmentType.CENTER, pageBreakBefore, spacing: spacing(item.height + 1, before), children: [picture(item)] });
+  }
+
+  function table(item: PrintTable) {
+    const columns = item.columns.map(twips);
     columns[columns.length - 1] += width - columns.reduce((sum, n) => sum + n, 0);
+    // Slightly smaller than the planned padding: the planned row height applies, and grows if the text is edited.
+    const pad = twips(sheet.padY - 0.6);
     return new Table({
       layout: TableLayoutType.FIXED, columnWidths: columns,
       width: { size: width, type: WidthType.DXA },
-      margins: { top: 75, bottom: 75, left: 90, right: 90 },
+      margins: { top: pad, bottom: pad, left: twips(sheet.padX), right: twips(sheet.padX) },
       borders: { top: border, bottom: border, left: border, right: border,
         insideHorizontal: border, insideVertical: border },
-      rows: [headers, ...rows].map((row, i) => new TableRow({
+      rows: item.rows.map(row => new TableRow({
+        tableHeader: row.header, cantSplit: true, height: { value: twips(row.height), rule: HeightRule.ATLEAST },
+        children: row.cells.map((cell, j) => new TableCell({
+          width: { size: columns[j], type: WidthType.DXA }, shading: { fill: row.fill },
+          verticalAlign: cell.image ? VerticalAlignTable.TOP : VerticalAlignTable.CENTER,
+          children: [new Paragraph({
+            spacing: spacing(item.lineHeight),
+            children: runs(sourceText(cell.lines), item.size, row.header ? c.headText : c.ink, cell.bold)
+          }), ...(cell.image ? [pictureParagraph(cell.image)] : [])]
+        }))
+      }))
+    });
+  }
+
+  function textParagraph(item: PrintText, before: number, pageBreakBefore: boolean) {
+    const text = runs(sourceText(item.lines), item.size, item.color, item.bold);
+    const children: ParagraphChild[] = item.heading ? [new Bookmark({ id: anchor(item.heading.id), children: text })]
+      : item.toc ? [new InternalHyperlink({ anchor: anchor(item.toc.id), children: text })] : text;
+    if (item.right) {
+      const [value] = runs(item.right, item.rightSize ?? item.size, item.toc ? item.color : c.muted, !!item.toc && item.bold);
+      children.push(new TextRun({ font, size: item.size * 2, children: [new Tab()] }),
+        item.toc ? new ContentsPageNumber(item.toc.id, value) : value);
+    }
+    const left = twips(item.x - sheet.left);
+    return new Paragraph({
+      style: item.toc ? contentsStyle(item.toc.sub) : undefined,
+      heading: item.heading ? (item.heading.sub ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1) : undefined,
+      bullet: item.bullet === 'start' ? { level: 0 } : undefined,
+      indent: { left, hanging: item.bullet === 'start' ? left : undefined },
+      pageBreakBefore, widowControl: false, tabStops: item.right ? [rightTab] : undefined,
+      spacing: spacing(item.lineHeight, before), children
+    });
+  }
+
+  /** The page with the breaks planned by the shared layout. Tables cannot start a page: a tiny paragraph does it. */
+  function pageBody(p: PrintPage) {
+    const body: (Paragraph | Table)[] = [];
+    let y = sheet.top;
+    for (const item of p.items) {
+      const before = Math.max(0, item.y - y), first = !body.length;
+      switch (item.kind) {
+        case 'text': body.push(textParagraph(item, before, first)); break;
+        case 'photo': body.push(pictureParagraph(item, before, first)); break;
+        case 'rule':
+          body.push(new Paragraph({ pageBreakBefore: first, spacing: spacing(Math.max(1, before)), run: { size: 2 },
+            border: { bottom: item.strong ? { ...headingBorder, space: 0 } : border } }));
+          break;
+        case 'table':
+          if (first || before) {
+            body.push(new Paragraph({ pageBreakBefore: first, spacing: spacing(Math.max(1, before)), run: { size: 2 } }));
+          }
+          body.push(table(item));
+          break;
+        case 'box': continue; // Only on the cover, which Word builds on its own.
+      }
+      y = item.y + (item.kind === 'rule' ? 0 : item.height);
+    }
+    return body;
+  }
+
+  function coverTable(rows: string[][]) {
+    const columns = [Math.floor(width * 0.32), width - Math.floor(width * 0.32)];
+    return new Table({
+      layout: TableLayoutType.FIXED, columnWidths: columns, width: { size: width, type: WidthType.DXA },
+      margins: { top: 75, bottom: 75, left: 90, right: 90 },
+      borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+      rows: [['Sopralluogo', 'Dati di riferimento'], ...rows].map((row, i) => new TableRow({
         tableHeader: !i, cantSplit: true,
         children: row.map((value, j) => new TableCell({
-          width: { size: columns[j], type: WidthType.DXA },
-          shading: { fill: !i ? c.head : i % 2 ? c.paper : c.alternate },
-          children: [new Paragraph({
-            keepNext: !i || (form && i < rows.length), spacing: { before: 0, after: 0 },
-            children: runs(value, tableSize(headers.length, pt), i ? c.ink : c.headText, !i || emphasizedColumn(headers[j]))
-          })]
+          width: { size: columns[j], type: WidthType.DXA }, shading: { fill: !i ? c.head : i % 2 ? c.paper : c.alternate },
+          children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: runs(value, pt.table, i ? c.ink : c.headText, !i) })]
         }))
       }))
     });
@@ -81,22 +170,6 @@ function wordKit(look: ResolvedReportStyle) {
     return new TextRun({ text: url ? fallback : '', font, size: pt.running * 2, color: c.muted });
   }
 
-  async function signatures(people: Signer[]) {
-    const cells = await Promise.all(people.map(async p => new TableCell({
-      children: [
-        para(p.role, pt.note, c.ink, true), para([p.name, reportDate(p.date)].filter(Boolean).join(' · '), pt.note),
-        new Paragraph({ children: [await image(p.url, 280, 62, 'Firma non riproducibile. Verificare l’originale.')] })
-      ]
-    })));
-    return new Table({
-      width: { size: width, type: WidthType.DXA }, columnWidths: [width / 2, width / 2],
-      borders: { top: border, bottom: border, left: border, right: border,
-        insideHorizontal: border, insideVertical: border },
-      margins: { left: 100, bottom: 100, right: 100, top: 100 },
-      rows: [new TableRow({ cantSplit: true, children: cells })]
-    });
-  }
-
   function pageFooter(text: string, draft: boolean) {
     return new Footer({ children: [new Paragraph({
       border: { top: { ...border, space: 4 } }, tabStops: [rightTab],
@@ -108,7 +181,7 @@ function wordKit(look: ResolvedReportStyle) {
     })] });
   }
 
-  return { c, pt, font, gap, sp, border, headingBorder, runs, para, table, image, signatures, pageFooter };
+  return { c, pt, font, gap, sp, border, headingBorder, runs, para, coverTable, image, pageBody, pageFooter };
 }
 
 /** `_checks` is kept for the revision workflow's call signature; the report computes its own checks. */
@@ -117,8 +190,9 @@ export async function generateVracuWordDoc(
 ): Promise<Blob> {
   const r = buildFinalReport(data, thresholds, issue);
   const look = resolveReportStyle(data.reportStyle);
-  const { c, pt, font, sp, border, headingBorder, runs, para, table, image, signatures, pageFooter } = wordKit(look);
-  const anchor = (id: string) => 'VRACU_' + id.replaceAll('.', '_');
+  const { c, pt, font, sp, border, headingBorder, runs, para, coverTable, image, pageBody, pageFooter } = wordKit(look);
+  const pages = await layoutReport(r, look);
+  if (!pages.length) throw new Error('Seleziona almeno un capitolo della relazione.');
   const status = r.draft ? 'BOZZA   /   DATI DA VERIFICARE' : 'RELAZIONE TECNICA';
   const tab = () => new TextRun({ font, children: [new Tab()] });
   const logo = look.logo ? await image(look.logo, 170, 68, '') : null;
@@ -165,60 +239,20 @@ export async function generateVracuWordDoc(
     new Paragraph({ border: { top: { ...border, space: 10 } }, spacing: { before: sp(880), after: 120 }, keepNext: true,
       children: runs('STRUTTURA OGGETTO DI VALUTAZIONE', pt.note, c.muted, true) }),
     para(r.structure, pt.structure, c.title, true), new Paragraph({ spacing: { before: 60, after: 440 }, children: runs(r.address, pt.body, c.muted) }),
-    table(['Sopralluogo', 'Dati di riferimento'], r.details, [32, 68]),
-    ...r.notices.map(text => para(text, pt.note, c.muted, false, 180)),
-    new Paragraph({ pageBreakBefore: true, tabStops: [rightTab], spacing: { after: 320 },
-      children: [...runs('Sommario', pt.contents, c.title, true), tab(),
-        ...runs('PAGINA', pt.running, c.muted)] })
+    coverTable(r.details),
+    ...r.notices.map(text => para(text, pt.note, c.muted, false, 180))
   );
-  for (const h of r.contents) {
-    body.push(new Paragraph({
-      tabStops: [rightTab], indent: { left: h.sub ? 450 : 0 }, spacing: { after: 160, line: 275, lineRule: LineRuleType.AUTO },
-      children: [new InternalHyperlink({ anchor: anchor(h.id),
-        children: runs(h.text, h.sub ? pt.subIndex : pt.index, h.sub ? c.muted : c.ink, !h.sub) }),
-        new TextRun({ font, children: [new Tab()] }), new PageReference(anchor(h.id))]
-    }));
-  }
-  for (const [index, b] of r.blocks.entries()) {
-    switch (b.kind) {
-      case 'heading':
-        body.push(new Paragraph({
-          heading: b.sub ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1,
-          pageBreakBefore: b.annex || b === r.contents[0], keepNext: true, keepLines: true,
-          spacing: { before: sp(b.sub ? 180 : 260), after: sp(b.sub ? 130 : 220) },
-          border: b.sub ? undefined : { bottom: headingBorder },
-          children: [new Bookmark({ id: anchor(b.id), children: runs(b.text, b.sub ? pt.section : pt.chapter, c.title, true) })]
-        }));
-        break;
-      case 'editorial':
-      case 'paragraph': if (b.text.trim()) body.push(para(b.text)); break;
-      case 'note':
-        body.push(para(b.text, pt.note, c.muted, false, 60, r.blocks[index + 1]?.kind === 'table'));
-        break;
-      case 'label': body.push(para(b.text, pt.label, c.title, true, 200)); break;
-      case 'bullets':
-        for (const item of b.items) body.push(new Paragraph({
-          bullet: { level: 0 }, spacing: { after: 90 }, children: runs(item, pt.body)
-        }));
-        break;
-      case 'table':
-        body.push(table(b.headers, b.rows, b.widths), new Paragraph({ spacing: { line: 80, after: 0 } }));
-        break;
-      case 'photo':
-        body.push(para('Foto ' + b.number + ' · ' + b.title, pt.label, c.title, true),
-          new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true,
-            children: [await image(b.url, 640, 305, 'Immagine non riproducibile. Verificare il file originale.')] }),
-          para(b.caption));
-        break;
-      case 'signatures': body.push(para('Firme del sopralluogo', pt.label, c.title, true), await signatures(b.people)); break;
-      case 'ensure': break; // Word paginates using keepNext, keepLines and repeating headers.
-    }
-  }
+  body.push(...pages.filter(p => p.kind !== 'cover').flatMap(pageBody));
   const files = await loadReportFonts(look.fontFiles);
   // docx declares Buffer, but its browser packer reads Uint8Array directly.
   const fonts = files ? [{ name: font, data: files.regular as Buffer,
     bold: files.bold as Buffer, italic: files.italic as Buffer }] : [];
   const heading = (size: number) => ({ run: { font, size: size * 2, bold: true, color: c.title } });
+  // Word applies the paragraph style when it recalculates the page numbers of the contents.
+  const paragraphStyles = [false, true].map(sub => ({
+    id: contentsStyle(sub), name: sub ? 'Sommario sezioni' : 'Sommario capitoli',
+    run: { font, size: (sub ? pt.subIndex : pt.index) * 2, bold: !sub, color: sub ? c.muted : c.ink }
+  }));
   const doc = new Document({
     fonts,
     theme: {
@@ -227,7 +261,7 @@ export async function generateVracuWordDoc(
         accent1: c.accent, accent2: c.ink, accent3: c.muted, accent4: c.rule,
         accent5: c.head, accent6: c.alternate, hyperlink: c.ink, followedHyperlink: c.ink }
     },
-    styles: { default: {
+    styles: { paragraphStyles, default: {
       document: { run: { font, size: pt.body * 2, color: c.ink, language },
         paragraph: { spacing: { line: 275, lineRule: LineRuleType.AUTO, after: 95 } } },
       title: heading(pt.title), heading1: heading(pt.chapter), heading2: heading(pt.section),

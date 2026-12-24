@@ -34,6 +34,8 @@ L'app produce i testi di base con le proprie regole. Solo la funzione di rielabo
 
 Apri **Relazione finale** nel sopralluogo. Le caselle dei capitoli, delle sottosezioni e delle tabelle valgono per anteprima, Word e PDF. Le scelte restano associate al fascicolo. La scheda integrale A4 rimane una stampa separata del sopralluogo.
 
+PDF, Word e la vista **Vedi pagine A4** usano la stessa impaginazione: stesse interruzioni e stessi numeri di pagina nel sommario. Il Word resta modificabile, ma le interruzioni di pagina sono fissate: un testo aggiunto a mano può lasciare una pagina riempita solo in parte. Conviene modificare i testi nell’app e rigenerare i file. Per stampare usa il PDF.
+
 1. Scegli le sezioni. La numerazione dei capitoli rimane stabile negli estratti. Le tabelle disponibili dipendono dai rilievi. Le motivazioni nel capitolo 14 rispettano anche l’esclusione della sezione di origine.
 2. Apri **Verifica finale**. La stessa schermata appare prima dei due download. Completa le motivazioni N.A. e controlla titolo, priorità, responsabile, termine ed evidenza richiesta per le azioni prescritte nel § 8.4. Le modifiche aggiornano i dati del sopralluogo.
 3. Controlla gli avvisi e l’anteprima. Le incoerenze bloccanti impediscono lo scaricamento. In caso di dati essenziali mancanti, errori, motivazioni o azioni incomplete, firme escluse o prescrizioni selezionate ma escluse, i file sono contrassegnati come bozza. La verifica automatica non certifica la conformità e non sostituisce il giudizio del tecnico.

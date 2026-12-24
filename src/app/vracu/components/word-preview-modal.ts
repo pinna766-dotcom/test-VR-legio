@@ -1,16 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal } from '@angular/core';
 import { buildFinalReport } from '../vracu.final-report';
 import { reportDate, emphasizedColumn, resolveReportStyle, tableSize } from '../vracu.report-style';
+import type { PrintPage } from '../vracu.print-model';
 import { hasReportTextOverride } from '../vracu.report-text';
 import { VracuService } from '../vracu.service';
 import { EditableReportText } from './editable-report-text';
 import { MissingDataAlert, type MissingDataTarget } from './missing-data-alert';
+import { PrintPageView } from './print-page';
 import { ReportDesignPanel } from './report-design-panel';
 import { ReportSections } from './report-sections';
 
 @Component({
   selector: 'app-word-preview-modal',
-  imports: [EditableReportText, MissingDataAlert, ReportDesignPanel, ReportSections],
+  imports: [EditableReportText, MissingDataAlert, PrintPageView, ReportDesignPanel, ReportSections],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let r = report();
@@ -20,6 +22,8 @@ import { ReportSections } from './report-sections';
       <header class="shrink-0 flex flex-wrap gap-2 items-center justify-between bg-brand-950 text-white p-3 print:hidden">
         <strong class="text-sm">Relazione finale · Word e PDF</strong>
         <div class="flex flex-wrap gap-2 items-center text-xs font-bold">
+          <button type="button" class="px-3 py-2.5 rounded-lg border border-white/40 disabled:opacity-40" data-view
+            [disabled]="!r.contents.length" [attr.aria-pressed]="sheets()" (click)="sheets.set(!sheets())">{{sheets() ? 'Torna ai testi' : 'Vedi pagine A4'}}</button>
           <button type="button" class="hidden sm:block p-2" (click)="zoom.set(zoom() === 1 ? 1.15 : 1)">{{zoom() === 1 ? 'Ingrandisci' : 'Dimensione normale'}}</button>
           <button type="button" class="px-3 py-2.5 bg-brand-700 rounded-lg disabled:opacity-40"
             [disabled]="!r.contents.length" (click)="s.exportWordDocx()">Scarica Word</button>
@@ -30,7 +34,18 @@ import { ReportSections } from './report-sections';
       </header>
       <div #viewport class="flex-1 overflow-auto p-2 sm:p-5 print:p-0 print:overflow-visible">
         <div class="max-w-4xl mx-auto mb-3 space-y-3"><app-missing-data-alert [inPreview]="true" (goTo)="goTo.emit($event)" /><app-report-design-panel /><app-report-sections [inPreview]="true" /></div>
-        @if (r.contents.length) {
+        @if (r.contents.length && sheets()) {
+          <p role="status" class="max-w-4xl mx-auto mb-3 text-xs text-white">
+            @if (failed()) { Impossibile impaginare la relazione. Torna ai testi e riprova. }
+            @else if (pages().length) { {{pages().length}} pagine, le stesse del PDF e del Word. Per modificare i testi scegli «Torna ai testi». }
+            @else { Preparazione delle pagine… }
+          </p>
+          <div class="max-w-4xl mx-auto space-y-4" [style.zoom]="zoom()">
+            @for (page of pages(); track page.number) {
+              <app-print-page class="shadow-lg" [page]="page" [look]="st" [attr.data-page]="page.number" (jump)="jumpToSheet($event)" />
+            }
+          </div>
+        } @else if (r.contents.length) {
           <article class="max-w-4xl mx-auto bg-white p-4 sm:p-10 leading-relaxed rounded-lg space-y-3 break-words"
             [style.color]="'#' + st.color.ink" [style.font-family]="st.css" [style.font-size.pt]="st.size.body"
             [style.line-height]="1.45 + (st.space - 1) * 0.35" [style.zoom]="zoom()">
@@ -173,6 +188,10 @@ export class WordPreviewModal {
   readonly s = inject(VracuService);
   readonly report = computed(() => buildFinalReport(this.s.reportData(), this.s.alertThresholds()));
   readonly zoom = signal(1);
+  /** A4 pages of the PDF and Word file, laid out only on request. */
+  readonly sheets = signal(false);
+  readonly pages = signal<PrintPage[]>([]);
+  readonly failed = signal(false);
   readonly look = computed(() => resolveReportStyle(this.s.data().reportStyle));
   readonly date = reportDate;
   readonly cellSize = tableSize;
@@ -182,6 +201,24 @@ export class WordPreviewModal {
     { field: 'subtitle', key: 'header.subtitle', label: 'Sottotitolo', style: 'text-[13pt] font-bold' },
     { field: 'tagline', key: 'header.tagline', label: 'Descrizione', style: 'text-xs opacity-80' }
   ] as const;
+
+  constructor() {
+    effect(onCleanup => {
+      if (!this.sheets()) return;
+      const report = this.report(), look = this.look();
+      let active = true;
+      onCleanup(() => { active = false; });
+      this.failed.set(false);
+      this.pages.set([]);
+      import('../vracu.print-layout').then(m => m.layoutReport(report, look))
+        .then(pages => { if (active) this.pages.set(pages); })
+        .catch(() => { if (active) this.failed.set(true); });
+    });
+  }
+
+  jumpToSheet(id: string) {
+    document.querySelector(`app-print-page [data-heading="${id}"]`)?.scrollIntoView({ block: 'start' });
+  }
 
   status(draft: boolean) { return draft ? 'BOZZA / DATI DA VERIFICARE' : 'RELAZIONE TECNICA'; }
   custom(key: string) { return hasReportTextOverride(this.s.data().reportTextOverrides, 'report', key); }
