@@ -111,18 +111,11 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
   w.paragraph('Per ciascun componente dell\'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. ' +
     'Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l\'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive.');
   if (yes + no) {
-    const n = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`);
-    const total = yes + no;
-    const head = total === 1 ? 'È stata documentata una verifica con esito' : `Sono state documentate ${total} verifiche con esito`;
-    const outcome = total === 1 ? (no ? 'negativo' : 'positivo')
-      : no === 0 ? 'tutte positive'
-      : yes === 0 ? 'tutte negative'
-      : `${n(yes, 'una positiva', 'positive')} e ${n(no, 'una negativa', 'negative')}`;
     const naText = !na ? ''
-      : na === 1 ? ' La voce dichiarata non applicabile, riportata con la motivazione indicata, non concorre al conteggio.'
-      : ` Le ${na} voci dichiarate non applicabili, riportate con la motivazione indicata, non concorrono al conteggio.`;
-    const method = included(data.pdfExcluded, '4.1') ? ' Il conteggio dei fattori di rischio è riportato separatamente al ' + sec('4.1') + '.' : '';
-    w.paragraph(`${head}${total === 1 ? ' ' : ': '}${outcome}.${naText}${method}`);
+      : na === 1 ? ' La voce dichiarata non applicabile è accompagnata dalla motivazione indicata e non concorre alla valutazione.'
+      : ' Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.';
+    const method = included(data.pdfExcluded, '4.1') ? ' La sintesi dei fattori di rischio è riportata al ' + sec('4.1') + '.' : '';
+    w.paragraph(`L'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.${naText}${method}`);
   } else {
     if (visible.length || !checks.length) {
       w.paragraph('Le verifiche riportate non documentano esiti positivi o negativi sui componenti: il confronto con le condizioni di riferimento resta incompleto.');

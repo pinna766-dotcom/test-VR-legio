@@ -40,3 +40,9 @@ test('misure di campo: lo stesso punto nelle due schede occupa una riga', () => 
   expect(matching[0][3]).not.toBe('—');
   expect(matching[0][1]).not.toBe('—');
 });
+
+test('interventi: la tabella di riferimento delle Linee guida segnala la fascia riscontrata', () => {
+  const blocks = JSON.stringify(buildFinalReport(createDemoChecklistData(), DEFAULT_ALERT_THRESHOLDS));
+  expect(blocks).toContain('"headers":["Legionella (UFC/L)","Intervento richiesto"]');
+  expect(blocks.match(/Fascia riscontrata/g)).toHaveLength(1);
+});

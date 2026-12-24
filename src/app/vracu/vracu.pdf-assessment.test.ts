@@ -103,8 +103,9 @@ test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti n
   expect(observationReportId(d, 'B3')).toBe('8.1.accumuli_acs');
   expect(observationReportId(d, 'F6')).toBe('8.1.altri');
   const text = assessment(d);
-  expect(text).toContain('È stata documentata una verifica con esito negativo.');
-  expect(text).toContain('Le 2 voci dichiarate non applicabili, riportate con la motivazione indicata, non concorrono al conteggio.');
+  expect(text).toContain('L\'esito di ciascuna verifica è riportato nella scheda del componente cui si riferisce.');
+  expect(text).toContain('Le voci dichiarate non applicabili sono accompagnate dalla motivazione indicata e non concorrono alla valutazione.');
+  expect(text).not.toMatch(/verifiche? con esito (positivo|negativo)\./);
   expect(text).toMatch(/confronta le condizioni di riferimento[\s\S]*ISTISAN 22\/32/);
   expect(text).toContain('Motivazione · Accesso non richiesto');
   expect(text).toContain('Motivazione non riportata');

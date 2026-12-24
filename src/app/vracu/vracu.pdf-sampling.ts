@@ -1,4 +1,5 @@
 import { PDF_TITLES, included } from './vracu.sections';
+import { LEGIONELLA_REFERENCE_TABLES } from './vracu.legionella-tables';
 import { DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateLeadAssessment,
@@ -408,8 +409,17 @@ function interventions(w: PdfWriter, data: VracuChecklistData, { evaluation, pla
   if (evaluation.conflittoTabellaImpianto && visible.includes(main)) {
     w.note('La tabella di riferimento non corrisponde alla tipologia di impianto dichiarata. La conferma degli interventi è subordinata alla verifica del criterio applicabile.');
   }
+  const shownReferences = new Set<string>();
+  const showReferences = w.include?.('7.riferimento', 'Tabelle di intervento delle Linee guida') !== false;
   for (const ev of visible) {
     w.label(ev.tabellaTitolo);
+    const reference = LEGIONELLA_REFERENCE_TABLES[ev.tabellaApplicata];
+    if (reference && showReferences && !shownReferences.has(ev.tabellaApplicata)) {
+      shownReferences.add(ev.tabellaApplicata);
+      w.note(reference.title);
+      w.table(['Legionella (UFC/L)', 'Intervento richiesto'], reference.rows.map(r =>
+        [r.band === ev.fasciaConcentrazione && ev.numeroCampioniValidi ? lines(r.range, 'Fascia riscontrata') : r.range, r.action]), [22, 78]);
+    }
     if (ev.numeroCampioniInAttesa === ev.numeroCampioniTotali) {
       w.paragraph('Per i punti indicati non sono disponibili risultati. La valutazione degli interventi in funzione della concentrazione resta sospesa.');
       continue;
