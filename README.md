@@ -30,6 +30,8 @@ Accanto al nome compare la versione, per esempio `v48-3f2a`. `npm run build` la 
 
 L'app produce i testi di base con le proprie regole. Solo la funzione di rielaborazione con Gemini richiede `GEMINI_API_KEY`; senza chiave viene restituito il testo di base. Se vuoi attivare Gemini in locale, copia `.env.example` in `.env` e inserisci la chiave lì. Entrambi i comandi di avvio caricano il file se presente. Non inserire chiavi nel codice o in GitHub; su un host usa le variabili d'ambiente protette.
 
+Prima dell'invio a Gemini l'app sostituisce con segnaposto i dati identificativi registrati nel fascicolo: struttura, indirizzo, committente, referente, tecnico e GIDI. Un nome presente solo nelle note libere, o scritto lì in forma abbreviata, non è riconoscibile: non inserirlo se usi Gemini.
+
 ## Relazione finale e verifica
 
 Apri **Relazione finale** nel sopralluogo. Le caselle dei capitoli, delle sottosezioni e delle tabelle valgono per anteprima, Word e PDF. Le scelte restano associate al fascicolo. La scheda integrale A4 rimane una stampa separata del sopralluogo.

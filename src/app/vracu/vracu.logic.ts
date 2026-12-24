@@ -4713,6 +4713,7 @@ export interface ComponentStatoDiFattoContext {
   componentId: string;
   componentTitle: string;
   statoCorretto: string;
+  fattoriFrCorrelati: string;
   suggestedEsito: Sez9Esito;
   /** Esito per cui è scritto il paragrafo: quello scelto dal tecnico o, se manca, quello suggerito. */
   esitoTesto: Sez9Esito;
@@ -5102,6 +5103,7 @@ export function buildComponentStatoDiFattoContext(
     componentId,
     componentTitle: compDef.title,
     statoCorretto: compDef.statoCorretto,
+    fattoriFrCorrelati: compDef.fattoriFrCorrelati,
     suggestedEsito,
     sez7NoItems,
     sez7SiItems,

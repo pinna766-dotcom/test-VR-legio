@@ -1,3 +1,4 @@
+import { privateTerms } from './vracu.ai-guard';
 import { reviewFrequency } from './vracu.frequencies';
 import { normalizePlantSurvey } from './vracu.plant-survey';
 import { normalizeFieldSheet } from './vracu.field-points';
@@ -4128,11 +4129,11 @@ export class VracuService {
         try {
           const res = await fetch('/api/ai/generate-stato-di-fatto', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-VRACU-Request': '1' },
             body: JSON.stringify({
               ...ctx,
               esitoLabel: SEZ9_ESITO_LABELS[esito],
-              strutturaDenominazione: current.general.denominazione,
+              termini: privateTerms(current),
               strutturaTipologia: current.structure.tipologia
             })
           });
@@ -4228,10 +4229,10 @@ export class VracuService {
         try {
           const res = await fetch('/api/ai/generate-capitolo-5', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-VRACU-Request': '1' },
             body: JSON.stringify({
               deterministicText,
-              strutturaDenominazione: current.general.denominazione,
+              termini: privateTerms(current),
               strutturaTipologia: this.priorityClassification().tipologiaStrutturaLabel,
               classePriorita: this.priorityClassification().classeLabel
             })
