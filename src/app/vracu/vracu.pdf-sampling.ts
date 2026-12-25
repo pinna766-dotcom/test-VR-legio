@@ -211,18 +211,19 @@ function residualLabel(d: VracuChecklistData): string {
 
 /**
  * Un'unica tabella dei parametri di campo, ordinata per punto: temperature ACS e AFS,
- * cloro (o altro disinfettante) residuo, pH e conducibilità elettrica. Un punto misurato
- * in entrambe le schede del sopralluogo occupa una sola riga.
+ * cloro (o altro disinfettante) residuo, pH, conducibilità elettrica e portate. Un punto
+ * misurato in più schede del sopralluogo occupa una sola riga; le portate indicano la linea.
  */
 function writeFieldMeasurements(w: PdfWriter, d: VracuChecklistData,
-  temps: { name: string; acs: string; afs: string }[], parameters: VracuChecklistData['disinfettanteRows']): void {
-  interface Row { name: string; acs: string; afs: string; residual: string; ph: string; ce: string }
+  temps: { name: string; acs: string; afs: string }[], parameters: VracuChecklistData['disinfettanteRows'],
+  flows: VracuChecklistData['portataRows']): void {
+  interface Row { name: string; acs: string; afs: string; residual: string; ph: string; ce: string; flows: VracuChecklistData['portataRows'] }
   const rows = new Map<string, Row>();
   const row = (name: string, taken?: (r: Row) => boolean) => {
     let key = pointKey(name) || `#${rows.size}`;
     // Due misure dello stesso tipo sullo stesso punto restano su righe distinte.
     while (taken && rows.has(key) && taken(rows.get(key)!)) key += '#';
-    if (!rows.has(key)) rows.set(key, { name: name.trim() || 'Punto non identificato', acs: '—', afs: '—', residual: '—', ph: '—', ce: '—' });
+    if (!rows.has(key)) rows.set(key, { name: name.trim() || 'Punto non identificato', acs: '—', afs: '—', residual: '—', ph: '—', ce: '—', flows: [] });
     return rows.get(key)!;
   };
   for (const r of temps) Object.assign(row(r.name, x => x.acs !== '—' || x.afs !== '—'), { acs: r.acs, afs: r.afs });
@@ -231,10 +232,34 @@ function writeFieldMeasurements(w: PdfWriter, d: VracuChecklistData,
       residual: r.disinfettanteResiduo?.trim() || '—', ph: r.ph?.trim() || '—', ce: r.conducibilita?.trim() || '—'
     });
   }
+  // ACS e AFS dello stesso punto stanno nella stessa riga; due prove sulla stessa linea no.
+  for (const r of flows) row(r.terminale, x => x.flows.some(f => f.linea === r.linea)).flows.push(r);
   if (!rows.size) return;
   const sorted = [...rows.values()].sort((a, b) => naturalOrder.compare(a.name, b.name));
-  w.table(['Punto di misura', 'ACS (°C)', 'AFS (°C)', residualLabel(d), 'pH', 'CE (µS/cm)'],
-    sorted.map(r => [r.name, r.acs, r.afs, r.residual, r.ph, r.ce]), [34, 14, 14, 15, 9, 14]);
+  const flowCell = (r: Row, field: 'portataSingola' | 'portataContemporanea') => lines(...r.flows.map(f => {
+    // L'esito si scrive solo quando aggiunge qualcosa ai valori misurati.
+    const values = [f.portataSingola, f.portataContemporanea].filter(v => v?.trim()).length;
+    const outcome = f.esito === 'non_rilevabile' || (f.esito && !values) ? words(f.esito) : '';
+    const value = f[field]?.trim();
+    const text = !value ? outcome || '—' : outcome && values === 2 ? `${value} (${outcome})` : value;
+    return [f.linea, text].filter(Boolean).join(' ');
+  }));
+  const quality = temps.length + parameters.length > 0;
+  const columns: [string, number, (r: Row) => string][] = [
+    ['Punto di misura', flows.length ? 25 : 34, r => r.name],
+    ...(quality ? [
+      ['ACS (°C)', flows.length ? 11 : 14, r => r.acs], ['AFS (°C)', flows.length ? 11 : 14, r => r.afs],
+      [residualLabel(d), flows.length ? 12 : 15, r => r.residual], ['pH', flows.length ? 7 : 9, r => r.ph],
+      ['CE (µS/cm)', flows.length ? 10 : 14, r => r.ce]
+    ] as [string, number, (r: Row) => string][] : []),
+    ...(flows.length ? [
+      ['Portata singola (L/min)', 11, r => flowCell(r, 'portataSingola')],
+      ['Portata simultanea (L/min)', 13, r => flowCell(r, 'portataContemporanea')]
+    ] as [string, number, (r: Row) => string][] : [])
+  ];
+  const total = columns.reduce((sum, [, width]) => sum + width, 0);
+  w.table(columns.map(([title]) => title), sorted.map(r => columns.map(([, , cell]) => cell(r))),
+    columns.map(([, width]) => width * 100 / total));
 }
 
 function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPreferences): void {
@@ -255,11 +280,9 @@ function measurements(w: PdfWriter, d: VracuChecklistData, t: AlertThresholdsPre
   }
   const parameters = d.disinfettanteRows.filter(r => hasValue(r.puntoMisura, r.disinfettanteResiduo, r.ph, r.conducibilita));
   const withParameters = parameters.length > 0 && w.include?.('6.2.parameters', 'Cloro residuo, pH e conducibilità') !== false;
-  writeFieldMeasurements(w, d, [...temperatureCells.values()], withParameters ? parameters : []);
-
   const flows = d.portataRows.filter(r => hasValue(r.terminale, r.portataSingola, r.portataContemporanea, r.esito));
-  if (flows.length && w.include?.('6.2.flows', 'Portate ai terminali') !== false) w.table(['Terminale', 'Linea', 'Portata singola (L/min)', 'Portata simultanea (L/min)', 'Esito'],
-    flows.map(r => [r.terminale, r.linea, r.portataSingola, r.portataContemporanea, words(r.esito)]), [32, 10, 18, 22, 18]);
+  const withFlows = flows.length > 0 && w.include?.('6.2.flows', 'Portate ai terminali') !== false;
+  writeFieldMeasurements(w, d, [...temperatureCells.values()], withParameters ? parameters : [], withFlows ? flows : []);
 
   const filters = d.filtriRows.filter(r => hasValue(r.componenteUbicazione, r.tipo, r.statoElemento, r.deltaP, r.durezzaValle, r.noteAddolcitore)
     || !isUnverifiedState(r.manutenzioneDocumentata));

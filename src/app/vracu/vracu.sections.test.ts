@@ -45,7 +45,7 @@ test('Le scelte precedenti a 11 capitoli non alterano il nuovo documento condivi
   const report = buildFinalReport(d);
   expect(report.contents.some(h => /^(2\.1|8|14\.2)(\.|$)/.test(h.id))).toBe(false);
   expect(report.blocks.some(b => b.kind === 'signatures')).toBe(false);
-  expect(report.blocks.some(b => b.kind === 'table' && b.headers.includes('Portata singola'))).toBe(false);
+  expect(report.blocks.some(b => b.kind === 'table' && b.headers.includes('Portata singola (L/min)'))).toBe(false);
   expect(pdfOutline(d)).toEqual(pdfOutline({ ...d, pdfExcluded: [] }));
 });
 
