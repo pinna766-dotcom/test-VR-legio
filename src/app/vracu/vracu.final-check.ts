@@ -71,9 +71,9 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
       id: 'na-' + r.id, message: `Manca la motivazione della risposta N.A.: ${r.label}`, sectionId: r.sectionId,
       ...(r.targetId ? { targetId: r.targetId } : { review: r.id })
     })),
-    // Una criticità senza azione correttiva non può stare in una relazione definitiva, anche se la proposta è stata respinta.
+    // Una criticità non gestita non può stare in una relazione definitiva, anche se la proposta è stata respinta.
     ...uncovered.map(f => ({
-      id: 'criticita-' + f.key, message: `Criticità senza azione risolutiva: ${[f.impianto, f.label].filter(Boolean).join(' · ')}`,
+      id: 'criticita-' + f.key, message: `${f.bastano.length ? 'Criticità di gravità bassa senza azione né misura mitigante' : 'Criticità senza azione risolutiva'}: ${[f.impianto, f.label].filter(Boolean).join(' · ')}`,
       sectionId: 'sec-azioni', targetId: 'criticita-' + f.key
     })),
     ...staleMitigations.map(a => ({

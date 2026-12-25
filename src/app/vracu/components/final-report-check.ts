@@ -1,6 +1,6 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, computed, ElementRef, inject, output, viewChild } from '@angular/core';
 import { isMitigating } from '../vracu.findings';
-import { effectivenessCheck } from '../vracu.prescriptions';
+import { actionFrequency, effectivenessCheck } from '../vracu.prescriptions';
 import { describeChange } from '../vracu.quality-fixes';
 import { VracuService } from '../vracu.service';
 import { SelectedCorrectiveAction } from '../vracu.types';
@@ -33,6 +33,7 @@ export class FinalReportCheck implements AfterViewInit {
   readonly formats = ['Word', 'PDF'] as const;
   readonly describe = describeChange;
   readonly effectivenessCheck = effectivenessCheck;
+  readonly actionFrequency = actionFrequency;
   readonly goTo = output<{ sectionId: string; targetId?: string }>();
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('panel');
 

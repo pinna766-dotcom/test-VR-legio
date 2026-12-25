@@ -4,16 +4,18 @@ import { calculateIstisanRisk } from './vracu.logic';
 import { pdfPlants } from './vracu.pdf-intro';
 import { prescribedActions } from './vracu.prescriptions';
 import { mitigationsFor } from './vracu.remedies';
+import { hasContamination, severityOf, type SeverityResult } from './vracu.severity';
 import type { AlertThresholdsPreferences, CorrectiveActionCatalogItem, HazardPoint, SelectedCorrectiveAction, VracuChecklistData } from './vracu.types';
 
 /**
  * Criticità della pratica e azioni che le gestiscono. Una sola regola per relazione, bozza e verifica finale:
- * ogni criticità deve avere nel piano almeno un'azione risolutiva, altrimenti la relazione resta in bozza.
+ * ogni criticità deve essere gestita da almeno un'azione del piano, altrimenti la relazione resta in bozza.
+ * La gravità (vracu.severity.ts) decide che cosa serve: l'azione risolutiva o, se è bassa, una misura mitigante che basta da sola.
  *
  * Sono criticità i rilievi che generano una proposta, ogni risposta «No» delle Sez. 5 e 7 e le segnalazioni del § 8.2.
  * Un'azione le gestisce se è quella proposta dal catalogo, se conferma la stessa voce nel registro delle non conformità
  * o se il tecnico l'ha collegata (`gestisce`): così vale anche un'azione personalizzata.
- * Una misura che per quella criticità è solo mitigante (vracu.remedies.ts) non la gestisce mai, nemmeno collegata.
+ * Una misura che per quella criticità è mitigante (vracu.remedies.ts) non diventa risolutiva collegandola.
  */
 export interface Finding {
   key: string;
@@ -27,7 +29,9 @@ export interface Finding {
   contrasto?: boolean;
 }
 
-export interface FindingCoverage extends Finding {
+export interface FindingCoverage extends Finding, SeverityResult {
+  /** Gestita: ha un'azione risolutiva oppure, se la gravità è bassa, una misura mitigante che basta. */
+  gestita: boolean;
   /** Azioni risolutive nel piano. */
   azioni: SelectedCorrectiveAction[];
   /** Misure mitiganti proponibili, dal catalogo. */
@@ -57,7 +61,7 @@ const matches = (point: HazardPoint, key: string) => (point.keys || []).some((k)
 
 export interface FindingsReview {
   findings: FindingCoverage[];
-  /** Criticità senza alcuna azione nel piano: tengono la relazione in bozza. */
+  /** Criticità non gestite: tengono la relazione in bozza. */
   uncovered: FindingCoverage[];
   /** Criticità rappresentate da una segnalazione del § 8.2. */
   ofPoint(point: HazardPoint): FindingCoverage[];
@@ -112,13 +116,18 @@ export function reviewFindings(data: VracuChecklistData, thresholds: AlertThresh
   }
 
   const plan = prescribedActions(data);
-  const findings = [...all.values()].map((f): FindingCoverage => ({
-    ...f, azioni: plan.filter((a) => handles(a, f)), mitiganti: mitigationsFor(f.proposte), mitigate: plan.filter((a) => a.mitiga?.includes(f.key) || prescribedAsMitigation(a, f))
-  }));
+  const contaminated = hasContamination(all.keys());
+  const findings = [...all.values()].map((f): FindingCoverage => {
+    const azioni = plan.filter((a) => handles(a, f));
+    const mitiganti = mitigationsFor(f.proposte);
+    const mitigate = plan.filter((a) => a.mitiga?.includes(f.key) || prescribedAsMitigation(a, f));
+    const severity = severityOf({ ...f, mitiganti }, data.gravitaCriticita?.[f.key], contaminated);
+    return { ...f, azioni, mitiganti, mitigate, ...severity, gestita: azioni.length > 0 || mitigate.some((a) => severity.bastano.includes(a.catalogId || a.id)) };
+  });
   const byKey = new Map(findings.map((f) => [f.key, f]));
   return {
     findings,
-    uncovered: findings.filter((f) => !f.azioni.length),
+    uncovered: findings.filter((f) => !f.gestita),
     ofPoint: (p) => (points.get(p.text) ?? []).map((k) => byKey.get(k)!)
   };
 }

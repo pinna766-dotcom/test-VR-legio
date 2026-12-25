@@ -930,6 +930,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Registro spurghi e scheda sanificazione accumuli',
     defaultVerifica: 'Acqua di spurgo limpida e T al fondo ≥ 60 °C nei controlli successivi',
+    defaultFrequenza: 'Spurgo mensile, disinfezione semestrale',
     fonte: 'Linee guida 2015, pagg. 54 e 58, lett. c; Rapporti ISTISAN 22/32, pagg. 83-84'
   },
   {
@@ -1004,6 +1005,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 30 giorni (poi trimestrale)',
     defaultEvidenza: 'Registro igiene pulizia terminali',
     defaultVerifica: 'Terminali privi di incrostazioni all’ispezione successiva',
+    defaultFrequenza: 'Trimestrale',
     fonte: 'Linee guida 2015, pagg. 59, lett. l, e 136; Rapporti ISTISAN 22/32, pag. 84'
   },
   {
@@ -1016,6 +1018,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Immediata / avvio entro 7 giorni',
     defaultEvidenza: 'Registro flussaggi settimanali firmato',
     defaultVerifica: 'Registrazioni settimanali complete e T a regime ai punti flussati',
+    defaultFrequenza: 'Settimanale',
     fonte: 'Rapporti ISTISAN 22/32, pagg. 84 e 88; Linee guida 2015, pag. 59, lett. k'
   },
   {
@@ -1028,6 +1031,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio',
     defaultVerifica: 'Campione prelevato a valle del filtro con esito conforme al criterio applicabile',
+    defaultFrequenza: 'Sostituzione dei filtri entro la durata indicata dal produttore',
     fonte: 'Linee guida 2015, pag. 136 (filtrazione al punto di utilizzo)'
   },
   {
@@ -1181,6 +1185,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
     defaultEvidenza: 'Verbale di sanificazione della torre e registrazioni del trattamento',
     defaultVerifica: 'Campione dell’acqua di torre valutato con la Tabella 7 delle Linee guida 2015',
+    defaultFrequenza: 'Secondo il programma di trattamento della torre',
     fonte: 'Linee guida 2015, pagg. 57 e 61-62',
     sostituisce: 'AC-SPEC-02'
   },
@@ -1335,6 +1340,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Immediata / entro 7 giorni',
     defaultEvidenza: 'Elenco delle derivazioni chiuse, con data e foto',
     defaultVerifica: 'Derivazioni chiuse e segnalate alla verifica successiva',
+    defaultFrequenza: 'Controllo mensile della chiusura',
     fonte: NO_SOURCE
   },
   {
@@ -1391,8 +1397,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     categoryLabel: 'Terminali & Flussaggi',
     title: 'Eliminazione o riconfigurazione delle linee a scarso utilizzo',
     description: 'Rimozione dei punti e delle linee non più necessari, con distacco alla derivazione. Per quelli che servono: accorciamento o collegamento in serie a un’utenza di uso quotidiano, oppure dispositivo automatico di ricambio dell’acqua.',
-    defaultPriorita: 'Alta / Urgente',
-    defaultScadenza: 'Entro 60 giorni',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 180 giorni',
     defaultEvidenza: 'Schema aggiornato, foto e scheda dei dispositivi installati',
     defaultVerifica: 'Nessun punto senza ricambio d’acqua almeno settimanale alla verifica successiva',
     fonte: 'Rapporti ISTISAN 22/32, pagg. 83-84 e 88; Linee guida 2015, pag. 58, lett. f'
@@ -1450,11 +1456,12 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     category: 'disinfezione',
     categoryLabel: 'Trattamento & Disinfezione',
     title: 'Disinfezione in continuo a compensazione',
-    description: 'Trattamento disinfettante in continuo, compatibile con materiali e potabilità, finché la misura strutturale non è completata. La scelta va motivata nella valutazione del rischio. Se il trattamento altera la potabilità, vanno limitati gli usi e informati gli utenti.',
+    description: 'Trattamento disinfettante in continuo, compatibile con materiali e potabilità, a compensazione della misura che manca o non è ancora completata. La scelta va motivata nella valutazione del rischio. Se il trattamento altera la potabilità, vanno limitati gli usi e informati gli utenti.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Scheda dell’impianto di dosaggio e registro del residuo',
     defaultVerifica: 'Residuo e pH nel campo previsto ai punti distali e campioni conformi',
+    defaultFrequenza: 'Dosaggio continuo; controllo del residuo con la cadenza del piano',
     fonte: 'Linee guida 2015, pagg. 53, 55, 58-59 e 139-140'
   },
   {
@@ -1479,6 +1486,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'Avviso esposto e annotazione nel registro',
     defaultVerifica: 'Limitazioni rispettate alla verifica successiva',
+    defaultFrequenza: 'Fino alla sostituzione del prodotto',
     fonte: 'Linee guida 2015, pag. 53'
   },
   {
@@ -1515,6 +1523,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'Avviso esposto e distribuito',
     defaultVerifica: 'Avviso presente e conosciuto dagli utenti alla verifica successiva',
+    defaultFrequenza: 'Dopo ogni ristagno di circa 4 ore o più',
     fonte: 'Rapporti ISTISAN 22/32, pag. 130 (soluzione temporanea)'
   },
   {
@@ -1527,6 +1536,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Primo prelievo entro 15 giorni',
     defaultEvidenza: 'Rapporti di prova di laboratorio accreditato',
     defaultVerifica: 'Risultati conformi al criterio applicabile; in caso contrario, intervento immediato',
+    defaultFrequenza: 'Mensile per i primi sei mesi',
     fonte: 'Linee guida 2015, pagg. 34-35'
   },
   {
@@ -1534,11 +1544,12 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     category: 'gestione',
     categoryLabel: 'Gestione & Analisi',
     title: 'Messa fuori servizio temporanea dell’impianto o del punto',
-    description: 'Arresto dell’impianto o chiusura del punto che genera aerosol o eroga acqua non controllata, con cartello, fino al completamento dell’azione correttiva. Prima della riattivazione: svuotamento, pulizia e disinfezione.',
+    description: 'Arresto dell’impianto o chiusura del punto che genera aerosol o eroga acqua non controllata, con cartello, finché la criticità non è risolta. Prima della riattivazione: svuotamento, pulizia e disinfezione.',
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'Verbale di fuori servizio e foto del cartello',
     defaultVerifica: 'Impianto fermo e segnalato; riattivazione solo dopo verbale di disinfezione',
+    defaultFrequenza: 'Fermo continuo; controllo mensile di chiusura e cartello',
     fonte: 'Linee guida 2015, pag. 63 (disattivazione delle attrezzature non essenziali)'
   },
   {

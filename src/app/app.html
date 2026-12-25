@@ -7860,6 +7860,14 @@
                       class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs"
                     />
                   </div>
+                  @if (selectedState.mitiga?.length) {
+                    <div class="sm:col-span-3">
+                      <label [for]="'freq-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Frequenza della misura</label>
+                      <input [id]="'freq-' + item.id" type="text" [value]="selectedState.frequenza ?? item.defaultFrequenza ?? ''"
+                        (input)="vracuService.updateSelectedCorrectiveAction(selectedState.id, { frequenza: $any($event.target).value })"
+                        class="w-full px-2 py-1 bg-white border border-stone-300 rounded-lg text-xs" />
+                    </div>
+                  }
                   <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label [for]="'evid-' + item.id" class="text-[11px] font-semibold text-stone-600 block mb-0.5">Evidenza di chiusura</label>

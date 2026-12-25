@@ -2404,7 +2404,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni correttive del § 8.4, che indica responsabile, termine ed evidenza di chiusura."
+      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni del § 8.4, che indica gravità, responsabile, termine ed evidenza di chiusura."
     },
     {
       "kind": "table",
@@ -2433,7 +2433,7 @@
     },
     {
       "kind": "note",
-      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione."
+      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione, non con la sola prescrizione."
     },
     {
       "kind": "heading",
@@ -2509,6 +2509,55 @@
       "key": "final.8.4",
       "text": "",
       "legacy": false
+    },
+    {
+      "kind": "label",
+      "text": "Gravità delle criticità"
+    },
+    {
+      "kind": "note",
+      "text": "La gravità decide come si gestisce la criticità. Grave o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Criticità",
+        "Gravità",
+        "Motivo",
+        "Gestione"
+      ],
+      "rows": [
+        [
+          "Acqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2)",
+          "Grave",
+          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
+          "AC-ACS-02"
+        ],
+        [
+          "Acqua calda sanitaria · FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.",
+          "Grave",
+          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
+          "AC-ACS-02"
+        ],
+        [
+          "Acqua calda sanitaria · B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
+          "Grave",
+          "Favorisce proliferazione, contaminazione o esposizione, oppure manca un presidio essenziale",
+          "AC-ACS-08"
+        ],
+        [
+          "Acqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.",
+          "Media",
+          "Riduce il controllo del rischio, senza una contaminazione accertata",
+          "AC-GEST-09"
+        ]
+      ],
+      "widths": [
+        36,
+        10,
+        34,
+        20
+      ]
     },
     {
       "kind": "paragraph",

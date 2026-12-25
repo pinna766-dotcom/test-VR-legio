@@ -314,7 +314,7 @@ describe.each(CONFIG)('configurazione %s', (_name, make) => {
     expect([...actionProposals(part, T)]).toEqual([...actionProposals(full, T)]);
     expect(codes(part)).toEqual(codes(full));
     // Ogni riga di tabella dell'estratto è uguale nell'integrale, a meno di numerazione e rinvii
-    const rows = (d: VracuChecklistData) => buildFinalReport(d, T).blocks.flatMap((b) => b.kind === 'table' ? b.rows.map((r) => JSON.stringify(r).replace(/ ?\((§|cap)[^)]*\)|§ ?[\d.]+|scheda di sopralluogo|cap\. \d+/g, '')) : []);
+    const rows = (d: VracuChecklistData) => buildFinalReport(d, T).blocks.flatMap((b) => b.kind === 'table' ? b.rows.map((r) => JSON.stringify(r).replace(/ ?\((§|cap|scheda di sopralluogo)[^)]*\)|§ ?[\d.]+|scheda di sopralluogo|cap\. \d+/g, '')) : []);
     const all = new Set(rows(full));
     expect(rows(part).length).toBeGreaterThan(0);
     expect(rows(part).filter((r) => !all.has(r))).toEqual([]);

@@ -15,6 +15,11 @@ export function effectivenessCheck(a: SelectedCorrectiveAction): string {
   return a.verificaEfficacia?.trim() || CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === (a.catalogId || a.id))?.defaultVerifica || '';
 }
 
+/** Cadenza della misura: quella scritta dal tecnico o quella del catalogo. */
+export function actionFrequency(a: SelectedCorrectiveAction): string {
+  return a.frequenza?.trim() || CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === (a.catalogId || a.id))?.defaultFrequenza || '';
+}
+
 /** Pagina della fonte da citare nella relazione. Una proposta tecnica senza fonte non ne cita nessuna. */
 export function actionSource(a: SelectedCorrectiveAction): string {
   const fonte = a.isCustom ? '' : CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === (a.catalogId || a.id))?.fonte;

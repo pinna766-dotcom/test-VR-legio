@@ -7,7 +7,8 @@ import { generateStandaloneHtml } from './vracu.html-export';
 import { calculatePlantRisk, createDemoChecklistData } from './vracu.logic';
 import { buildFinalReport } from './vracu.final-report';
 import { MITIGATIONS, REMEDIES, mitigationsFor } from './vracu.remedies';
-import type { SelectedCorrectiveAction, VracuChecklistData } from './vracu.types';
+import { LOW_SEVERITY } from './vracu.severity';
+import type { FindingSeverity, SelectedCorrectiveAction, VracuChecklistData } from './vracu.types';
 
 const ids = new Set(CORRECTIVE_ACTIONS_CATALOG.map((a) => a.id));
 const catalog = (id: string) => CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === id)!;
@@ -95,11 +96,81 @@ describe('Misure mitiganti', () => {
     expect(reviewFinalReport(d).reasons.map((r) => r.id)).toEqual(['mitigante-AC-TERM-02']);
   });
 
-  test('pratica salvata: il flussaggio prescritto per le linee poco usate torna in bozza, senza rilievo sparito', () => {
+});
+
+describe('Gravità', () => {
+  const lowUse = (note = 'Bagno del piano terra usato di rado') => {
     const d = createDemoChecklistData();
-    d.frAnswers['FR.AC.4'] = { risposta: 'NO', note: 'Camere poco usate' };
+    d.frAnswers['FR.AC.4'] = { risposta: 'NO', note };
+    return d;
+  };
+  const LOW = 'fr:FR.AC.4';
+  const of = (d: VracuChecklistData, key: string) => reviewFindings(d).findings.find((f) => f.key === key)!;
+  const choose = (d: VracuChecklistData, key: string, livello: FindingSeverity, motivo: string) => {
+    d.gravitaCriticita = { ...d.gravitaCriticita, [key]: { livello, motivo, rilievo: of(d, key).label } };
+  };
+
+  test('le misure che bastano sono mitiganti della stessa criticità e mai un campionamento', () => {
+    for (const [key, low] of Object.entries(LOW_SEVERITY)) {
+      const allowed = mitigationsFor(REMEDIES[key.split(':')[1]]);
+      expect(low.bastano.length, key).toBeGreaterThan(0);
+      for (const id of low.bastano) { expect(allowed, key).toContain(id); expect(catalog(id).defaultFrequenza, id).toBeTruthy(); expect(id).not.toMatch(/AC-GEST-0[37]/); }
+    }
+  });
+
+  test('gravità bassa: il flussaggio approvato basta e la relazione dice perché', () => {
+    const d = lowUse();
+    expect(reviewFinalReport(d).reasons.map((r) => r.id)).toEqual(['criticita-' + LOW]);
+    d.selectedCorrectiveActions!.push(action(d, 'AC-TERM-02', { mitiga: [LOW] }));
+    expect(reviewFinalReport(d).reasons).toEqual([]);
+    const out = text(d);
+    expect(out).toMatch(/usato di rado","Bassa","[^"]*ISTISAN 22\/32, pag\. 88\)","AC-TERM-02 \(mitigante, sufficiente/);
+    expect(out).toMatch(/Criticità gestite, gravità bassa\\n[^"]*usato di rado[^"]*Frequenza · Settimanale/);
+  });
+
+  test('gravità bassa: il solo campionamento non basta', () => {
+    const d = lowUse();
+    d.selectedCorrectiveActions!.push(action(d, 'AC-GEST-07', { mitiga: [LOW] }));
+    expect(reviewFinalReport(d).reasons.map((r) => r.id)).toEqual(['criticita-' + LOW]);
+  });
+
+  test('con un superamento per Legionella nessuna criticità resta bassa', () => {
+    const d = lowUse();
+    d.selectedCorrectiveActions!.push(action(d, 'AC-TERM-02', { mitiga: [LOW] }));
+    d.legionellaRows = [{ ...d.legionellaRows[0], id: 'qa', valoreRilevato: '12000', limiteRiferimento: '100' }];
+    choose(d, LOW, 'bassa', 'Prova');
+    expect(of(d, LOW)).toMatchObject({ gravita: 'media', bastano: [], gestita: false });
+    choose(d, '8.8:qa', 'bassa', 'Prova');
+    expect(of(d, '8.8:qa')).toMatchObject({ gravita: 'grave', livelli: ['grave'], scelta: false });
+  });
+
+  test('un tratto cieco non si può portare a gravità bassa', () => {
+    const d = deadLeg();
+    choose(d, KEY, 'bassa', 'Prova');
+    expect(of(d, KEY)).toMatchObject({ gravita: 'grave', bastano: [], scelta: false });
+  });
+
+  test('la scelta del tecnico vale solo con il motivo e finché il rilievo resta lo stesso', () => {
+    const d = createDemoChecklistData();
+    d.frAnswers['FR.AF.4'] = { risposta: 'NO', note: 'Tratto di 2 m non coibentato' };
+    const key = 'fr:FR.AF.4';
+    expect(of(d, key).gravita).toBe('media');
+    choose(d, key, 'bassa', ' ');
+    expect(of(d, key).gravita).toBe('media');
+    choose(d, key, 'bassa', 'Temperature misurate regolari');
+    expect(of(d, key)).toMatchObject({ gravita: 'bassa', scelta: true, criterio: 'Valutata dal tecnico: Temperature misurate regolari' });
+    expect(of(d, key).bastano).toEqual(['AC-DIS-05', 'AC-TERM-02']);
+    d.selectedCorrectiveActions!.push(action(d, 'AC-TERM-02', { mitiga: [key] }));
+    expect(reviewFinalReport(d).reasons).toEqual([]);
+    expect(text(d)).toContain('Valutata dal tecnico: Temperature misurate regolari');
+    d.frAnswers['FR.AF.4'].note = 'Tratto di 40 m non coibentato';
+    expect(of(d, key)).toMatchObject({ gravita: 'media', scelta: false, gestita: false });
+  });
+
+  test('pratica salvata: il flussaggio già prescritto per le linee poco usate resta valido', () => {
+    const d = lowUse();
     d.selectedCorrectiveActions!.push(action(d, 'AC-TERM-02', { origini: actionProposals(d, DEFAULT_ALERT_THRESHOLDS).get('AC-TERM-04') }));
     expect(actionsToReview(d, DEFAULT_ALERT_THRESHOLDS)).toEqual([]);
-    expect(reviewFinalReport(d).reasons.map((r) => r.id)).toEqual(['criticita-fr:FR.AC.4']);
+    expect(reviewFinalReport(d).reasons).toEqual([]);
   });
 });

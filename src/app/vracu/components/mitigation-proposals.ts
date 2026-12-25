@@ -10,7 +10,7 @@ import { VracuService } from '../vracu.service';
     @if (proposals().length) {
       <section aria-labelledby="mitigazioni-titolo" class="rounded-xl border border-sky-300 bg-sky-50 text-sky-950 p-3 text-sm space-y-2">
         <h3 id="mitigazioni-titolo" class="font-bold">Misure mitiganti proposte · {{ approved() }} di {{ proposals().length }} approvate</h3>
-        <p class="text-xs">Riducono il rischio finché l’azione risolutiva non è completata. Entrano nella relazione solo se le approvi, una per una, e da sole non tolgono la dicitura BOZZA.</p>
+        <p class="text-xs">Riducono il rischio finché l’azione risolutiva non è completata. Entrano nella relazione solo se le approvi, una per una. Da sole bastano solo per le criticità di gravità bassa in cui è indicato.</p>
         <ul class="space-y-2">
           @for (m of proposals(); track m.item.id) {
             <li class="rounded-lg border bg-white text-slate-900 p-2.5 space-y-2" [attr.data-mitigation]="m.item.id"
@@ -23,7 +23,7 @@ import { VracuService } from '../vracu.service';
                 <summary class="cursor-pointer py-1 font-semibold">Criticità mitigate · {{ m.criticita.length }}</summary>
                 <ul class="list-disc pl-5">
                   @for (f of m.criticita; track f.key) {
-                    <li class="break-words">{{ f.impianto ? f.impianto + ' · ' : '' }}{{ f.label }}@if (m.daApprovare.length < m.criticita.length && m.daApprovare.includes(f.key)) { <strong> · da approvare</strong> }</li>
+                    <li class="break-words">{{ f.impianto ? f.impianto + ' · ' : '' }}{{ f.label }}@if (m.daApprovare.length < m.criticita.length && m.daApprovare.includes(f.key)) { <strong> · da approvare</strong> }@if (f.bastano.includes(m.item.id)) { <strong> · gravità bassa: basta da sola</strong> }</li>
                   }
                 </ul>
               </details>

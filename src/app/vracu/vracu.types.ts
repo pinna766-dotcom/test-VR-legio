@@ -1154,6 +1154,9 @@ export interface VracuChecklistData {
   /** Proposte di azione respinte: codice del catalogo → rilievi presenti al momento del rifiuto. */
   azioniRespinte?: Record<string, string[]>;
 
+  /** Gravità modificate dal tecnico: chiave della criticità → scelta motivata (vracu.severity.ts). */
+  gravitaCriticita?: Record<string, FindingSeverityChoice>;
+
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;
 
@@ -1476,10 +1479,21 @@ export interface CorrectiveActionCatalogItem {
   defaultVerifica: string;
   /** Pagina della fonte che sostiene l'azione, oppure `NO_SOURCE`. */
   fonte: string;
+  /** Cadenza della misura mitigante, quando può bastare da sola a gestire una criticità. */
+  defaultFrequenza?: string;
   /** Voce delle versioni precedenti che riuniva più ambiti: se è già in piano, copre anche questa. */
   sostituisce?: string;
   /** Voce riunita delle versioni precedenti: resta leggibile nelle pratiche salvate, non viene più proposta. */
   superata?: boolean;
+}
+
+export type FindingSeverity = 'grave' | 'media' | 'bassa';
+
+/** Gravità scelta dal tecnico al posto di quella dei criteri. Vale con il motivo e finché il rilievo resta lo stesso. */
+export interface FindingSeverityChoice {
+  livello: FindingSeverity;
+  motivo: string;
+  rilievo: string;
 }
 
 /** Rilievo che giustifica un'azione correttiva. */
@@ -1510,6 +1524,8 @@ export interface SelectedCorrectiveAction {
   evidenzaChiusura: string;
   /** Criterio di verifica dell'efficacia. Assente nelle azioni salvate prima della sua introduzione. */
   verificaEfficacia?: string;
+  /** Cadenza della misura mitigante. */
+  frequenza?: string;
   /** Rilievi presenti quando il tecnico ha confermato l'azione. */
   origini?: ActionOrigin[];
   /** Il tecnico l'ha scelta o riconfermata senza un rilievo che la proponesse. */

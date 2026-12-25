@@ -50,6 +50,10 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await filters.getByRole('button', { name: 'Togli dalla relazione' }).click();
     await expect(measures).toContainText('0 di');
 
+    // Un superamento è sempre grave: la gravità non si può cambiare.
+    await expect(finding).toContainText('Gravità grave');
+    await expect(finding.getByText('Cambia la gravità')).toHaveCount(0);
+
     // Un'azione personalizzata collegata chiude la criticità; scollegata, la criticità torna.
     await page.getByRole('button', { name: 'Aggiungi Azione Personalizzata' }).click();
     await page.getByLabel('Titolo intervento *').fill('Chiusura della doccia 12');
@@ -75,6 +79,49 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await expect(listed).toHaveCount(0);
     await check.locator('header button').click();
     await expect(alert.locator('section')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartphone', { width: 390, height: 844 }]]) {
+  test(`la gravità decide se basta la misura mitigante su ${device}`, async ({ page }) => {
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${device}.png` }); };
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await page.getByLabel('Denominazione struttura').waitFor();
+    await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
+    await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
+    await page.getByRole('button', { name: 'Tutte', exact: true }).first().click();
+    const answer = page.locator('[id="fr-FR.AC.4"]');
+    await answer.scrollIntoViewIfNeeded();
+    await answer.getByRole('button', { name: /^NO$/i }).or(answer.getByRole('radio', { name: /^NO$/i })).first().click();
+    await answer.locator('textarea, input[type=text]').first().fill('Bagno usato di rado');
+    await answer.locator('textarea, input[type=text]').first().press('Tab');
+
+    const panel = page.locator('#sec-azioni #criticita-scoperte');
+    const finding = panel.locator('[data-finding="fr:FR.AC.4"]');
+    await finding.scrollIntoViewIfNeeded();
+    await expect(finding).toContainText('Gravità bassa');
+    await shot('gravita-bassa');
+
+    // Portata a media con un motivo, la mitigante non è più proposta come sufficiente.
+    await finding.getByText('Cambia la gravità').click();
+    await finding.getByLabel('Gravità', { exact: true }).selectOption('media');
+    await expect(finding.getByRole('button', { name: 'Salva la gravità' })).toBeDisabled();
+    await finding.getByLabel(/^Motivo/).fill('Reparto con ospiti fragili');
+    await shot('gravita-modifica');
+    await finding.getByRole('button', { name: 'Salva la gravità' }).click();
+    await expect(finding).toContainText('Valutata dal tecnico: Reparto con ospiti fragili');
+    await expect(finding.locator('[data-enough]')).toHaveCount(0);
+    await finding.getByText('Cambia la gravità').click();
+    await finding.getByRole('button', { name: 'Torna al criterio' }).click();
+
+    await finding.locator('[data-enough="AC-TERM-02"]').click();
+    await expect(finding).toHaveCount(0);
+    const managed = page.locator('#sec-azioni [data-managed]');
+    await managed.locator('summary').first().click();
+    await expect(managed.locator('[data-finding="fr:FR.AC.4"]')).toContainText('Gestita con la misura mitigante AC-TERM-02');
+    await shot('gravita-gestite');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

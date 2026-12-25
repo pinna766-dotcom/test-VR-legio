@@ -1,27 +1,35 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import type { FindingCoverage } from '../vracu.findings';
+import { FindingSeverityEditor } from './finding-severity';
 import { VracuService } from '../vracu.service';
 
-/** Criticità senza azione risolutiva: ognuna si risolve prescrivendo un'azione, collegandone una del piano o correggendo la risposta. */
+/** Criticità da gestire: ognuna si chiude prescrivendo un'azione, approvando la misura mitigante che basta se la gravità è bassa, collegandone una del piano o correggendo la risposta. */
 @Component({
   selector: 'app-uncovered-findings',
+  imports: [FindingSeverityEditor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     @if (uncovered().length) {
-      <section [id]="anchors() ? 'criticita-scoperte' : null" aria-label="Criticità senza azione risolutiva"
+      <section [id]="anchors() ? 'criticita-scoperte' : null" aria-label="Criticità da gestire"
         class="rounded-xl border border-red-300 bg-red-50 text-red-950 p-3 text-sm space-y-2">
-        <h3 class="font-bold">Criticità senza azione risolutiva · {{ uncovered().length }}</h3>
-        <p class="text-xs">La relazione resta in bozza finché ogni criticità non ha un’azione che ne rimuove la causa. Una misura mitigante da sola non basta. Puoi adattare l’azione proposta (testo, termine, misura provvisoria), sostituirla con una personalizzata o, se il rilievo non è reale, correggere la risposta.</p>
+        <h3 class="font-bold">Criticità da gestire · {{ uncovered().length }}</h3>
+        <p class="text-xs">La relazione resta in bozza finché restano qui. Se la gravità è grave o media serve l’azione risolutiva, che ne rimuove la causa. Se è bassa può bastare la misura mitigante indicata. Puoi adattare l’azione proposta (testo, termine, misura provvisoria), sostituirla con una personalizzata o, se il rilievo non è reale, correggere la risposta.</p>
         <ul class="space-y-2">
           @for (f of uncovered(); track f.key) {
             <li [id]="anchors() ? 'criticita-' + f.key : null" class="rounded-lg border border-red-200 bg-white text-slate-900 p-2.5 space-y-2" [attr.data-finding]="f.key">
               <p class="break-words">@if (f.impianto) {<strong>{{ f.impianto }}</strong> · }{{ f.label }}
                 @if (rejected(f)) {<span class="block text-xs text-red-800">Hai respinto l’azione proposta: serve un’altra azione.</span>}
                 @if (f.contrasto) {<span class="block text-xs text-red-800">L’impianto è dichiarato assente: correggi la risposta o la dichiarazione.</span>}
-                @if (f.mitigate.length) {<span class="block text-xs text-red-800">Hai approvato solo una misura mitigante: resta da prescrivere l’azione risolutiva.</span>}
+                @if (f.mitigate.length) {<span class="block text-xs text-red-800">Hai approvato solo una misura mitigante: per questa gravità serve anche l’azione risolutiva.</span>}
               </p>
+              <app-finding-severity [finding]="f" />
               <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 text-xs">
+                @for (id of f.bastano; track id) {
+                  <button type="button" class="px-3 py-2.5 rounded-lg bg-sky-800 text-white font-bold text-left cursor-pointer" [attr.data-enough]="id"
+                    (click)="s.approveMitigation(id, f.key)">Approva {{ id }} · {{ title(id) }}
+                    <span class="block font-normal">Misura mitigante, qui basta da sola · Fonte: {{ s.catalogSource(id) }}</span></button>
+                }
                 @for (id of f.proposte; track id) {
                   <button type="button" class="px-3 py-2.5 rounded-lg bg-emerald-800 text-white font-bold text-left cursor-pointer"
                     (click)="s.prescribeForFinding(f.key, id)">Prescrivi {{ id }} · {{ title(id) }}
@@ -42,6 +50,19 @@ import { VracuService } from '../vracu.service';
           }
         </ul>
       </section>
+    }
+    @if (anchors() && managed().length) {
+      <details class="mt-2 rounded-xl border border-stone-200 bg-stone-50 text-slate-900 px-3 py-2 text-xs" data-managed>
+        <summary class="font-semibold cursor-pointer py-1">Criticità già gestite: gravità e azioni · {{ managed().length }}</summary>
+        <ul class="divide-y divide-stone-200">
+          @for (f of managed(); track f.key) {
+            <li class="py-2 space-y-1" [attr.data-finding]="f.key">
+              <p class="break-words">{{ f.impianto ? f.impianto + ' · ' : '' }}{{ f.label }}<strong class="block">{{ handledBy(f) }}</strong></p>
+              <app-finding-severity [finding]="f" />
+            </li>
+          }
+        </ul>
+      </details>
     }
     @if (links().length) {
       <details class="mt-2 rounded-xl border border-stone-200 bg-stone-50 text-slate-900 px-3 py-2 text-xs">
@@ -65,6 +86,13 @@ export class UncoveredFindings {
   readonly plan = computed(() => this.s.finalReview().actions.map((x) => x.action));
   readonly links = computed(() => this.s.finalReview().findings.flatMap((finding) =>
     finding.azioni.filter((a) => a.gestisce?.includes(finding.key)).map((action) => ({ finding, action }))));
+
+  readonly managed = computed(() => this.s.finalReview().findings.filter((f) => f.gestita));
+
+  handledBy(f: FindingCoverage): string {
+    return f.azioni.length ? 'Gestita da ' + f.azioni.map((a) => a.id).join(', ')
+      : 'Gestita con la misura mitigante ' + f.mitigate.filter((a) => f.bastano.includes(a.catalogId || a.id)).map((a) => a.id).join(', ');
+  }
 
   title(id: string): string {
     return this.s.catalogTitle(id);

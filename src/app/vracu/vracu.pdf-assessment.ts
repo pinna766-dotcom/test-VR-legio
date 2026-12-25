@@ -1,4 +1,4 @@
-import { isMitigating, reviewFindings } from './vracu.findings';
+import { isMitigating, reviewFindings, type FindingCoverage } from './vracu.findings';
 import { analysesInAssessment, FUTURE_EXCEEDANCE } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
@@ -16,7 +16,8 @@ import { formatFourStateLabel } from './vracu.labels';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { actionsToReview } from './vracu.actions';
-import { actionSource, effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
+import { SEVERITY_CRITERIA, SEVERITY_LABEL } from './vracu.severity';
+import { actionFrequency, actionSource, effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
@@ -279,16 +280,16 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     const covers = findings.ofPoint(p);
     const ids = [...new Set(covers.flatMap(f => f.azioni.map(a => a.id)))];
     const eased = [...new Set(covers.flatMap(f => f.mitigate.map(a => a.id)))].filter(id => !ids.includes(id)).map(id => id + ' (mitigante)');
-    return { p, ids, eased, open: covers.some(f => !f.azioni.length) };
+    return { p, ids, eased, open: covers.some(f => !f.gestita) };
   });
   const pending = rows.filter(r => r.open).length;
   w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
-    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}. Il giudizio non è definitivo finché ogni segnalazione non ha la propria azione correttiva.`
-    : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
+    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}. Il giudizio non è definitivo finché ogni segnalazione non è gestita secondo la sua gravità.`
+    : `Tutte sono gestite dalle azioni del ${sec('8.4')}, che indica gravità, responsabile, termine ed evidenza di chiusura.`));
   w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, eased, open }) => [
     area(p), p.text, [...ids, ...eased, ...(open ? [ids.length ? 'Copertura parziale' : eased.length ? 'Manca l’azione correttiva' : 'Nessuna azione prescritta'] : [])].join('\n')
   ]), [28, 47, 25]);
-  w.note('La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione.');
+  w.note('La segnalazione si chiude con l’evidenza indicata nell’azione, non con la sola prescrizione.');
 }
 
 function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[]) {
@@ -337,18 +338,36 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
   };
   const easing = actions.filter(a => isMitigating(a, findings));
   const corrective = actions.filter(a => !easing.includes(a));
+  const named = (f: FindingCoverage) => [f.impianto, f.label].filter(Boolean).join(' · ');
+  /** La misura mitigante basta da sola per questa criticità di gravità bassa. */
+  const enoughFor = (f: FindingCoverage, a: SelectedCorrectiveAction) => !f.azioni.length && f.bastano.includes(a.catalogId || a.id);
   const easedText = (a: SelectedCorrectiveAction) => {
     const eased = findings.filter(f => f.mitigate.some(x => x.id === a.id));
-    return eased.length ? 'Criticità mitigate\n' + eased.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')).join('\n') : '';
+    const enough = eased.filter(f => enoughFor(f, a));
+    const list = (title: string, items: FindingCoverage[]) => items.length ? [title, ...items.map(named)] : [];
+    return [...list('Criticità gestite, gravità bassa', enough), ...list('Criticità mitigate', eased.filter(f => !enough.includes(f)))].join('\n');
   };
   const table = (rows: SelectedCorrectiveAction[], heading: string, mitigating: boolean) =>
     w.table(['Priorità', heading, 'Responsabile', 'Termine', 'Chiusura e verifica'], rows.map(a => [
       a.priorita || 'Non indicata',
       [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description,
         !mitigating && originText(a), !mitigating && linkedText(a), easedText(a), reportActionFindingText(a),
+        mitigating && actionFrequency(a) && 'Frequenza · ' + actionFrequency(a),
         actionSource(a) && 'Riferimento · ' + actionSource(a)].filter(Boolean).join('\n'),
       a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
     ]), [11, 37, 14, 12, 26]);
+  if (findings.length && w.include?.('8.4.gravita', 'Gravità delle criticità') !== false) {
+    w.label('Gravità delle criticità');
+    w.note('La gravità decide come si gestisce la criticità. Grave o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo.' +
+      (findings.some(f => f.gravita === 'bassa') ? ' Bassa: può bastare una misura mitigante, se gestisce la criticità e il tecnico l’ha approvata.' : ''));
+    const order = Object.keys(SEVERITY_CRITERIA);
+    w.table(['Criticità', 'Gravità', 'Motivo', 'Gestione'], [...findings].sort((a, b) => order.indexOf(a.gravita) - order.indexOf(b.gravita)).map(f => [
+      named(f), SEVERITY_LABEL[f.gravita], f.criterio,
+      f.azioni.length ? f.azioni.map(a => a.id).join('\n')
+        : f.gestita ? f.mitigate.filter(a => enoughFor(f, a)).map(a => a.id + ' (mitigante, sufficiente per la gravità)').join('\n')
+          : f.mitigate.length ? 'Manca l’azione correttiva' : 'Nessuna azione prescritta'
+    ]), [36, 10, 34, 20]);
+  }
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
     w.paragraph(`Azioni correttive prescritte dal tecnico · ${corrective.length}. ${easing.length ? `Misure mitiganti approvate dal tecnico · ${easing.length}. ` : ''}Interventi ad alta priorità · ${urgent.length}.`);
@@ -368,7 +387,7 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     if (corrective.length) table(corrective, 'Azione correttiva', false);
     if (easing.length) {
       w.label('Misure mitiganti');
-      w.note('Riducono il rischio finché le azioni correttive non sono completate. Non eliminano la causa della criticità e non sostituiscono l’azione correttiva.');
+      w.note('Riducono il rischio senza eliminare la causa della criticità. Per le criticità di gravità bassa indicate come gestite bastano da sole, finché sono applicate con la frequenza prevista. Per le altre valgono fino al completamento dell’azione correttiva e non la sostituiscono.');
       table(easing, 'Misura mitigante', true);
     }
     const reviews = actionsToReview(data, thresholds);
@@ -382,9 +401,10 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       ? 'Non risultano azioni correttive prescritte per le criticità rilevate.'
       : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
-  if (uncovered.length && w.include?.('8.4.aperti', 'Criticità senza azione correttiva') !== false) {
-    w.label('Criticità senza azione correttiva');
-    w.note('La relazione resta in bozza finché il tecnico non prescrive un’azione correttiva per ciascuna criticità seguente.');
+  if (uncovered.length && w.include?.('8.4.aperti', 'Criticità non ancora gestite') !== false) {
+    w.label('Criticità non ancora gestite');
+    w.note('La relazione resta in bozza finché il tecnico non prescrive un’azione correttiva per ciascuna criticità seguente' +
+      (uncovered.some(f => f.bastano.length) ? ' o, se la gravità è bassa, non approva la misura mitigante che basta.' : '.'));
     w.bullets(uncovered.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')));
   }
   const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());

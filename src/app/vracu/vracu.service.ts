@@ -12,6 +12,7 @@ import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
+  FindingSeverity,
   AlertThresholdsPreferences,
   ArchivedSurveySummary,
   BeforeInstallPromptEvent,
@@ -2568,11 +2569,11 @@ export class VracuService {
     });
   }
 
-  /** Il tecnico approva una misura mitigante per le criticità attuali: solo da qui entra nella relazione. */
-  approveMitigation(catalogId: string): void {
+  /** Il tecnico approva una misura mitigante per le criticità attuali, o per una sola: solo da qui entra nella relazione. */
+  approveMitigation(catalogId: string, only?: string): void {
     const proposal = this.finalReview().mitigations.find((m) => m.item.id === catalogId);
     if (!proposal) return;
-    const keys = proposal.criticita.map((f) => f.key);
+    const keys = only ? [only] : proposal.criticita.map((f) => f.key);
     const planned = this.finalReview().actions.find((x) => (x.action.catalogId || x.action.id) === catalogId)?.action;
     if (planned) {
       this.updateSelectedCorrectiveAction(planned.id, { mitiga: [...new Set([...(planned.mitiga || []), ...keys])] });
@@ -2581,7 +2582,7 @@ export class VracuService {
     this.data.update((d) => {
       const action = createSelectedActionFromCatalog(proposal.item, d, this.alertThresholds());
       delete action.senzaRilievi;
-      return { ...d, selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, mitiga: keys }] };
+      return { ...d, selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, frequenza: proposal.item.defaultFrequenza, mitiga: keys }] };
     });
   }
 
@@ -2598,6 +2599,17 @@ export class VracuService {
         return [rest];
       })
     }));
+  }
+
+  /** Gravità scelta dal tecnico, sempre con un motivo. Senza motivo si torna a quella dei criteri. */
+  setFindingSeverity(key: string, livello?: FindingSeverity, motivo = ''): void {
+    const finding = this.finalReview().findings.find((f) => f.key === key);
+    this.data.update((d) => {
+      const gravitaCriticita = { ...d.gravitaCriticita };
+      delete gravitaCriticita[key];
+      if (finding && livello && finding.livelli.includes(livello) && motivo.trim()) gravitaCriticita[key] = { livello, motivo: motivo.trim(), rilievo: finding.label };
+      return { ...d, gravitaCriticita };
+    });
   }
 
   /** Il tecnico valuta la proposta e non la prescrive: ricompare solo con rilievi nuovi. */
@@ -2643,7 +2655,10 @@ export class VracuService {
     let addedCount = 0;
     this.data.update((d) => {
       const existing = d.selectedCorrectiveActions || [];
+      // Per una criticità che si può gestire con una misura mitigante sceglie il tecnico: l'intervento non si aggiunge in automatico.
+      const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length).map((f) => f.key));
       const recommended = openActionProposals(d, this.alertThresholds())
+        .filter(({ origini }) => origini.some((o) => !optional.has(o.key)))
         .map(({ item }) => createSelectedActionFromCatalog(item, d, this.alertThresholds()));
       addedCount = recommended.length;
       return {
