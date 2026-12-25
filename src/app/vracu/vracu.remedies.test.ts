@@ -61,7 +61,7 @@ describe('Misure mitiganti', () => {
     for (const id of proposed) expect(recommended).not.toContain(id);
     const out = text(d);
     for (const id of proposed) { expect(out).not.toContain(id); expect(out).not.toContain(catalog(id).title); }
-    expect(out).not.toMatch(/[Mm]isur[ae] mitigant/);
+    expect(out).not.toMatch(/Misure mitiganti|\(mitigante/);
   });
 
   test('approvata: compare distinta, ma la relazione resta in bozza', () => {

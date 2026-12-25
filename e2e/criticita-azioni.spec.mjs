@@ -102,11 +102,12 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     const finding = panel.locator('[data-finding="fr:FR.AC.4"]');
     await finding.scrollIntoViewIfNeeded();
     await expect(finding).toContainText('Gravità bassa');
+    await expect(page.getByRole('button', { name: 'Seleziona Consigliate (0)' })).toBeVisible();
     await shot('gravita-bassa');
 
     // Portata a media con un motivo, la mitigante non è più proposta come sufficiente.
     await finding.getByText('Cambia la gravità').click();
-    await finding.getByLabel('Gravità', { exact: true }).selectOption('media');
+    await finding.locator('app-finding-severity select').selectOption('media');
     await expect(finding.getByRole('button', { name: 'Salva la gravità' })).toBeDisabled();
     await finding.getByLabel(/^Motivo/).fill('Reparto con ospiti fragili');
     await shot('gravita-modifica');

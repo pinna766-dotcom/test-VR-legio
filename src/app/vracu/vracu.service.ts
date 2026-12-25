@@ -340,8 +340,15 @@ export class VracuService {
 
   /** Rilievi che giustificano ogni proposta, per mostrarli accanto all'azione. */
   readonly actionOrigins = computed(() => actionProposals(this.data(), this.alertThresholds()));
-  /** Proposte ancora da decidere: né nel piano né respinte. */
-  readonly openActionIds = computed(() => new Set(openActionProposals(this.data(), this.alertThresholds()).map((x) => x.item.id)));
+  /**
+   * Proposte ancora da decidere: né nel piano né respinte. Se una criticità si può gestire con una misura mitigante
+   * sceglie il tecnico: l'intervento non si aggiunge in automatico.
+   */
+  readonly openActionIds = computed(() => {
+    const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length).map((f) => f.key));
+    return new Set(openActionProposals(this.data(), this.alertThresholds())
+      .filter(({ origini }) => origini.some((o) => !optional.has(o.key))).map((x) => x.item.id));
+  });
   readonly rejectedActionIds = computed(() => new Set(
     [...this.actionOrigins()].filter(([id, origins]) => isActionRejected(this.data(), id, origins)).map(([id]) => id)
   ));
@@ -2653,12 +2660,11 @@ export class VracuService {
 
   selectRecommendedCorrectiveActions(): void {
     let addedCount = 0;
+    const open = this.openActionIds();
     this.data.update((d) => {
       const existing = d.selectedCorrectiveActions || [];
-      // Per una criticità che si può gestire con una misura mitigante sceglie il tecnico: l'intervento non si aggiunge in automatico.
-      const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length).map((f) => f.key));
       const recommended = openActionProposals(d, this.alertThresholds())
-        .filter(({ origini }) => origini.some((o) => !optional.has(o.key)))
+        .filter(({ item }) => open.has(item.id))
         .map(({ item }) => createSelectedActionFromCatalog(item, d, this.alertThresholds()));
       addedCount = recommended.length;
       return {
