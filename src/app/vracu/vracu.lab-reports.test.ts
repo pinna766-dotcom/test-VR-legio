@@ -1,88 +1,99 @@
 import { describe, expect, test } from 'vitest';
 import { actionProposals } from './vracu.actions';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
-import { reviewFinalReport } from './vracu.final-check';
+import { addFieldPoint, findFieldPoint, setFieldSample } from './vracu.field-sheet';
 import { buildFinalReport } from './vracu.final-report';
-import { hasTypedResults, moveResultsToReports, reportedExceedance, resultsInReports } from './vracu.lab-reports';
-import { calculatePlantRisk, createDemoChecklistData, createInitialChecklistData, evaluateCrossConsistencyChecks, validateSurveyState } from './vracu.logic';
 import { generateStandaloneHtml } from './vracu.html-export';
-import type { VracuChecklistData } from './vracu.types';
+import { removeStoredAnalyses, reportsState, resultsInReports, storedAnalyses } from './vracu.lab-reports';
+import { calculatePlantRisk, createDemoChecklistData, createInitialChecklistData, evaluateCrossConsistencyChecks, validateSurveyState } from './vracu.logic';
+import { chooseSamplingHistory } from './vracu.sampling-history';
+import type { SamplingReports, VracuChecklistData } from './vracu.types';
 
-type Outcome = VracuChecklistData['legionellaHeader']['esitoReferti'];
-/** La pratica dimostrativa senza i valori: punti, date e modalità di prelievo restano. */
-function pratica(esitoReferti?: Outcome): VracuChecklistData {
-  const d = moveResultsToReports(createDemoChecklistData());
-  d.legionellaHeader = { ...d.legionellaHeader, esitoReferti };
-  return d;
-}
+/** La pratica dimostrativa senza analisi registrate, con una delle risposte della Sez. 2. */
+const pratica = (choice: SamplingReports | 'mai' | 'non_verificato') => chooseSamplingHistory(removeStoredAnalyses(createDemoChecklistData()), choice);
 const blocks = (d: VracuChecklistData) => JSON.stringify(buildFinalReport(d, DEFAULT_ALERT_THRESHOLDS).blocks);
-const verbale = (d: VracuChecklistData) => {
-  const risk = calculatePlantRisk('FR_AF', d.frAnswers, true);
-  return generateStandaloneHtml(d, risk, risk, risk, risk, risk, []);
-};
-const codes = (d: VracuChecklistData) => evaluateCrossConsistencyChecks(d, DEFAULT_ALERT_THRESHOLDS).inconsistencies.map((c) => c.code);
+const NOT_CONSIDERED = 'Il giudizio sul rischio si basa sul sopralluogo e non tiene conto ';
 
 describe('Risultati nei referti allegati', () => {
-  test('una pratica nuova usa i referti; una con valori già inseriti continua a usarli', () => {
-    expect(resultsInReports(createInitialChecklistData())).toBe(true);
-    const demo = createDemoChecklistData();
-    expect(resultsInReports(demo)).toBe(false);
-    demo.legionellaHeader.esitoReferti = 'legionella';
-    expect(reportedExceedance(demo, 'legionella')).toBe(false);
+  test('lo stato dei referti viene solo dalla risposta della Sez. 2', () => {
+    expect((['visionati', 'non_disponibili', 'mai', 'non_verificato'] as const).map((c) => reportsState(pratica(c))))
+      .toEqual(['allegati', 'non_disponibili', 'da_eseguire', 'non_indicato']);
   });
 
-  test('passare ai referti toglie solo i risultati', () => {
-    const before = createDemoChecklistData(), after = pratica();
-    expect(hasTypedResults(before)).toBe(true);
-    expect(hasTypedResults(after)).toBe(false);
-    expect(after.legionellaRows.map((r) => [r.puntoPrelievo, r.tempPrelievo, r.dataPrelievo])).toEqual(before.legionellaRows.map((r) => [r.puntoPrelievo, r.tempPrelievo, r.dataPrelievo]));
-  });
-
-  test('la relazione rimanda ai referti, li elenca tra gli allegati e non mostra colonne vuote', () => {
-    const text = blocks(pratica('nessuno'));
-    expect(text).toContain('allegati alla presente relazione come sua parte integrante. I referti non riportano superamenti');
+  test('disponibili: la relazione li allega e non mostra colonne vuote', () => {
+    const text = blocks(pratica('visionati'));
+    expect(text).toContain('allegati alla presente relazione come sua parte integrante');
     expect(text).toContain('Referti di laboratorio');
-    for (const absent of ['Risultato (UFC/L)', 'Risultato (µg/L)', 'Dato non disponibile', 'Fascia riscontrata', 'saranno allegati separatamente', 'Data prevista per i referti', 'non tiene conto dei risultati']) {
+    expect(text).toContain(NOT_CONSIDERED + 'dei risultati analitici riportati nei referti allegati.');
+    expect(text).toContain('Superiore a 10.000');
+    for (const absent of ['Risultato (UFC/L)', 'Risultato (µg/L)', 'Dato non disponibile', 'Fascia riscontrata', 'saranno allegati separatamente', 'Data prevista per i referti']) {
       expect(text).not.toContain(absent);
     }
-    expect(text).toContain('Superiore a 10.000');
   });
 
-  test('senza esito indicato la relazione dichiara che il giudizio non considera le analisi', () => {
-    expect(blocks(pratica())).toContain('non tiene conto dei risultati delle analisi');
-    const waiting = blocks(pratica('attesa'));
-    expect(waiting).toContain('non sono ancora disponibili');
-    expect(waiting).toContain('Data prevista per i referti');
-    expect(waiting).not.toContain('Rapporti di prova dei campioni prelevati, allegati');
-  });
-
-  test('senza prelievi la relazione non afferma che i referti sono allegati', () => {
-    const text = blocks(createInitialChecklistData());
-    expect(text).toContain('In assenza di referti non è possibile escludere');
-    expect(text).not.toContain('parte integrante');
-    expect(text).not.toContain('Referti di laboratorio');
-  });
-
-  test('un superamento indicato propone le azioni e, senza azioni, tiene la relazione in bozza', () => {
-    const d = { ...pratica('entrambi'), selectedCorrectiveActions: [] };
-    const proposals = actionProposals(d, DEFAULT_ALERT_THRESHOLDS);
-    for (const [id, key] of [['AC-DIS-03', '8.8:referti'], ['AC-SPEC-01', '8.8pb:referti']]) {
-      expect(proposals.get(id)?.some((o) => o.key === key)).toBe(true);
+  test('negli altri casi la relazione non afferma che i referti sono allegati', () => {
+    const expected = {
+      non_disponibili: 'I referti delle analisi già eseguite non sono disponibili.',
+      mai: 'I campionamenti e le analisi per la ricerca di Legionella sono da eseguire.',
+      non_verificato: 'Gli eventuali risultati delle analisi'
+    };
+    for (const [choice, sentence] of Object.entries(expected)) {
+      const text = blocks(pratica(choice as keyof typeof expected));
+      expect(text).toContain(sentence);
+      expect(text).toContain('In assenza di referti non è possibile escludere');
+      expect(text).toContain(NOT_CONSIDERED + 'di risultati analitici.');
+      expect(text).not.toContain('parte integrante');
+      expect(text).not.toContain('Referti di laboratorio');
     }
-    expect(codes(d)).toContain('COERENZA-SUPERAMENTO-AZIONI');
-    expect(reviewFinalReport(d).draftChecks.map((c) => c.code)).toContain('COERENZA-SUPERAMENTO-AZIONI');
-    expect(blocks(d)).toContain('Superamento per Legionella riportato nei referti');
-    expect(codes({ ...pratica('nessuno'), selectedCorrectiveActions: [] })).not.toContain('COERENZA-SUPERAMENTO-AZIONI');
   });
 
-  test('i controlli non chiedono risultati, LoD o limiti', () => {
-    const issues = validateSurveyState(pratica('nessuno'), DEFAULT_ALERT_THRESHOLDS).filter((i) => /8\.8/.test(i.section || ''));
-    expect(issues.map((i) => i.code)).toEqual([]);
+  test('campioni prelevati con la Scheda di campo: i referti sono attesi', () => {
+    const d = pratica('mai');
+    d.legionellaRows = [{ id: 'x', puntoPrelievo: 'Doccia', circuito: 'ACS', tipologiaPrelievo: 'dopo_scorrimento', tempPrelievo: '45', configurazione: 'con_terminale' }];
+    expect(reportsState(d)).toBe('attesa');
+    expect(blocks(d)).toContain('I referti non sono ancora disponibili e saranno allegati');
+    expect(blocks(chooseSamplingHistory(d, 'visionati'))).toContain('saranno allegati al loro ricevimento');
+  });
+
+  test('nessun controllo chiede risultati, LoD o limiti', () => {
+    for (const choice of ['visionati', 'non_disponibili', 'mai'] as const) {
+      const d = pratica(choice);
+      d.general.documentazioneConsegnata.rapportiProvaPrecedenti = choice === 'visionati';
+      expect(validateSurveyState(d, DEFAULT_ALERT_THRESHOLDS).filter((i) => /Analisi|8\.8/.test(i.section || ''))).toEqual([]);
+      expect(evaluateCrossConsistencyChecks(d, DEFAULT_ALERT_THRESHOLDS).inconsistencies.filter((c) => /CAMPIONAMENTI|REFERTI/.test(c.code))).toEqual([]);
+    }
   });
 
   test('anche il verbale HTML rimanda ai referti', () => {
-    const html = verbale(pratica('nessuno'));
+    const d = pratica('visionati');
+    const risk = calculatePlantRisk('FR_AF', d.frAnswers, true);
+    const html = generateStandaloneHtml(d, risk, risk, risk, risk, risk, []);
     expect(html).toContain('Punti di Prelievo e Referti');
     expect(html).not.toMatch(/In analisi|IN ATTESA|Prevalenza del Lotto<|In attesa</);
+  });
+});
+
+describe('Analisi registrate nelle pratiche salvate', () => {
+  test('restano in uso finché il tecnico non le toglie', () => {
+    const demo = createDemoChecklistData();
+    demo.legionellaRows[0].valoreRilevato = '1500';
+    expect(resultsInReports(demo)).toBe(false);
+    expect(storedAnalyses(demo)!.legionella.length).toBeGreaterThan(0);
+    expect(actionProposals(demo, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-03')?.some((o) => o.key.startsWith('8.8:'))).toBe(true);
+    const cleaned = removeStoredAnalyses(demo);
+    expect(storedAnalyses(cleaned)).toBeNull();
+    expect(resultsInReports(cleaned)).toBe(true);
+    expect(actionProposals(cleaned, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-03')?.some((o) => o.key.startsWith('8.8:')) ?? false).toBe(false);
+  });
+
+  test('una pratica nuova non ne contiene', () => expect(storedAnalyses(createInitialChecklistData())).toBeNull());
+
+  test('i prelievi della Scheda di campo restano, senza il risultato', () => {
+    const point = addFieldPoint(createDemoChecklistData(), { tipo: 'doccia', circuiti: 'ACS', edificio: '', piano: '', zona: '', locale: 'Bagno 1' });
+    const d = setFieldSample(point.data, point.id, 'ACS', true);
+    const row = findFieldPoint(d, point.id)!.righe.legAcs!;
+    d.legionellaRows = d.legionellaRows.map((r) => (r.id === row ? { ...r, valoreRilevato: '1500', tempPrelievo: '44' } : r));
+    const after = removeStoredAnalyses(d).legionellaRows;
+    expect(after.map((r) => [r.id, r.valoreRilevato, r.tempPrelievo])).toEqual([[row, '', '44']]);
   });
 });

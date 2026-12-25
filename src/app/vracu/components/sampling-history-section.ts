@@ -1,18 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { resultsInReports } from '../vracu.lab-reports';
 import { VracuService } from '../vracu.service';
 import {
   chooseSamplingHistory, editSamplingNote, previousSamples, SAMPLING_CHOICES, samplingHistory, samplingHistoryNote
 } from '../vracu.sampling-history';
 import type { SamplingReports } from '../vracu.types';
 
-/** Sez. 2 · campionamenti precedenti: tre risposte, ciascuna con la sua nota per la relazione. */
+/** Sez. 2 · stato dei referti: tre risposte, ciascuna con la sua nota per la relazione. */
 @Component({
   selector: 'app-sampling-history-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <fieldset id="field-structure-campionamenti" tabindex="-1" class="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
-      <legend class="float-left w-full mb-2 font-semibold text-stone-700">Campionamenti precedenti per la ricerca di Legionella spp.:</legend>
+      <legend class="float-left w-full mb-2 font-semibold text-stone-700">Referti delle analisi per la ricerca di Legionella spp.:</legend>
       <div class="clear-both flex flex-col gap-1">
         @for (c of choices; track c.value) {
           <label class="flex items-center gap-2 py-1.5 cursor-pointer">
@@ -35,7 +34,7 @@ import type { SamplingReports } from '../vracu.types';
       </div>
       @if (history() === 'da_precisare') {
         <p role="status" class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900">
-          Questa pratica riporta solo «Sì». Indica se i referti sono stati visionati oppure no.
+          Questa pratica riporta solo «Sì». Indica se i referti sono disponibili oppure no.
         </p>
       }
       @if (note()) {
@@ -46,11 +45,10 @@ import type { SamplingReports } from '../vracu.types';
         </label>
       }
       @if (history() === 'visionati') {
-        <p class="text-stone-600">{{ inReports() ? 'Allega i referti alla relazione: i risultati non vanno trascritti.' : 'Inserisci in Sez. 8.8 punti, date di prelievo e risultati dei referti.' }}</p>
+        <p class="text-stone-600">Allega i referti alla relazione: i risultati non vanno trascritti. Se un referto riporta un superamento, scegli tu le azioni correttive.</p>
       } @else if (previous() && (history() === 'mai' || history() === 'non_disponibili')) {
         <p role="status" class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900">
-          In Sez. 8.8 ci sono campioni ({{ previous() }}) non riferiti a questa valutazione: senza referti non vanno usati.
-          Se li hai prelevati tu, indica in Sez. 8.8 la data di prelievo.
+          La pratica contiene analisi registrate in precedenza ({{ previous() }}): senza referti non vanno usate. Puoi toglierle in Sez. 8.
         </p>
       }
     </fieldset>
@@ -60,7 +58,6 @@ export class SamplingHistorySection {
   private readonly service = inject(VracuService);
   readonly choices = SAMPLING_CHOICES;
   readonly history = computed(() => samplingHistory(this.service.data()));
-  readonly inReports = computed(() => resultsInReports(this.service.data()));
   readonly note = computed(() => samplingHistoryNote(this.service.data()));
   readonly previous = computed(() => previousSamples(this.service.data()).length);
   readonly naMotivo = computed(() => this.service.data().naMotivi?.['campionamentiEffettuati'] ?? '');

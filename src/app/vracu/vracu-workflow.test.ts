@@ -1,24 +1,8 @@
 import { expect, test } from 'vitest';
 import { createDemoChecklistData, evaluateCrossConsistencyChecks } from './vracu.logic';
 import { DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
-import { previewLabImport } from './vracu-lab-import';
 import { createFollowUpSurvey, CROSS_CHECK_RULESET, sameSurveyRevision, samplingPointCode, surveyRevisionSnapshot } from './vracu-workflow';
 import { buildOfflineExportBundle, InMemoryVracuBackend, VracuOfflineRepository } from './vracu.indexeddb';
-
-const header = 'codice_punto;id_campione;rapporto;risultato;unita;lod;loq\n';
-
-test('La preview abbina un campione censurato e segnala campioni duplicati o privi di punto', () => {
-  const followUp = createFollowUpSurvey(createDemoChecklistData());
-  const code = samplingPointCode(followUp.legionellaRows[0]);
-  const result = previewLabImport(header + `${code};C1;R1;"< LoD";UFC/L;20;50\nBAD;C2;R1;100;UFC/L;;\nBAD;C2;R1;200;UFC/L;;`, followUp.legionellaRows);
-  expect(result[0].issues).toEqual([]);
-  expect(result[0].source).toMatchObject({ result: '< LoD', lod: 20, loq: 50, sampleId: 'C1' });
-  expect(result[1].issues).toContain('Nessun punto con questo codice.');
-  expect(result[2].issues).toContain('Punto o campione duplicato.');
-  followUp.legionellaRows[0].valoreRilevato = '50';
-  expect(previewLabImport(header + `${code};C3;R1;100;UFC/L;;`, followUp.legionellaRows)[0].issues)
-    .toContain('Il punto contiene già un risultato.');
-});
 
 test('Il sopralluogo successivo riprende il codice del punto e azzera osservazioni e firma', () => {
   const source = createDemoChecklistData();
@@ -68,18 +52,4 @@ test('Una revisione emessa resta immutata nel backup dopo una modifica alla bozz
     await restored.saveAssessment(survey);
   }
   expect((await restored.loadAssessment(data.surveyId!))?.issuedRevisions?.[0]).toEqual(revision);
-});
-
-test('La data effettiva del referto CSV è facoltativa e convalidata', () => {
-  const d = createFollowUpSurvey(createDemoChecklistData());
-  const code = samplingPointCode(d.legionellaRows[0]);
-  const withDate = header.trimEnd() + ';data_rapporto\n';
-  const base = `${code};C1;R1;100;UFC/L;;;`;
-  expect(previewLabImport(withDate + base + '2026-11-04', d.legionellaRows)[0]).toMatchObject({
-    source: { reportDate: '2026-11-04' }, issues: []
-  });
-  const invalid = previewLabImport(withDate + base + '2026-02-30', d.legionellaRows)[0];
-  expect(invalid.issues).toContain('Data rapporto non valida: usa AAAA-MM-GG.');
-  expect(invalid.source.reportDate).toBeUndefined();
-  expect(previewLabImport(withDate + base, d.legionellaRows)[0].issues).toEqual([]);
 });

@@ -146,7 +146,7 @@ export function terminalCheckCode(kind: FieldPointKind): 'D1' | 'D2' | null {
 
 /**
  * Punti raccomandati dal piano perché nati da una criticità (T fuori soglia, ristagno) già
- * coperti dal prelievo dello stesso punto della scheda: id del punto del piano → id riga 8.8.
+ * coperti dal prelievo dello stesso punto della scheda: id del punto del piano → id riga del campione.
  */
 export function fieldPlanCoverage(sheet: FieldSheet | undefined): Map<string, { ACS?: string; AFS?: string }> {
   const map = new Map<string, { ACS?: string; AFS?: string }>();

@@ -96,7 +96,6 @@ import {
   resolveConfirmationState,
   sanitizeAlertThresholds,
   syncPlantPresence,
-  syncRecommendedPointsToSection88,
   validateSurveyState
 } from './vracu.logic';
 import {
@@ -127,7 +126,7 @@ import {
   createFollowUpSurvey, CROSS_CHECK_RULESET, IssuedSurveyRevision, findRevisionByFileHash, sameSurveyRevision, sha256Hex,
   surveyRevisionSnapshot
 } from './vracu-workflow';
-import { previewLabImport } from './vracu-lab-import';
+import { removeStoredAnalyses } from './vracu.lab-reports';
 import { applyIstisanAutoProposals, confirmIstisanNode } from './vracu.istisan-auto';
 import { generateStandaloneHtml } from './vracu.html-export';
 import {
@@ -400,7 +399,7 @@ export class VracuService {
     return evaluateAnalyticalResultsForSurvey(this.data(), this.alertThresholds());
   });
 
-  // Prevalenza e interpretazione del lotto microbiologico (Sezione 8.8)
+  // Prevalenza e interpretazione del lotto microbiologico (analisi registrate)
   readonly lotPrevalence = computed<LotPrevalenceAssessment>(() => {
     const d = this.data();
     return calculateLotPrevalence(
@@ -2112,33 +2111,6 @@ export class VracuService {
     });
   }
 
-  applyCalculatedSamplingPointsToSection88(
-    mode: 'append_missing' | 'replace_empty' = 'append_missing',
-    scope: 'all_active' | 'minimo_only' = 'all_active'
-  ): void {
-    const plan = this.samplingPlan();
-    let addedLeg = 0;
-    let addedPb = 0;
-    this.data.update((d) => {
-      const synced = syncRecommendedPointsToSection88(d, plan, mode, scope);
-      addedLeg = synced.addedLegionellaCount;
-      addedPb = synced.addedLeadCount;
-      return {
-        ...d,
-        legionellaRows: synced.updatedLegionellaRows,
-        leadRows: synced.updatedLeadRows
-      };
-    });
-    if (addedLeg === 0 && addedPb === 0) {
-      this.showSaveNotification('Tutti i punti attivi del piano selezionato risultano già presenti in Sezione 8.8.');
-    } else {
-      const parts: string[] = [];
-      if (addedLeg > 0) parts.push(`${addedLeg} punti Legionella (${scope === 'minimo_only' ? 'solo minimo' : 'piano completo'})`);
-      if (addedPb > 0) parts.push(`${addedPb} punti Piombo (Pb)`);
-      this.showSaveNotification(`Programmati in Sezione 8.8 (in attesa di prelievo): ${parts.join(' e ')}.`);
-    }
-  }
-
   readonly isReportSectionsOpen = signal(false);
 
   setReportSectionIncluded(id: ReportSectionId, included: boolean): void {
@@ -2695,7 +2667,8 @@ export class VracuService {
   }
 
   loadDemo(): void {
-    const demo = createDemoChecklistData();
+    // I risultati stanno nei referti: la pratica dimostrativa non ne contiene.
+    const demo = removeStoredAnalyses(createDemoChecklistData());
     this.data.set(demo);
     this.createSnapshot('demo', demo);
     this.showSaveNotification('Dati dimostrativi del sopralluogo VRACU caricati con successo!');
@@ -2950,28 +2923,6 @@ export class VracuService {
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  importConfirmedLabResults(csv: string): number {
-    const data = this.data();
-    const matches = new Map(previewLabImport(csv, data.legionellaRows)
-      .filter(row => row.issues.length === 0 && row.targetId).map(row => [row.targetId!, row.source]));
-    if (!matches.size) return 0;
-    this.data.set({
-      ...data,
-      legionellaRows: data.legionellaRows.map(row => {
-        const source = matches.get(row.id);
-        return source ? {
-          ...row,
-          valoreRilevato: source.result,
-          metodoLoDUfcL: source.lod,
-          metodoLoQUfcL: source.loq,
-          labResultSource: source,
-          esitoConformita: undefined
-        } : row;
-      })
-    });
-    return matches.size;
   }
 
   startFollowUpSurvey(): void {

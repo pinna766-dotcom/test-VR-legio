@@ -90,7 +90,7 @@ import { DiagnosticIssue } from '../vracu.types';
             </div>
             <div class="flex items-center gap-2">
               <mat-icon class="text-sm! w-4! h-4! text-emerald-600">check</mat-icon>
-              <span>5. Le temperature in 8.1 devono riportare tempo di scorrimento; punti 8.8 univoci.</span>
+              <span>5. Le temperature in 8.1 devono riportare tempo di scorrimento; punti di prelievo univoci.</span>
             </div>
             <div class="flex items-center gap-2">
               <mat-icon class="text-sm! w-4! h-4! text-emerald-600">check</mat-icon>

@@ -630,8 +630,8 @@ export function fieldPointDestinations(d: VracuChecklistData, p: FieldPoint): st
     ...(s.condizione ? ['8.5 Ristagno'] : []),
     ...(r.tempMandata || r.tempRitorno ? ['8.6 Ricircolo'] : []),
     ...(r.tempAccumulo ? ['8.7 Accumulo'] : []),
-    ...(hasFieldSample(d, p, 'ACS') || hasFieldSample(d, p, 'AFS') ? ['8.8 Legionella'] : []),
-    ...(hasFieldSample(d, p, 'PB') ? ['8.8 Piombo'] : []),
+    ...(hasFieldSample(d, p, 'ACS') || hasFieldSample(d, p, 'AFS') ? ['Prelievi Legionella (relazione, cap. 6)'] : []),
+    ...(hasFieldSample(d, p, 'PB') ? ['Prelievi piombo (relazione, cap. 6)'] : []),
     ...(hasMixer(d, p) ? ['8-ter Miscelatori'] : []),
     ...(p.zonaId ? ['3.5 Zona'] : [])
   ];

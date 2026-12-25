@@ -434,7 +434,7 @@
           "Non verificato"
         ],
         [
-          "Campionamenti precedenti",
+          "Referti delle analisi",
           "Non verificato"
         ],
         [
@@ -882,6 +882,10 @@
       "text": "La matrice di rischio dei Rapporti ISTISAN 22/32 non è stata compilata: nessun evento pericoloso è stato valutato con probabilità e gravità."
     },
     {
+      "kind": "note",
+      "text": "Il giudizio sul rischio si basa sul sopralluogo e non tiene conto di risultati analitici. Un superamento dei valori di riferimento richiede il riesame della valutazione."
+    },
+    {
       "kind": "heading",
       "id": "8.3",
       "text": "8.3 · Analisi storica degli eventi",
@@ -1114,7 +1118,7 @@
     {
       "kind": "bullets",
       "items": [
-        "La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili (capitoli da 4 a 8).",
+        "La valutazione integra le informazioni sugli impianti e i rilievi del sopralluogo (capitoli da 4 a 8).",
         "La gestione comprende la programmazione dei controlli, la registrazione degli esiti e la verifica dell’efficacia degli interventi.",
         "In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ai destinatari individuati nel capitolo 9."
       ]

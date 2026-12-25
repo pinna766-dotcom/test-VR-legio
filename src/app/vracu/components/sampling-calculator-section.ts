@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { VracuService } from '../vracu.service';
@@ -35,7 +35,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             <p class="text-[11px] text-slate-600 mt-0.5 max-w-3xl">
               Distingue in modo trasparente: <strong>1) Minimo da fonte normativa/tecnica</strong> sulla configurazione reale,
               <strong>2) Raccomandato dalla linea guida</strong> e <strong>3) Campioni aggiuntivi del tecnico</strong>.
-              Il piano programmato è tenuto distinto dai campioni effettivamente prelevati e refertati in Sezione 8.8.
+              Il piano programmato è tenuto distinto dai campioni effettivamente prelevati.
             </p>
           </div>
         </div>
@@ -176,10 +176,10 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
           </div>
         </button>
 
-        <!-- KPI 4: Piano vs Campioni Realmente Prelevati (Sez. 8.8) -->
+        <!-- KPI 4: Piano vs Campioni Realmente Prelevati -->
         <div class="p-4 rounded-xl border border-stone-200 bg-white flex flex-col justify-between gap-2">
           <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-stone-500 font-semibold">
-            <span>Prelevati vs Piano (8.8)</span>
+            <span>Prelevati vs Piano</span>
             <mat-icon class="text-base! text-sky-700">biotech</mat-icon>
           </div>
           <div class="flex items-baseline justify-between gap-2">
@@ -197,7 +197,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             <span class="text-xs font-bold font-mono tabular-nums text-slate-800">{{ plan().coperturaEseguitiPercentuale }}%</span>
           </div>
           <div class="text-[10px] text-stone-600 border-t border-stone-100 pt-1.5 flex items-center justify-between">
-            <span>In tab. 8.8: <strong class="font-mono text-slate-900">{{ plan().puntiInseritiSez88 }}</strong></span>
+            <span>Nella Scheda di campo: <strong class="font-mono text-slate-900">{{ plan().puntiInseritiSez88 }}</strong></span>
             @if (plan().campioniConReferto) {
             <span>Refertati: <strong class="font-mono text-emerald-800">{{ plan().campioniConReferto }}</strong></span>
             }
@@ -549,7 +549,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
               />
               <span class="text-stone-700 leading-snug">
                 <strong class="text-stone-900 block">Monitoraggio chimico Piombo (Pb) a primo getto/RDT (D.Lgs. 18/2023)</strong>
-                <span class="text-[11px] text-stone-500">Separato da Legionella (Tab. 8.8.B). Propone 2 punti indicativi da confermare nel PSA/piano autocontrollo.</span>
+                <span class="text-[11px] text-stone-500">Separato da Legionella. Propone 2 punti indicativi da confermare nel PSA/piano autocontrollo.</span>
               </span>
             </label>
           </div>
@@ -813,7 +813,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
         </div>
       </div>
 
-      <!-- Elenco Punti del Piano di Campionamento + Aggiunta Tecnico + Esclusione Motivata + Sync 8.8 -->
+      <!-- Elenco Punti del Piano di Campionamento + Aggiunta Tecnico + Esclusione Motivata -->
       <div class="min-w-0 border border-stone-200 rounded-xl overflow-hidden bg-white">
         <div class="px-4 py-3 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -822,7 +822,7 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
               <span>Piano dei Punti di Campionamento ({{ filteredPoints().length }} mostrati · {{ plan().totalePianificatiAttivi }} attivi · {{ plan().totaleEsclusi }} esclusi)</span>
             </h3>
             <p class="text-[11px] text-stone-500 mt-0.5 m-0">
-              Puoi aggiungere punti aggiuntivi motivati dal tecnico, escludere punti non pertinenti con motivazione e programmare i punti attivi in Sezione 8.8 senza sovrascrivere i referti già eseguiti.
+              Puoi aggiungere punti aggiuntivi motivati dal tecnico ed escludere punti non pertinenti con motivazione. Il piano entra nella relazione; i prelievi si segnano nella Scheda di campo.
             </p>
           </div>
 
@@ -834,35 +834,6 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
             >
               <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ showAddCustomForm() ? 'close' : 'add_location_alt' }}</mat-icon>
               <span>{{ showAddCustomForm() ? 'Chiudi Modulo' : 'Aggiungi Punto Tecnico' }}</span>
-            </button>
-
-            <button
-              type="button"
-              (click)="applyPointsToSection88('minimo_only')"
-              [disabled]="plan().totaleMinimoNormativo === 0"
-              class="px-3 py-2 rounded-lg bg-white hover:bg-stone-100 text-slate-900 border border-slate-300 text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
-            >
-              <mat-icon class="text-sm! w-4! h-4! leading-none!">gavel</mat-icon>
-              <span>Programma Solo Minimo ({{ plan().totaleMinimoNormativo }})</span>
-            </button>
-
-            <button
-              type="button"
-              (click)="applyPointsToSection88('all_active')"
-              [disabled]="plan().totalePianificatiAttivi === 0"
-              class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors shadow-xs"
-            >
-              <mat-icon class="text-sm! w-4! h-4! leading-none!">sync_alt</mat-icon>
-              <span>Programma Piano Attivo in Sez. 8.8 ({{ plan().totalePianificatiAttivi }})</span>
-            </button>
-
-            <button
-              type="button"
-              (click)="onJumpToSec88()"
-              class="px-3 py-2 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
-            >
-              <mat-icon class="text-sm! w-4! h-4! leading-none!">arrow_upward</mat-icon>
-              <span>Vai a Sez. 8.8</span>
             </button>
           </div>
         </div>
@@ -1124,8 +1095,8 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
                       <span [class]="statusBadgeClass(pt.stato)">
                         {{ statusLabel(pt.stato) }}
                       </span>
-                      @if (pt.stato !== 'escluso' && isPointIn88Table(pt) && pt.stato === 'programmato') {
-                        <div class="text-[10px] text-sky-700 font-medium">In tab. 8.8 (attesa)</div>
+                      @if (pt.stato !== 'escluso' && isPointSampled(pt) && pt.stato === 'programmato') {
+                        <div class="text-[10px] text-sky-700 font-medium">Nella Scheda di campo</div>
                       }
                       @if (pt.stato === 'escluso' && pt.motivoEsclusione) {
                         <div class="text-[10px] text-rose-900 text-left bg-rose-50 border border-rose-300 rounded-md p-1.5 mt-1 leading-snug">
@@ -1244,7 +1215,6 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
 })
 export class SamplingCalculatorSection {
   readonly vracuService = inject(VracuService);
-  readonly jumpToSec88 = output<void>();
 
   readonly plan = this.vracuService.samplingPlan;
   readonly categoryFilter = signal<PointCategoryFilter>('ALL');
@@ -1276,14 +1246,14 @@ export class SamplingCalculatorSection {
     return this.plan().effectiveInputs;
   });
 
-  readonly existing88Names = computed<Set<string>>(() => {
+  readonly existingNames = computed<Set<string>>(() => {
     const names = (this.vracuService.data().legionellaRows || [])
       .map((r) => (r.puntoPrelievo || '').trim().toLowerCase())
       .filter((s) => s.length > 0);
     return new Set(names);
   });
 
-  readonly existing88PlanIds = computed<Set<string>>(() => {
+  readonly existingPlanIds = computed<Set<string>>(() => {
     const ids = (this.vracuService.data().legionellaRows || [])
       .map((r) => r.planPointId || '')
       .filter((s) => s.length > 0);
@@ -1442,17 +1412,9 @@ export class SamplingCalculatorSection {
     return this.plan().riepilogoRapido.vociRiepilogo.filter((v) => v.regime === regime).length;
   }
 
-  isPointIn88Table(pt: RecommendedSamplingPoint): boolean {
-    if (this.existing88PlanIds().has(pt.id)) return true;
-    return this.existing88Names().has(pt.etichettaPunto.trim().toLowerCase());
-  }
-
-  applyPointsToSection88(scope: 'all_active' | 'minimo_only'): void {
-    this.vracuService.applyCalculatedSamplingPointsToSection88('append_missing', scope);
-  }
-
-  onJumpToSec88(): void {
-    this.jumpToSec88.emit();
+  isPointSampled(pt: RecommendedSamplingPoint): boolean {
+    if (this.existingPlanIds().has(pt.id)) return true;
+    return this.existingNames().has(pt.etichettaPunto.trim().toLowerCase());
   }
 
   categoryCodeLabel(cat: string): string {

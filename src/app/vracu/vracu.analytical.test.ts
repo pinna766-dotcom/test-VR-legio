@@ -29,10 +29,8 @@ import {
   sanitizeAlertThresholds,
   calculateIstisanRisk,
   calculatePlantRisk,
-  calculateSamplingPointsPlan,
   validateSurveyState,
-  recalculateSurveyForAlertThresholds,
-  syncRecommendedPointsToSection88
+  recalculateSurveyForAlertThresholds
 } from './vracu.logic';
 import { generateStandaloneHtml } from './vracu.html-export';
 import { buildFinalReport } from './vracu.final-report';
@@ -805,7 +803,7 @@ test('4.3 evaluateAnalyticalResultsForSurvey: non trasforma mai assenza info cas
   assert.ok(diag.some((d) => d.code === 'ESITO-ANALITICO-VERIFICA-MANUALE'));
 });
 
-test('4.4 Export coerenti (Word DVR, HTML standalone e sync Sez. 8.8): nessuna fiducia in esitoConformita stantio, stato provvisorio e criterio temporale Piombo 2036', () => {
+test('4.4 Export coerenti (Word DVR e HTML standalone): nessuna fiducia in esitoConformita stantio, stato provvisorio e criterio temporale Piombo 2036', () => {
   const survey = createDemoChecklistData();
   survey.general.dataSopralluogo = '2036-06-15'; // Post 12/01/2036 -> Piombo limite 5 µg/L
   survey.structure.tabellaRiferimento = 'TABELLA_6';
@@ -840,13 +838,5 @@ test('4.4 Export coerenti (Word DVR, HTML standalone e sync Sez. 8.8): nessuna f
   assert.match(html, /VERIFICA MANUALE/);
   assert.match(html, /Valutazione provvisoria/i);
   assert.match(html, /≤ 5 µg\/L/);
-
-  // 3. syncRecommendedPointsToSection88 usa il limite Piombo temporale (5 µg/L dal 12/01/2036)
-  survey.coldWater.presenzaTubazioniPiombo = 'sospetta';
-  survey.leadRows = [];
-  const plan = calculateSamplingPointsPlan(survey);
-  const synced = syncRecommendedPointsToSection88(survey, plan, 'append_missing', 'all_active');
-  assert.ok(synced.addedLeadCount > 0);
-  assert.equal(synced.updatedLeadRows[0].limiteUgL, '5 µg/L');
 });
 

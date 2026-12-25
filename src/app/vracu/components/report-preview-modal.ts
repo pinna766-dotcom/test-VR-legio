@@ -595,7 +595,7 @@ import { EditableReportText } from './editable-report-text';
           }
 
           @if (included('sampling') || (included('lead') && leadSamples().length > 0)) {
-          <!-- SEZIONE 8.8: PREVALENZA DEL LOTTO & CAMPIONAMENTO -->
+          <!-- PREVALENZA DEL LOTTO & CAMPIONAMENTO -->
           <section class="mb-6 pb-5 border-b border-slate-200">
             @if (included('sampling')) {
             <div class="flex items-center justify-between mb-2">
@@ -718,7 +718,7 @@ import { EditableReportText } from './editable-report-text';
 
             <div class="mt-2.5" [class.print:hidden]="!getReportText('sez88.notaCampionamento', '').trim()">
               <app-editable-report-text
-                label="Nota integrativa campionamento (Sez. 8.8)"
+                label="Nota integrativa campionamento"
                 [value]="getReportText('sez88.notaCampionamento', '')"
                 [editMode]="editMode()"
                 [isCustomized]="isOverridden('sez88.notaCampionamento')"

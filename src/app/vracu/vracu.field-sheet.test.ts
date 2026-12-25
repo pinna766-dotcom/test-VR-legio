@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { previewLabImport } from './vracu-lab-import';
 import { createFollowUpSurvey } from './vracu-workflow';
 import { fieldPointLabel, normalizeFieldSheet, type FieldPoint } from './vracu.field-points';
 import {
@@ -7,7 +6,7 @@ import {
   findFieldPoint, importPlanPoints, importSection8Points, patchFieldSample, planPointsToImport, removeFieldPoint, setFieldMixer, setFieldReading,
   setFieldSample, setFieldStagnation, updateFieldPoint
 } from './vracu.field-sheet';
-import { applySection8AutoRules, calculateSamplingPointsPlan, createDemoChecklistData, createInitialChecklistData, syncRecommendedPointsToSection88 } from './vracu.logic';
+import { applySection8AutoRules, calculateSamplingPointsPlan, createDemoChecklistData, createInitialChecklistData } from './vracu.logic';
 import type { VracuChecklistData } from './vracu.types';
 
 const rules = (d: VracuChecklistData) => applySection8AutoRules(d).updatedData;
@@ -138,7 +137,7 @@ test('Le conferme propongono «Sì» solo se tutte le misure sono a norma e la v
   expect(d.sez7Answers['B6'].risposta).toBe('NO');
 });
 
-test('Il piano prepara la scheda, il prelievo lo segna eseguito e non si creano doppioni in 8.8', () => {
+test('Il piano prepara la scheda, il prelievo lo segna eseguito e non si creano doppioni', () => {
   const demo = createDemoChecklistData();
   demo.legionellaRows = [];
   const plan = calculateSamplingPointsPlan(demo);
@@ -147,7 +146,6 @@ test('Il piano prepara la scheda, il prelievo lo segna eseguito e non si creano 
   expect(added).toBe(active.length);
   expect(data.legionellaRows).toHaveLength(active.length);
   expect(planPointsToImport(data, calculateSamplingPointsPlan(data))).toEqual([]);
-  expect(syncRecommendedPointsToSection88(data, calculateSamplingPointsPlan(data)).addedLegionellaCount).toBe(0);
   expect(data.schedaCampo!.punti.map((p) => p.tipo)).toEqual(expect.arrayContaining(['mandata_acs', 'ritorno_ricircolo', 'fondo_bollitore']));
 
   const first = data.schedaCampo!.punti[0];
@@ -166,8 +164,6 @@ test('La criticità nata da un punto è coperta dal prelievo dello stesso punto'
   expect(critical().stato).toBe('programmato');
   d = patchFieldSample(setFieldSample(d, id, 'ACS', true), id, 'ACS', { tempPrelievo: '42' });
   expect(critical().stato).toBe('eseguito');
-  const names = syncRecommendedPointsToSection88(d, calculateSamplingPointsPlan(d)).updatedLegionellaRows.map((r) => r.puntoPrelievo);
-  expect(names.some((n) => n.includes('verifica anomalia'))).toBe(false);
 });
 
 test('I punti già compilati in Sez. 8 si riprendono senza toccare le righe', () => {
@@ -191,15 +187,6 @@ test('Eliminare un punto toglie le sue misure ma conserva i prelievi con referto
   expect(d.legionellaRows.filter((r) => r.puntoPrelievo).map((r) => r.id)).toEqual([acs]);
   expect(d.rilievoImpianto!.zone).toEqual([]);
   expect(d.frAnswers['FR.AC.6'].risposta).toBe('NON_VERIFICATO');
-});
-
-test('Il CSV del laboratorio abbina calda e fredda dello stesso punto', () => {
-  const { d: d0, id } = start();
-  const d = setFieldSample(setFieldSample(d0, id, 'ACS', true), id, 'AFS', true);
-  const csv = 'codice_punto;id_campione;rapporto;risultato;unita;lod;loq\nP01-C;C1;R1;50;UFC/L;;\nP01-F;C2;R1;20;UFC/L;;';
-  const rows = previewLabImport(csv, d.legionellaRows);
-  const righe = findFieldPoint(d, id)!.righe;
-  expect(rows.map((r) => [r.targetId, r.issues])).toEqual([[righe.legAcs, []], [righe.legAfs, []]]);
 });
 
 test('Punto simile e sopralluogo successivo riportano posizione e prelievi, mai le misure', () => {

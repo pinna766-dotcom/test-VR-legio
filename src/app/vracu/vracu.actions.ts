@@ -1,4 +1,3 @@
-import { reportedExceedance } from './vracu.lab-reports';
 import { hasCurrentSamples } from './vracu.sampling-history';
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
 import { measuredAnswers } from './vracu.answer-rules';
@@ -111,14 +110,7 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
   for (const r of d.legionellaRows || []) {
     const result = evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || limit, false, t, { lod: r.metodoLoDUfcL ?? s?.legionellaMetodoLoDUfcL ?? null });
     if (result !== 'superamento') continue;
-    const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'} (Sez. 8.8)`);
-    add('AC-DIS-03', o);
-    add('AC-GEST-03', o);
-    if (critical) add('AC-TERM-03', o);
-  }
-
-  if (reportedExceedance(d, 'legionella')) {
-    const o = fact('8.8:referti', 'Rete idrica', 'Superamento per Legionella riportato nei referti allegati (Sez. 8.8)');
+    const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'}`);
     add('AC-DIS-03', o);
     add('AC-GEST-03', o);
     if (critical) add('AC-TERM-03', o);
@@ -134,11 +126,6 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
       add('AC-SPEC-01', o);
       add('AC-GEST-03', o);
     }
-  }
-  if (reportedExceedance(d, 'piombo')) {
-    const o = fact('8.8pb:referti', 'Acqua destinata al consumo', 'Superamento per piombo riportato nei referti allegati (Sez. 8.8)');
-    add('AC-SPEC-01', o);
-    add('AC-GEST-03', o);
   }
   if (d.coldWater?.materialeCondutture?.acciaioZincato || hot?.materialeCondutture?.acciaioZincato) from('AC-SPEC-01', 'D9');
 

@@ -11,7 +11,7 @@ Il controllo axe è circoscritto alle etichette dei campi anagrafici: non è una
 - [ ] Tablet/iPhone reale: prima apertura online, assenza di rete, chiusura e riapertura, foto e firme, salvataggio e ripristino su un secondo dispositivo.
 - [ ] Backup: su PC (Chrome/Edge) attivare la cartella da Archivio › Backup, lavorare 10 minuti, chiudere e riaprire il browser, verificare il file nuovo nella cartella, il pulsante «Riattiva» se richiesto e il ripristino da un file della cartella. Su smartphone, dopo un giorno con modifiche, verificare il promemoria, la condivisione su Drive/File e il ripristino del file (.json o .json.txt) su un altro dispositivo.
 - [ ] Scheda di campo su smartphone reale: caricare i punti dal piano, compilarne almeno tre (doccia, fondo bollitore, ritorno ricircolo) con una temperatura fuori soglia, verificare le voci portate a NO in Sez. 5 e 7, correggere la misura e verificare che tornino «non verificato». Scattare una foto e controllarla nella relazione.
-- [ ] CSV sintetici: casi ordinari, virgola decimale, risultato censurato, unità non supportata, duplicato, valore esistente e codice punto assente. Verificare anteprima, conferma e rifiuto dei casi ambigui.
+- [ ] Stato dei referti (Sez. 2): disponibili, non disponibili, da eseguire. Verificare il testo del § 6.1 e, su una pratica con analisi registrate in precedenza, la rimozione con conferma e il ripristino dalla copia.
 - [ ] Emettere e archiviare il Word da un fascicolo demo. Verificare che un blocco impedisca l'emissione, che una modifica riapra la bozza senza mutare l'archivio e che il DOCX ripristinato corrisponda ai byte emessi.
 - [ ] Confrontare Anteprima, Word e PDF della stessa revisione per valori, soglie, stato e codici dei controlli. Riordinare misure equivalenti e verificare lo stesso esito.
 - [ ] Rigenerare e collaudare lo ZIP locale prima di distribuirlo; un test PWA non prova il launcher Windows.
@@ -54,7 +54,6 @@ che non erano stati salvati.
 Nel capitolo 7 si esportano i punti con nome o risultato, non le righe
 precompilate vuote. Un punto nominato senza referto resta in attesa. La
 scadenza prevista non è una data di emissione: è esposta a parte.
-Il CSV Legionella può includere `data_rapporto` (facoltativa, AAAA-MM-GG).
 
 ## Collaudo della relazione in 14 capitoli e della versione HTML
 

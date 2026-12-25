@@ -529,7 +529,7 @@ function buildSheet1DatiSintesi(
     ['Tabella Riferimento & Soglie:', isTemplate ? 'Tab. 6 / 7 / 8 / 11 / Escl. < LoD' : (s.tabellaRiferimento || 'Determinata da impianto'), 'ReMaF & Conformità Materiali:', isTemplate ? '[ ] DM 174/2004  [ ] PT4/PT5  [ ] 5 anni' : remfaStatus],
     ['Locali sanitari in immobile non sanitario:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.localiSanitariInImmobile === 'SI' ? `Sì (${s.localiSanitariQuali || '—'})` : formatFourStateLabel(s.localiSanitariInImmobile, na['localiSanitariInImmobile'])), 'Confine fisico rete:', isTemplate ? '________________________' : (s.confineFisicoRete || '—')],
     ['Periodo di esercizio:', isTemplate ? '[ ] Annuale   [ ] Stagionale   [ ] N.A.' : (s.periodoEsercizio === 'stagionale' ? `Stagionale (${s.stagionaleDa || '—'} - ${s.stagionaleA || '—'})` : s.periodoEsercizio === 'annuale' ? 'Annuale' : formatFourStateLabel(s.periodoEsercizio, na['periodoEsercizio'])), 'Valutazione rischio già effettuata:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.valutazioneEffettuata === 'SI' ? `Sì (${s.dataUltimoDVRL || 'data n.d.'})` : formatFourStateLabel(s.valutazioneEffettuata, na['valutazioneEffettuata']))],
-    ['Piano gestione rischio implementato:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.pianoGestione, na['pianoGestione']), 'Campionamenti Legionella eseguiti:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : samplingHistoryLabel(data, na['campionamentiEffettuati'])],
+    ['Piano gestione rischio implementato:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.pianoGestione, na['pianoGestione']), 'Referti analisi Legionella:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : samplingHistoryLabel(data, na['campionamentiEffettuati'])],
     ['Registro igiene e manutenzione presente:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.registroIgiene, na['registroIgiene']), 'Locali prioritari (D.Lgs. 18/2023):', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.localiPrioritari === 'SI' ? `Sì (${s.localiPrioritariQuali || '—'})` : formatFourStateLabel(s.localiPrioritari, na['localiPrioritari']))],
     ['Presenza utenza fragile / a rischio:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.utenzaFragile === 'SI' ? `Sì (${s.utenzaFragileQuale || '—'})` : formatFourStateLabel(s.utenzaFragile, na['utenzaFragile'])), 'Sistema di disinfezione potabile:', isTemplate ? '[ ] SI (Dosaggio: [ ] Auto [ ] Man)   [ ] NO   [ ] N.A.' : (s.sistemaDisinfezione === 'SI' ? `Sì (${s.dosaggioDisinfezione === 'automatico' ? 'Automatico' : s.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(s.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : formatFourStateLabel(s.sistemaDisinfezione, na['sistemaDisinfezione']))]
   ];
@@ -980,9 +980,9 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
     styleCell(row.getCell(3), { border: thinBorder() });
   }
 
-  // 8.8 Campionamenti Legionella e Piombo
+  // Campionamenti Legionella e Piombo
   ws.addRow([]);
-  addSubSectionTitle(ws, '8.8 · Punti di Prelievo per Ricerca Legionella spp. e Piombo (Pb primo getto - D.Lgs. 18/2023 - 102/2025)', 7);
+  addSubSectionTitle(ws, 'Punti di Prelievo per Ricerca Legionella spp. e Piombo (Pb primo getto - D.Lgs. 18/2023 - 102/2025)', 7);
   addTableHeader(ws, ['Punto di Prelievo (Edificio - Piano - Locale - Terminale)', 'Circuito', 'Parametro Ricercato', 'Tipologia Prelievo', 'Valore Rilevato', 'Limite Rif.', 'Esito Conformità'], PALETTE.tableHeaderBg);
 
   const samples = data.legionellaRows || [];
@@ -1091,7 +1091,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       ws.addRow([]);
       addSubSectionTitle(
         ws,
-        `8.8.B · Piombo (Pb) primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`,
+        `Piombo (Pb) primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`,
         7
       );
       addTableHeader(ws, ['Punto di Prelievo (Pb)', 'Circuito', 'Tempo Ristagno', 'Valore Rilevato (µg/L)', 'Limite Normativo', 'Esito Conformità', 'Note & Azioni'], PALETTE.tableHeaderBg);

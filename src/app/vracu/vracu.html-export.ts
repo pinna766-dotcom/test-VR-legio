@@ -356,7 +356,7 @@ ${included('structure') ? `
         <div class="info-item"><div class="info-label">Periodo di Esercizio</div><div class="info-val">${htmlText(data.structure.periodoEsercizio === 'annuale' ? 'Annuale' : data.structure.periodoEsercizio === 'stagionale' ? `Stagionale (${data.structure.stagionaleDa || '—'} - ${data.structure.stagionaleA || '—'})` : formatFourStateLabel(data.structure.periodoEsercizio, na['periodoEsercizio']))}</div></div>
         <div class="info-item"><div class="info-label">Valutazione Rischio Precedente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.valutazioneEffettuata, na['valutazioneEffettuata']))} ${htmlText(data.structure.dataUltimoDVRL ? '(' + data.structure.dataUltimoDVRL + ')' : '')}</div></div>
         <div class="info-item"><div class="info-label">Piano Gestione Rischio</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.pianoGestione, na['pianoGestione']))}</div></div>
-        <div class="info-item"><div class="info-label">Campionamenti Legionella Effettuati</div><div class="info-val">${htmlText(samplingHistoryLabel(data, na['campionamentiEffettuati']))}</div></div>
+        <div class="info-item"><div class="info-label">Referti delle Analisi per Legionella</div><div class="info-val">${htmlText(samplingHistoryLabel(data, na['campionamentiEffettuati']))}</div></div>
         <div class="info-item"><div class="info-label">Registro d'Igiene Presente</div><div class="info-val">${htmlText(formatFourStateLabel(data.structure.registroIgiene, na['registroIgiene']))}</div></div>
         <div class="info-item"><div class="info-label">Locali Prioritari (D.Lgs. 18/2023)</div><div class="info-val">${htmlText(data.structure.localiPrioritari === 'SI' ? 'Sì: ' + (data.structure.localiPrioritariQuali || '—') : formatFourStateLabel(data.structure.localiPrioritari, na['localiPrioritari']))}</div></div>
         <div class="info-item"><div class="info-label">Utenza Fragile</div><div class="info-val">${htmlText(data.structure.utenzaFragile === 'SI' ? 'Sì: ' + (data.structure.utenzaFragileQuale || '—') : formatFourStateLabel(data.structure.utenzaFragile, na['utenzaFragile']))}</div></div>
@@ -585,7 +585,7 @@ ${included('disinfection') ? `
     ` : ''}
 
 ${included('sampling') ? `
-    <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
+    <!-- Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
     <div class="card">
       <div class="card-title">${numbers.get('sampling')}. ${inReports ? 'Punti di Prelievo e Referti' : 'Punti di Prelievo e Prevalenza del Lotto'}</div>
       ${inReports ? `<p style="font-size:11px;margin:0 0 10px;">${htmlText(labReportsText(data))}</p>` : ''}
@@ -598,7 +598,7 @@ ${included('sampling') ? `
           </div>`;
         }
         return `<div style="font-size:11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin-bottom:10px;color:#1e293b;">
-          <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati in Sez. 8.8: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${htmlText(sp.frequenzaMonitoraggio)}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
+          <strong>Piano di campionamento (distinto dai prelievi eseguiti):</strong> Minimo da fonte <strong>${sp.totaleMinimoNormativo}</strong> · Raccomandati LG <strong>${sp.totaleRaccomandatoAggiuntivo}</strong> · Aggiuntivi tecnico <strong>${sp.totaleAggiuntiviTecnico}</strong>${sp.totaleEsclusi > 0 ? ` · Esclusi motivati <strong>${sp.totaleEsclusi}</strong>` : ''} · Piano attivo <strong>${sp.totalePianificatiAttivi}</strong> punti (ACS: ${sp.totaleAcs}, AFS: ${sp.totaleAfs}, Speciali: ${sp.totaleImpiantiSpeciali}) · Campioni realmente prelevati: <strong>${sp.campioniRealmentePrelevati}</strong> · Frequenza indicativa: <strong>${htmlText(sp.frequenzaMonitoraggio)}</strong>${sp.puntiPiomboConsigliati > 0 ? ` · Piombo (Pb) indicativo: <strong>${sp.puntiPiomboConsigliati}</strong> punti` : ''}
         </div>`;
       })()}
       ` : ''}
@@ -758,7 +758,7 @@ ${included('lead') ? `
     ` : ''}
 
 ${(numbers.has('sampling') || numbers.has('lead')) && !!sez88Nota ? `
-      ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento (Sez. 8.8)</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
+      ${sez88Nota ? `<div class="info-item" style="margin-top:12px;"><div class="info-label">Nota Integrativa Campionamento</div><div class="info-val" style="font-weight:500;">${formatHtmlMultiline(sez88Nota)}</div></div>` : ''}
     ` : ''}
 
 ${included('photos') ? `
