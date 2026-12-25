@@ -2508,7 +2508,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Azioni correttive prescritte dal tecnico · 1. Interventi ad alta priorità · 1."
+      "text": "Azioni correttive prescritte dal tecnico · 2. Interventi ad alta priorità · 1."
     },
     {
       "kind": "label",
@@ -2536,6 +2536,13 @@
           "Ing. Marco Rossi",
           "Entro 30 giorni",
           "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
+        ],
+        [
+          "Media",
+          "AC-CUST-DEMO · Aggiornamento degli schemi idraulici della rete interna\nRilievo della rete e redazione degli schemi idraulici aggiornati, con posizione di accumuli, colonne, tratti dismessi e punti di prelievo.\nCriticità gestite\nAcqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.",
+          "Ing. Marco Rossi",
+          "Entro 60 giorni",
+          "Evidenza di chiusura · Schemi idraulici aggiornati, datati e firmati\nVerifica dell’efficacia · Confronto a campione degli schemi con la rete"
         ]
       ],
       "widths": [

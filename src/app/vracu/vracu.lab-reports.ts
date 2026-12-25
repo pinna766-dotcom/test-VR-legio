@@ -67,18 +67,24 @@ export function labReportsText(d: VracuChecklistData): string {
 const GUIDELINE_MEASURES = 'le misure previste dalle Linee guida per la prevenzione ed il controllo della legionellosi (2015) per la concentrazione rilevata';
 
 /**
- * Gli esiti delle analisi fanno parte della valutazione. L'app non legge i referti: la relazione non afferma che siano
- * conformi e dice da dove vengono i livelli di rischio. `unmanaged` sono i superamenti registrati senza un'azione adeguata.
+ * Gli esiti delle analisi fanno parte della valutazione. L'app non legge i referti: per quelli allegati vale la risposta del tecnico
+ * in Sez. 2. `unmanaged` sono i superamenti registrati senza azione correttiva, `reportsUnmanaged` quello dichiarato nei referti.
  */
-export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly string[] = []): string {
+export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly string[] = [], reportsUnmanaged = false): string {
+  const pending = `Il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
   if (unmanaged.length) {
-    return `La valutazione del rischio comprende gli esiti delle analisi. È registrato un superamento dei valori di riferimento per Legionella (${unmanaged.join('; ')}) e nel piano non risulta l’azione correttiva corrispondente. ` +
-      `Il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
+    return `La valutazione del rischio comprende gli esiti delle analisi. È registrato un superamento dei valori di riferimento per Legionella (${unmanaged.join('; ')}) e nel piano non risulta l’azione correttiva corrispondente. ${pending}`;
   }
   if ((d.legionellaRows || []).some((r) => typed(r.valoreRilevato))) return 'La valutazione del rischio comprende gli esiti delle analisi per Legionella riportati nella presente relazione.';
   if (reportsState(d) === 'allegati') {
-    return 'La valutazione del rischio comprende gli esiti delle analisi riportati nei referti allegati, da leggere insieme ai livelli di rischio qui indicati, che derivano dal sopralluogo. ' +
-      `Se un referto riporta un superamento dei valori di riferimento per Legionella, il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
+    const text = 'La valutazione del rischio comprende gli esiti delle analisi riportati nei referti allegati, da leggere insieme ai livelli di rischio qui indicati, che derivano dal sopralluogo. ';
+    if (d.structure.superamentiReferti === 'NO') return text + 'Nei referti visionati dal tecnico non risultano superamenti dei valori di riferimento per Legionella.';
+    if (d.structure.superamentiReferti === 'SI') {
+      const note = d.structure.superamentiRefertiNota?.trim();
+      return text + `Nei referti risulta un superamento dei valori di riferimento per Legionella${note ? ` (${note})` : ''}` +
+        (reportsUnmanaged ? `, per il quale nel piano non risulta un’azione correttiva. ${pending}` : ', gestito con le azioni correttive prescritte dal tecnico.');
+    }
+    return text + 'Se un referto riporta un superamento dei valori di riferimento per Legionella, il giudizio sul rischio non è definitivo finché non sono prescritte ' + GUIDELINE_MEASURES + '.';
   }
   return 'La valutazione del rischio comprende anche gli esiti delle analisi per Legionella, che alla data di redazione non sono disponibili. ' +
     'Il giudizio sul rischio è quindi provvisorio su questo punto e va riesaminato quando i referti saranno disponibili.';

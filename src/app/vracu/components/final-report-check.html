@@ -112,6 +112,7 @@
             <button type="button" class="link" (click)="s.toggleReportSection('8.4')">Includi il § 8.4</button>
           </p>
         }
+        <app-uncovered-findings class="mt-2" (goTo)="visit($event.sectionId, $event.targetId)" />
         @if (r.incompleteActions) { <p class="text-amber-800 mt-2 font-semibold">Azioni da completare · {{r.incompleteActions}}</p> }
         @for (entry of r.actions; track entry.action.id) {
           @let a = entry.action;
@@ -146,8 +147,7 @@
           </details>
         } @empty {
           <p class="mt-2">
-            @if (s.rejectedActionIds().size && !s.openActionIds().size) { Hai scelto di non prescrivere le azioni proposte. La relazione lo riporta nel § 8.4. }
-            @else { Nessuna azione prescritta. Verifica le criticità rilevate prima della consegna. }
+            Nessuna azione prescritta.
           </p>
         }
         <button type="button" class="link text-brand-800" (click)="visit('sec-azioni')">Vai alla selezione delle azioni</button>

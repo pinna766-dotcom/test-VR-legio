@@ -1,10 +1,9 @@
-import { parseLegionellaSampleReading } from './vracu.analytical';
-import { evaluateAnalyticalResultsForSurvey } from './vracu.analytical-tables';
+import { reviewFindings } from './vracu.findings';
 import { analysesInAssessment, FUTURE_EXCEEDANCE } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
-import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu.constants';
+import { VRACU_SCHEMA } from './vracu.constants';
 import {
   calculateIstisanRisk,
   formatControlEffectivenessLabel,
@@ -16,7 +15,7 @@ import {
 import { formatFourStateLabel } from './vracu.labels';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
-import { actionProposals, actionsToReview, isActionCovered, isActionRejected } from './vracu.actions';
+import { actionsToReview } from './vracu.actions';
 import { effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
@@ -216,7 +215,9 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     w.paragraph('I dati della lista di controllo non consentono di attribuire un livello di rischio agli impianti.');
   }
 
-  w.note(analysesInAssessment(data, unmanagedExceedances(data, thresholds)));
+  const findings = reviewFindings(data, thresholds);
+  w.note(analysesInAssessment(data, findings.uncovered.filter(f => f.key.startsWith('8.8:')).map(f => f.label.replace(/^Legionella /, '')),
+    findings.uncovered.some(f => f.key === '2:superamento-referti')));
   w.note(FUTURE_EXCEEDANCE);
 
   if (w.include?.('8.2.istisan', 'Sicurezza della rete idrica interna · ISTISAN 22/32') === false) return;
@@ -273,36 +274,17 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     w.table(['Ambito', 'Segnalazione'], points.map(p => [area(p), p.text]), [32, 68]);
     return;
   }
-  // Ogni segnalazione rimanda all'azione che la gestisce: senza azione resta aperta, oppure il tecnico ha scelto
-  // di non prescriverla. La relazione distingue i due casi, come fa il § 8.4.
-  const selected = data.selectedCorrectiveActions || [];
-  const proposals = actionProposals(data, thresholds);
+  // Ogni segnalazione rimanda alle azioni che gestiscono i suoi rilievi. Basta un rilievo scoperto perché resti aperta.
   const rows = points.map(p => {
-    const relevant = p.actions.filter(id => proposals.has(id));
-    const wanted = relevant.length ? relevant : p.actions;
-    const inPlan = (id: string) => selected.filter(a => {
-      const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
-      return !!item && isActionCovered([a], item);
-    });
-    const ids = [...new Set(wanted.flatMap(id => inPlan(id).map(a => a.id)))];
-    const missing = relevant.filter(id => !inPlan(id).length);
-    const declined = missing.length > 0 && missing.every(id => isActionRejected(data, id, proposals.get(id)!));
-    const open = !declined && (!ids.length || missing.length > 0);
-    return { p, ids, open, declined };
+    const covers = findings.ofPoint(p);
+    return { p, ids: [...new Set(covers.flatMap(f => f.azioni.map(a => a.id)))], open: covers.some(f => !f.azioni.length) };
   });
   const pending = rows.filter(r => r.open).length;
-  const declined = rows.filter(r => r.declined).length;
-  const handled = rows.length - pending - declined;
-  w.paragraph(`Segnalazioni · ${rows.length}. ` + (handled === rows.length
-    ? `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`
-    : [
-      `Le azioni prescritte ne coprono per intero ${handled} su ${rows.length}`,
-      declined && `per ${declined} il tecnico ha valutato di non prescrivere una o più azioni proposte`,
-      pending && (pending === 1 ? 'una resta aperta e richiede una decisione del tecnico' : `${pending} restano aperte e richiedono una decisione del tecnico`)
-    ].filter(Boolean).join('; ') + '.'));
-  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open, declined }) => [
-    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : []),
-      ...(declined ? [ids.length ? 'Altre azioni non prescritte per scelta del tecnico' : 'Azione non prescritta per scelta del tecnico'] : [])].join('\n')
+  w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
+    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}. Il giudizio non è definitivo finché ogni segnalazione non ha la propria azione correttiva.`
+    : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
+  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open }) => [
+    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : [])].join('\n')
   ]), [28, 47, 25]);
   w.note('La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione.');
 }
@@ -343,50 +325,14 @@ function originText(a: SelectedCorrectiveAction): string {
   return 'Rilievi d’origine\n' + plants.map(p => `${p || 'Impianto non indicato'} · ${a.origini!.filter(o => o.impianto === p).map(o => o.label).join('; ')}`).join('\n');
 }
 
-/**
- * Superamenti di Legionella registrati a cui il piano non risponde. Dove le Linee guida 2015 chiedono la disinfezione
- * (oltre 10.000 UFC/L; oltre 1.000 con più del 20% di positivi; oltre 100 in presenza di casi) conta solo quella;
- * altrimenti basta una delle azioni proposte per quel campione.
- */
-function unmanagedExceedances(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): string[] {
-  const planned = prescribedActions(data);
-  const covered = (id: string) => {
-    const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
-    return !!item && isActionCovered(planned, item);
-  };
-  const proposals = actionProposals(data, thresholds);
-  const samples = (proposals.get('AC-DIS-03') || []).filter(o => o.key.startsWith('8.8:'));
-  if (!samples.length || covered('AC-DIS-03')) return [];
-  const { valutazionePrincipale: lot } = evaluateAnalyticalResultsForSurvey(data, thresholds);
-  return samples.filter(o => {
-    const row = data.legionellaRows.find(x => '8.8:' + x.id === o.key)!;
-    const value = parseLegionellaSampleReading(row, { metodoLoDUfcL: data.structure.legionellaMetodoLoDUfcL }).effectiveForBandUfcL ?? 0;
-    const disinfection = value > 10000 || (value > 1000 && lot.sogliaPrevalenzaSuperata) || (value > 100 && lot.presenzaCasi === 'SI');
-    return disinfection || ![...proposals].some(([id, origins]) => origins.some(x => x.key === o.key) && covered(id));
-  }).map(o => o.label.replace(/^Legionella /, ''));
-}
-
-/** Rilievi fuori criterio che nessuna azione confermata copre: una criticità aperta resta visibile anche nel definitivo. */
-function openFindings(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): { pending: string[]; assessed: string[] } {
-  const selected = data.selectedCorrectiveActions || [];
-  const covered = new Set<string>();
-  const uncovered = new Map<string, { text: string; rejected: boolean }>();
-  for (const [id, origins] of actionProposals(data, thresholds)) {
-    const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
-    const isCovered = !!item && isActionCovered(selected, item);
-    const rejected = isActionRejected(data, id, origins);
-    for (const o of origins) {
-      if (isCovered) covered.add(o.key);
-      else uncovered.set(o.key, { text: `${o.impianto} · ${o.label}`, rejected: rejected && (uncovered.get(o.key)?.rejected ?? true) });
-    }
-  }
-  const list = [...uncovered].filter(([key]) => !covered.has(key)).map(([, x]) => x);
-  return { pending: list.filter(x => !x.rejected).map(x => x.text), assessed: list.filter(x => x.rejected).map(x => x.text) };
-}
-
-function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], negative: number, thresholds?: AlertThresholdsPreferences) {
+function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], thresholds?: AlertThresholdsPreferences) {
   w.section('8.4', PDF_TITLES['8.4']);
-  const open = openFindings(data, thresholds);
+  const { findings, uncovered } = reviewFindings(data, thresholds);
+  /** Criticità che il tecnico ha collegato all'azione, oltre ai rilievi d'origine. */
+  const linkedText = (a: SelectedCorrectiveAction) => {
+    const linked = findings.filter(f => a.gestisce?.includes(f.key) && !a.origini?.some(o => o.key === f.key));
+    return linked.length ? 'Criticità gestite\n' + linked.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')).join('\n') : '';
+  };
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
     w.paragraph(`Azioni correttive prescritte dal tecnico · ${actions.length}. Interventi ad alta priorità · ${urgent.length}.`);
@@ -404,7 +350,7 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     }
     w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Chiusura e verifica'], actions.map(a => [
       a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(a), reportActionFindingText(a)].filter(Boolean).join('\n'),
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(a), linkedText(a), reportActionFindingText(a)].filter(Boolean).join('\n'),
       a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
     ]), [11, 37, 14, 12, 26]);
     const reviews = actionsToReview(data, thresholds);
@@ -414,31 +360,14 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       w.bullets(reviews.map(r => r.message));
     }
   } else {
-    // Le risposte «No» senza una proposta collegata non hanno ricevuto una decisione: restano da valutare.
-    const origins = new Set([...actionProposals(data, thresholds).values()].flat().map(o => o.key));
-    const undecided = [
-      ...Object.entries(data.frAnswers).filter(([code, a]) => a.risposta === 'NO' && !origins.has('fr:' + code)),
-      ...Object.entries(data.sez7Answers).filter(([code, a]) => a.risposta === 'NO' && !origins.has('s7:' + code))
-    ].map(([code]) => code);
-    const toAssess = [open.pending.length && 'i rilievi aperti elencati di seguito',
-      undecided.length && `le risposte «No» senza un’azione proposta (${undecided.join(', ')})`].filter(Boolean).join(' e ');
-    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
-      open.assessed.length ? 'Non risultano azioni correttive prescritte' + (toAssess
-        ? `. Per una parte dei rilievi il tecnico ha valutato di non prescrivere le azioni proposte; restano da valutare ${toAssess}.`
-        : ': il tecnico ha valutato di non prescrivere le azioni proposte.')
-        : negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
-        : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
+    w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota', uncovered.length
+      ? 'Non risultano azioni correttive prescritte per le criticità rilevate.'
+      : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
-  if ((open.pending.length || open.assessed.length) && w.include?.('8.4.aperti', 'Rilievi senza azione correttiva confermata') !== false) {
-    w.label('Rilievi senza azione correttiva confermata');
-    if (open.pending.length) {
-      w.note('I rilievi seguenti restano aperti. La scelta degli interventi spetta al tecnico.');
-      w.bullets(open.pending);
-    }
-    if (open.assessed.length) {
-      w.note('Per i rilievi seguenti il tecnico ha valutato di non prescrivere l’azione proposta.');
-      w.bullets(open.assessed);
-    }
+  if (uncovered.length && w.include?.('8.4.aperti', 'Criticità senza azione correttiva') !== false) {
+    w.label('Criticità senza azione correttiva');
+    w.note('La relazione resta in bozza finché il tecnico non prescrive un’azione correttiva per ciascuna criticità seguente.');
+    w.bullets(uncovered.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')));
   }
   const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());
   if (improvements.length && w.include?.('8.4.miglioramenti', 'Interventi di miglioramento ISTISAN') !== false) {
@@ -487,9 +416,9 @@ export function writeAssessment(w: PdfWriter, data: VracuChecklistData, threshol
   const actions = prescribedActions(data);
   const nodes = (data.threeStageRiskNodes || []).filter(n => !n.isExample).map(recalculateThreeStageNode);
   w.chapter(8, PDF_TITLES['8']);
-  const negative = writeObservations(w, data, actions);
+  writeObservations(w, data, actions);
   writeOutcome(w, data, nodes, thresholds);
   writeHistory(w, data, nodes);
-  writeActions(w, data, actions, nodes, negative, thresholds);
+  writeActions(w, data, actions, nodes, thresholds);
   writeWorkers(w, data);
 }

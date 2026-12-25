@@ -2576,6 +2576,27 @@ export class VracuService {
     this.data.update((d) => reconfirmAction(d, id, this.alertThresholds()));
   }
 
+  catalogTitle(id: string): string {
+    return CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === id)?.title ?? id;
+  }
+
+  /** Collega una criticità a un'azione già nel piano, anche personalizzata o prescritta nel registro. */
+  linkFinding(key: string, actionId: string): void {
+    const action = this.finalReview().actions.find((x) => x.action.id === actionId)?.action;
+    if (action) this.updateSelectedCorrectiveAction(actionId, { gestisce: [...new Set([...(action.gestisce || []), key])] });
+  }
+
+  unlinkFinding(key: string, actionId: string): void {
+    const action = this.finalReview().actions.find((x) => x.action.id === actionId)?.action;
+    if (action) this.updateSelectedCorrectiveAction(actionId, { gestisce: (action.gestisce || []).filter((k) => k !== key) });
+  }
+
+  /** Mette nel piano l'azione del catalogo indicata per la criticità. Un rifiuto precedente decade. */
+  prescribeForFinding(key: string, catalogId: string): void {
+    if (!this.data().selectedCorrectiveActions?.some((a) => a.catalogId === catalogId || a.id === catalogId)) this.toggleCorrectiveAction(catalogId);
+    if (this.finalReview().uncovered.some((f) => f.key === key)) this.linkFinding(key, catalogId);
+  }
+
   selectRecommendedCorrectiveActions(): void {
     let addedCount = 0;
     this.data.update((d) => {
@@ -2636,6 +2657,7 @@ export class VracuService {
     scadenza: string;
     evidenzaChiusura?: string;
     verificaEfficacia?: string;
+    gestisce?: string[];
   }): void {
     const cleanTitle = input.title.trim();
     if (!cleanTitle) return;
@@ -2649,7 +2671,8 @@ export class VracuService {
       scadenza: input.scadenza.trim() || 'Entro 60 giorni',
       evidenzaChiusura: input.evidenzaChiusura?.trim() || 'Verbale di intervento e verifica chiusura',
       verificaEfficacia: input.verificaEfficacia?.trim() || 'Controllo del rilievo d’origine dopo l’intervento',
-      isCustom: true
+      isCustom: true,
+      ...(input.gestisce?.length ? { gestisce: input.gestisce } : {})
     };
     this.data.update((d) => ({
       ...d,

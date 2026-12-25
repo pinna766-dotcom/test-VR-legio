@@ -45,6 +45,9 @@ export function samplingHistoryNote(d: VracuChecklistData): string {
 export function chooseSamplingHistory(d: VracuChecklistData, choice: SamplingReports | 'mai' | 'non_verificato'): VracuChecklistData {
   const structure = { ...d.structure, campionamentiEffettuati: choice === 'mai' ? 'NO' : choice === 'non_verificato' ? 'NON_VERIFICATO' : 'SI' } as VracuChecklistData['structure'];
   delete structure.refertiCampionamenti;
+  // La risposta riguardava i referti di prima.
+  delete structure.superamentiReferti;
+  delete structure.superamentiRefertiNota;
   if (choice === 'visionati' || choice === 'non_disponibili') structure.refertiCampionamenti = choice;
   return { ...d, structure };
 }

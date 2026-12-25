@@ -90,6 +90,17 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     expect(actionProposals(cleaned, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-03')?.some((o) => o.key.startsWith('8.8:')) ?? false).toBe(false);
   });
 
+  test('i referti allegati seguono la risposta sui superamenti', () => {
+    const d = pratica('visionati');
+    expect(blocks(d)).toContain('Se un referto riporta un superamento');
+    d.structure.superamentiReferti = 'NO';
+    expect(blocks(d)).toContain('non risultano superamenti dei valori di riferimento');
+    Object.assign(d.structure, { superamentiReferti: 'SI', superamentiRefertiNota: '1.200 UFC/L, doccia 12' });
+    expect(blocks(d)).toMatch(/risulta un superamento[^"]*\(1\.200 UFC\/L, doccia 12\), per il quale nel piano non risulta/);
+    d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-DIS-03')!, d)];
+    expect(blocks(d)).toContain('gestito con le azioni correttive prescritte');
+  });
+
   test('un superamento senza l’azione corrispondente rende il giudizio non definitivo', () => {
     const recorded = (value: string, ...ids: string[]) => {
       const d = createDemoChecklistData();
@@ -99,11 +110,11 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     };
     const open = /È registrato un superamento.*\(12000 UFC\/L: Doccia\).*Il giudizio sul rischio non è definitivo/;
     expect(recorded('12000')).toMatch(open);
-    // Oltre 10.000 UFC/L le Linee guida chiedono la disinfezione: il solo ricampionamento non basta.
+    // Il solo ricampionamento non corregge l'impianto.
     expect(recorded('12000', 'AC-GEST-02', 'AC-GEST-03')).toMatch(open);
     expect(recorded('12000', 'AC-DIS-03')).not.toContain('È registrato un superamento');
     expect(recorded('300')).toContain('È registrato un superamento');
-    expect(recorded('300', 'AC-GEST-03')).not.toContain('È registrato un superamento');
+    expect(recorded('300', 'AC-GEST-03')).toContain('È registrato un superamento');
     expect(recorded('50')).toContain('comprende gli esiti delle analisi per Legionella riportati nella presente relazione');
   });
 
