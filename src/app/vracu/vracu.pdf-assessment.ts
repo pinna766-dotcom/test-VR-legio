@@ -391,10 +391,16 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
   } else {
     // Le risposte «No» senza una proposta collegata non hanno ricevuto una decisione: restano da valutare.
     const origins = new Set([...actionProposals(data, thresholds).values()].flat().map(o => o.key));
-    const undecided = Object.entries(data.frAnswers).some(([code, a]) => a.risposta === 'NO' && !origins.has('fr:' + code)) ||
-      Object.entries(data.sez7Answers).some(([code, a]) => a.risposta === 'NO' && !origins.has('s7:' + code));
+    const undecided = [
+      ...Object.entries(data.frAnswers).filter(([code, a]) => a.risposta === 'NO' && !origins.has('fr:' + code)),
+      ...Object.entries(data.sez7Answers).filter(([code, a]) => a.risposta === 'NO' && !origins.has('s7:' + code))
+    ].map(([code]) => code);
+    const toAssess = [open.pending.length && 'i rilievi aperti elencati di seguito',
+      undecided.length && `le risposte «No» senza un’azione proposta (${undecided.join(', ')})`].filter(Boolean).join(' e ');
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
-      open.assessed.length && !open.pending.length && !undecided ? 'Non risultano azioni correttive prescritte: il tecnico ha valutato di non prescrivere le azioni proposte.'
+      open.assessed.length ? 'Non risultano azioni correttive prescritte' + (toAssess
+        ? `. Per una parte dei rilievi il tecnico ha valutato di non prescrivere le azioni proposte; restano da valutare ${toAssess}.`
+        : ': il tecnico ha valutato di non prescrivere le azioni proposte.')
         : negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
         : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }

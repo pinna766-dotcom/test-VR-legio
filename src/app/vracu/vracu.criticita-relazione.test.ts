@@ -301,6 +301,12 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     expect(text(d)).not.toMatch(/Nessuna azione prescritta|una decisione del tecnico|una valutazione del tecnico/);
     expect(text(d)).toContain('il tecnico ha valutato di non prescrivere le azioni proposte');
 
+    // Un «No» senza proposta collegata resta da valutare, e la relazione dice quale.
+    const other = structuredClone(d);
+    s7(other, 'A2', 'NO');
+    expect([...actionProposals(other, DEFAULT_ALERT_THRESHOLDS).values()].flat().some((o) => o.key === 's7:A2')).toBe(false);
+    expect(text(other)).toContain('restano da valutare le risposte «No» senza un’azione proposta (A2)');
+
     // Un rilievo nuovo riapre la decisione.
     s7(d, 'F1', 'NO');
     expect(outcome(d)!.rows.some((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
