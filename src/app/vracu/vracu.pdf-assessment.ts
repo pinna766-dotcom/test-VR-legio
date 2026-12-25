@@ -271,7 +271,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     w.table(['Ambito', 'Segnalazione'], points.map(p => [area(p), p.text]), [32, 68]);
     return;
   }
-  // Ogni segnalazione rimanda all'azione che la gestisce: senza azione resta aperta e la relazione lo dice.
+  // Ogni segnalazione rimanda all'azione che la gestisce: senza azione resta aperta, oppure il tecnico ha scelto
+  // di non prescriverla. La relazione distingue i due casi, come fa il § 8.4.
   const selected = data.selectedCorrectiveActions || [];
   const proposals = actionProposals(data, thresholds);
   const rows = points.map(p => {
@@ -282,15 +283,24 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
       return !!item && isActionCovered([a], item);
     });
     const ids = [...new Set(wanted.flatMap(id => inPlan(id).map(a => a.id)))];
-    const open = !ids.length || relevant.some(id => !inPlan(id).length);
-    return { p, ids, open };
+    const missing = relevant.filter(id => !inPlan(id).length);
+    const declined = missing.length > 0 && missing.every(id => isActionRejected(data, id, proposals.get(id)!));
+    const open = !declined && (!ids.length || missing.length > 0);
+    return { p, ids, open, declined };
   });
   const pending = rows.filter(r => r.open).length;
-  w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
-    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}: ${pending === 1 ? 'una resta aperta e richiede' : pending + ' restano aperte e richiedono'} una decisione del tecnico.`
-    : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
-  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open }) => [
-    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : [])].join('\n')
+  const declined = rows.filter(r => r.declined).length;
+  const handled = rows.length - pending - declined;
+  w.paragraph(`Segnalazioni · ${rows.length}. ` + (handled === rows.length
+    ? `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`
+    : [
+      `Le azioni prescritte ne coprono per intero ${handled} su ${rows.length}`,
+      declined && `per ${declined} il tecnico ha valutato di non prescrivere una o più azioni proposte`,
+      pending && (pending === 1 ? 'una resta aperta e richiede una decisione del tecnico' : `${pending} restano aperte e richiedono una decisione del tecnico`)
+    ].filter(Boolean).join('; ') + '.'));
+  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open, declined }) => [
+    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : []),
+      ...(declined ? [ids.length ? 'Altre azioni non prescritte per scelta del tecnico' : 'Azione non prescritta per scelta del tecnico'] : [])].join('\n')
   ]), [28, 47, 25]);
   w.note('La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione.');
 }
@@ -351,6 +361,7 @@ function openFindings(data: VracuChecklistData, thresholds?: AlertThresholdsPref
 
 function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedCorrectiveAction[], nodes: ThreeStageRiskNode[], negative: number, thresholds?: AlertThresholdsPreferences) {
   w.section('8.4', PDF_TITLES['8.4']);
+  const open = openFindings(data, thresholds);
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
     w.paragraph(`Azioni correttive prescritte dal tecnico · ${actions.length}. Interventi ad alta priorità · ${urgent.length}.`);
@@ -378,11 +389,15 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       w.bullets(reviews.map(r => r.message));
     }
   } else {
+    // Le risposte «No» senza una proposta collegata non hanno ricevuto una decisione: restano da valutare.
+    const origins = new Set([...actionProposals(data, thresholds).values()].flat().map(o => o.key));
+    const undecided = Object.entries(data.frAnswers).some(([code, a]) => a.risposta === 'NO' && !origins.has('fr:' + code)) ||
+      Object.entries(data.sez7Answers).some(([code, a]) => a.risposta === 'NO' && !origins.has('s7:' + code));
     w.paragraph(resolveReportText(data.reportTextOverrides, 'report', 'azioni.notaVuota',
-      negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
+      open.assessed.length && !open.pending.length && !undecided ? 'Non risultano azioni correttive prescritte: il tecnico ha valutato di non prescrivere le azioni proposte.'
+        : negative && included(data.pdfExcluded, '8.1') ? 'Non risultano azioni correttive prescritte. Le verifiche con esito negativo riportate al ' + sec('8.1') + ' richiedono una valutazione del tecnico.'
         : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
-  const open = openFindings(data, thresholds);
   if ((open.pending.length || open.assessed.length) && w.include?.('8.4.aperti', 'Rilievi senza azione correttiva confermata') !== false) {
     w.label('Rilievi senza azione correttiva confermata');
     if (open.pending.length) {

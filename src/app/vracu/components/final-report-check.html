@@ -144,7 +144,12 @@
               </label>
             </div>
           </details>
-        } @empty { <p class="mt-2">Nessuna azione prescritta. Verifica le criticità rilevate prima della consegna.</p> }
+        } @empty {
+          <p class="mt-2">
+            @if (s.rejectedActionIds().size && !s.openActionIds().size) { Hai scelto di non prescrivere le azioni proposte. La relazione lo riporta nel § 8.4. }
+            @else { Nessuna azione prescritta. Verifica le criticità rilevate prima della consegna. }
+          </p>
+        }
         <button type="button" class="link text-brand-800" (click)="visit('sec-azioni')">Vai alla selezione delle azioni</button>
       </section>
     </div>

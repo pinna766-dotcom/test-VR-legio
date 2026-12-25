@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { actionsToReview, createSelectedActionFromCatalog, legacyPsaAction, requiredPlan } from './vracu.actions';
+import { actionProposals, actionsToReview, createSelectedActionFromCatalog, legacyPsaAction, rejectActionProposal, requiredPlan } from './vracu.actions';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import { reviewFinalReport } from './vracu.final-check';
 import { buildFinalReport } from './vracu.final-report';
@@ -282,6 +282,29 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     expect(rows.every((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
     d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-GEST-06')!, d)];
     expect(outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2]).toBe('AC-GEST-06');
+  });
+  test('una proposta respinta è una scelta del tecnico in § 8.2 come in § 8.4, non una decisione mancante', () => {
+    let d = pratica();
+    d.sez7Answers = {};
+    d.structure.registroIgiene = 'NO';
+    s7(d, 'F2', 'NO');
+    s7(d, 'F5', 'NO');
+    const text = (x: VracuChecklistData) => JSON.stringify(buildFinalReport(x).blocks);
+    const cell = (x: VracuChecklistData, start: string) => outcome(x)!.rows.find((r) => r[1].startsWith(start))![2];
+    d = rejectActionProposal(d, 'AC-GEST-06', DEFAULT_ALERT_THRESHOLDS);
+    expect(cell(d, 'Personale')).toBe('Azione non prescritta per scelta del tecnico');
+    expect(outcome(d)!.rows.some((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
+    expect(text(d)).toMatch(/richied(e|ono) una decisione del tecnico/);
+
+    for (const id of actionProposals(d, DEFAULT_ALERT_THRESHOLDS).keys()) d = rejectActionProposal(d, id, DEFAULT_ALERT_THRESHOLDS);
+    expect(outcome(d)!.rows.every((r) => r[2] === 'Azione non prescritta per scelta del tecnico')).toBe(true);
+    expect(text(d)).not.toMatch(/Nessuna azione prescritta|una decisione del tecnico|una valutazione del tecnico/);
+    expect(text(d)).toContain('il tecnico ha valutato di non prescrivere le azioni proposte');
+
+    // Un rilievo nuovo riapre la decisione.
+    s7(d, 'F1', 'NO');
+    expect(outcome(d)!.rows.some((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
+    expect(text(d)).toContain('una decisione del tecnico');
   });
   test('con § 8.4 escluso la tabella non rimanda alle azioni', () => {
     const d = pratica();
