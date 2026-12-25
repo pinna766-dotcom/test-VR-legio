@@ -1011,7 +1011,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     category: 'terminali',
     categoryLabel: 'Terminali & Flussaggi',
     title: 'Flussaggio settimanale registrato (15–20 min) dei terminali poco utilizzati',
-    description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo.',
+    description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo. Un tratto cieco senza punto di uscita non è flussabile: per quello serve solo la rimozione.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Immediata / avvio entro 7 giorni',
     defaultEvidenza: 'Registro flussaggi settimanali firmato',
