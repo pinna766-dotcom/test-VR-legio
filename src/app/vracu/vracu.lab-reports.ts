@@ -85,12 +85,14 @@ export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly 
 }
 
 /**
- * Impegno per i superamenti futuri, in ogni relazione. Attuare spetta al gestore (D.Lgs. 18/2023, artt. 5 e 9), non al tecnico.
+ * Impegno per i superamenti futuri, in ogni relazione. L'impianto spetta al GIDI (D.Lgs. 18/2023, artt. 5 e 9), i lavoratori al
+ * datore di lavoro (D.Lgs. 81/2008, artt. 17 e 271), che può mancare. Le misure non attendono l'aggiornamento del documento.
  * «Valori di riferimento» e non «limiti di legge»: le Linee guida chiedono interventi già sopra 100 UFC/L, sotto il valore di parametro.
  */
 export const FUTURE_EXCEEDANCE = 'Qualora, in qualsiasi momento successivo alla presente relazione, le analisi rilevino un superamento dei valori di riferimento per Legionella ' +
-  '(valore di parametro del D.Lgs. 18/2023 o soglie di intervento delle Linee guida 2015), il gestore della struttura provvede tempestivamente a valutare e attuare le misure correttive, ' +
-  'a far revisionare la valutazione del rischio e ad aggiornare il piano di monitoraggio.';
+  '(valore di parametro del D.Lgs. 18/2023 o soglie di intervento delle Linee guida 2015), il gestore della distribuzione idrica interna (GIDI), per l’impianto, e il datore di lavoro, ove presente, ' +
+  'per la tutela dei lavoratori provvedono tempestivamente a valutare e attuare le misure correttive. Comunicano inoltre gli esiti e la situazione al tecnico incaricato in quel momento, ' +
+  'che revisiona la valutazione del rischio e aggiorna il piano di monitoraggio.';
 
 // ---- Analisi registrate nelle pratiche salvate quando esisteva la Sez. 8.8
 
