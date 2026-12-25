@@ -42,7 +42,7 @@ describe('Risultati nei referti allegati', () => {
     const text = blocks(pratica('nessuno'));
     expect(text).toContain('allegati alla presente relazione come sua parte integrante. I referti non riportano superamenti');
     expect(text).toContain('Referti di laboratorio');
-    for (const absent of ['Risultato (UFC/L)', 'Risultato (µg/L)', 'Dato non disponibile', 'Fascia riscontrata', 'saranno allegati separatamente', 'non tiene conto dei risultati']) {
+    for (const absent of ['Risultato (UFC/L)', 'Risultato (µg/L)', 'Dato non disponibile', 'Fascia riscontrata', 'saranno allegati separatamente', 'Data prevista per i referti', 'non tiene conto dei risultati']) {
       expect(text).not.toContain(absent);
     }
     expect(text).toContain('Superiore a 10.000');
@@ -52,6 +52,7 @@ describe('Risultati nei referti allegati', () => {
     expect(blocks(pratica())).toContain('non tiene conto dei risultati delle analisi');
     const waiting = blocks(pratica('attesa'));
     expect(waiting).toContain('non sono ancora disponibili');
+    expect(waiting).toContain('Data prevista per i referti');
     expect(waiting).not.toContain('Rapporti di prova dei campioni prelevati, allegati');
   });
 

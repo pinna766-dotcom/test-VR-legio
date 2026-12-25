@@ -13,7 +13,7 @@ import {
   parseAnalyticalReading,
   parseThresholdConstraintFromLimitString
 } from './vracu.logic';
-import { labReportsSummary, labReportsText, resultsInReports } from './vracu.lab-reports';
+import { labReportsSummary, labReportsText, reportsAttached, resultsInReports } from './vracu.lab-reports';
 import { formatFourStateLabel } from './vracu.labels';
 import { measureDelta, readMeasure } from './vracu.measure';
 import { alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, temperatureReadings, type TemperatureReading } from './vracu.readings';
@@ -525,7 +525,8 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
   const showLead = lead.length && w.include?.('6.1.piombo', 'Piombo (Pb) · riscontri analitici') !== false;
   const h = data.legionellaHeader;
   const lab = [h.laboratorio && `Laboratorio incaricato · ${h.laboratorio}`, h.dataConsegna && `Consegna dei campioni · ${reportDate(h.dataConsegna)}`,
-    h.rapportiAttesiEntro && `Data prevista per i referti del laboratorio · ${reportDate(h.rapportiAttesiEntro)}`].filter(Boolean);
+    // Un referto già allegato non è più atteso.
+    reportsAttached(data) ? '' : h.rapportiAttesiEntro && `Data prevista per i referti del laboratorio · ${reportDate(h.rapportiAttesiEntro)}`].filter(Boolean);
   if (inReports) w.paragraph(labReportsText(data));
   if (lab.length) w.bullets(lab);
   if (evaluation.plants.length && !plants.length && !lab.length && !showLead) {
