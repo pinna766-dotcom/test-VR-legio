@@ -111,7 +111,9 @@ import {
 } from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
+import { mergeCards, renameCard, splitFinding, type CriticalityCard } from './vracu.cards';
 import { isMitigating } from './vracu.findings';
+import { actionFromEvent } from './vracu.prescriptions';
 import { updateNaReason } from './vracu.na-review';
 import { reportOutline } from './vracu.final-report';
 import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
@@ -345,7 +347,8 @@ export class VracuService {
    * sceglie il tecnico: l'intervento non si aggiunge in automatico.
    */
   readonly openActionIds = computed(() => {
-    const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length).map((f) => f.key));
+    // In una scheda unita l'intervento già scelto gestisce anche gli altri rilievi: proporne un secondo creerebbe un doppione.
+    const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length || (f.gruppo !== undefined && f.azioni.length)).map((f) => f.key));
     return new Set(openActionProposals(this.data(), this.alertThresholds())
       .filter(({ origini }) => origini.some((o) => !optional.has(o.key))).map((x) => x.item.id));
   });
@@ -2577,10 +2580,12 @@ export class VracuService {
   }
 
   /** Il tecnico approva una misura mitigante per le criticità attuali, o per una sola: solo da qui entra nella relazione. */
-  approveMitigation(catalogId: string, only?: string): void {
+  approveMitigation(catalogId: string, only?: string | readonly string[]): void {
     const proposal = this.finalReview().mitigations.find((m) => m.item.id === catalogId);
     if (!proposal) return;
-    const keys = only ? [only] : proposal.criticita.map((f) => f.key);
+    const wanted = only === undefined ? null : [only].flat();
+    const keys = proposal.criticita.map((f) => f.key).filter((k) => !wanted || wanted.includes(k));
+    if (!keys.length) return;
     const planned = this.finalReview().actions.find((x) => (x.action.catalogId || x.action.id) === catalogId)?.action;
     if (planned) {
       this.updateSelectedCorrectiveAction(planned.id, { mitiga: [...new Set([...(planned.mitiga || []), ...keys])] });
@@ -2593,13 +2598,15 @@ export class VracuService {
     });
   }
 
-  /** Toglie la misura dalla relazione. Se è anche l'azione risolutiva di un'altra criticità, resta nel piano per quella. */
-  withdrawMitigation(catalogId: string): void {
+  /** Toglie la misura dalla relazione, o solo dai rilievi indicati. Se è anche l'azione risolutiva di un'altra criticità, resta nel piano per quella. */
+  withdrawMitigation(catalogId: string, only?: readonly string[]): void {
     const { findings } = this.finalReview();
     this.data.update((d) => ({
       ...d,
       selectedCorrectiveActions: (d.selectedCorrectiveActions || []).flatMap((a) => {
         if ((a.catalogId || a.id) !== catalogId) return [a];
+        const kept = only ? (a.mitiga || []).filter((k) => !only.includes(k)) : [];
+        if (kept.length) return [{ ...a, mitiga: kept }];
         if (isMitigating(a, findings)) return [];
         const rest = { ...a };
         delete rest.mitiga;
@@ -2618,6 +2625,42 @@ export class VracuService {
         gravitaCriticita[key] = { livello, motivo: motivo.trim(), ...(equivalenza.trim() && { equivalenza: equivalenza.trim() }), rilievo: finding.label };
       }
       return { ...d, gravitaCriticita };
+    });
+  }
+
+  /** Il tecnico conferma che questi rilievi hanno la stessa causa: da qui in poi hanno una scheda sola. */
+  mergeCriticalities(rilievi: readonly string[], titolo?: string): void {
+    const main = this.finalReview().findings.find((f) => f.key === rilievi[0]);
+    this.data.update((d) => mergeCards(d, rilievi, titolo, main?.label));
+  }
+
+  /** Applica tutte le unioni che il tecnico ha davanti. Ognuna si può poi separare. */
+  acceptMergeSuggestion(id: string): void {
+    const x = this.finalReview().unioni.find((u) => u.id === id);
+    if (x) this.mergeCriticalities(x.rilievi, x.titolo);
+  }
+
+  rejectMergeSuggestion(id: string): void {
+    this.data.update((d) => ({ ...d, unioniRespinte: [...new Set([...(d.unioniRespinte || []), id])] }));
+  }
+
+  splitCriticality(key: string): void {
+    this.data.update((d) => splitFinding(d, key));
+  }
+
+  renameCriticality(card: CriticalityCard, titolo: string): void {
+    this.data.update((d) => renameCard(d, card, titolo));
+  }
+
+  /** Prescrive l'intervento scritto nella matrice ISTISAN per l'evento: da proposta diventa azione del piano. */
+  prescribeMatrixAction(key: string): void {
+    const node = this.data().threeStageRiskNodes?.find((n) => '6:' + n.nodoId === key);
+    if (!node?.azioneMiglioramento?.trim()) return;
+    this.data.update((d) => {
+      const current = d.selectedCorrectiveActions || [];
+      let numero = 1;
+      while (current.some((a) => a.id === `AC-EV-${numero}`)) numero++;
+      return { ...d, selectedCorrectiveActions: [...current, actionFromEvent(recalculateThreeStageNode(node), numero)] };
     });
   }
 

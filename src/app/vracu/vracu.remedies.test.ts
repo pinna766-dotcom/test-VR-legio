@@ -75,9 +75,7 @@ describe('Misure mitiganti', () => {
       expect(isMitigating(c.selectedCorrectiveActions!.at(-1)!, findings)).toBe(true);
       const out = text(c);
       expect(out).toContain('Misure mitiganti approvate dal tecnico · 1');
-      expect(out).toContain('AC-TERM-02 (mitigante)');
-      expect(out).toMatch(/Manca l’azione correttiva|Copertura parziale/);
-      expect(out).toMatch(/Criticità mitigate\\n[^"]*Tratto cieco in lavanderia/);
+      expect(out).toMatch(/Tratto cieco in lavanderia[^}]*Nessuna azione prescritta[^}]*"Misura mitigante","AC-TERM-02/);
       expect(out).not.toContain('AC-GEST-07');
       expect(html(c)).toContain('Misura mitigante · ' + catalog('AC-TERM-02').title);
     }
@@ -124,8 +122,7 @@ describe('Gravità', () => {
     d.selectedCorrectiveActions!.push(action(d, 'AC-TERM-02', { mitiga: [LOW] }));
     expect(reviewFinalReport(d).reasons).toEqual([]);
     const out = text(d);
-    expect(out).toMatch(/usato di rado","Bassa","[^"]*ISTISAN 22\/32, pag\. 88\)","AC-TERM-02 \(mitigante, sufficiente/);
-    expect(out).toMatch(/Criticità gestite, gravità bassa\\n[^"]*usato di rado[^"]*Frequenza · Settimanale/);
+    expect(out).toMatch(/usato di rado[^}]*"Bassa · [^"]*ISTISAN 22\/32, pag\. 88\)"[^}]*Non necessaria: per la gravità bassa basta[^}]*AC-TERM-02[^"]*Frequenza · Settimanale/);
   });
 
   test('gravità bassa: il solo campionamento non basta', () => {

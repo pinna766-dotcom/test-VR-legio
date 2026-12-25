@@ -118,6 +118,11 @@ async function triggerWorkbookDownload(workbook: ExcelJS.Workbook, filename: str
   return filename;
 }
 
+/** Responsabile e termine degli interventi della scheda; senza interventi, quelli registrati in passato sul rilievo. */
+const registerAssignment = (nc: NonConformityRecord) => nc.interventi.length
+  ? [...new Set(nc.interventi.map((a) => [a.responsabile, a.scadenza].filter(Boolean).join(' · ')))].filter(Boolean).join('\n')
+  : [nc.assignedTo, nc.targetDate].filter(Boolean).join(' · ');
+
 export interface ManagementHistoryExportPayload {
   generatedAtIso: string;
   metrics: ManagementDashboardMetrics;
@@ -153,7 +158,7 @@ export async function exportManagementHistoryToExcel(
       ['Clienti registrati', payload.metrics.totalClients, 'Anagrafiche committenti separate dagli impianti'],
       ['Strutture / Impianti', payload.metrics.totalFacilities, 'Impianti associati ai clienti'],
       ['Sopralluoghi archiviati', payload.metrics.totalSurveys, 'Sorgente unica senza duplicazioni'],
-      ['Non conformità aperte / in gestione', payload.metrics.openNonConformities, `Di cui critiche: ${payload.metrics.criticalNonConformities}`],
+      ['Criticità aperte / in gestione', payload.metrics.openNonConformities, `Di cui di gravità alta: ${payload.metrics.criticalNonConformities}`],
       ['Azioni correttive aperte', payload.metrics.openCorrectiveActions, `Di cui scadute: ${payload.metrics.overdueCorrectiveActions}`],
       ['Scadenze scadute / in scadenza (30 gg)', `${payload.metrics.overdueDeadlines} / ${payload.metrics.dueSoonDeadlines}`, 'Azioni, campionamenti, manutenzioni e riesami DVR'],
       ['Promemoria campionamenti scaduti / imminenti', `${payload.metrics.overdueSamplingReminders} / ${payload.metrics.dueSoonSamplingReminders}`, 'Basati su ultimo prelievo e cadenza impianto'],
@@ -218,7 +223,7 @@ export async function exportManagementHistoryToExcel(
       'ISTISAN 22/32',
       'T° Fuori Soglia',
       'Positivi Leg. / Max UFC/L',
-      'NC Rilevate',
+      'Criticità Rilevate',
       'Azioni Correttive'
     ],
     payload.surveys.map((s) => [
@@ -238,9 +243,9 @@ export async function exportManagementHistoryToExcel(
     [13, 24, 26, 18, 20, 18, 18, 22, 14, 22, 12, 15]
   );
 
-  // 4. Registro Non Conformità
-  const wsNc = wb.addWorksheet('4_Non_Conformita');
-  styleTitleBanner(wsNc, 'REGISTRO DELLE NON CONFORMITÀ', subtitle, 12);
+  // 4. Attuazione delle criticità
+  const wsNc = wb.addWorksheet('4_Attuazione_Criticita');
+  styleTitleBanner(wsNc, 'ATTUAZIONE DELLE CRITICITÀ · un rigo per rilievo', subtitle, 12);
   addStyledTable(
     wsNc,
     4,
@@ -249,12 +254,12 @@ export async function exportManagementHistoryToExcel(
       'Cliente',
       'Struttura',
       'Origine',
-      'Severità',
+      'Gravità',
       'Stato',
-      'Titolo / Descrizione',
+      'Scheda / Rilievo',
       'Dettaglio Evidenza',
-      'Azione correttiva',
-      'Assegnatario / Scadenza',
+      'Intervento prescritto',
+      'Responsabile / Scadenza',
       'Note di Avanzamento',
       'Note Chiusura / Riferimento'
     ],
@@ -265,10 +270,10 @@ export async function exportManagementHistoryToExcel(
       nc.sourceLabel,
       nc.severity,
       nc.status,
-      nc.title,
+      [nc.cardId, nc.title].filter(Boolean).join(' · '),
       nc.detail,
-      nc.prescribedAction ? `Prescritta: ${nc.prescribedAction}` : `Proposta da validare: ${nc.suggestedAction}`,
-      [nc.assignedTo, nc.targetDate].filter(Boolean).join(' · ') || '—',
+      nc.interventi.map((a) => `${a.id} · ${a.title}${a.mitigante ? ' (mitigante)' : ''}`).join('\n') || (nc.superato ? 'Non risulta più tra le criticità' : 'Nessun intervento prescritto'),
+      registerAssignment(nc) || '—',
       nc.progressNotes.length > 0
         ? nc.progressNotes
             .map((n) => `[${n.timestamp.slice(0, 10)} · ${n.author}] ${n.text}`)
@@ -483,7 +488,7 @@ export async function exportClientSummaryToExcel(report: ClientSummaryReport): P
       ['CF / P.IVA', report.client.cfPiva || '—', `Referente: ${report.client.referente || '—'}`],
       ['Email / PEC · Recapito', report.client.emailPec || '—', report.client.recapito || '—'],
       ['Strutture / Impianti gestiti', report.kpis.totalFacilities, `Sopralluoghi archiviati: ${report.kpis.totalSurveys}`],
-      ['Non conformità aperte', report.kpis.openNcCount, `Critiche: ${report.kpis.criticalNcCount}`],
+      ['Criticità aperte', report.kpis.openNcCount, `Di gravità alta: ${report.kpis.criticalNcCount}`],
       ['Azioni correttive aperte', report.kpis.openActionsCount, `Scadute: ${report.kpis.overdueActionsCount}`],
       ['Scadenze complessive scadute', report.kpis.overdueDeadlinesCount, `Promemoria campionamenti: ${report.samplingReminders.length}`],
       ['Campioni Legionella (positivi)', `${report.kpis.legionellaSamplesTotal} (${report.kpis.legionellaPositivesTotal})`, `Campioni Piombo (superamenti): ${report.kpis.leadSamplesTotal} (${report.kpis.leadExceedancesTotal})`],
@@ -497,7 +502,7 @@ export async function exportClientSummaryToExcel(report: ClientSummaryReport): P
   addStyledTable(
     wsFac,
     4,
-    ['Struttura', 'Indirizzo', 'Classe All. VIII', 'GIDI', 'Ultimo Sopralluogo', 'ISTISAN', 'NC Aperte', 'Azioni Aperte'],
+    ['Struttura', 'Indirizzo', 'Classe All. VIII', 'GIDI', 'Ultimo Sopralluogo', 'ISTISAN', 'Criticità Aperte', 'Azioni Aperte'],
     report.facilities.map((f) => [
       f.denominazione,
       f.indirizzo || '—',
@@ -511,20 +516,20 @@ export async function exportClientSummaryToExcel(report: ClientSummaryReport): P
     [28, 28, 22, 22, 16, 16, 12, 14]
   );
 
-  const wsNcCa = wb.addWorksheet('3_NC_Azioni_Scadenze');
-  styleTitleBanner(wsNcCa, `NON CONFORMITÀ APERTE E AZIONI CORRETTIVE — ${report.client.ragioneSociale}`, subtitle, 7);
+  const wsNcCa = wb.addWorksheet('3_Criticita_Azioni_Scadenze');
+  styleTitleBanner(wsNcCa, `CRITICITÀ APERTE E AZIONI CORRETTIVE — ${report.client.ragioneSociale}`, subtitle, 7);
   addStyledTable(
     wsNcCa,
     4,
-    ['Tipo', 'Struttura', 'Priorità / Severità', 'Titolo', 'Responsabile', 'Scadenza', 'Stato'],
+    ['Tipo', 'Struttura', 'Priorità / Gravità', 'Titolo', 'Responsabile', 'Scadenza', 'Stato'],
     [
       ...report.openNonConformities.map((nc) => [
-        'Non Conformità',
+        'Rilievo di criticità',
         nc.facilityName,
         nc.severity,
-        nc.title,
-        nc.assignedTo,
-        nc.targetDate || 'Da definire',
+        [nc.cardId, nc.title].filter(Boolean).join(' · '),
+        [...new Set(nc.interventi.map((a) => a.responsabile))].filter(Boolean).join('\n') || nc.assignedTo,
+        [...new Set(nc.interventi.map((a) => a.scadenza))].filter(Boolean).join('\n') || nc.targetDate || 'Da definire',
         nc.status
       ]),
       ...report.openCorrectiveActions.map((ca) => [
@@ -607,7 +612,7 @@ export function exportClientSummaryToHtml(report: ClientSummaryReport): string {
         <td>${escapeHtml(nc.surveyDate || 'n.d.')}</td>
         <td>${escapeHtml(nc.facilityName)}</td>
         <td><strong>${escapeHtml(nc.severity)}</strong></td>
-        <td>${escapeHtml(nc.title)}</td>
+        <td>${escapeHtml([nc.cardId, nc.title].filter(Boolean).join(' · '))}</td>
         <td>${escapeHtml(nc.status)}</td>
       </tr>`
     )
@@ -654,18 +659,18 @@ export function exportClientSummaryToHtml(report: ClientSummaryReport): string {
   <div class="kpis">
     <div class="kpi"><div class="label">Strutture / Impianti</div><div class="val">${report.kpis.totalFacilities}</div></div>
     <div class="kpi"><div class="label">Sopralluoghi</div><div class="val">${report.kpis.totalSurveys}</div></div>
-    <div class="kpi"><div class="label">NC Aperte (Critiche)</div><div class="val">${report.kpis.openNcCount} (${report.kpis.criticalNcCount})</div></div>
+    <div class="kpi"><div class="label">Criticità aperte (gravità alta)</div><div class="val">${report.kpis.openNcCount} (${report.kpis.criticalNcCount})</div></div>
     <div class="kpi"><div class="label">Azioni Aperte (Scadute)</div><div class="val">${report.kpis.openActionsCount} (${report.kpis.overdueActionsCount})</div></div>
   </div>
   <h2>1. Strutture e Impianti del Cliente</h2>
   <table>
-    <thead><tr><th>Struttura</th><th>Classe All. VIII</th><th>GIDI</th><th>Ultimo Sopralluogo</th><th>Livello ISTISAN</th><th>NC Aperte</th><th>Azioni Aperte</th></tr></thead>
+    <thead><tr><th>Struttura</th><th>Classe All. VIII</th><th>GIDI</th><th>Ultimo Sopralluogo</th><th>Livello ISTISAN</th><th>Criticità aperte</th><th>Azioni Aperte</th></tr></thead>
     <tbody>${facilitiesRows || '<tr><td colspan="7">Nessuna struttura registrata.</td></tr>'}</tbody>
   </table>
-  <h2>2. Non Conformità Aperte / In Gestione</h2>
+  <h2>2. Criticità aperte / in gestione, per rilievo</h2>
   <table>
     <thead><tr><th>Data</th><th>Struttura</th><th>Severità</th><th>Descrizione</th><th>Stato</th></tr></thead>
-    <tbody>${ncRows || '<tr><td colspan="5">Nessuna non conformità aperta.</td></tr>'}</tbody>
+    <tbody>${ncRows || '<tr><td colspan="5">Nessuna criticità aperta.</td></tr>'}</tbody>
   </table>
   <h2>3. Azioni Correttive Aperte</h2>
   <table>

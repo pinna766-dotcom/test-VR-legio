@@ -4,11 +4,11 @@ import { actionFrequency, effectivenessCheck } from '../vracu.prescriptions';
 import { describeChange } from '../vracu.quality-fixes';
 import { VracuService } from '../vracu.service';
 import { SelectedCorrectiveAction } from '../vracu.types';
-import { UncoveredFindings } from './uncovered-findings';
+import { CriticalityCards } from './criticality-cards';
 
 @Component({
   selector: 'app-final-report-check',
-  imports: [UncoveredFindings],
+  imports: [CriticalityCards],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './final-report-check.html',
   styles: [`

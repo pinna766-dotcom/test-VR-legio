@@ -31,28 +31,29 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await shot('superamenti', card);
     await expect(alert).toContainText('1 punto da completare');
     await alert.getByRole('button', { name: /^Vai al/ }).click();
-    const panel = page.locator('#sec-azioni #criticita-scoperte');
-    const finding = panel.locator('[data-finding="2:superamento-referti"]');
+    const panel = page.locator('#sec-azioni app-criticality-cards');
+    const card2 = panel.locator('[data-card]').filter({ has: page.locator('[data-finding="2:superamento-referti"]') });
+    const finding = card2.locator('[data-finding]');
     await expect(finding).toBeInViewport();
     await expect(finding).toContainText('1.200 UFC/L, doccia 12');
     await page.waitForTimeout(600);
     await shot('criticita');
 
     // Le misure mitiganti si approvano una per una e da sole non chiudono la criticità.
-    const measures = page.locator('#sec-azioni app-mitigation-proposals');
-    const filters = measures.locator('[data-mitigation="AC-TERM-03"]');
-    await expect(measures).toContainText('0 di');
-    await filters.getByRole('button', { name: 'Approva per la relazione' }).click();
+    const filters = card2.locator('[data-mitigation="AC-TERM-03"]');
+    await card2.getByText(/^Proposte da approvare/).click();
+    await filters.getByRole('button', { name: 'Approva per questa scheda' }).click();
     await expect(filters).toContainText('Approvata: compare nella relazione');
-    await expect(finding).toContainText('Hai approvato solo una misura mitigante');
+    await expect(card2).toContainText('Hai approvato solo una misura mitigante');
     await filters.scrollIntoViewIfNeeded();
     await shot('mitiganti');
     await filters.getByRole('button', { name: 'Togli dalla relazione' }).click();
-    await expect(measures).toContainText('0 di');
+    await expect(filters).not.toContainText('Approvata');
 
     // Un superamento è sempre grave: la gravità non si può cambiare.
     await expect(finding).toContainText('Gravità alta');
     await expect(finding.getByText('Cambia la gravità')).toHaveCount(0);
+    await expect(card2).not.toHaveAttribute('data-managed');
 
     // Un'azione personalizzata collegata chiude la criticità; scollegata, la criticità torna.
     await page.getByRole('button', { name: 'Aggiungi Azione Personalizzata' }).click();
@@ -60,18 +61,17 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await page.getByRole('group', { name: 'Criticità che questa azione risolve' }).getByRole('checkbox').check();
     await shot('personalizzata');
     await page.getByRole('button', { name: "Inserisci nell'elenco" }).click();
-    await expect(panel).toHaveCount(0);
+    await expect(card2).toHaveAttribute('data-managed', '');
     await expect(alert.locator('section')).toHaveCount(0);
-    const links = page.locator('#sec-azioni app-uncovered-findings details', { hasText: /^\s*Criticità collegate da te/ });
-    await links.locator('summary').click();
-    await links.locator('p', { hasText: 'doccia 12' }).getByRole('button', { name: 'Scollega' }).click();
-    await expect(finding).toBeVisible();
+    if (!(await card2.evaluate((el) => el.open))) await card2.locator('summary').first().click();
+    await card2.getByRole('button', { name: 'Scollega' }).click();
+    await expect(card2).not.toHaveAttribute('data-managed');
 
     // Stesso elenco nella verifica finale, da cui si prescrive l'azione del catalogo.
     await page.locator('#survey-report [data-review]').click();
     const check = page.locator('app-final-report-check');
     await expect(check).toContainText('Bozza');
-    const listed = check.locator('[data-finding="2:superamento-referti"]');
+    const listed = check.locator('app-criticality-cards [data-card]').filter({ has: page.locator('[data-finding="2:superamento-referti"]') });
     await listed.scrollIntoViewIfNeeded();
     await shot('verifica');
     await expect(check).toContainText(/Misure mitiganti proposte e non approvate · \d/);
@@ -98,8 +98,8 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await answer.getByPlaceholder('Motivazione tecnica...').fill('Bagno usato di rado');
     await answer.getByPlaceholder('Motivazione tecnica...').press('Tab');
 
-    const panel = page.locator('#sec-azioni #criticita-scoperte');
-    const finding = panel.locator('[data-finding="fr:FR.AC.4"]');
+    const panel = page.locator('#sec-azioni app-criticality-cards');
+    const finding = panel.locator('[data-card]').filter({ has: page.locator('[data-finding="fr:FR.AC.4"]') });
     await finding.scrollIntoViewIfNeeded();
     await expect(finding).toContainText('Gravità bassa');
     await expect(page.getByRole('button', { name: 'Seleziona Consigliate (0)' })).toBeVisible();
@@ -118,10 +118,8 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await finding.getByRole('button', { name: 'Torna al criterio' }).click();
 
     await finding.locator('[data-enough="AC-TERM-02"]').click();
-    await expect(finding).toHaveCount(0);
-    const managed = page.locator('#sec-azioni [data-managed]');
-    await managed.locator('summary').first().click();
-    await expect(managed.locator('[data-finding="fr:FR.AC.4"]')).toContainText('Gestita con la misura mitigante AC-TERM-02');
+    await expect(finding).toHaveAttribute('data-managed', '');
+    await expect(finding).toContainText('basta la misura mitigante approvata');
     await shot('gravita-gestite');
 
     // Bollitori: media; l'alternativa alla disinfezione basta solo con due motivi scritti.
@@ -130,7 +128,7 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await boiler.getByRole('button', { name: 'No (+1)' }).click();
     await boiler.getByPlaceholder('Motivazione tecnica...').fill('Disinfezione semestrale non eseguita');
     await boiler.getByPlaceholder('Motivazione tecnica...').press('Tab');
-    const tank = panel.locator('[data-finding="fr:FR.AC.2"]');
+    const tank = panel.locator('[data-card]').filter({ has: page.locator('[data-finding="fr:FR.AC.2"]') });
     await tank.scrollIntoViewIfNeeded();
     await expect(tank).toContainText('Gravità media');
     await expect(tank.locator('[data-enough]')).toHaveCount(0);
@@ -143,7 +141,7 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await tank.getByRole('button', { name: 'Salva la gravità' }).click();
     await expect(tank).toContainText('Residuo controllato ogni giorno');
     await tank.locator('[data-enough="AC-DIS-05"]').click();
-    await expect(tank).toHaveCount(0);
+    await expect(tank).toHaveAttribute('data-managed', '');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

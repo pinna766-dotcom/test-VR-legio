@@ -12,15 +12,15 @@ import type { FindingSeverity } from '../vracu.types';
   template: `
     @let f = finding();
     <p class="break-words whitespace-pre-line"><strong class="inline-block rounded px-1.5 py-0.5 mr-1 border"
-        [class]="f.gravita === 'grave' ? 'bg-red-100 text-red-900 border-red-300' : f.gravita === 'media' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-sky-100 text-sky-900 border-sky-300'">
-        Gravità {{ label[f.gravita].toLowerCase() }}</strong>{{ f.criterio }}.</p>
+        [class]="f.gravitaPropria === 'grave' ? 'bg-red-100 text-red-900 border-red-300' : f.gravitaPropria === 'media' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-sky-100 text-sky-900 border-sky-300'">
+        Gravità {{ label[f.gravitaPropria].toLowerCase() }}</strong>{{ f.criterio }}.@if (f.gravita !== f.gravitaPropria) { Nella scheda vale la gravità più alta: {{ label[f.gravita].toLowerCase() }}. }</p>
     @if (f.livelli.length > 1) {
       <details [open]="open()" (toggle)="open.set($any($event.target).open)">
         <summary class="cursor-pointer py-2 font-semibold underline">Cambia la gravità</summary>
         <div class="space-y-2 pb-2">
           <label class="block font-semibold">Gravità
             <select #level (change)="picked.set($any(level.value))" class="mt-1 block w-full sm:w-auto px-2 py-2.5 bg-white border border-stone-400 rounded-lg font-normal">
-              @for (l of f.livelli; track l) { <option [value]="l" [selected]="l === (picked() ?? f.gravita)">{{ label[l] }}</option> }
+              @for (l of f.livelli; track l) { <option [value]="l" [selected]="l === (picked() ?? f.gravitaPropria)">{{ label[l] }}</option> }
             </select>
           </label>
           <label class="block font-semibold">{{ needsEffect() ? 'Perché pulizia e disinfezione non si possono fare (compare nella relazione)' : 'Motivo (compare nella relazione)' }}
@@ -56,7 +56,7 @@ export class FindingSeverityEditor {
   readonly picked = signal<FindingSeverity | null>(null);
   readonly typedEffect = signal<string | null>(null);
   /** Serbatoi e bollitori: l'alternativa alla disinfezione va giustificata anche nell'effetto. */
-  readonly needsEffect = computed(() => this.finding().equivalenza && (this.picked() ?? this.finding().gravita) === 'bassa');
+  readonly needsEffect = computed(() => this.finding().equivalenza && (this.picked() ?? this.finding().gravitaPropria) === 'bassa');
   readonly effect = computed(() => this.typedEffect() ?? (this.finding().scelta ? this.s.data().gravitaCriticita?.[this.finding().key]?.equivalenza : '') ?? '');
 
   save(level: FindingSeverity, reason: string): void {

@@ -71,7 +71,10 @@ test('Capitolo 8 · rispetta note, collegamenti alle azioni e priorità senza mo
   expect(detail).toContain('Valvola ostruita.\nAccesso limitato.');
   expect(detail).toContain('Testo rivisto');
   expect(detail).not.toMatch(/Testo da sostituire|Riesame del registro/);
-  expect(detail).toContain('AC-ACS-01');
+  // Il § 8.1 rimanda alla scheda, che descrive l'azione una volta sola.
+  expect(detail).toMatch(/Criticità \(§ 8\.4\) \| C\d · Controllo assente\nC\d · Valvola ostruita/);
+  expect(detail).not.toContain('AC-ACS-01');
+  expect(outcome).toContain('AC-ACS-01');
   expect(outcome).toContain('lo spurgo degli accumuli');
   expect(outcome).toContain('provvisorio');
   const plan = outcome.split('8.4 ·')[1];
@@ -109,7 +112,7 @@ test('Le motivazioni N.A. seguono il componente e restano distinte dagli esiti n
   expect(text).toMatch(/confronta le condizioni di riferimento[\s\S]*ISTISAN 22\/32/);
   expect(text).toContain('Motivazione · Accesso non richiesto');
   expect(text).toContain('Motivazione non riportata');
-  expect(text).toMatch(/Criticità non ancora gestite[\s\S]*B2 = No · Verifica incompleta/);
+  expect(text).toMatch(/Criticità ancora da gestire · C1\.[\s\S]*C1 \| Verifica incompleta[\s\S]*Rilievi \| B2 \(§ 8\.1\)[\s\S]*Nessuna azione prescritta/);
   d.pdfExcluded = ['8.1.accumuli_acs'];
   const partial = assessment(d);
   expect(partial).toContain('Una voce è stata dichiarata non applicabile, con la motivazione indicata.');

@@ -97,7 +97,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                   <div class="text-base font-bold text-rose-950 tabular-nums">{{ impact.surveysCount }}</div>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stati / Note NC</div>
+                  <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Stati / Note criticità</div>
                   <div class="text-base font-bold text-slate-900 tabular-nums">
                     {{ impact.ncOverlaysCount }}
                     @if (impact.ncProgressNotesCount > 0) {
@@ -143,7 +143,7 @@ import { VracuManagementService } from '../management/vracu-management.service';
                     <span>Backup di sicurezza facoltativo (JSON)</span>
                   </div>
                   <p class="text-[11px] text-emerald-900/90 m-0 leading-relaxed">
-                    Scarica una copia completa dell'archivio (fascicoli, note NC, azioni correttive, manutenzioni e revisioni DVR) prima di procedere.
+                    Scarica una copia completa dell'archivio (fascicoli, note sulle criticità, azioni correttive, manutenzioni e revisioni DVR) prima di procedere.
                   </p>
                 </div>
                 <button

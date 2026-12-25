@@ -186,7 +186,7 @@ test('Non-conformities register extracts FR, thermal, Legionella and Lead issues
   assert.ok(initialNcs.some((nc) => nc.source === 'FR_ALLEGATO_12' && nc.code === 'FR.AF.3'));
   assert.ok(initialNcs.some((nc) => nc.source === 'TEMPERATURE_SEZ_8_1'));
   assert.ok(initialNcs.some((nc) => nc.source === 'ANALITICA_LEGIONELLA'));
-  assert.ok(initialNcs.some((nc) => nc.source === 'ANALITICA_PIOMBO' && nc.severity === 'CRITICA'));
+  assert.ok(initialNcs.some((nc) => nc.source === 'ANALITICA_PIOMBO' && nc.severity === 'ALTA'));
 
   const targetNc = initialNcs.find((nc) => nc.code === 'FR.AF.3')!;
   store.nonConformityOverlays[targetNc.ncKey] = {
@@ -676,12 +676,12 @@ test('Non-conformities register aggregates all 12 critical/non-conforming survey
   // Verifica gravità specifica per F6 (casi associati) e pompa ricircolo ferma
   const f6 = ncs.find((nc) => nc.source === 'RILIEVI_SEZ_7' && nc.code === 'SEZ7-F6');
   assert.ok(f6);
-  assert.equal(f6.severity, 'CRITICA');
+  assert.equal(f6.severity, 'ALTA');
   assert.equal(f6.sourceSectionId, 'sec-7');
   assert.equal(f6.sourceTargetId, 'sez7-F6');
 
   assert.ok(ncs.some((nc) => nc.source === 'RICIRCOLO_SEZ_8_6' && nc.code === 'REC-POMPA-FERMA'));
-  assert.ok(ncs.some((nc) => nc.code === 'TMV-tmv-1' && nc.severity === 'CRITICA'));
+  assert.ok(ncs.some((nc) => nc.code === 'TMV-tmv-1' && nc.severity === 'ALTA'));
   assert.ok(ncs.some((nc) => nc.source === 'TMV_SEZ_8_TER' && nc.code === 'TMV-CHK-TMV-1'));
   assert.ok(ncs.some((nc) => nc.source === 'REQUISITI_DOCUMENTALI_SEZ_2' && nc.code === 'REMAF-DM174'));
 

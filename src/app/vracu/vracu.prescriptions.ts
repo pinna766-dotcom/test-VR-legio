@@ -1,5 +1,5 @@
 import { CORRECTIVE_ACTIONS_CATALOG, NO_SOURCE } from './vracu.constants';
-import type { CorrectiveActionPriority, SelectedCorrectiveAction, VracuChecklistData } from './vracu.types';
+import type { CorrectiveActionPriority, SelectedCorrectiveAction, ThreeStageRiskNode, VracuChecklistData } from './vracu.types';
 
 const priorities: CorrectiveActionPriority[] = ['Alta / Urgente', 'Media', 'Ordinaria'];
 
@@ -35,4 +35,17 @@ export function missingActionFields(a: SelectedCorrectiveAction): string[] {
   if (!a.evidenzaChiusura?.trim()) missing.push('evidenza di chiusura');
   if (!effectivenessCheck(a)) missing.push('verifica dell’efficacia');
   return missing;
+}
+
+/** Azione che prescrive l'intervento già scritto nella matrice per un evento. I dati mancanti restano da completare. */
+export function actionFromEvent(node: ThreeStageRiskNode, numero: number): SelectedCorrectiveAction {
+  const title = node.azioneMiglioramento.trim();
+  return {
+    id: `AC-EV-${numero}`, category: 'custom', isCustom: true, title, description: title,
+    priorita: node.livelloRivalutato === 'ELEVATO' ? 'Alta / Urgente' : 'Media',
+    responsabile: node.responsabileMiglioramento?.trim() || '', scadenza: node.scadenzaMiglioramento?.trim() || '',
+    evidenzaChiusura: 'Verbale dell’intervento e misure nei punti interessati',
+    verificaEfficacia: 'Nuova valutazione dell’evento nella matrice ISTISAN con le evidenze raccolte dopo l’intervento',
+    gestisce: ['6:' + node.nodoId]
+  };
 }

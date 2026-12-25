@@ -112,11 +112,11 @@
             <button type="button" class="link" (click)="s.toggleReportSection('8.4')">Includi il § 8.4</button>
           </p>
         }
-        <app-uncovered-findings class="mt-2" (goTo)="visit($event.sectionId, $event.targetId)" />
+        <app-criticality-cards class="mt-2" [soloAperte]="true" (goTo)="visit($event.sectionId, $event.targetId)" />
         @let pending = pendingMitigations();
         @if (pending) {
           <p class="callout mt-2">Misure mitiganti proposte e non approvate · {{ pending }}. Non compaiono nella relazione.
-            <button type="button" class="link" (click)="visit('sec-azioni', 'mitigazioni-titolo')">Vai alle proposte</button>
+            <button type="button" class="link" (click)="visit('sec-azioni', 'schede-criticita')">Vai alle proposte</button>
           </p>
         }
         @if (r.incompleteActions) { <p class="text-amber-800 mt-2 font-semibold">Azioni da completare · {{r.incompleteActions}}</p> }

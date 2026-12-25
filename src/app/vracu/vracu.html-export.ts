@@ -2,7 +2,9 @@ import { labReportsText, resultsInReports } from './vracu.lab-reports';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
+import { criticalityCards, findingCode } from './vracu.cards';
 import { isMitigating, reviewFindings } from './vracu.findings';
+import { SEVERITY_LABEL } from './vracu.severity';
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { isDocumentedLeadSample } from './vracu-report-samples';
 import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
@@ -57,6 +59,7 @@ export function generateStandaloneHtml(
   const na = data.naMotivi || {};
   const actions = reportCorrectiveActions(data);
   const { findings } = reviewFindings(data, thresholds);
+  const cards = criticalityCards(data, findings);
   const included = (id: ReportSectionId) => includesReportSection(data, id) && !(id === 'psa' && matrixOmitted(data));
   const numbers = technicalChapterNumbers(data, 'html', Boolean(data.disinfectionKinetics?.includiNelReport));
   const congruence = buildCongruenceReportSection(data, thresholds);
@@ -789,7 +792,17 @@ ${included('photos') ? `
 ${included('actions') ? `
     <!-- Azioni Correttive Selezionate -->
     <div class="card">
-      <div class="card-title">${numbers.get('actions')}. AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO (${actions.length})</div>
+      <div class="card-title">${numbers.get('actions')}. CRITICITÀ E PIANO DI INTERVENTO</div>
+      ${cards.length ? `
+      <table style="margin-bottom:14px;">
+        <thead><tr><th style="width:60px;">Scheda</th><th>Criticità</th><th style="width:90px;">Gravità</th><th style="width:170px;">Gestione</th></tr></thead>
+        <tbody>${cards.map((c) => `
+          <tr><td style="font-weight:700;">${c.id}</td>
+            <td><div style="font-weight:700;">${htmlText(c.titolo)}</div><div style="font-size:11px;color:var(--muted);">${htmlText(c.rilievi.map((f) => findingCode(f) || f.label.match(/\((Sez\. [^)]+)\)$/)?.[1] || '').filter(Boolean).join(' · '))}</div></td>
+            <td>${SEVERITY_LABEL[c.gravita]}</td>
+            <td>${htmlText([...c.azioni.map((a) => a.id), ...c.mitigate.map((a) => a.id + ' (mitigante)'), ...(c.gestita ? [] : ['Da gestire'])].join(' · '))}</td></tr>`).join('')}
+        </tbody>
+      </table>` : ''}
       ${actions.length > 0 ? `
       <table>
         <thead>

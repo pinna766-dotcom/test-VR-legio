@@ -223,7 +223,7 @@ export function buildFinalReport(
     paragraph: text => push({ kind: 'paragraph', text: t(text) }),
     note: text => push({ kind: 'note', text: t(text) }),
     bullets: items => push({ kind: 'bullets', items: items.flatMap(splitReportBulletLines).map(t) }),
-    table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers, rows: rows.map(row => row.map(cell => t(String(cell ?? '')))), widths }); },
+    table: (headers, rows, widths) => { if (rows.length) push({ kind: 'table', headers: headers.map(t), rows: rows.map(row => row.map(cell => t(String(cell ?? '')))), widths }); },
     ensure: height => push({ kind: 'ensure', height }),
     signatures: people => push({ kind: 'signatures', people }),
     photo: (number, title, url, caption) => push({ kind: 'photo', number, title: t(title), url, caption: t(caption) })

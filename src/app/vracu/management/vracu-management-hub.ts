@@ -72,7 +72,7 @@ export class VracuManagementHub {
     { id: 'dashboard', label: 'Dashboard & Scadenze', icon: 'dashboard' },
     { id: 'clients', label: 'Clienti & Strutture', icon: 'domain' },
     { id: 'comparison', label: 'Confronto & Analisi', icon: 'compare_arrows' },
-    { id: 'nc_actions', label: 'NC & Azioni Correttive', icon: 'assignment_late' },
+    { id: 'nc_actions', label: 'Criticità e Azioni', icon: 'assignment_late' },
     { id: 'maintenance_dvr', label: 'Manutenzioni & DVR', icon: 'build_circle' },
     { id: 'audit_export', label: 'Cronologia & Export', icon: 'history' }
   ];

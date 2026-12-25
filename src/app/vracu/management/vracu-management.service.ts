@@ -4,7 +4,12 @@ import { createDemoChecklistData } from '../vracu.logic';
 import { VracuChecklistData } from '../vracu.types';
 import {
   appendNonConformityProgressNoteToStore,
+  cardClosureError,
+  closureNote,
   extractNonConformitiesRegister,
+  registerCards,
+  type CardClosure,
+  type RegisterCard,
   buildClientAndFacilityRegistry,
   buildClientSummaryReport,
   compareConsecutiveSurveys,
@@ -110,8 +115,11 @@ export class VracuManagementService {
     return this.nonConformities().filter((nc) => nc.surveyId === activeId);
   });
 
+  /** Criticità del sopralluogo aperto, con lo stato di attuazione. */
+  readonly activeSurveyCards = computed(() => registerCards(this.activeSurveyNonConformities()));
+
   readonly activeSurveyOpenNcCount = computed<number>(
-    () => this.activeSurveyNonConformities().filter((nc) => nc.status !== 'chiusa').length
+    () => this.activeSurveyCards().filter((c) => c.status !== 'chiusa').length
   );
 
   constructor() {
@@ -282,6 +290,10 @@ export class VracuManagementService {
   ): void {
     const prev = this.store();
     const existing = prev.nonConformityOverlays[ncKey];
+    if (patch.status === 'chiusa' && existing?.status !== 'chiusa' && !(patch.closedAt && patch.resolutionNote?.trim())) {
+      this.vracuService.showSaveNotification('Per chiudere servono la data e la prova della verifica.', 'error');
+      return;
+    }
     const nowIso = new Date().toISOString();
     const closedAt =
       patch.status === 'chiusa'
@@ -303,7 +315,7 @@ export class VracuManagementService {
       auditLog: [
         createAuditEntry({
           category: 'NON_CONFORMITA',
-          action: `Stato NC: ${updated.status}`,
+          action: `Stato rilievo: ${updated.status}`,
           summary: `${context?.title || ncKey} → ${updated.status}${updated.resolutionNote ? ` (${updated.resolutionNote})` : ''}`,
           actor: this.getCurrentActor(),
           clientId: context?.clientId,
@@ -314,7 +326,93 @@ export class VracuManagementService {
       ].slice(0, MAX_AUDIT_ENTRIES)
     };
     this.persistStore(next);
-    this.vracuService.showSaveNotification(`Non conformità aggiornata: stato "${updated.status}".`);
+    this.vracuService.showSaveNotification(`Attuazione aggiornata: stato "${updated.status}".`);
+  }
+
+  /** Cambia lo stato di tutti i rilievi di una criticità, con una sola scrittura. */
+  private updateCard(card: RegisterCard, patch: Pick<NonConformityOverlay, 'status' | 'closedAt' | 'resolutionNote'>, action: string, summary: string,
+    actions: (overlays: ManagementOverlayStore['correctiveActionOverlays']) => ManagementOverlayStore['correctiveActionOverlays']): void {
+    const prev = this.store();
+    const updatedAt = new Date().toISOString();
+    const nonConformityOverlays = { ...prev.nonConformityOverlays };
+    for (const nc of card.records) nonConformityOverlays[nc.ncKey] = { ...nonConformityOverlays[nc.ncKey], ...patch, ncKey: nc.ncKey, updatedAt };
+    this.persistStore({
+      ...prev, nonConformityOverlays, correctiveActionOverlays: actions(prev.correctiveActionOverlays),
+      auditLog: [
+        createAuditEntry({
+          category: 'NON_CONFORMITA', action, summary: `${card.main.cardTitle}: ${summary}`, actor: this.getCurrentActor(),
+          clientId: card.main.clientId, facilityId: card.main.facilityId, surveyId: card.main.surveyId
+        }),
+        ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    });
+  }
+
+  startCard(card: RegisterCard): void {
+    this.updateCard(card, { status: 'in_gestione', closedAt: '', resolutionNote: card.main.resolutionNote }, 'Criticità in gestione', 'intervento avviato', (o) => o);
+    this.vracuService.showSaveNotification('Intervento avviato.');
+  }
+
+  /**
+   * Chiude la criticità con data, prova ed esito della verifica. Se la verifica non è efficace la criticità resta aperta e
+   * l'esito va tra le note. L'azione correttiva si chiude insieme all'ultima criticità che la usa.
+   */
+  closeCard(card: RegisterCard, closure: CardClosure): boolean {
+    const error = cardClosureError(closure);
+    if (error) {
+      this.vracuService.showSaveNotification(error, 'error');
+      return false;
+    }
+    const note = closureNote(closure);
+    if (!closure.efficace) {
+      this.startCard(card);
+      this.addNonConformityProgressNote(card.main, `Verifica del ${closure.closedAt} non efficace\n${note}`);
+      this.vracuService.showSaveNotification('Verifica non efficace: la criticità resta aperta.', 'warning');
+      return true;
+    }
+    const { surveyId } = card.main;
+    const others = registerCards(this.nonConformities().filter((nc) => nc.surveyId === surveyId)).filter((c) => c.key !== card.key && c.status !== 'chiusa');
+    const done = card.main.interventi.filter((a) => !a.mitigante && !others.some((c) => c.main.interventi.some((x) => x.id === a.id)));
+    const items = this.correctiveActions().filter((ca) => ca.surveyId === surveyId && ca.sourceType === 'PIANO_AZIONI_CORRETTIVE' &&
+      ca.status !== 'verificata_chiusa' && done.some((a) => a.id === ca.sourceActionId));
+    this.updateCard(card, { status: 'chiusa', closedAt: closure.closedAt, resolutionNote: note }, 'Criticità chiusa', `chiusa il ${closure.closedAt} · ${note}`, (overlays) => ({
+      ...overlays,
+      ...Object.fromEntries(items.map((ca) => [ca.actionKey, {
+        ...overlays[ca.actionKey], actionKey: ca.actionKey, status: 'verificata_chiusa' as const, completedDateIso: closure.closedAt,
+        verificationNote: note, verifiedPrescription: correctiveActionPrescription(ca), updatedAt: new Date().toISOString()
+      }]))
+    }));
+    this.vracuService.showSaveNotification('Criticità chiusa con la prova della verifica.');
+    return true;
+  }
+
+  /** Riapre la criticità. La prova precedente resta tra le note e le azioni collegate tornano da verificare. */
+  reopenCard(card: RegisterCard): void {
+    const before = [card.main.closedAt, card.main.resolutionNote].filter(Boolean).join(' · ');
+    const items = this.correctiveActions().filter((ca) => ca.surveyId === card.main.surveyId && ca.status === 'verificata_chiusa' &&
+      card.main.interventi.some((a) => a.id === ca.sourceActionId));
+    this.updateCard(card, { status: 'aperta', closedAt: '', resolutionNote: '' }, 'Criticità riaperta', before ? `chiusura precedente ${before}` : 'riaperta', (overlays) => ({
+      ...overlays, ...Object.fromEntries(items.map((ca) => [ca.actionKey, { ...overlays[ca.actionKey], status: 'da_verificare' as const, updatedAt: new Date().toISOString() }]))
+    }));
+    if (before) this.addNonConformityProgressNote(card.main, `Riaperta. Chiusura precedente: ${before}`);
+  }
+
+  /** Toglie le prescrizioni scritte nel registro: da ora l'intervento si compila solo nella scheda della criticità. */
+  clearRegisterPrescriptions(ncKeys: readonly string[]): void {
+    const prev = this.store();
+    const overlays = { ...prev.nonConformityOverlays };
+    const removed = ncKeys.filter((k) => overlays[k]?.prescribedAction);
+    if (!removed.length) return;
+    for (const k of removed) overlays[k] = { ...overlays[k], prescribedAction: undefined, updatedAt: new Date().toISOString() };
+    this.persistStore({
+      ...prev, nonConformityOverlays: overlays,
+      auditLog: [
+        ...removed.map((k) => createAuditEntry({
+          category: 'NON_CONFORMITA', action: 'Prescrizione del registro rimossa',
+          summary: `${k}: ${prev.nonConformityOverlays[k].prescribedAction}`, actor: this.getCurrentActor()
+        })), ...prev.auditLog
+      ].slice(0, MAX_AUDIT_ENTRIES)
+    });
   }
 
   addNonConformityProgressNote(
@@ -323,6 +421,10 @@ export class VracuManagementService {
     nextStatus?: NonConformityStatus,
     authorOverride?: string
   ): NonConformityProgressNote | null {
+    if (nextStatus === 'chiusa' && nc.status !== 'chiusa') {
+      this.vracuService.showSaveNotification('Una nota non chiude la criticità: registra la data e la prova della verifica.', 'error');
+      return null;
+    }
     const prev = this.store();
     const author = (authorOverride || '').trim() || this.getCurrentActor();
     const result = appendNonConformityProgressNoteToStore(prev, {
@@ -339,7 +441,7 @@ export class VracuManagementService {
       auditLog: [
         createAuditEntry({
           category: 'NON_CONFORMITA',
-          action: `Nota avanzamento NC${statusChangedText}`,
+          action: `Nota di avanzamento${statusChangedText}`,
           summary: `${nc.title}: "${result.note.text}"`,
           actor: author,
           clientId: nc.clientId,
@@ -350,7 +452,7 @@ export class VracuManagementService {
       ].slice(0, MAX_AUDIT_ENTRIES)
     };
     this.persistStore(next);
-    this.vracuService.showSaveNotification('Nota di avanzamento aggiunta alla non conformità.');
+    this.vracuService.showSaveNotification('Nota di avanzamento aggiunta.');
     return result.note;
   }
 
@@ -364,7 +466,7 @@ export class VracuManagementService {
       auditLog: [
         createAuditEntry({
           category: 'NON_CONFORMITA',
-          action: 'Rimozione nota avanzamento NC',
+          action: 'Nota di avanzamento rimossa',
           summary: `Rimossa nota su "${nc.title}"${targetNote ? `: "${targetNote.text}"` : ''}.`,
           actor: this.getCurrentActor(),
           clientId: nc.clientId,
