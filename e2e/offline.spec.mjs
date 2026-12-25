@@ -82,6 +82,8 @@ test('CSV offline: anteprima leggibile, punti non abbinati non importabili', asy
   await boot(page);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+  // I risultati stanno nei referti allegati: l'importazione compare solo se si sceglie di trascriverli.
+  await page.getByRole('button', { name: 'Trascrivi i risultati nell’app' }).click();
   const panel = page.locator('app-lab-import-section');
   await panel.getByText('Importa risultati dal laboratorio').click();
   await panel.getByLabel('File CSV').setInputFiles({
