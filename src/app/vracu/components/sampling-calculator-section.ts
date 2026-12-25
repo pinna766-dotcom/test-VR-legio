@@ -198,7 +198,9 @@ type SummaryRegimeFilter = 'ALL' | SamplingRegime;
           </div>
           <div class="text-[10px] text-stone-600 border-t border-stone-100 pt-1.5 flex items-center justify-between">
             <span>In tab. 8.8: <strong class="font-mono text-slate-900">{{ plan().puntiInseritiSez88 }}</strong></span>
+            @if (plan().campioniConReferto) {
             <span>Refertati: <strong class="font-mono text-emerald-800">{{ plan().campioniConReferto }}</strong></span>
+            }
           </div>
         </div>
       </div>

@@ -110,7 +110,7 @@ export function monitoringFrequency(data: SurveyData, c: MonitoringContext): Fre
   const ordinary = ordinaryMonitoring(data, c);
   if (c.positives) return {
     label: 'Mensile per i primi 6 mesi', months: 1, minimum: ordinary.minimum,
-    basis: 'Positività nei campioni registrati. Le Linee guida 2015 (§ 3.2, pag. 35, e § 3.4, pag. 45) prevedono il campionamento mensile per i primi 6 mesi finché le misure correttive non sono complete. ' +
+    basis: 'Positività nei campioni prelevati. Le Linee guida 2015 (§ 3.2, pag. 35, e § 3.4, pag. 45) prevedono il campionamento mensile per i primi 6 mesi finché le misure correttive non sono complete. ' +
       (facility(data).healthcare
         ? 'Dopo una disinfezione con esito negativo, i controlli sono almeno trimestrali per il primo anno e semestrali per il secondo (pag. 51). '
         : 'Dopo una disinfezione, il controllo si ripete a circa 48 ore e, se negativo, dopo 1, 3 e 6 mesi (pag. 37). ') +

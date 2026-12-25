@@ -1,3 +1,4 @@
+import { resultsInReports } from './vracu.lab-reports';
 import { matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { previousSamples, samplingHistory } from './vracu.sampling-history';
 import { measuredAnswers } from './vracu.answer-rules';
@@ -214,7 +215,7 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
     push('REFERTI-CAMPIONAMENTI', 'Risultati inseriti senza referto', false,
       `In Sez. 2 i referti non sono disponibili, ma la Sez. 8.8 contiene dati di campioni precedenti: ${earlier.length}. La relazione li userebbe nella valutazione.`,
       'Togli i risultati, oppure procurati i referti e correggi la Sez. 2. Se i campioni sono di questa valutazione, indica la data di prelievo.', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8.8');
-  } else if (s?.refertiCampionamenti === 'visionati') {
+  } else if (s?.refertiCampionamenti === 'visionati' && !resultsInReports(d)) {
     const undated = earlier.filter((r) => !r.dataPrelievo && !d.legionellaHeader?.dataConsegna);
     if (!earlier.length || undated.length) {
       push('REFERTI-DA-RIPORTARE', 'Dati dei referti visionati da completare', false,

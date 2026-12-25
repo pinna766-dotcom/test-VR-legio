@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { resultsInReports } from '../vracu.lab-reports';
 import { VracuService } from '../vracu.service';
 import {
   chooseSamplingHistory, editSamplingNote, previousSamples, SAMPLING_CHOICES, samplingHistory, samplingHistoryNote
@@ -45,7 +46,7 @@ import type { SamplingReports } from '../vracu.types';
         </label>
       }
       @if (history() === 'visionati') {
-        <p class="text-stone-600">Inserisci in Sez. 8.8 punti, date di prelievo e risultati dei referti.</p>
+        <p class="text-stone-600">{{ inReports() ? 'Allega i referti alla relazione: i risultati non vanno trascritti.' : 'Inserisci in Sez. 8.8 punti, date di prelievo e risultati dei referti.' }}</p>
       } @else if (previous() && (history() === 'mai' || history() === 'non_disponibili')) {
         <p role="status" class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900">
           In Sez. 8.8 ci sono campioni ({{ previous() }}) non riferiti a questa valutazione: senza referti non vanno usati.
@@ -59,6 +60,7 @@ export class SamplingHistorySection {
   private readonly service = inject(VracuService);
   readonly choices = SAMPLING_CHOICES;
   readonly history = computed(() => samplingHistory(this.service.data()));
+  readonly inReports = computed(() => resultsInReports(this.service.data()));
   readonly note = computed(() => samplingHistoryNote(this.service.data()));
   readonly previous = computed(() => previousSamples(this.service.data()).length);
   readonly naMotivo = computed(() => this.service.data().naMotivi?.['campionamentiEffettuati'] ?? '');

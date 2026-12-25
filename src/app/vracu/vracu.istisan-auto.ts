@@ -10,6 +10,7 @@
  * coerenti con quei descrittori, e la relazione li dichiara come tali (pag. 66: criteri
  * condivisi prima della valutazione e registrati).
  */
+import { reportedExceedance } from './vracu.lab-reports';
 import { parseLegionellaSampleReading, calculateLeadAssessment } from './vracu.analytical';
 import { buildComponentStatoDiFattoContext, createEmptyThreeStageNode, normalizeLeadPipeState, recalculateThreeStageNode } from './vracu.logic';
 import { formatMeasure, isAbove, isBelow } from './vracu.measure';
@@ -414,9 +415,12 @@ export const ISTISAN_EVENT_CATALOG: readonly EventDef[] = [
     circuito: 'AFS',
     misura: 'Sostituzione dei componenti in piombo e flussaggio prima dell\'uso',
     descrizioneMisura: 'Individuazione e sostituzione dei tratti in piombo, flussaggio dei punti dopo ristagno.',
-    present: (d) => (d.leadRows || []).some((r) => (r.valoreRilevatoUgL || '').trim()) || leadPipes(d) !== 'no',
+    present: (d) => reportedExceedance(d, 'piombo') || (d.leadRows || []).some((r) => (r.valoreRilevatoUgL || '').trim()) || leadPipes(d) !== 'no',
     structural: (d) => (leadPipes(d) === 'accertata' ? ['tubazioni o raccordi in piombo accertati'] : []),
     measure: (d) => {
+      if (reportedExceedance(d, 'piombo')) {
+        return { strumentale: 'ko', documentale: 'none', evidenzaStrumentale: ['Superamento per piombo riportato nei referti allegati'], evidenzaDocumentale: [] };
+      }
       const a = calculateLeadAssessment(d.leadRows || [], { referenceDate: d.general?.dataSopralluogo });
       const st: 'ok' | 'ko' | 'none' = a.esitoGlobale === 'SUPERAMENTO' ? 'ko' : a.esitoGlobale === 'CONFORME' ? 'ok' : 'none';
       return {
@@ -497,6 +501,8 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
 
   // Probabilità P0 — senza misure di controllo (pag. 63), descrittori Tab. 6
   const positives = def.tipo === 'microbiologico' ? legionellaPositives(d, def.circuito) : [];
+  // I referti allegati non dicono all'app quale circuito è interessato: per prudenza valgono per tutta la rete idrica.
+  const reported = def.tipo === 'microbiologico' && def.circuito !== 'TORRE' && reportedExceedance(d, 'legionella');
   const lead = def.id === 'auto-piombo' ? def.measure(d) : null;
   const casi = d.structure?.legionellaCasiSegnalati === 'SI' || sez7(d, 'F6') === 'NO';
   const confermata = d.structure?.legionellaConfermaEsito === 'confermato';
@@ -511,6 +517,9 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
   } else if (positives.length > 0) {
     p0 = 4;
     regole.push(`P0 = 4: Legionella rilevata in ${positives.length} punti (max ${Math.max(...positives.map((p) => p.ufc))} UFC/L), «avvenuto in passato, plausibile che si ripetano le condizioni» (${REF_TAB6}).`);
+  } else if (reported) {
+    p0 = confermata ? 5 : 4;
+    regole.push(`P0 = ${p0}: superamento per Legionella riportato nei referti allegati${confermata ? ' e confermato, «avvenuto ripetutamente, probabile che si continui a verificare»' : ', «avvenuto in passato, plausibile che si ripetano le condizioni»'} (${REF_TAB6}).`);
   } else if (lead?.strumentale === 'ko') {
     p0 = 4;
     regole.push(`P0 = 4: superamento del valore di piombo rilevato, «avvenuto in passato» (${REF_TAB6}).`);
@@ -535,7 +544,7 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
   } else if (check.strumentale === 'ko') {
     giudizio = 'INEFFICACE';
     regole.push('Misura: INEFFICACE per riscontri strumentali fuori soglia (validazione in situ, ISTISAN 22/32 pag. 67).');
-  } else if (positives.length > 0) {
+  } else if (positives.length > 0 || reported) {
     giudizio = 'PARZIALMENTE_EFFICACE';
     regole.push('Misura: al più PARZIALMENTE EFFICACE perché Legionella è rilevata sul circuito (ISTISAN 22/32 pag. 66-67).');
   } else if (check.strumentale === 'ok' && check.documentale === 'ok') {
@@ -559,6 +568,7 @@ export function proposeForEvent(d: VracuChecklistData, def: EventDef, now = new 
 
   const evid: string[] = [];
   if (positives.length) evid.push(`Legionella rilevata: ${positives.slice(0, 4).map((p) => `${p.punto} ${p.ufc} UFC/L`).join('; ')}`);
+  if (reported) evid.push('Superamento per Legionella riportato nei referti allegati');
   if (structural.length) evid.push(`Fattori strutturali: ${structural.join('; ')}`);
   if (casi && def.tipo === 'microbiologico') evid.push('Casi di legionellosi associati alla struttura');
   if (def.componentId) {

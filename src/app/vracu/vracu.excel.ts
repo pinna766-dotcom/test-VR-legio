@@ -1,3 +1,4 @@
+import { labReportsText, resultsInReports } from './vracu.lab-reports';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import ExcelJS from 'exceljs';
 import {
@@ -991,11 +992,12 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
     undefined,
     data.structure?.legionellaMetodoLoDUfcL ?? null
   );
+  const inReports = !isTemplate && resultsInReports(data);
   const formatOutcomeLabel = (outcome: string): string => {
     if (outcome === 'conforme') return 'CONFORME';
     if (outcome === 'superamento') return 'SUPERAMENTO';
     if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
-    return 'In attesa rapporto prova';
+    return inReports ? 'Nel referto allegato' : 'In attesa rapporto prova';
   };
 
   for (let i = 0; i < Math.max(samples.length, 6); i++) {
@@ -1011,9 +1013,9 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       isTemplate ? '[ ] ACS  [ ] AFS' : (samp?.circuito || '—'),
       isTemplate ? 'Legionella / Piombo' : (samp?.parametroRicercato || 'Legionella spp.'),
       isTemplate ? '[ ] Primo getto  [ ] Dopo scorr.' : (samp?.tipologiaPrelievo || '—'),
-      isTemplate ? '' : (samp?.valoreRilevato || '—'),
+      isTemplate ? '' : (samp?.valoreRilevato || (inReports && samp?.puntoPrelievo ? 'Nel referto allegato' : '—')),
       isTemplate ? '≤ 100 UFC/L (o < LoD critici; Pb ≤ 10 µg/L fino al 12/01/2036, poi ≤ 5 µg/L)' : rowLimit,
-      isTemplate ? '[ ] Conforme  [ ] Superamento  [ ] Verifica manuale' : formatOutcomeLabel(derivedEsito)
+      isTemplate ? '[ ] Conforme  [ ] Superamento  [ ] Verifica manuale' : (inReports && !samp?.puntoPrelievo ? '—' : formatOutcomeLabel(derivedEsito))
     ]);
     row.height = 20;
     row.eachCell({ includeEmpty: true }, (c, idx) => {
@@ -1036,8 +1038,14 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
   }
 
   if (!isTemplate) {
+    if (inReports) {
+      const note = ws.addRow([labReportsText(data)]);
+      ws.mergeCells(note.number, 1, note.number, 7);
+      note.height = 34;
+      styleCell(note.getCell(1), { bg: PALETTE.zebraEven, fg: PALETTE.textDark, fontSize: 9, wrapText: true, border: thinBorder() });
+    }
     const multiEval = evaluateAnalyticalResultsForSurvey(data);
-    for (const ev of [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie]) {
+    for (const ev of inReports ? [] : [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie]) {
       const sumRow = ws.addRow([
         `${ev.tabellaTitolo} — ${ev.fasciaLabel}`,
         `${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali} validi`,
@@ -1098,7 +1106,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
           pb.puntoPrelievo || '—',
           pb.circuito || 'AFS',
           pb.tempoRistagnoOre || '',
-          pb.valoreRilevatoUgL || '—',
+          pb.valoreRilevatoUgL || (inReports ? 'Nel referto allegato' : '—'),
           lim,
           formatOutcomeLabel(derivedPb),
           pb.noteAzioni || '—'

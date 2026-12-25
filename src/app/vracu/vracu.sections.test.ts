@@ -54,7 +54,7 @@ test('La relazione distingue i dati non disponibili dalle assenze e conserva le 
   const report = buildFinalReport(blank);
   expect(report.draft).toBe(true);
   const text = report.blocks.flatMap(b => 'text' in b ? [b.text] : []).join(' ');
-  expect(text).toContain('non è possibile escludere la presenza del batterio');
+  expect(text).toContain('non è possibile escludere la presenza di Legionella');
   expect(text).toContain('Non costituisce un’attestazione di conformità');
   const custom = 'Valutazione del tecnico — documento da acquisire.';
   blank.reportTextOverrides = { report: { 'final.1': custom } };

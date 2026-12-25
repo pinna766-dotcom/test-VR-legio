@@ -87,7 +87,8 @@ import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
 import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
-import { LabImportSection } from './vracu/components/lab-import-section';
+import { LabReportsSection } from './vracu/components/lab-reports-section';
+import { resultsInReports } from './vracu/vracu.lab-reports';
 import { SurveyWorkflowSection } from './vracu/components/survey-workflow-section';
 import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES, samplingPointCode } from './vracu/vracu-workflow';
 import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
@@ -131,7 +132,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
     DeliveryBlockModal,
-    LabImportSection,
+    LabReportsSection,
     SurveyWorkflowSection,
     AnswerHintBox,
     AnswerHintsBar,
@@ -436,11 +437,14 @@ export class App {
     return !!(materials && Object.values(materials).some(value => typeof value === 'string' ? value.trim() : value));
   }
 
+  /** I risultati delle analisi stanno nei referti allegati: i campi dei valori non servono. */
+  readonly resultsInReports = computed(() => resultsInReports(this.vracuService.data()));
+
   readonly hasLegionellaSamplingData = computed(() => {
     const { legionellaHeader, legionellaRows } = this.vracuService.data();
     const standardLimit = this.getRecommendedLegionellaLimit();
     return !!(legionellaHeader.laboratorio?.trim() || legionellaHeader.dataConsegna?.trim() ||
-      legionellaHeader.rapportiAttesiEntro?.trim()) ||
+      legionellaHeader.rapportiAttesiEntro?.trim() || legionellaHeader.esitoReferti || legionellaHeader.risultatiInApp) ||
       legionellaRows.some(row => {
         const limit = row.limiteRiferimento?.trim();
         return !!(row.puntoPrelievo?.trim() || row.valoreRilevato?.trim() || row.planPointId ||
@@ -1047,7 +1051,8 @@ export class App {
           esitoConformita: esito
         };
       }
-      return { ...d, legionellaRows: rows };
+      // Svuotare l'ultimo valore non deve far sparire la colonna mentre si scrive.
+      return { ...d, legionellaRows: rows, legionellaHeader: { ...d.legionellaHeader, risultatiInApp: true } };
     });
   }
 
@@ -1179,7 +1184,7 @@ export class App {
           esitoConformita: esito
         };
       }
-      return { ...d, leadRows: rows };
+      return { ...d, leadRows: rows, legionellaHeader: { ...d.legionellaHeader, risultatiInApp: true } };
     });
   }
 

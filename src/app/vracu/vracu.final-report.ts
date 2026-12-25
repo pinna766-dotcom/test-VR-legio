@@ -1,4 +1,5 @@
 import { effectiveExclusions, included, isExtract, PDF_TITLES, reportItem, type ReportSection } from './vracu.sections';
+import { reportsAttached } from './vracu.lab-reports';
 import { VRACU_SCHEMA } from './vracu.constants';
 import { evaluateCrossConsistencyChecks, evaluateSection11MatrixRow } from './vracu.logic';
 import { reviewFinalReport } from './vracu.final-check';
@@ -67,6 +68,10 @@ function closing(w: ReportWriter, data: VracuChecklistData, thresholds?: AlertTh
   const attached = annexes.filter(({ id }) => (id !== '14.4' || photos.length) && w.include(id));
   const annexNumber = (index: number) => attached.indexOf(annexes[index]) + 1;
   const entries = attached.map(({ title, description }, i) => [String(i + 1), title, description]);
+  // I referti si allegano al documento: l'app li elenca in coda, senza una pagina propria.
+  if (reportsAttached(data) && included(data.pdfExcluded, '6.1')) {
+    entries.push([String(entries.length + 1), 'Referti di laboratorio', 'Rapporti di prova dei campioni prelevati, allegati al documento dal tecnico incaricato.']);
+  }
   if (entries.length) w.table(['Allegato', 'Contenuto', 'Descrizione'], entries, [14, 33, 53]);
   const annex = (index: number) => {
     const { id, title } = annexes[index];

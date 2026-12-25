@@ -35,7 +35,8 @@ test('PDF · i punti vuoti e pianificati non sono campioni analizzati', () => {
   const empty = capture(d);
   assert.deepEqual(empty.chapters, [6, 7]);
   assert.match(empty.intro, /non sono disponibili risultati/);
-  assert.equal(empty.rows.length, 0);
+  // Solo la tabella di intervento delle Linee guida: nessuna riga di campioni.
+  assert.deepEqual(empty.rows.map(r => r.length), [2, 2, 2, 2]);
   d.legionellaRows[0].puntoPrelievo = 'Doccia A';
   d.legionellaRows[0].esitoConformita = 'conforme';
   d.legionellaHeader.rapportiAttesiEntro = '2030-07-14';

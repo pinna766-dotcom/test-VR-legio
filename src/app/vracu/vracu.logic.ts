@@ -1,3 +1,4 @@
+import { reportedExceedance } from './vracu.lab-reports';
 import { previousSamples } from './vracu.sampling-history';
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { buildRecommendedCorrectiveActions } from './vracu.actions';
@@ -641,7 +642,7 @@ export function calculateIstisanRisk(
   const leadAssessment = calculateLeadAssessment(data.leadRows || [], {
     referenceDate: data.general?.dataSopralluogo
   });
-  const leadSamplingExceeded = leadAssessment.campioniSuperamento > 0;
+  const leadSamplingExceeded = leadAssessment.campioniSuperamento > 0 || reportedExceedance(data, 'piombo');
 
   const tempAcsOutOfRange = data.frAnswers['FR.AC.6']?.risposta === 'NO' || data.frAnswers['FR.AC.7']?.risposta === 'NO';
   const tempAfsOutOfRange = data.frAnswers['FR.AF.5']?.risposta === 'NO' || data.frAnswers['FR.AF.6']?.risposta === 'NO';
@@ -692,6 +693,8 @@ export function calculateIstisanRisk(
     add(criticalPointsBio, mainAnalytical.severitaEsito === 'CRITICO' || mainAnalytical.severitaEsito === 'AZIONE_RICHIESTA'
         ? `NON CONFORMITÀ ANALITICA LEGIONELLA (${mainAnalytical.tabellaTitolo} — ${mainAnalytical.fasciaLabel}: ${critPtsCount}/${Math.max(1, mainAnalytical.numeroCampioniValidi)} punti positivi, ${mainAnalytical.percentualePositivita.toFixed(1)}%)`
         : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`, ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], 'Positività alla ricerca di Legionella');
+  } else if (reportedExceedance(data, 'legionella')) {
+    add(criticalPointsBio, 'Superamento per Legionella riportato nei referti di laboratorio allegati', ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03']);
   }
 
   const deadLegsPresent =
@@ -2748,6 +2751,7 @@ export function evaluateCrossConsistencyChecks(
   });
   const superamentiCount = superamentiRows.length;
   const selectedActionsCount = prescribedActions(data).length;
+  const reported = (['legionella', 'piombo'] as const).filter((x) => reportedExceedance(data, x));
 
   // Un campione prelevato per questa valutazione non smentisce «mai effettuati», che riguarda i precedenti.
   const executedLegRows = previousSamples(data);
@@ -2787,6 +2791,25 @@ export function evaluateCrossConsistencyChecks(
       reviewTargets: [
         reviewTarget('sec-azioni', 'cross-scelta-azioni', 'Scelta delle azioni correttive'),
         ...superamentiRows.map(row => reviewTarget('sec-8', `cross-risultato-${row.id}`, `8.8 · Referto · ${row.puntoPrelievo || 'Punto da identificare'}`))
+      ]
+    });
+  } else if (reported.length && selectedActionsCount === 0) {
+    checks.push({
+      id: 'cross-campionamenti-azioni',
+      code: 'COERENZA-SUPERAMENTO-AZIONI',
+      title: 'Superamento nei referti allegati senza azioni correttive nel Piano',
+      category: 'Normativa / Analisi',
+      status: 'INCOERENZA',
+      blocking: false,
+      message: `I referti allegati riportano un superamento (${reported.join(' e ')}), ma nessuna azione correttiva risulta selezionata.`,
+      hint: 'Scegli almeno un’azione correttiva pertinente, oppure correggi l’esito dei referti in Sez. 8.8.',
+      sectionsInvolved: 'Sez. 8.8 (Referti) ↔ Sez. AC (Piano d’Intervento)',
+      matrixComponents: ['Gestione e documentazione'],
+      sectionId: 'sec-azioni',
+      targetId: 'sec-azioni',
+      reviewTargets: [
+        reviewTarget('sec-azioni', 'cross-scelta-azioni', 'Scelta delle azioni correttive'),
+        reviewTarget('sec-8', 'lab-reports-outcome', '8.8 · Esito dei referti')
       ]
     });
   } else if (populatedLegRows.length > 0) {
@@ -7609,7 +7632,7 @@ export function calculateSamplingPointsPlan(
           basis: 'Nessun impianto idrico o speciale a rischio presente nella configurazione corrente.'
         }
     : monitoringFrequency(data, {
-        positives: lotPrev.sogliaSuperata || lotPrev.positiviConta > 0,
+        positives: reportedExceedance(data, 'legionella') || lotPrev.sogliaSuperata || lotPrev.positiviConta > 0,
         vulnerable: inputs.repartiCriticiPresenti,
         whirlpools: inputs.numeroVascheIdromassaggio > 0,
         towers: inputs.numeroTorriEvaporative > 0

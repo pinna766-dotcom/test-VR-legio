@@ -1,3 +1,4 @@
+import { outcomeNotConsidered } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
@@ -254,6 +255,10 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   }
   if (assessment.isIncompleta && nodes.length) {
     w.note('Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo.');
+  }
+
+  if (outcomeNotConsidered(data)) {
+    w.note('Il giudizio sul rischio si basa sul sopralluogo e non tiene conto dei risultati delle analisi, riportati nei referti del laboratorio. Un superamento dei valori di riferimento richiede il riesame della valutazione.');
   }
 
   // Gli indicatori segnalano ambiti da approfondire. Gli esiti sui singoli campioni

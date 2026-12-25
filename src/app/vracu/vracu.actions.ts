@@ -1,3 +1,4 @@
+import { reportedExceedance } from './vracu.lab-reports';
 import { hasCurrentSamples } from './vracu.sampling-history';
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
 import { measuredAnswers } from './vracu.answer-rules';
@@ -116,6 +117,13 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     if (critical) add('AC-TERM-03', o);
   }
 
+  if (reportedExceedance(d, 'legionella')) {
+    const o = fact('8.8:referti', 'Rete idrica', 'Superamento per Legionella riportato nei referti allegati (Sez. 8.8)');
+    add('AC-DIS-03', o);
+    add('AC-GEST-03', o);
+    if (critical) add('AC-TERM-03', o);
+  }
+
   // Materiali e piombo
   for (const [key, plant, value] of [['3.1:piombo', 'Acqua fredda sanitaria', d.coldWater?.presenzaTubazioniPiombo], ['3.2:piombo', 'Acqua calda sanitaria', hot?.presenzaTubazioniPiombo]] as const) {
     if (normalizeLeadPipeState(value) === 'accertata') add('AC-SPEC-01', fact(key, plant, 'Tubazioni o raccordi in piombo accertati (Sez. 3)'));
@@ -126,6 +134,11 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
       add('AC-SPEC-01', o);
       add('AC-GEST-03', o);
     }
+  }
+  if (reportedExceedance(d, 'piombo')) {
+    const o = fact('8.8pb:referti', 'Acqua destinata al consumo', 'Superamento per piombo riportato nei referti allegati (Sez. 8.8)');
+    add('AC-SPEC-01', o);
+    add('AC-GEST-03', o);
   }
   if (d.coldWater?.materialeCondutture?.acciaioZincato || hot?.materialeCondutture?.acciaioZincato) from('AC-SPEC-01', 'D9');
 

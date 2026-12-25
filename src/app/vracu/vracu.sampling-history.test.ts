@@ -54,7 +54,10 @@ describe('Campionamenti precedenti', () => {
   });
 
   test('referti visionati: mancano i risultati o la data finché non si inseriscono', () => {
-    expect(open(pratica('visionati'))).toContain('REFERTI-DA-RIPORTARE');
+    expect(open(pratica('visionati'))).not.toContain('REFERTI-DA-RIPORTARE'); // i risultati restano nei referti allegati
+    const typed = pratica('visionati');
+    typed.legionellaHeader.risultatiInApp = true;
+    expect(open(typed)).toContain('REFERTI-DA-RIPORTARE');
     const d = pratica('visionati', true);
     expect(open(d)).toContain('REFERTI-DA-RIPORTARE');
     d.legionellaRows[0].dataPrelievo = '2025-07-15';

@@ -1062,6 +1062,10 @@ export interface VracuChecklistData {
     laboratorio: string;
     dataConsegna: string;
     rapportiAttesiEntro: string;
+    /** Il tecnico trascrive i risultati nell'app. Assente: valgono i referti allegati (vracu.lab-reports.ts). */
+    risultatiInApp?: boolean;
+    /** Esito letto nei referti allegati, senza trascrivere i valori. */
+    esitoReferti?: 'nessuno' | 'legionella' | 'piombo' | 'entrambi' | 'attesa';
   };
   legionellaRows: LegionellaSamplingRow[];
   leadRows?: LeadSamplingRow[];

@@ -13,6 +13,7 @@ import {
   parseAnalyticalReading,
   parseThresholdConstraintFromLimitString
 } from './vracu.logic';
+import { labReportsSummary, labReportsText, resultsInReports } from './vracu.lab-reports';
 import { formatFourStateLabel } from './vracu.labels';
 import { measureDelta, readMeasure } from './vracu.measure';
 import { alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, temperatureReadings, type TemperatureReading } from './vracu.readings';
@@ -53,6 +54,7 @@ function includesEvaluation(data: VracuChecklistData, plants: AnalyticalTableEva
 
 export function samplingSummary(data: VracuChecklistData): string {
   if (!included(data.pdfExcluded, '6.1')) return '';
+  if (resultsInReports(data)) return labReportsSummary(data);
   const { evaluation, plants: all } = groups(data);
   const plants = all.filter(ev => included(data.pdfExcluded, '6.1.' + ev.tabellaApplicata));
   if (all.length && !plants.length) return '';
@@ -86,12 +88,16 @@ function labReport(r: ParsedLegionellaSampleReading['row']): string {
   return `Rapporto di prova ${source.reportId}` + (source.reportDate ? ` del ${reportDate(source.reportDate)}` : '');
 }
 
+function legionellaLimit(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEvaluation): string {
+  return ev.tabellaApplicata === 'CRITICI_PARTO_ACQUA'
+    ? getDefaultLegionellaLimit(ev.tabellaApplicata, undefined, undefined, p.lod)
+    : p.row.limiteRiferimento?.trim() || getDefaultLegionellaLimit(ev.tabellaApplicata);
+}
+
 function legionellaRow(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEvaluation): string[] {
   const r = p.row;
   const critical = ev.tabellaApplicata === 'CRITICI_PARTO_ACQUA';
-  const limit = critical
-    ? getDefaultLegionellaLimit(ev.tabellaApplicata, undefined, undefined, p.lod)
-    : r.limiteRiferimento?.trim() || getDefaultLegionellaLimit(ev.tabellaApplicata);
+  const limit = legionellaLimit(p, ev);
   let result = evaluateSampleConformity(p.rawValue, limit, false, undefined, { lod: p.lod, loq: p.loq });
   if (critical && result && result !== 'in_attesa') {
     // Nei reparti critici anche un riscontro positivo inferiore alla soglia ordinaria richiede attenzione.
@@ -114,6 +120,26 @@ function legionellaRow(p: ParsedLegionellaSampleReading, ev: AnalyticalTableEval
     lines(reading(p.rawValue, p.lod, p.loq), labReport(r)),
     lines(limit, result ? words(result) : 'Esito non disponibile')
   ];
+}
+
+/** Risultati nei referti allegati: la tabella serve a ritrovare il campione, non riporta colonne vuote. */
+function samplingPoints(w: PdfWriter, ev: AnalyticalTableEvaluation): void {
+  w.table(['Punto e linea', 'Modalità di prelievo', 'T (°C)', 'Parametro', 'Valore di riferimento'],
+    (ev.campioniDettaglio || []).map(p => {
+      const [point, mode, temperature, parameter] = legionellaRow(p, ev);
+      return [point, mode, temperature, parameter, legionellaLimit(p, ev)];
+    }), [34, 22, 9, 17, 18]);
+}
+
+function leadPoints(w: PdfWriter, rows: LeadSamplingRow[], surveyDate: string): void {
+  w.label('Piombo (Pb) · punti di prelievo');
+  w.table(['Punto e linea', 'Ristagno', 'Valore di riferimento', 'Note e azioni'], rows.map(r => {
+    const { criterioNormativo: criterion } = calculateLeadAssessment([r], { referenceDate: r.dataPrelievo?.trim() || surveyDate });
+    const standard = criterion.valoreParametricoUgL;
+    const stored = parseThresholdConstraintFromLimitString(r.limiteUgL, standard, true).value;
+    return [lines(r.puntoPrelievo || 'Punto non identificato', r.circuito, r.dataPrelievo?.trim() ? 'Prelievo del ' + reportDate(r.dataPrelievo) : ''),
+      r.tempoRistagnoOre || '—', `≤ ${numberIt(Math.min(standard, stored ?? standard))} µg/L`, r.noteAzioni || '—'];
+  }), [38, 16, 20, 26]);
 }
 
 function leadTable(w: PdfWriter, rows: LeadSamplingRow[], surveyDate: string): void {
@@ -382,8 +408,28 @@ function reportWarning(text: string): string {
   return text;
 }
 
+/** I valori sono nei referti: la relazione riporta il criterio con cui leggerli, non una fascia. */
+function interventionsFromReports(w: PdfWriter, evaluation: ReturnType<typeof groups>['evaluation'], plants: AnalyticalTableEvaluation[]): void {
+  w.paragraph('L’intervento richiesto si individua confrontando la concentrazione di Legionella riportata nei referti del laboratorio con i criteri delle Linee guida del 7 maggio 2015.');
+  for (const ev of plants.length ? plants : [evaluation.valutazionePrincipale]) {
+    if (w.include?.('7.' + ev.tabellaApplicata, ev.tabellaTitolo) === false) continue;
+    const reference = LEGIONELLA_REFERENCE_TABLES[ev.tabellaApplicata];
+    w.label(ev.tabellaTitolo);
+    if (!reference) {
+      w.paragraph('Per questi ambienti si applica il criterio di assenza (< LoD): qualsiasi riscontro positivo richiede un intervento.');
+    } else if (w.include?.('7.riferimento', 'Tabelle di intervento delle Linee guida') !== false) {
+      w.note(reference.title);
+      w.table(['Legionella (UFC/L)', 'Intervento richiesto'], reference.rows.map(r => [r.range, r.action]), [22, 78]);
+    }
+  }
+}
+
 function interventions(w: PdfWriter, data: VracuChecklistData, { evaluation, plants }: ReturnType<typeof groups>): void {
   w.chapter(7, PDF_TITLES['7']);
+  if (resultsInReports(data)) {
+    interventionsFromReports(w, evaluation, plants);
+    return;
+  }
   if (!plants.length) {
     const reference = included(data.pdfExcluded, '8.2') ? ' Il ' + sec('8.2') + ' riporta l’esito della valutazione del rischio.' : '';
     w.paragraph('In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione.' + reference);
@@ -468,9 +514,10 @@ function interventions(w: PdfWriter, data: VracuChecklistData, { evaluation, pla
 
 export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS): void {
   const evaluation = groups(data, thresholds);
+  const inReports = resultsInReports(data);
   const lead = (data.leadRows || []).filter(r => hasValue(r.puntoPrelievo, r.valoreRilevatoUgL, r.noteAzioni, r.dataPrelievo));
   w.chapter(6, PDF_TITLES['6']);
-  if (included(data.pdfExcluded, '6.1')) {
+  if (included(data.pdfExcluded, '6.1') && !inReports) {
     w.paragraph('Gli eventuali risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento del prelievo e vanno interpretati alla luce dei rilievi in sito.');
   }
   w.section('6.1', PDF_TITLES['6.1']);
@@ -479,11 +526,12 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
   const h = data.legionellaHeader;
   const lab = [h.laboratorio && `Laboratorio incaricato · ${h.laboratorio}`, h.dataConsegna && `Consegna dei campioni · ${reportDate(h.dataConsegna)}`,
     h.rapportiAttesiEntro && `Data prevista per i referti del laboratorio · ${reportDate(h.rapportiAttesiEntro)}`].filter(Boolean);
+  if (inReports) w.paragraph(labReportsText(data));
   if (lab.length) w.bullets(lab);
   if (evaluation.plants.length && !plants.length && !lab.length && !showLead) {
     w.paragraph('Le tabelle dei punti di prelievo non sono incluse nel presente estratto.');
   }
-  if (!evaluation.plants.length && !h.dataConsegna?.trim()) {
+  if (!inReports && !evaluation.plants.length && !h.dataConsegna?.trim()) {
     w.paragraph('La documentazione disponibile non riporta punti di prelievo né risultati per la ricerca di Legionella. In assenza di dati analitici non è possibile escludere la presenza del batterio.');
   }
   const orphanTemperatures = data.legionellaRows.filter(r => r.tempPrelievo?.trim() && !hasValue(r.puntoPrelievo, r.valoreRilevato));
@@ -491,7 +539,7 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
     `Temperatura al prelievo in un punto non identificato · ${r.tempPrelievo} °C ${r.circuito || ''}`));
   const samples = plants.flatMap(ev => ev.campioniDettaglio || []);
   const analyticalResult = samples.some(hasResult);
-  if (samples.length) {
+  if (samples.length && !inReports) {
     const hot = samples.filter(p => p.row.circuito === 'ACS').length;
     const cold = samples.filter(p => p.row.circuito === 'AFS').length;
     const circuits = [hot && `${hot} sulla rete calda`, cold && `${cold} sulla rete fredda`,
@@ -507,15 +555,17 @@ export function writeSampling(w: PdfWriter, data: VracuChecklistData, thresholds
   }
   for (const ev of plants) {
     w.label(ev.tabellaTitolo);
-    w.table(['Punto e linea', 'Modalità di prelievo', 'T (°C)', 'Parametro', 'Risultato (UFC/L)', 'Riferimento ed esito'],
+    if (inReports) samplingPoints(w, ev);
+    else w.table(['Punto e linea', 'Modalità di prelievo', 'T (°C)', 'Parametro', 'Risultato (UFC/L)', 'Riferimento ed esito'],
       (ev.campioniDettaglio || []).map(p => legionellaRow(p, ev)), [25, 18, 8, 15, 15, 19]);
   }
-  if (showLead) leadTable(w, lead, data.general.dataSopralluogo);
+  if (showLead && inReports) leadPoints(w, lead, data.general.dataSopralluogo);
+  else if (showLead) leadTable(w, lead, data.general.dataSopralluogo);
   const leadResult = showLead && lead.some(r => hasResult(parseAnalyticalReading(r.valoreRilevatoUgL)));
   if (analyticalResult || leadResult) {
     w.note('Le sigle LoD e LoQ indicano rispettivamente il limite di rilevabilità e il limite di quantificazione del metodo analitico.');
   }
-  if (analyticalResult || leadResult || h.dataConsegna?.trim() || (showLead && lead.some(r => r.dataPrelievo?.trim()))) {
+  if (!inReports && (analyticalResult || leadResult || h.dataConsegna?.trim() || (showLead && lead.some(r => r.dataPrelievo?.trim())))) {
     w.note('I referti del laboratorio relativi ai campionamenti effettuati saranno allegati separatamente alla presente relazione a cura del tecnico incaricato.');
   }
   const notes = splitReportBulletLines(resolveReportText(data.reportTextOverrides, 'report', 'sez88.notaCampionamento', ''));

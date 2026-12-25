@@ -4,6 +4,7 @@ import { includesReportSection, technicalChapterNumbers, type ReportSectionId } 
 import { CongruenceReportPreview } from './congruence-report-preview';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { labReportsText, resultsInReports } from '../vracu.lab-reports';
 import { VracuService } from '../vracu.service';
 import { isDocumentedLeadSample, isDocumentedLegionellaSample } from '../vracu-report-samples';
 import { VRACU_SCHEMA } from '../vracu.constants';
@@ -599,16 +600,16 @@ import { EditableReportText } from './editable-report-text';
             @if (included('sampling')) {
             <div class="flex items-center justify-between mb-2">
               <h2 class="text-xs font-bold tabular-nums uppercase tracking-wider text-brand-900">
-                {{ number('sampling') }}. PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO
+                {{ number('sampling') }}. {{ inReports() ? 'PUNTI DI PRELIEVO E REFERTI' : 'PUNTI DI PRELIEVO E PREVALENZA DEL LOTTO' }}
               </h2>
-              @if (included('sampling-interpretation')) {
+              @if (included('sampling-interpretation') && !inReports()) {
               <span class="text-[11px] font-bold" [class]="vracuService.lotPrevalence().sogliaSuperata ? 'text-red-600' : 'text-emerald-700'">
                 {{ vracuService.lotPrevalence().giudizioPrevalenza }}
               </span>
               }
             </div>
 
-            @if (included('sampling-interpretation')) {
+            @if (included('sampling-interpretation') && !inReports()) {
             <!-- Prevalenza Summary Badge -->
             <div class="p-2.5 bg-slate-100 rounded border border-slate-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
@@ -623,6 +624,9 @@ import { EditableReportText } from './editable-report-text';
             </div>
 
             }
+            @if (inReports()) {
+              <p class="mb-3 text-xs text-slate-800">{{ reportsText() }}</p>
+            }
             @if (included('sampling-points')) {
             <!-- Sampling table -->
             <table class="w-full text-xs border border-slate-300 border-collapse mb-3">
@@ -631,9 +635,11 @@ import { EditableReportText } from './editable-report-text';
                   <th class="p-1.5 border-r border-slate-300">Punto di prelievo</th>
                   <th class="p-1.5 text-center border-r border-slate-300">Circuito</th>
                   <th class="p-1.5 border-r border-slate-300">Parametro</th>
+                  @if (!inReports()) {
                   <th class="p-1.5 border-r border-slate-300">Valore</th>
                   <th class="p-1.5 border-r border-slate-300">Limite</th>
                   <th class="p-1.5 text-center">Esito</th>
+                  }
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200 text-slate-900">
@@ -642,12 +648,14 @@ import { EditableReportText } from './editable-report-text';
                       <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo?.trim() || 'Punto da identificare' }}</td>
                       <td class="p-1.5 text-center border-r border-slate-300 uppercase">{{ row.circuito }}</td>
                       <td class="p-1.5 border-r border-slate-300 tabular-nums text-[11px]">{{ row.parametroRicercato }}</td>
+                      @if (!inReports()) {
                       <td class="p-1.5 border-r border-slate-300 font-bold">{{ row.valoreRilevato || 'In analisi' }}</td>
                       <td class="p-1.5 border-r border-slate-300 text-[11px] text-slate-600">{{ row.limiteRiferimento || '—' }}</td>
                       <td class="p-1.5 text-center font-bold text-[11px]"
                           [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-slate-500'">
                         {{ row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : row.esitoConformita ? row.esitoConformita : 'IN ATTESA' }}
                       </td>
+                      }
                     </tr>
                 }
               </tbody>
@@ -665,10 +673,12 @@ import { EditableReportText } from './editable-report-text';
                     <mat-icon class="text-xs! text-amber-700">water_drop</mat-icon>
                     <span>{{ number('lead') }}. Campionamento Piombo (Pb) a primo getto ({{ leadEval.criterioNormativo.versione }})</span>
                   </div>
+                  @if (!inReports()) {
                   <span class="text-[10px] font-bold tabular-nums px-2 py-0.5 rounded border"
                         [class]="leadEval.esitoGlobale === 'SUPERAMENTO' ? 'bg-red-100 text-red-800 border-red-300' : leadEval.esitoGlobale === 'CONFORME' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-600 border-slate-200'">
                     {{ leadEval.esitoGlobale === 'SUPERAMENTO' ? 'SUPERAMENTO PIOMBO' : leadEval.esitoGlobale === 'CONFORME' ? 'PIOMBO CONFORME (' + leadEval.criterioNormativo.etichettaLimite + ')' : leadEval.esitoGlobale === 'VERIFICA_MANUALE' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                   </span>
+                  }
                 </div>
                 <table class="w-full border-collapse border border-slate-300 text-[10.5px]">
                   <thead>
@@ -676,9 +686,11 @@ import { EditableReportText } from './editable-report-text';
                       <th class="p-1.5 border-r border-slate-300">Punto di prelievo</th>
                       <th class="p-1.5 text-center border-r border-slate-300 w-16">Circuito</th>
                       <th class="p-1.5 border-r border-slate-300 w-28">Tempo ristagno</th>
+                      @if (!inReports()) {
                       <th class="p-1.5 border-r border-slate-300 w-28">Valore <span class="normal-case">(µg/L)</span></th>
                       <th class="p-1.5 border-r border-slate-300 w-24">Limite di legge</th>
                       <th class="p-1.5 text-center w-24">Conformità</th>
+                      }
                       <th class="p-1.5">Note / Azioni</th>
                     </tr>
                   </thead>
@@ -688,12 +700,14 @@ import { EditableReportText } from './editable-report-text';
                           <td class="p-1.5 border-r border-slate-300 font-medium">{{ row.puntoPrelievo?.trim() || 'Punto da identificare' }}</td>
                           <td class="p-1.5 text-center border-r border-slate-300 uppercase tabular-nums">{{ row.circuito }}</td>
                           <td class="p-1.5 border-r border-slate-300">{{ row.tempoRistagnoOre || '—' }}</td>
+                          @if (!inReports()) {
                           <td class="p-1.5 border-r border-slate-300 font-bold" [class.text-red-600]="row.esitoConformita === 'superamento'">{{ row.valoreRilevatoUgL ? row.valoreRilevatoUgL + ' µg/L' : 'In attesa' }}</td>
                           <td class="p-1.5 border-r border-slate-300 text-slate-600">{{ row.limiteUgL || leadEval.criterioNormativo.etichettaLimite }}</td>
                           <td class="p-1.5 text-center font-bold text-[10px]"
                               [class]="row.esitoConformita === 'superamento' ? 'text-red-600' : row.esitoConformita === 'conforme' ? 'text-emerald-700' : row.esitoConformita === 'verifica_manuale' ? 'text-amber-700' : 'text-slate-500'">
                             {{ row.esitoConformita === 'superamento' ? 'SUPERAMENTO' : row.esitoConformita === 'conforme' ? 'CONFORME' : row.esitoConformita === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA' }}
                           </td>
+                          }
                           <td class="p-1.5 text-slate-600 italic">{{ row.noteAzioni || '—' }}</td>
                         </tr>
                     }
@@ -940,6 +954,8 @@ export class ReportPreviewModal {
   readonly reportActions = computed(() => reportCorrectiveActions(this.vracuService.reportData()));
   readonly reportActionFindingText = reportActionFindingText;
 
+  readonly inReports = computed(() => resultsInReports(this.vracuService.data()));
+  readonly reportsText = computed(() => labReportsText(this.vracuService.data()));
   readonly legionellaSamples = computed(() => this.vracuService.data().legionellaRows.filter(isDocumentedLegionellaSample));
   readonly leadSamples = computed(() => (this.vracuService.data().leadRows ?? []).filter(isDocumentedLeadSample));
 

@@ -1,3 +1,4 @@
+import { labReportsText, resultsInReports } from './vracu.lab-reports';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
@@ -69,6 +70,7 @@ export function generateStandaloneHtml(
   const sez2Motivazione = rText('sez2.motivazione', priorityInfo.motivazioneRegistrata || '').trim();
   const sez6Nota = rText('sez6.notaMetodologica', REPORT_DEFAULT_TEXTS['sez6.notaMetodologica']);
   const psaIntro = rText('psa.intro', REPORT_DEFAULT_TEXTS['psa.intro']);
+  const inReports = resultsInReports(data);
   const sez88Nota = rText('sez88.notaCampionamento', '').trim();
   const azioniNotaVuota = rText('azioni.notaVuota', REPORT_DEFAULT_TEXTS['azioni.notaVuota']);
   const azioniNotaPiano = rText('azioni.notaPiano', '').trim();
@@ -585,7 +587,8 @@ ${included('disinfection') ? `
 ${included('sampling') ? `
     <!-- Sezione 8.8 - Campionamenti Legionella, Prevalenza del Lotto e Piombo -->
     <div class="card">
-      <div class="card-title">${numbers.get('sampling')}. Punti di Prelievo e Prevalenza del Lotto</div>
+      <div class="card-title">${numbers.get('sampling')}. ${inReports ? 'Punti di Prelievo e Referti' : 'Punti di Prelievo e Prevalenza del Lotto'}</div>
+      ${inReports ? `<p style="font-size:11px;margin:0 0 10px;">${htmlText(labReportsText(data))}</p>` : ''}
       ${included('sampling-plan') ? `
       ${(() => {
         const sp = calculateSamplingPointsPlan(data, thresholds);
@@ -610,9 +613,9 @@ ${included('sampling') ? `
             <th style="width:70px;">Circuito</th>
             <th style="width:110px;">Prelievo</th>
             <th style="width:160px;">Parametro Ricercato</th>
-            <th style="width:110px;">Valore Rilevato</th>
+            ${inReports ? '' : `<th style="width:110px;">Valore Rilevato</th>
             <th style="width:110px;">Limite Rif.</th>
-            <th style="width:100px;text-align:center;">Esito</th>
+            <th style="width:100px;text-align:center;">Esito</th>`}
           </tr>
         </thead>
         <tbody>
@@ -625,7 +628,7 @@ ${included('sampling') ? `
             );
             const rows = data.legionellaRows.filter((r) => r.puntoPrelievo);
             if (rows.length === 0) {
-              return '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>';
+              return `<tr><td colspan="${inReports ? 4 : 7}" style="text-align:center;color:var(--muted);">Nessun punto di prelievo registrato</td></tr>`;
             }
             return rows.map((r) => {
               const lim = r.limiteRiferimento || defaultLegLim;
@@ -641,13 +644,13 @@ ${included('sampling') ? `
                   <td>${htmlText(r.circuito || '-')}</td>
                   <td>${htmlText(r.tipologiaPrelievo || '-')}</td>
                   <td style="font-weight:600;color:var(--accent);">${htmlText(r.parametroRicercato || 'L_PNEUMOPHILA_SG1')}</td>
-                  <td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(r.valoreRilevato || 'In analisi')}</td>
+                  ${inReports ? '' : `<td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(r.valoreRilevato || 'In analisi')}</td>
                   <td>${htmlText(lim)}</td>
                   <td style="text-align:center;">
                     <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
                       ${lbl}
                     </span>
-                  </td>
+                  </td>`}
                 </tr>
               `;
             }).join('');
@@ -655,7 +658,7 @@ ${included('sampling') ? `
         </tbody>
       </table>
       ` : ''}
-      ${included('sampling-interpretation') ? `
+      ${included('sampling-interpretation') && !inReports ? `
       ${(() => {
         const multiEval = evaluateAnalyticalResultsForSurvey(data, thresholds);
         const allEvals = [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie];
@@ -729,13 +732,13 @@ ${included('lead') ? `
               });
               const bg = derivedPb === 'conforme' ? '#dcfce7' : derivedPb === 'superamento' ? '#fee2e2' : derivedPb === 'verifica_manuale' ? '#fef3c7' : '#f1f5f9';
               const fg = derivedPb === 'conforme' ? '#15803d' : derivedPb === 'superamento' ? '#b91c1c' : derivedPb === 'verifica_manuale' ? '#92400e' : '#475569';
-              const lbl = derivedPb === 'conforme' ? 'CONFORME' : derivedPb === 'superamento' ? 'SUPERAMENTO' : derivedPb === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
+              const lbl = inReports ? 'VEDI REFERTO' : derivedPb === 'conforme' ? 'CONFORME' : derivedPb === 'superamento' ? 'SUPERAMENTO' : derivedPb === 'verifica_manuale' ? 'VERIFICA MANUALE' : 'IN ATTESA';
               return `
               <tr>
                 <td style="font-weight:600;">${htmlText(r.puntoPrelievo || '-')}</td>
                 <td>${htmlText(r.circuito || 'AFS')}</td>
                 <td>${htmlText(r.tempoRistagnoOre || '—')}</td>
-                <td style="font-weight:700;color:${fg};">${htmlText(r.valoreRilevatoUgL || 'In attesa')}</td>
+                <td style="font-weight:700;color:${fg};">${htmlText(r.valoreRilevatoUgL || (inReports ? 'Nel referto allegato' : 'In attesa'))}</td>
                 <td>${htmlText(lim)}</td>
                 <td style="text-align:center;">
                   <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${bg};color:${fg};">
