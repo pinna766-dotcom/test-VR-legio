@@ -11,7 +11,7 @@ import type { FindingSeverity } from '../vracu.types';
   host: { class: 'block text-xs' },
   template: `
     @let f = finding();
-    <p class="break-words"><strong class="inline-block rounded px-1.5 py-0.5 mr-1 border"
+    <p class="break-words whitespace-pre-line"><strong class="inline-block rounded px-1.5 py-0.5 mr-1 border"
         [class]="f.gravita === 'grave' ? 'bg-red-100 text-red-900 border-red-300' : f.gravita === 'media' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-sky-100 text-sky-900 border-sky-300'">
         Gravità {{ label[f.gravita].toLowerCase() }}</strong>{{ f.criterio }}.</p>
     @if (f.livelli.length > 1) {
@@ -19,16 +19,22 @@ import type { FindingSeverity } from '../vracu.types';
         <summary class="cursor-pointer py-2 font-semibold underline">Cambia la gravità</summary>
         <div class="space-y-2 pb-2">
           <label class="block font-semibold">Gravità
-            <select #level class="mt-1 block w-full sm:w-auto px-2 py-2.5 bg-white border border-stone-400 rounded-lg font-normal">
-              @for (l of f.livelli; track l) { <option [value]="l" [selected]="l === f.gravita">{{ label[l] }}</option> }
+            <select #level (change)="picked.set($any(level.value))" class="mt-1 block w-full sm:w-auto px-2 py-2.5 bg-white border border-stone-400 rounded-lg font-normal">
+              @for (l of f.livelli; track l) { <option [value]="l" [selected]="l === (picked() ?? f.gravita)">{{ label[l] }}</option> }
             </select>
           </label>
-          <label class="block font-semibold">Motivo (compare nella relazione)
+          <label class="block font-semibold">{{ needsEffect() ? 'Perché pulizia e disinfezione non si possono fare (compare nella relazione)' : 'Motivo (compare nella relazione)' }}
             <textarea #why rows="2" [value]="reason()" (input)="typed.set($any($event.target).value)"
               class="mt-1 block w-full px-2 py-2 bg-white border border-stone-400 rounded-lg font-normal text-sm"></textarea>
           </label>
+          @if (needsEffect()) {
+            <label class="block font-semibold">Perché l’effetto dell’alternativa è almeno equivalente (compare nella relazione)
+              <textarea rows="2" [value]="effect()" (input)="typedEffect.set($any($event.target).value)"
+                class="mt-1 block w-full px-2 py-2 bg-white border border-stone-400 rounded-lg font-normal text-sm"></textarea>
+            </label>
+          }
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="px-3 py-2.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer disabled:opacity-50" [disabled]="!(typed() ?? reason()).trim()"
+            <button type="button" class="px-3 py-2.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer disabled:opacity-50" [disabled]="!(typed() ?? reason()).trim() || (needsEffect() && !effect().trim())"
               (click)="save($any(level.value), why.value)">Salva la gravità</button>
             @if (f.scelta) {
               <button type="button" class="px-3 py-2.5 rounded-lg border border-stone-400 bg-white font-semibold cursor-pointer" (click)="reset()">Torna al criterio</button>
@@ -47,14 +53,22 @@ export class FindingSeverityEditor {
   readonly typed = signal<string | null>(null);
   readonly reason = computed(() => (this.finding().scelta ? this.s.data().gravitaCriticita?.[this.finding().key]?.motivo : '') ?? '');
 
+  readonly picked = signal<FindingSeverity | null>(null);
+  readonly typedEffect = signal<string | null>(null);
+  /** Serbatoi e bollitori: l'alternativa alla disinfezione va giustificata anche nell'effetto. */
+  readonly needsEffect = computed(() => this.finding().equivalenza && (this.picked() ?? this.finding().gravita) === 'bassa');
+  readonly effect = computed(() => this.typedEffect() ?? (this.finding().scelta ? this.s.data().gravitaCriticita?.[this.finding().key]?.equivalenza : '') ?? '');
+
   save(level: FindingSeverity, reason: string): void {
-    this.s.setFindingSeverity(this.finding().key, level, reason);
+    this.s.setFindingSeverity(this.finding().key, level, reason, this.needsEffect() ? this.effect() : '');
     this.open.set(false);
   }
 
   reset(): void {
     this.s.setFindingSeverity(this.finding().key);
     this.typed.set(null);
+    this.typedEffect.set(null);
+    this.picked.set(null);
     this.open.set(false);
   }
 }

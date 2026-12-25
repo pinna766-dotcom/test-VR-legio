@@ -144,6 +144,29 @@ describe('Gravità', () => {
     expect(of(d, '8.8:qa')).toMatchObject({ gravita: 'grave', livelli: ['grave'], scelta: false });
   });
 
+  test.each([['fr:FR.AF.1', 'b'], ['s7:A10', 'b'], ['fr:FR.AC.2', 'c'], ['s7:B12', 'c']])('serbatoi e bollitori (%s): media, e l’alternativa vale solo se motivata due volte', (key, lettera) => {
+    const code = key.split(':')[1];
+    const d = createDemoChecklistData();
+    if (key.startsWith('fr:')) d.frAnswers[code] = { risposta: 'NO', note: 'Non eseguita' };
+    else d.sez7Answers[code] = { ...d.sez7Answers[code], risposta: 'NO', rilievoStatoDiFatto: 'Non eseguita' };
+    const mine = () => reviewFinalReport(d).reasons.map((r) => r.id).filter((id) => id.endsWith(key));
+    d.selectedCorrectiveActions!.push(action(d, 'AC-DIS-05', { mitiga: [key] }));
+    expect(of(d, key)).toMatchObject({ gravita: 'media', bastano: [], gestita: false });
+    expect(of(d, key).criterio).toContain('pag. 58, lett. ' + lettera);
+    expect(mine()).toEqual(['criticita-' + key]);
+
+    choose(d, key, 'bassa', 'Accumulo non svuotabile');
+    expect(of(d, key)).toMatchObject({ gravita: 'media', scelta: false, gestita: false });
+    d.gravitaCriticita![key].equivalenza = 'Residuo misurato ogni giorno sul reintegro';
+    expect(of(d, key)).toMatchObject({ gravita: 'bassa', bastano: ['AC-DIS-05'], gestita: true });
+    expect(mine()).toEqual([]);
+    expect(text(d)).toContain('Residuo misurato ogni giorno sul reintegro');
+
+    // Con depositi nel serbatoio di acqua fredda la pulizia serve comunque.
+    d.sez7Answers['A9'] = { ...d.sez7Answers['A9'], risposta: 'NO', rilievoStatoDiFatto: 'Depositi sul fondo' };
+    expect(of(d, key).gestita).toBe(lettera === 'c');
+  });
+
   test('un tratto cieco non si può portare a gravità bassa', () => {
     const d = deadLeg();
     choose(d, KEY, 'bassa', 'Prova');

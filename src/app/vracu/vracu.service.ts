@@ -2609,12 +2609,14 @@ export class VracuService {
   }
 
   /** Gravità scelta dal tecnico, sempre con un motivo. Senza motivo si torna a quella dei criteri. */
-  setFindingSeverity(key: string, livello?: FindingSeverity, motivo = ''): void {
+  setFindingSeverity(key: string, livello?: FindingSeverity, motivo = '', equivalenza = ''): void {
     const finding = this.finalReview().findings.find((f) => f.key === key);
     this.data.update((d) => {
       const gravitaCriticita = { ...d.gravitaCriticita };
       delete gravitaCriticita[key];
-      if (finding && livello && finding.livelli.includes(livello) && motivo.trim()) gravitaCriticita[key] = { livello, motivo: motivo.trim(), rilievo: finding.label };
+      if (finding && livello && finding.livelli.includes(livello) && motivo.trim()) {
+        gravitaCriticita[key] = { livello, motivo: motivo.trim(), ...(equivalenza.trim() && { equivalenza: equivalenza.trim() }), rilievo: finding.label };
+      }
       return { ...d, gravitaCriticita };
     });
   }

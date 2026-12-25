@@ -123,6 +123,27 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await managed.locator('summary').first().click();
     await expect(managed.locator('[data-finding="fr:FR.AC.4"]')).toContainText('Gestita con la misura mitigante AC-TERM-02');
     await shot('gravita-gestite');
+
+    // Bollitori: media; l'alternativa alla disinfezione basta solo con due motivi scritti.
+    const boiler = page.locator('[id="fr-FR.AC.2"]');
+    await boiler.scrollIntoViewIfNeeded();
+    await boiler.getByRole('button', { name: 'No (+1)' }).click();
+    await boiler.getByPlaceholder('Motivazione tecnica...').fill('Disinfezione semestrale non eseguita');
+    await boiler.getByPlaceholder('Motivazione tecnica...').press('Tab');
+    const tank = panel.locator('[data-finding="fr:FR.AC.2"]');
+    await tank.scrollIntoViewIfNeeded();
+    await expect(tank).toContainText('Gravità media');
+    await expect(tank.locator('[data-enough]')).toHaveCount(0);
+    await tank.getByText('Cambia la gravità').click();
+    await tank.locator('app-finding-severity select').selectOption('bassa');
+    await tank.getByLabel(/^Perché pulizia/).fill('Bollitore non svuotabile');
+    await expect(tank.getByRole('button', { name: 'Salva la gravità' })).toBeDisabled();
+    await tank.getByLabel(/^Perché l’effetto/).fill('Residuo controllato ogni giorno');
+    await shot('gravita-bollitore');
+    await tank.getByRole('button', { name: 'Salva la gravità' }).click();
+    await expect(tank).toContainText('Residuo controllato ogni giorno');
+    await tank.locator('[data-enough="AC-DIS-05"]').click();
+    await expect(tank).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

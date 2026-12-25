@@ -1494,6 +1494,8 @@ export type FindingSeverity = 'grave' | 'media' | 'bassa';
 export interface FindingSeverityChoice {
   livello: FindingSeverity;
   motivo: string;
+  /** Serbatoi e bollitori: perché l'effetto dell'attività alternativa è almeno equivalente. */
+  equivalenza?: string;
   rilievo: string;
 }
 

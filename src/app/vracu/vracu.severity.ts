@@ -22,10 +22,6 @@ const LOW_USE: LowSeverity = {
   criterio: 'La linea funziona ed è poco usata: il flussaggio periodico è una misura correttiva ammessa (Rapporti ISTISAN 22/32, pag. 88)',
   bastano: ['AC-TERM-02']
 };
-const COLD_TANK: LowSeverity = {
-  criterio: 'La mancata disinfezione del serbatoio si può compensare con la disinfezione in continuo sul reintegro (Linee guida 2015, pag. 58, lett. b)',
-  bastano: ['AC-DIS-05']
-};
 const IRRIGATION: LowSeverity = {
   criterio: 'L’esposizione dipende solo dall’uso dell’impianto: fermandolo cessa',
   bastano: ['AC-GEST-08']
@@ -34,11 +30,6 @@ const IRRIGATION: LowSeverity = {
 /** Criticità di gravità bassa, con le sole misure mitiganti che bastano a gestirle. */
 export const LOW_SEVERITY: Record<string, LowSeverity> = {
   'fr:FR.AF.3': LOW_USE, 'fr:FR.AC.4': LOW_USE,
-  'fr:FR.AF.1': COLD_TANK, 's7:A10': COLD_TANK,
-  'fr:FR.AC.2': {
-    criterio: 'La mancata disinfezione semestrale si può compensare con un’attività di efficacia almeno equivalente (Linee guida 2015, pag. 58, lett. c)',
-    bastano: ['AC-DIS-05']
-  },
   's7:B13': {
     criterio: 'L’accumulo non apribile si può comunque spurgare e disinfettare per risciacquo dinamico',
     bastano: ['AC-ACS-01']
@@ -46,6 +37,21 @@ export const LOW_SEVERITY: Record<string, LowSeverity> = {
   's7:D7': { criterio: 'L’apparecchio non è essenziale: mettendolo fuori servizio l’esposizione cessa', bastano: ['AC-GEST-08'] },
   's7:E10': IRRIGATION, 'fr:FR.IR': IRRIGATION
 };
+
+/**
+ * Pulizia e disinfezione di serbatoi e bollitori: gravità media. Le Linee guida 2015 (pag. 58) ammettono un'attività
+ * alternativa solo se la disinfezione non si può applicare e se l'effetto è valutato almeno altrettanto valido.
+ * Per scendere a gravità bassa il tecnico scrive entrambe le cose. Vale anche per B12, che chiede la prova della stessa disinfezione.
+ */
+const compensable = (lettera: string) => ({
+  criterio: `Pulizia e disinfezione vanno programmate: un’attività alternativa vale solo se non si possono fare e se l’effetto è valutato almeno altrettanto valido (Linee guida 2015, pag. 58, lett. ${lettera})`,
+  bastano: ['AC-DIS-05']
+});
+export const COMPENSABLE: Record<string, LowSeverity> = {
+  'fr:FR.AF.1': compensable('b'), 's7:A10': compensable('b'),
+  'fr:FR.AC.2': compensable('c'), 's7:B12': compensable('c')
+};
+const COLD_TANK = /^(fr:FR\.AF\.1|s7:A10)$/;
 
 /** Il campionamento controlla, non riduce il rischio: non basta mai a gestire una criticità. */
 export const MONITORING = new Set(['AC-GEST-03', 'AC-GEST-07']);
@@ -64,6 +70,8 @@ export interface SeverityResult {
   bastano: string[];
   /** Livelli che il tecnico può scegliere: uno solo se la gravità non è modificabile. */
   livelli: FindingSeverity[];
+  /** Per scendere a bassa serve anche il motivo per cui l'effetto dell'alternativa è equivalente. */
+  equivalenza: boolean;
   /** La gravità è quella scelta dal tecnico. */
   scelta: boolean;
 }
@@ -71,25 +79,31 @@ export interface SeverityResult {
 /** Nella pratica c'è un superamento per Legionella o un caso di legionellosi. */
 export const hasContamination = (keys: Iterable<string>) => [...keys].some((k) => CONTAMINATION.test(k));
 
-export function severityOf(f: SeverityInput, choice: FindingSeverityChoice | undefined, contaminated: boolean): SeverityResult {
+export function severityOf(f: SeverityInput, choice: FindingSeverityChoice | undefined, contaminated: boolean, tankDefects = false): SeverityResult {
+  const tank = COMPENSABLE[f.key], equivalenza = !!tank;
   if (ESTABLISHED.test(f.key)) {
-    return { gravita: 'grave', criterio: 'Contaminazione, caso di malattia o materiale non ammesso già accertati', bastano: [], livelli: ['grave'], scelta: false };
+    return { gravita: 'grave', criterio: 'Contaminazione, caso di malattia o materiale non ammesso già accertati', bastano: [], livelli: ['grave'], equivalenza, scelta: false };
   }
   const floor = contaminated ? 'In presenza di un superamento per Legionella o di un caso di legionellosi la sola mitigazione non basta'
-    : DEAD_LEG.test(f.key) ? 'Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso' : '';
+    : DEAD_LEG.test(f.key) ? 'Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso'
+    : tankDefects && COLD_TANK.test(f.key) ? 'Il serbatoio ha depositi, coperture o sfiati da sistemare (A9): la pulizia serve comunque (Linee guida 2015, pag. 58, lett. b)' : '';
   const livelli: FindingSeverity[] = floor ? ['grave', 'media'] : ['grave', 'media', 'bassa'];
   // La scelta del tecnico vale per il rilievo che aveva davanti: se il testo cambia, va rivalutata.
   if (choice?.motivo.trim() && choice.rilievo === f.label && livelli.includes(choice.livello)) {
-    const bassa = choice.livello === 'bassa';
-    return {
-      gravita: choice.livello, criterio: 'Valutata dal tecnico: ' + choice.motivo.trim(),
-      bastano: bassa ? f.mitiganti.filter((id) => !MONITORING.has(id)) : [], livelli, scelta: true
-    };
+    const bassa = choice.livello === 'bassa', effetto = choice.equivalenza?.trim();
+    if (!bassa || !tank || effetto) {
+      return {
+        gravita: choice.livello,
+        criterio: 'Valutata dal tecnico: ' + (bassa && tank ? `pulizia e disinfezione non applicabili perché: ${choice.motivo.trim()}\nEffetto dell’alternativa almeno equivalente perché: ${effetto}` : choice.motivo.trim()),
+        bastano: bassa ? (tank?.bastano ?? f.mitiganti).filter((id) => f.mitiganti.includes(id) && !MONITORING.has(id)) : [], livelli, equivalenza, scelta: true
+      };
+    }
   }
+  if (tank) return { gravita: 'media', criterio: floor || tank.criterio, bastano: [], livelli, equivalenza, scelta: false };
   const low = LOW_SEVERITY[f.key];
-  if (low && !floor) return { gravita: 'bassa', criterio: low.criterio, bastano: low.bastano.filter((id) => f.mitiganti.includes(id)), livelli, scelta: false };
+  if (low && !floor) return { gravita: 'bassa', criterio: low.criterio, bastano: low.bastano.filter((id) => f.mitiganti.includes(id)), livelli, equivalenza, scelta: false };
   const priorities = f.proposte.map((id) => CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === id)?.defaultPriorita);
   const ordinary = !!low || (priorities.length > 0 && priorities.every((p) => p === 'Ordinaria'));
   const gravita: FindingSeverity = priorities.includes('Alta / Urgente') ? 'grave' : ordinary && !floor ? 'bassa' : 'media';
-  return { gravita, criterio: floor && (ordinary || DEAD_LEG.test(f.key)) ? floor : SEVERITY_CRITERIA[gravita], bastano: [], livelli, scelta: false };
+  return { gravita, criterio: floor && (ordinary || DEAD_LEG.test(f.key)) ? floor : SEVERITY_CRITERIA[gravita], bastano: [], livelli, equivalenza, scelta: false };
 }

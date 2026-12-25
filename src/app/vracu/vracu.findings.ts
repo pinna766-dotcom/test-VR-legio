@@ -121,7 +121,7 @@ export function reviewFindings(data: VracuChecklistData, thresholds: AlertThresh
     const azioni = plan.filter((a) => handles(a, f));
     const mitiganti = mitigationsFor(f.proposte);
     const mitigate = plan.filter((a) => a.mitiga?.includes(f.key) || prescribedAsMitigation(a, f));
-    const severity = severityOf({ ...f, mitiganti }, data.gravitaCriticita?.[f.key], contaminated);
+    const severity = severityOf({ ...f, mitiganti }, data.gravitaCriticita?.[f.key], contaminated, all.has('s7:A9'));
     return { ...f, azioni, mitiganti, mitigate, ...severity, gestita: azioni.length > 0 || mitigate.some((a) => severity.bastano.includes(a.catalogId || a.id)) };
   });
   const byKey = new Map(findings.map((f) => [f.key, f]));
