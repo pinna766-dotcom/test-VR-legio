@@ -110,7 +110,7 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
   for (const r of d.legionellaRows || []) {
     const result = evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || limit, false, t, { lod: r.metodoLoDUfcL ?? s?.legionellaMetodoLoDUfcL ?? null });
     if (result !== 'superamento') continue;
-    const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'} (Sez. 8.8)`);
+    const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'}`);
     add('AC-DIS-03', o);
     add('AC-GEST-03', o);
     if (critical) add('AC-TERM-03', o);

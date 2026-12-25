@@ -78,20 +78,6 @@ test('sincronizzazione cloud disattivata nel server di collaudo', async ({ reque
   expect(await response.json()).toMatchObject({ success: false });
 });
 
-test('CSV offline: anteprima leggibile, punti non abbinati non importabili', async ({ context, page }) => {
-  await boot(page);
-  await context.setOffline(true);
-  await page.getByRole('button', { name: 'Tutte', exact: true }).click();
-  const panel = page.locator('app-lab-import-section');
-  await panel.getByText('Importa risultati dal laboratorio').click();
-  await panel.getByLabel('File CSV').setInputFiles({
-    name: 'laboratorio-demo.csv', mimeType: 'text/csv',
-    buffer: Buffer.from('codice_punto;id_campione;rapporto;risultato;unita;lod;loq\nNON-CENSITO;DEMO-1;RDP-DEMO;<10;UFC/L;10;20\n')
-  });
-  await expect(panel.getByText('Nessun punto con questo codice.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Importa solo gli abbinamenti pronti' })).toBeDisabled();
-});
-
 test('emissione Word offline, riapertura e download dagli stessi byte', async ({ context, page }) => {
   await boot(page);
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
@@ -115,7 +101,7 @@ test('emissione Word offline, riapertura e download dagli stessi byte', async ({
   expect(xml).toContain('Campionamento e riscontri analitici');
   expect(xml).toContain('Rev. 1');
   expect(xml).not.toContain('LEG-04');
-  expect(xml).toContain('Data prevista per i referti del laboratorio');
+  expect(xml).toContain('allegati alla presente relazione come sua parte integrante');
   const getPdf = async (label) => {
     const pending = page.waitForEvent('download');
     await workflow.getByRole('button', { name: label }).click();
@@ -248,8 +234,6 @@ test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({
   await page.getByRole('button', { name: 'Apri menu sezioni' }).click();
   await buttonFor('sec-8').click();
   await expect.poll(() => titleBelowHeader('sec-8')).toBe(true);
-  await page.getByText('Importa risultati dal laboratorio').click();
-  await expect(page.getByLabel('File CSV')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -285,38 +269,28 @@ test('HTML offline: il PSA si nasconde solo finché non è iniziata la compilazi
   await expect(hide).toHaveCount(0);
 });
 
-test('HTML offline: piombo, materiali e punti di prelievo vuoti si possono nascondere separatamente', async ({ context, page }) => {
+test('HTML offline: ReMaF e materiali vuoti si possono nascondere separatamente', async ({ context, page }) => {
   await context.setOffline(true);
   await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
 
   const panels = [
-    ['ReMaF', 'field-structure-remfa', 'input[name="remfaDm174"][value="NA"]', 'radio'],
-    ['materiali AFS', 'materiali-afs', 'input[type="checkbox"]', 'check'],
-    ['materiali ACS', 'materiali-acs', 'input[type="checkbox"]', 'check'],
-    ['punti di prelievo', 'sec-8-legionella', 'input[placeholder="es. Laboratorio Analisi Accreditato"]', 'text'],
-    ['campionamento piombo', 'sec-8-piombo', 'input[placeholder^="es. Nessuna azione"]', 'text']
+    ['ReMaF', 'field-structure-remfa', 'input[name="remfaDm174"][value="NA"]'],
+    ['materiali AFS', 'materiali-afs', 'input[type="checkbox"]'],
+    ['materiali ACS', 'materiali-acs', 'input[type="checkbox"]']
   ];
   for (const [label, id] of panels) {
     await page.getByRole('button', { name: `Nascondi ${label}`, exact: true }).click();
     await expect(page.locator(`#${id}-content`)).toBeHidden();
   }
-  // Following the calculator shortcut reopens only the linked panel.
-  await page.getByRole('button', { name: 'Vai a Sez. 8.8', exact: true }).click();
-  await expect(page.locator('#sec-8-legionella-content')).toBeVisible();
-  await expect(page.locator('#sec-8-piombo-content')).toBeHidden();
-
-  for (const [label, id, selector, kind] of panels) {
+  for (const [label, id, selector] of panels) {
     const body = page.locator(`#${id}-content`);
-    if (id !== 'sec-8-legionella') {
-      const show = page.getByRole('button', { name: `Mostra ${label}`, exact: true });
-      await expect(show).toHaveAttribute('aria-expanded', 'false');
-      await show.click();
-    }
+    const show = page.getByRole('button', { name: `Mostra ${label}`, exact: true });
+    await expect(show).toHaveAttribute('aria-expanded', 'false');
+    await show.click();
     await expect(body).toBeVisible();
     const field = body.locator(selector).first();
-    if (kind === 'text') await field.fill('Dato sintetico');
-    else await field.check();
+    await field.check();
     await expect(page.getByRole('button', { name: `Nascondi ${label}`, exact: true })).toHaveCount(0);
     await expect(body).toBeVisible();
   }

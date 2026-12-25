@@ -1,15 +1,15 @@
 import type { LegionellaSamplingRow, SamplingReports, VracuChecklistData } from './vracu.types';
 
 /**
- * Campionamenti precedenti (Sez. 2). «Sì» vale solo con i referti visionati: un campionamento dichiarato ma senza
+ * Stato dei referti delle analisi (Sez. 2), unica risposta dell'app. «Disponibili» vale solo con i referti visionati: un campionamento dichiarato ma senza
  * referti non è un dato analitico. Le pratiche salvate con il solo «Sì» restano «da precisare», mai interpretate.
  */
 export type SamplingHistory = SamplingReports | 'mai' | 'da_precisare' | 'na' | 'non_verificato';
 
 export const SAMPLING_CHOICES: { value: SamplingReports | 'mai'; label: string }[] = [
-  { value: 'visionati', label: 'Sì, referti visionati' },
-  { value: 'non_disponibili', label: 'Effettuati, referti non disponibili' },
-  { value: 'mai', label: 'Mai effettuati' }
+  { value: 'visionati', label: 'Referti esistenti e disponibili' },
+  { value: 'non_disponibili', label: 'Referti esistenti ma non disponibili' },
+  { value: 'mai', label: 'Campionamenti e analisi da eseguire' }
 ];
 
 // Conservazione ed esibizione dei referti a cura del GIDI: Rapporti ISTISAN 22/32, pag. 84.
@@ -31,7 +31,7 @@ export function samplingHistory(d: VracuChecklistData): SamplingHistory {
 export function samplingHistoryLabel(d: VracuChecklistData, naMotivo = ''): string {
   const h = samplingHistory(d);
   if (h === 'na') return naMotivo.trim() ? `N.A. (${naMotivo.trim()})` : 'N.A.';
-  if (h === 'da_precisare') return 'Dichiarati effettuati, disponibilità dei referti da precisare';
+  if (h === 'da_precisare') return 'Analisi dichiarate eseguite, disponibilità dei referti da precisare';
   return SAMPLING_CHOICES.find((x) => x.value === h)?.label ?? 'Non verificato';
 }
 
@@ -60,16 +60,20 @@ export function editSamplingNote(d: VracuChecklistData, text: string): VracuChec
 
 const day = (s: string | undefined) => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? s!.slice(0, 10) : '');
 
-/** Il campione appartiene a questa valutazione se è stato prelevato, o consegnato, dal giorno del sopralluogo in poi. */
+/**
+ * Il campione appartiene a questa valutazione se è stato prelevato, o consegnato, dal giorno del sopralluogo in poi.
+ * Un prelievo senza data e senza risultato viene dalla Scheda di campo, quindi dal sopralluogo.
+ */
 export function isCurrentSample(d: VracuChecklistData, row: LegionellaSamplingRow): boolean {
   const survey = day(d.general?.dataSopralluogo);
   const date = day(row.dataPrelievo) || day(d.legionellaHeader?.dataConsegna);
-  return !!survey && !!date && date >= survey;
+  if (!date) return !row.valoreRilevato?.trim();
+  return !!survey && date >= survey;
 }
 
 const executed = (r: LegionellaSamplingRow) => !!(r.puntoPrelievo || '').trim() && !!((r.valoreRilevato || '').trim() || (r.tempPrelievo || '').trim());
 
-/** Campioni eseguiti della Sez. 8.8 che non risultano prelevati per questa valutazione. */
+/** Campioni registrati che non risultano prelevati per questa valutazione. */
 export function previousSamples(d: VracuChecklistData): LegionellaSamplingRow[] {
   return (d.legionellaRows || []).filter((r) => executed(r) && !isCurrentSample(d, r));
 }

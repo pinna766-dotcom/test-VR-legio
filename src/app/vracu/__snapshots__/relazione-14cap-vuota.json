@@ -434,7 +434,7 @@
           "Non verificato"
         ],
         [
-          "Campionamenti precedenti",
+          "Referti delle analisi",
           "Non verificato"
         ],
         [
@@ -718,10 +718,6 @@
       "legacy": false
     },
     {
-      "kind": "paragraph",
-      "text": "Gli eventuali risultati analitici si riferiscono alle condizioni dell’acqua nel luogo e al momento del prelievo e vanno interpretati alla luce dei rilievi in sito."
-    },
-    {
       "kind": "heading",
       "id": "6.1",
       "text": "6.1 · Campionamento Legionella",
@@ -736,7 +732,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "La documentazione disponibile non riporta punti di prelievo né risultati per la ricerca di Legionella. In assenza di dati analitici non è possibile escludere la presenza del batterio."
+      "text": "Gli eventuali risultati delle analisi sono riportati nei referti del laboratorio, da allegare alla presente relazione. In assenza di referti non è possibile escludere la presenza di Legionella."
     },
     {
       "kind": "heading",
@@ -787,7 +783,44 @@
     },
     {
       "kind": "paragraph",
-      "text": "In assenza di risultati per la ricerca di Legionella non è possibile individuare gli interventi in funzione della concentrazione. Il § 8.2 riporta l’esito della valutazione del rischio."
+      "text": "L’intervento richiesto si individua confrontando la concentrazione di Legionella riportata nei referti del laboratorio con i criteri delle Linee guida del 7 maggio 2015."
+    },
+    {
+      "kind": "label",
+      "text": "Tabella 6 — Impianti idrici a rischio legionellosi (siti civili e industriali)"
+    },
+    {
+      "kind": "note",
+      "text": "Linee guida 2015 · Tabella 6 · Tipi di intervento indicati per concentrazione di Legionella (UFC/L) negli impianti idrici a rischio legionellosi esercitati in tutti i siti"
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Legionella (UFC/L)",
+        "Intervento richiesto"
+      ],
+      "rows": [
+        [
+          "Sino a 100",
+          "Verificare che le correnti pratiche di controllo del rischio siano correttamente applicate."
+        ],
+        [
+          "Tra 101 e 1.000",
+          "In assenza di casi:\nverificare che la struttura abbia effettuato una valutazione del rischio e che le misure di controllo elencate nelle Linee guida siano correttamente applicate.\nIn presenza di casi:\nverificare che siano in atto le misure di controllo elencate nelle Linee guida, sottoporre a revisione la specifica valutazione del rischio ed effettuare una disinfezione dell’impianto."
+        ],
+        [
+          "Tra 1.001 e 10.000",
+          "In assenza di casi:\n· se meno del 20% dei campioni prelevati risulta positivo, l’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi, dopo aver verificato che le correnti pratiche di controllo del rischio siano correttamente applicate. Se il risultato viene confermato, si deve effettuare una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato dopo l’applicazione delle misure correttive;\n· se oltre il 20% dei campioni prelevati risulta positivo, è necessaria la disinfezione dell’impianto e deve essere effettuata una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi.\nIn presenza di casi:\na prescindere dal numero di campioni positivi, è necessario effettuare la disinfezione dell’impianto e una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato dopo la disinfezione, almeno dagli stessi erogatori risultati positivi."
+        ],
+        [
+          "Superiore a 10.000",
+          "Sia in presenza che in assenza di casi, l’impianto deve essere sottoposto a una disinfezione (sostituendo i terminali positivi) e a una revisione della valutazione del rischio, per identificare le necessarie ulteriori misure correttive. L’impianto idrico deve essere ricampionato, almeno dagli stessi erogatori risultati positivi."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
     },
     {
       "kind": "heading",
@@ -847,6 +880,10 @@
     {
       "kind": "paragraph",
       "text": "La matrice di rischio dei Rapporti ISTISAN 22/32 non è stata compilata: nessun evento pericoloso è stato valutato con probabilità e gravità."
+    },
+    {
+      "kind": "note",
+      "text": "Il giudizio sul rischio si basa sul sopralluogo e non tiene conto di risultati analitici. Un superamento dei valori di riferimento richiede il riesame della valutazione."
     },
     {
       "kind": "heading",
@@ -1081,7 +1118,7 @@
     {
       "kind": "bullets",
       "items": [
-        "La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili (capitoli da 4 a 8).",
+        "La valutazione integra le informazioni sugli impianti e i rilievi del sopralluogo (capitoli da 4 a 8).",
         "La gestione comprende la programmazione dei controlli, la registrazione degli esiti e la verifica dell’efficacia degli interventi.",
         "In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ai destinatari individuati nel capitolo 9."
       ]

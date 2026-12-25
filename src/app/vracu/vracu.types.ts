@@ -2,7 +2,6 @@ import type { ReportStyle } from './vracu.report-style';
 import type { ReportOrder } from './vracu.report-order';
 import type { PlantSurvey } from './vracu.plant-survey';
 import type { FieldSheet } from './vracu.field-points';
-import type { LabResultSource } from './vracu-lab-import';
 import type { IssuedSurveyRevision } from './vracu-workflow';
 export type FourState = 'SI' | 'NO' | 'NA' | 'NON_VERIFICATO' | '';
 export type TriState = FourState;
@@ -561,6 +560,17 @@ export interface InternalThresholdAlert {
 }
 
 export type SamplingReports = 'visionati' | 'non_disponibili';
+
+/** Risultato importato da CSV nelle pratiche salvate prima dell'eliminazione della Sez. 8.8. */
+export interface LabResultSource {
+  sampleId: string;
+  reportId: string;
+  reportDate?: string;
+  result: string;
+  unit: string;
+  lod: number | null;
+  loq: number | null;
+}
 
 export interface LegionellaSamplingRow {
   id: string;
@@ -1416,11 +1426,11 @@ export interface SamplingPointsPlan {
   frequenzaMinima: string;
   /** Intervallo in mesi per lo scadenzario; null se non determinabile. */
   frequenzaMesi: number | null;
-  /** Righe inserite/pianificate nella tabella 8.8 (possono essere ancora in attesa di prelievo) */
+  /** Righe inserite/pianificate nella elenco dei campioni (possono essere ancora in attesa di prelievo) */
   puntiInseritiSez88: number;
-  /** Campioni effettivamente prelevati/eseguiti in Sez. 8.8 (con temperatura, valore rilevato o esito definitivo) */
+  /** Campioni effettivamente prelevati (con temperatura, valore rilevato o esito definitivo) */
   campioniRealmentePrelevati: number;
-  /** Campioni in Sez. 8.8 con referto analitico compilato */
+  /** Campioni con referto analitico compilato */
   campioniConReferto: number;
   /** Punti del piano nello stato 'eseguito' */
   puntiPianoEseguiti: number;

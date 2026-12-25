@@ -1,3 +1,4 @@
+import { resultsInReports } from './vracu.lab-reports';
 import { materialsReference } from './vracu.norme';
 import { PDF_TITLES, included } from './vracu.sections';
 import { registerStatus } from './vracu.adaptive-text';
@@ -219,7 +220,8 @@ export function writePlan(w: PdfWriter, data: VracuChecklistData, thresholds?: A
   const controls = (recorded.length && included(data.pdfExcluded, '10.misure')) ||
     (proposed.length && included(data.pdfExcluded, '10.proposte'));
   w.bullets([
-    'La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili' + (assessment ? ' (capitoli da 4 a 8).' : '.'),
+    (resultsInReports(data) ? 'La valutazione integra le informazioni sugli impianti e i rilievi del sopralluogo'
+      : 'La valutazione integra le informazioni sugli impianti, i rilievi del sopralluogo e gli esiti analitici disponibili') + (assessment ? ' (capitoli da 4 a 8).' : '.'),
     'La gestione comprende la programmazione dei controlli' + (controls ? ' (' + chapterRef('10') + ')' : '') + ', la registrazione degli esiti e la verifica dell’efficacia degli interventi.',
     'In caso di variazioni delle condizioni di esercizio, le istruzioni vanno aggiornate e comunicate ' +
       (included(data.pdfExcluded, '9') ? 'ai destinatari individuati nel ' + chapterRef('9') + '.' : 'al personale e agli utenti interessati.')

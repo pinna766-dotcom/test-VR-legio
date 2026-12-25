@@ -53,13 +53,17 @@ describe('Campionamenti precedenti', () => {
     }
   });
 
-  test('referti visionati: mancano i risultati o la data finché non si inseriscono', () => {
-    expect(open(pratica('visionati'))).toContain('REFERTI-DA-RIPORTARE');
-    const d = pratica('visionati', true);
-    expect(open(d)).toContain('REFERTI-DA-RIPORTARE');
-    d.legionellaRows[0].dataPrelievo = '2025-07-15';
-    expect(open(d)).not.toContain('REFERTI-DA-RIPORTARE');
-    expect(report(d)).toContain('Prelievo del 15/07/2025');
+  test('referti disponibili: nessun controllo chiede di trascrivere i risultati', () => {
+    for (const d of [pratica('visionati'), pratica('visionati', true)]) {
+      expect(open(d).filter((c) => /REFERTI|CAMPIONAMENTI/.test(c))).toEqual([]);
+    }
+  });
+
+  test('un prelievo della Scheda di campo, senza data, è di questo sopralluogo', () => {
+    const d = pratica('mai');
+    d.legionellaRows[0] = { ...d.legionellaRows[0], puntoPrelievo: 'Doccia', circuito: 'ACS', tempPrelievo: '45' };
+    expect(open(d)).not.toContain('COERENZA-CAMPIONAMENTI-SEZ2');
+    expect(actionProposals(d, DEFAULT_ALERT_THRESHOLDS).has('AC-GEST-03')).toBe(false);
   });
 
   test('una pratica salvata con il solo «Sì» resta da precisare, salvo rapporti già consegnati', () => {

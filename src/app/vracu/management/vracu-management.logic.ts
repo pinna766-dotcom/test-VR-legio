@@ -707,7 +707,7 @@ export function extractNonConformitiesRegister(
       }
     }
 
-    // 9. Superamenti analitici Legionella (Sez. 8.8) — derivati dal valore originale, mai da esitoConformita obsoleto
+    // 9. Superamenti analitici Legionella — derivati dal valore originale, mai da esitoConformita obsoleto
     const defaultLegLim = getDefaultLegionellaLimit(
       survey.structure?.tabellaRiferimento || 'TABELLA_6',
       survey.structure?.repartiCriticiPartoAcqua,
@@ -725,7 +725,7 @@ export function extractNonConformitiesRegister(
           code: `LEG-${row.id}`,
           suggestedAction: 'Informare il gestore e far valutare il referto, il circuito e i soggetti esposti. Definire le misure con il tecnico e documentare il controllo successivo.',
           source: 'ANALITICA_LEGIONELLA',
-          sourceLabel: 'Esito Analitico Legionella (Sez. 8.8)',
+          sourceLabel: 'Esito Analitico Legionella',
           sourceSectionId: 'sec-8',
           title: `Superamento Legionella: ${row.puntoPrelievo || 'Punto n.d.'} (${row.circuito || 'n.d.'})`,
           detail: `Rilevato: ${row.valoreRilevato || 'n.d.'} · Limite rif.: ${lim}`,
@@ -735,7 +735,7 @@ export function extractNonConformitiesRegister(
       }
     }
 
-    // 10. Superamenti analitici Piombo (Sez. 8.8) — derivati dal valore originale con verifica temporale
+    // 10. Superamenti analitici Piombo — derivati dal valore originale con verifica temporale
     const leadCrit = resolveLeadNormativeCriterion(survey.general?.dataSopralluogo);
     for (const row of survey.leadRows || []) {
       const rowCrit = row.dataPrelievo ? resolveLeadNormativeCriterion(row.dataPrelievo) : leadCrit;
@@ -750,7 +750,7 @@ export function extractNonConformitiesRegister(
           code: `PB-${row.id}`,
           suggestedAction: 'Informare il gestore, verificare referto e punto di prelievo e individuare la possibile fonte di cessione. Far valutare le misure precauzionali e programmare una verifica documentata.',
           source: 'ANALITICA_PIOMBO',
-          sourceLabel: 'Esito Analitico Piombo Pb (Sez. 8.8)',
+          sourceLabel: 'Esito Analitico Piombo Pb',
           sourceSectionId: 'sec-8',
           title: `Superamento Piombo (Pb): ${row.puntoPrelievo || 'Punto n.d.'}`,
           detail: `Rilevato: ${row.valoreRilevatoUgL || 'n.d.'} · Limite normativo: ${rowCrit.etichettaLimite}`,
@@ -1210,7 +1210,7 @@ export function buildSamplingReminders(
 
     if (!lastSamplingDateIso && latestSurvey.general?.dataSopralluogo) {
       lastSamplingDateIso = latestSurvey.general.dataSopralluogo;
-      lastSamplingSourceLabel = 'Data ultimo sopralluogo (nessun prelievo registrato in Sez. 8.8)';
+      lastSamplingSourceLabel = 'Data ultimo sopralluogo (nessun prelievo registrato)';
     }
 
     const intervalMonths =

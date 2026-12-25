@@ -1,3 +1,4 @@
+import { sampleTarget } from './vracu.lab-reports';
 import { previousSamples } from './vracu.sampling-history';
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { buildRecommendedCorrectiveActions } from './vracu.actions';
@@ -33,7 +34,6 @@ import {
   IstisanMatrixRiskLevel,
   IstisanRiskAssessment,
   IstisanRiskLevel,
-  LeadSamplingRow,
   LegionellaSamplingRow,
   MaterialBiocideCompatibilityItem,
   NormativePriorityClass,
@@ -1771,7 +1771,7 @@ export function createDemoThreeStageNodes(): ThreeStageRiskNode[] {
       probabilitaRivalutata: 4,
       gravitaRivalutata: 5,
       motivazioneRivalutazione: 'In attesa di riequilibrio idraulico della Colonna 2 e verifica di rientro analitico, la probabilità resta P=4.',
-      evidenzeRivalutazione: 'Termometria Sez. 8.6 (46,8 °C) e rapporto di prova Sez. 8.8 (1.800 UFC/L).',
+      evidenzeRivalutazione: 'Termometria Sez. 8.6 (46,8 °C) e rapporto di prova (1.800 UFC/L).',
       rischioResiduo: 20,
       livelloResiduo: 'ELEVATO',
       azioneMiglioramento: 'Sostituzione/taratura valvola di bilanciamento Colonna 2, disinfezione mirata e ricampionamento di verifica.',
@@ -2728,7 +2728,7 @@ export function evaluateCrossConsistencyChecks(
     });
   }
 
-  // 10. Coerenza Campionamenti Sez. 8.8 ↔ Sez. 2 (campionamentiEffettuati) & Azioni Correttive
+  // 10. Coerenza campioni registrati ↔ Sez. 2 (campionamentiEffettuati) & Azioni Correttive
   const populatedLegRows = (data.legionellaRows || []).filter(
     (r) => Boolean(r.puntoPrelievo?.trim()) || Boolean(r.valoreRilevato?.trim())
   );
@@ -2755,67 +2755,67 @@ export function evaluateCrossConsistencyChecks(
     checks.push({
       id: 'cross-campionamenti-azioni',
       code: 'COERENZA-CAMPIONAMENTI-SEZ2',
-      title: 'Campioni Legionella in Sez. 8.8 ma Sez. 2 dichiara «Mai effettuati»',
+      title: 'Analisi registrate, ma in Sez. 2 sono da eseguire',
       category: 'Normativa / Analisi',
       status: 'INCOERENZA',
       blocking: false,
-      message: `Prelievi o risultati di Legionella in Sez. 8.8: ${executedLegRows.length}. In Sez. 2 i campionamenti precedenti sono indicati come «Mai effettuati».`,
-      hint: 'Se i campioni sono di questa valutazione, indica in Sez. 8.8 la data di prelievo. Se sono precedenti, correggi la risposta in Sez. 2. Se non sono mai stati eseguiti, togli i risultati.',
-      sectionsInvolved: 'Sez. 2 (Campionamenti) ↔ Sez. 8.8 (Prelievi Legionella)',
+      message: `La pratica contiene dati di Legionella: ${executedLegRows.length}. In Sez. 2 campionamenti e analisi sono indicati come da eseguire.`,
+      hint: 'Se i referti esistono, correggi la risposta in Sez. 2. Altrimenti togli le analisi registrate in Sez. 8.',
+      sectionsInvolved: 'Sez. 2 (Referti) ↔ Sez. 8 (Analisi registrate)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-2',
       targetId: 'field-structure-campionamenti',
       reviewTargets: [
         reviewTarget('sec-2', 'field-structure-campionamenti', 'Campionamenti effettuati'),
-        ...executedLegRows.map(row => reviewTarget('sec-8', `cross-punto-${row.id}`, `8.8 · ${row.puntoPrelievo || 'Punto da identificare'}`))
+        ...executedLegRows.map(row => reviewTarget('sec-8', `cross-punto-${row.id}`, `Analisi · ${row.puntoPrelievo || 'Punto da identificare'}`))
       ]
     });
   } else if (superamentiCount > 0 && selectedActionsCount === 0) {
     checks.push({
       id: 'cross-campionamenti-azioni',
       code: 'COERENZA-SUPERAMENTO-AZIONI',
-      title: 'Superamento Legionella in Sez. 8.8 senza azioni correttive nel Piano',
+      title: 'Superamento Legionella registrato senza azioni correttive nel Piano',
       category: 'Normativa / Analisi',
       status: 'INCOERENZA',
       blocking: false,
-      message: `Rilevato/i ${superamentiCount} superamento/i microbiologico/i in Sezione 8.8, ma nessuna azione correttiva risulta selezionata nel Piano d’Intervento (Sez. AC).`,
+      message: `Rilevato/i ${superamentiCount} superamento/i microbiologico/i, ma nessuna azione correttiva risulta selezionata nel Piano d’Intervento (Sez. AC).`,
       hint: 'Selezionare almeno un’azione correttiva pertinente nella sezione Azioni Correttive (AC) prima di emettere il DVR.',
-      sectionsInvolved: 'Sez. 8.8 (Analisi Legionella) ↔ Sez. AC (Piano d’Intervento)',
+      sectionsInvolved: 'Sez. 8 (Analisi registrate) ↔ Sez. AC (Piano d’Intervento)',
       matrixComponents: ['Gestione e documentazione'],
       sectionId: 'sec-azioni',
       targetId: 'sec-azioni',
       reviewTargets: [
         reviewTarget('sec-azioni', 'cross-scelta-azioni', 'Scelta delle azioni correttive'),
-        ...superamentiRows.map(row => reviewTarget('sec-8', `cross-risultato-${row.id}`, `8.8 · Referto · ${row.puntoPrelievo || 'Punto da identificare'}`))
+        ...superamentiRows.map(row => reviewTarget('sec-8', `cross-punto-${row.id}`, `Analisi · ${row.puntoPrelievo || 'Punto da identificare'}`))
       ]
     });
   } else if (populatedLegRows.length > 0) {
     checks.push({
       id: 'cross-campionamenti-azioni',
       code: 'COERENZA-CAMPIONAMENTI-SEZ2',
-      title: 'Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni',
+      title: 'Coerenza campionamenti Legionella ↔ Sez. 2 & Azioni',
       category: 'Normativa / Analisi',
       status: 'CONFORME',
       blocking: false,
-      message: `${populatedLegRows.length} punto/i analitico/i in Sez. 8.8 coerente/i con Sez. 2 e Piano d’Intervento.`,
-      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)',
+      message: `${populatedLegRows.length} campione/i coerente/i con Sez. 2 e Piano d’Intervento.`,
+      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Campioni di Legionella',
       matrixComponents: ['Gestione e documentazione'],
-      sectionId: 'sec-8',
-      targetId: 'sec-8-legionella'
+      sectionId: 'sec-2',
+      targetId: 'field-structure-campionamenti'
     });
   } else {
     checks.push({
       id: 'cross-campionamenti-azioni',
       code: 'COERENZA-CAMPIONAMENTI-SEZ2',
-      title: 'Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni',
+      title: 'Coerenza campionamenti Legionella ↔ Sez. 2 & Azioni',
       category: 'Normativa / Analisi',
       status: 'NON_APPLICABILE',
       blocking: false,
-      message: 'Nessun campionamento Legionella registrato in Sezione 8.8.',
-      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)',
+      message: 'Nessun campione di Legionella registrato.',
+      sectionsInvolved: 'Sez. 2 & Sez. AC ↔ Campioni di Legionella',
       matrixComponents: ['Gestione e documentazione'],
-      sectionId: 'sec-8',
-      targetId: 'sec-8-legionella'
+      sectionId: 'sec-2',
+      targetId: 'field-structure-campionamenti'
     });
   }
 
@@ -3189,7 +3189,7 @@ export function validateSurveyState(
     }
   }
 
-  // 5. Le temperature in Sezione 8.1 riportano il tempo di scorrimento e i punti di prelievo in Sezione 8.8 sono identificati in modo univoco?
+  // 5. Le temperature in Sezione 8.1 riportano il tempo di scorrimento e i punti di prelievo sono identificati in modo univoco?
   const rowsWithTempWithoutFlowTime = data.temperatureRows.filter(
     (r) => (r.tempAcs || r.tempAfs) && (!r.tempoScorrimento || r.tempoScorrimento.trim() === '')
   );
@@ -3205,7 +3205,7 @@ export function validateSurveyState(
     });
   }
 
-  // Unique IDs for 8.8
+  // Prelievi identificati in modo univoco
   // Lo stesso rubinetto può avere più campioni: si ripete solo la riga uguale per punto, circuito, parametro e modalità.
   const sampleKeys = data.legionellaRows.filter((x) => x.puntoPrelievo.trim()).map((x) => ({
     name: x.puntoPrelievo.trim(),
@@ -3215,9 +3215,8 @@ export function validateSurveyState(
   if (duplicates.length > 0) {
     issues.push({
       severity: 'ERROR',
-      section: 'Sezione 8.8',
-      sectionId: 'sec-8',
-      targetId: 'sec-8-legionella',
+      section: 'Sezione 8 (Analisi registrate)',
+      ...sampleTarget(data),
       code: '8.8-univoco',
       message: `Righe di prelievo Legionella ripetute per lo stesso punto, circuito, parametro e modalità: ${duplicates.join(', ')}.`,
       hint: 'Identificare ogni prelievo in modo univoco (es. Edificio A - Piano 1 - Bagno 102 - Rubinetto lavabo) oppure eliminare la riga ripetuta.'
@@ -3228,7 +3227,7 @@ export function validateSurveyState(
   const accIssues = checkAccessibilityDependencyWarnings(data.sez7Answers);
   issues.push(...accIssues);
 
-  // 6. Check custom alert threshold exceedances for Section 8.1, 8.6 and 8.8
+  // 6. Check custom alert threshold exceedances for Section 8.1, 8.6 and recorded samples
   for (const x of temperatureReadings(data)) {
     if (outOfAlert(x, t) !== true) continue;
     const limit = alertLimit(x, t);
@@ -3268,21 +3267,21 @@ export function validateSurveyState(
     if (esito === 'superamento') {
       issues.push({
         severity: 'WARNING',
-        section: 'Sezione 8.8',
+        section: 'Sezione 8 (Analisi registrate)',
         sectionId: 'sec-8',
         targetId: 'sec-8-legionella',
         code: 'SOGLIA-LEGIONELLA',
-        message: `Superamento criterio tecnico Legionella in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
+        message: `Superamento criterio tecnico Legionella (${row.puntoPrelievo || 'Punto prelievo'}): ${row.valoreRilevato || 'positivo'} rispetto al limite ${lim}.`,
         hint: 'Attivare misure correttive e verifica secondo la Tabella LG 2015 applicabile.'
       });
     } else if (esito === 'verifica_manuale') {
       issues.push({
         severity: 'WARNING',
-        section: 'Sezione 8.8',
+        section: 'Sezione 8 (Analisi registrate)',
         sectionId: 'sec-8',
         targetId: 'sec-8-legionella',
         code: 'ESITO-ANALITICO-VERIFICA-MANUALE',
-        message: `Dato analitico Legionella da verificare manualmente in 8.8 (${row.puntoPrelievo || 'Punto prelievo'}): "${row.valoreRilevato}" non determinabile automaticamente rispetto a ${lim}.`,
+        message: `Dato analitico Legionella da verificare manualmente (${row.puntoPrelievo || 'Punto prelievo'}): "${row.valoreRilevato}" non determinabile automaticamente rispetto a ${lim}.`,
         hint: 'Verificare sul rapporto di prova originale (es. sigla ND ambigua, < LoD senza LoD numerico, unità di misura o intervallo a cavallo della soglia).'
       });
     }
@@ -3296,12 +3295,12 @@ export function validateSurveyState(
     )) {
       issues.push({
         severity: 'WARNING',
-        section: 'Sezione 2 / 8.8',
+        section: 'Sezione 2',
         sectionId: 'sec-2',
         targetId: 'field-structure-tabella',
         code: 'CONFLITTO-TABELLA-IMPIANTO',
         message: msg,
-        hint: "Allineare la Tabella di riferimento in Sez. 2 alla tipologia reale dell'impianto o associare l'ambito specifico per ogni riga in Sez. 8.8."
+        hint: "Allineare la Tabella di riferimento in Sez. 2 alla tipologia reale dell'impianto."
       });
     }
   }
@@ -3313,7 +3312,7 @@ export function validateSurveyState(
     if (ev.richiedeValutazioneManuale && ev.motivoValutazioneManuale) {
       issues.push({
         severity: 'WARNING',
-        section: 'Sezione 8.8',
+        section: 'Sezione 8 (Analisi registrate)',
         sectionId: 'sec-8',
         targetId: 'sec-8-legionella',
         code: ev.paritaEsattaSogliaPrevalenza ? 'PARITA-SOGLIA-PREVALENZA' : 'VALUTAZIONE-ANALITICA-MANUALE',
@@ -3327,7 +3326,7 @@ export function validateSurveyState(
   for (const alert of analyticalSummary.avvisiSogliaInterna || []) {
     issues.push({
       severity: 'WARNING',
-      section: 'Sezione 8.8 (Allerta Interna)',
+      section: 'Sezione 8 (Allerta Interna)',
       sectionId: 'sec-8',
       targetId: 'sec-8-legionella',
       code: 'ALLERTA-SOGLIA-INTERNA-LEGIONELLA',
@@ -3343,7 +3342,7 @@ export function validateSurveyState(
   if (leadDiag.richiedeVerificaManuale && leadDiag.motivoVerificaManuale) {
     issues.push({
       severity: 'WARNING',
-      section: 'Sezione 8.8 (Piombo)',
+      section: 'Sezione 8 (Piombo)',
       sectionId: 'sec-8',
       targetId: 'sec-8-legionella',
       code: 'PIOMBO-VERIFICA-MANUALE',
@@ -4226,7 +4225,7 @@ export function createDemoChecklistData(): VracuChecklistData {
     valvoleBilanciamento: 'presenti'
   };
 
-  // Section 8.8 Legionella and Lead sampling demo data
+  // Legionella and Lead sampling demo data
   data.legionellaHeader = {
     laboratorio: 'LabControl S.r.l. - Laboratorio Accreditato Accredia n. 0451L',
     dataConsegna: '2026-10-27',
@@ -6462,7 +6461,7 @@ export function buildSamplingQuickSummary(
   if (puntiPiomboConsigliati > 0) {
     vociRiepilogo.push({
       id: 'sum-piombo-dls18',
-      zonaOPunto: 'Monitoraggio Chimico Piombo (Pb) — D.Lgs. 18/2023 (Tab. 8.8.B)',
+      zonaOPunto: 'Monitoraggio Chimico Piombo (Pb) — D.Lgs. 18/2023',
       puntiElenco: [
         'Punto di consegna acquedotto (contatore generale)',
         'Terminale potabile a uso umano distale (primo getto dopo ristagno / RDT)'
@@ -7615,7 +7614,7 @@ export function calculateSamplingPointsPlan(
         towers: inputs.numeroTorriEvaporative > 0
       });
 
-  // Distinzione esplicita: righe in tabella 8.8 vs campioni REALMENTE prelevati/refertati
+  // Distinzione esplicita: campioni registrati vs campioni REALMENTE prelevati/refertati
   const puntiInseritiSez88 = legRows.filter((r) => (r.puntoPrelievo || '').trim() !== '').length;
   const campioniRealmentePrelevati = legRows.filter(isLegionellaRowExecuted).length;
   const campioniConReferto = legRows.filter(
@@ -7639,7 +7638,7 @@ export function calculateSamplingPointsPlan(
 
   if (lotPrev.sogliaSuperata) {
     avvertenzeNormative.push(
-      `Attenzione — Prevalenza lotto superata in Sez. 8.8 (${lotPrev.percentualePositivi}%): ai sensi delle LG 2015, in caso di contaminazione diffusa è necessario ampliare/intensificare il campionamento nella verifica successiva.`
+      `Attenzione — Prevalenza lotto superata (${lotPrev.percentualePositivi}%): ai sensi delle LG 2015, in caso di contaminazione diffusa è necessario ampliare/intensificare il campionamento nella verifica successiva.`
     );
   }
 
@@ -7693,119 +7692,6 @@ export function calculateSamplingPointsPlan(
     puntiConsigliati,
     avvertenzeNormative,
     riepilogoRapido
-  };
-}
-
-export function syncRecommendedPointsToSection88(
-  data: VracuChecklistData,
-  plan: SamplingPointsPlan,
-  mode: 'append_missing' | 'replace_empty' = 'append_missing',
-  scope: 'all_active' | 'minimo_only' = 'all_active'
-): {
-  updatedLegionellaRows: LegionellaSamplingRow[];
-  updatedLeadRows: LeadSamplingRow[];
-  addedLegionellaCount: number;
-  addedLeadCount: number;
-} {
-  const existingRows = (data.legionellaRows || []).map((r) => ({ ...r }));
-  const filledRows = existingRows.filter((r) => (r.puntoPrelievo || '').trim() !== '');
-  const normalizeLabel = (s: string) => s.trim().toLowerCase();
-
-  const workingRows: LegionellaSamplingRow[] =
-    mode === 'replace_empty' ? [...filledRows] : [...existingRows];
-
-  const existingNames = new Set(filledRows.map((r) => normalizeLabel(r.puntoPrelievo)));
-  const existingPlanIds = new Set(filledRows.map((r) => r.planPointId).filter((id): id is string => Boolean(id)));
-  let addedLegionellaCount = 0;
-
-  const eligiblePoints = plan.puntiConsigliati.filter((pt) => {
-    if (pt.stato === 'escluso') return false;
-    if (scope === 'minimo_only' && pt.categoriaPiano !== 'minimo') return false;
-    return true;
-  });
-
-  const coverage = fieldPlanCoverage(data.schedaCampo);
-  const rowIds = new Set(filledRows.map((r) => r.id));
-  for (const pt of eligiblePoints) {
-    const coveredBy = pt.circuito ? coverage.get(pt.id)?.[pt.circuito] : undefined;
-    if (coveredBy && rowIds.has(coveredBy)) continue;
-    if (existingPlanIds.has(pt.id) || existingNames.has(normalizeLabel(pt.etichettaPunto))) {
-      continue;
-    }
-
-    const newRow: LegionellaSamplingRow = {
-      id: `leg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}-${pt.codice}`,
-      planPointId: pt.id,
-      puntoPrelievo: pt.etichettaPunto,
-      circuito: pt.circuito,
-      tipologiaPrelievo: pt.tipologiaPrelievo,
-      tempPrelievo: '',
-      configurazione: pt.configurazione,
-      parametroRicercato: pt.parametroRicercato,
-      valoreRilevato: '',
-      limiteRiferimento: pt.limiteRiferimento,
-      esitoConformita: 'in_attesa'
-    };
-
-    const emptySlotIdx = workingRows.findIndex((r) => !r.puntoPrelievo || r.puntoPrelievo.trim() === '');
-    if (emptySlotIdx >= 0) {
-      workingRows[emptySlotIdx] = {
-        ...newRow,
-        id: workingRows[emptySlotIdx].id || newRow.id
-      };
-    } else {
-      workingRows.push(newRow);
-    }
-
-    existingNames.add(normalizeLabel(pt.etichettaPunto));
-    existingPlanIds.add(pt.id);
-    addedLegionellaCount++;
-  }
-
-  // Optionally sync Piombo points if recommended and not already present
-  const existingLeadRows = (data.leadRows || []).map((r) => ({ ...r }));
-  const filledLead = existingLeadRows.filter((r) => (r.puntoPrelievo || '').trim() !== '');
-  const workingLead: LeadSamplingRow[] = mode === 'replace_empty' ? [...filledLead] : [...existingLeadRows];
-  let addedLeadCount = 0;
-
-  if (scope === 'all_active' && plan.puntiPiomboConsigliati > 0) {
-    const leadTemplates = [
-      'Centrale Idrica - Punto di consegna acquedotto (primo getto)',
-      'Terminale potabile distale - Rubinetto acqua fredda (primo getto/RDT dopo ristagno)'
-    ].slice(0, plan.puntiPiomboConsigliati);
-
-    const activeLeadCriterion = resolveLeadNormativeCriterion(data.general?.dataSopralluogo);
-    const existingLeadNames = new Set(filledLead.map((r) => normalizeLabel(r.puntoPrelievo)));
-    for (let i = 0; i < leadTemplates.length; i++) {
-      const label = leadTemplates[i];
-      if (existingLeadNames.has(normalizeLabel(label))) continue;
-
-      const row: LeadSamplingRow = {
-        id: `lead-${Date.now()}-${i + 1}`,
-        puntoPrelievo: label,
-        circuito: 'AFS',
-        tempoRistagnoOre: 'notturno (> 8h)',
-        valoreRilevatoUgL: '',
-        limiteUgL: `${activeLeadCriterion.valoreParametricoUgL} µg/L`,
-        esitoConformita: 'in_attesa',
-        noteAzioni: `Campionamento programmato (${activeLeadCriterion.fonte} — ${activeLeadCriterion.etichettaLimite})`
-      };
-      const emptyIdx = workingLead.findIndex((r) => !r.puntoPrelievo || r.puntoPrelievo.trim() === '');
-      if (emptyIdx >= 0) {
-        workingLead[emptyIdx] = { ...row, id: workingLead[emptyIdx].id || row.id };
-      } else {
-        workingLead.push(row);
-      }
-      existingLeadNames.add(normalizeLabel(label));
-      addedLeadCount++;
-    }
-  }
-
-  return {
-    updatedLegionellaRows: workingRows,
-    updatedLeadRows: workingLead,
-    addedLegionellaCount,
-    addedLeadCount
   };
 }
 

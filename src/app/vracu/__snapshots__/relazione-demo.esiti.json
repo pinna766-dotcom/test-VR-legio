@@ -374,17 +374,17 @@
       {
         "id": "cross-campionamenti-azioni",
         "code": "COERENZA-CAMPIONAMENTI-SEZ2",
-        "title": "Coerenza campionamenti Legionella (Sez. 8.8) ↔ Sez. 2 & Azioni",
+        "title": "Coerenza campionamenti Legionella ↔ Sez. 2 & Azioni",
         "category": "Normativa / Analisi",
         "status": "CONFORME",
         "blocking": false,
-        "message": "3 punto/i analitico/i in Sez. 8.8 coerente/i con Sez. 2 e Piano d’Intervento.",
-        "sectionsInvolved": "Sez. 2 & Sez. AC ↔ Sez. 8.8 (Legionella)",
+        "message": "3 campione/i coerente/i con Sez. 2 e Piano d’Intervento.",
+        "sectionsInvolved": "Sez. 2 & Sez. AC ↔ Campioni di Legionella",
         "matrixComponents": [
           "Gestione e documentazione"
         ],
-        "sectionId": "sec-8",
-        "targetId": "sec-8-legionella"
+        "sectionId": "sec-2",
+        "targetId": "field-structure-campionamenti"
       }
     ],
     "blockingCount": 0,

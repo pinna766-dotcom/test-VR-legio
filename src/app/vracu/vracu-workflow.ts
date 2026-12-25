@@ -175,11 +175,11 @@ export const CROSS_CHECK_SOURCES: Record<string, { rule: string; source: string 
   },
   'COERENZA-CAMPIONAMENTI-SEZ2': {
     rule: 'Dichiarazione sui campionamenti confrontata con i risultati registrati.',
-    source: 'Checklist VRACU, Sez. 2 e 8.8. Controllo incrociato VRACU.'
+    source: 'Checklist VRACU, Sez. 2. Controllo incrociato VRACU.'
   },
   'COERENZA-SUPERAMENTO-AZIONI': {
     rule: 'Esiti analitici confrontati con la presenza di azioni correttive selezionate.',
-    source: 'Checklist VRACU, Sez. 8.8 e piano d’intervento. Controllo incrociato VRACU.'
+    source: 'Checklist VRACU, analisi registrate e piano d’intervento. Controllo incrociato VRACU.'
   },
   'MISURA-NON-LEGGIBILE': {
     rule: 'Ogni cella numerica di Sez. 8 e 8-ter contiene una sola misura completa, entro un campo plausibile, oppure «non misurabile».',

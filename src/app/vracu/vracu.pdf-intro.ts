@@ -108,7 +108,7 @@ function siteProfile(w: PdfWriter, data: VracuChecklistData) {
     ['Classificazione della struttura (Allegato VIII)', classificationStatus],
     ['Precedente valutazione del rischio di legionellosi', formatFourStateLabel(s.valutazioneEffettuata, na['valutazioneEffettuata'])],
     ['Piano di gestione adottato', formatFourStateLabel(s.pianoGestione, na['pianoGestione'])],
-    ['Campionamenti precedenti', [samplingHistoryLabel(data, na['campionamentiEffettuati']), samplingHistoryNote(data)].filter(Boolean).join('\n')],
+    ['Referti delle analisi', [samplingHistoryLabel(data, na['campionamentiEffettuati']), samplingHistoryNote(data)].filter(Boolean).join('\n')],
     ['Registro di igiene e manutenzione', formatFourStateLabel(s.registroIgiene, na['registroIgiene'])]
   ];
   w.table(['Elemento', 'Dati della struttura'], rows.filter(r => r[1]), [33, 67]);

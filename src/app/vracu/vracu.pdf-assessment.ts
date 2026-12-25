@@ -1,3 +1,4 @@
+import { resultsNotConsidered } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
@@ -255,6 +256,9 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   if (assessment.isIncompleta && nodes.length) {
     w.note('Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo.');
   }
+
+  const unread = resultsNotConsidered(data);
+  if (unread) w.note(unread);
 
   // Gli indicatori segnalano ambiti da approfondire. Gli esiti sui singoli campioni
   // e i relativi limiti compaiono solo nelle tabelle analitiche dei capitoli 6 e 7.

@@ -18,8 +18,8 @@ const SOURCE_GROUP_LABELS: Record<NonConformitySource, string> = {
   RAMI_MORTI_SEZ_8_5: 'Sez. 8.5 · Rami Morti / Stagnazione',
   RICIRCOLO_SEZ_8_6: 'Sez. 8.6 · Rete Ricircolo ACS',
   TMV_SEZ_8_TER: 'Sez. 8-ter · Valvole TMV e Miscelatori',
-  ANALITICA_LEGIONELLA: 'Sez. 8.8 · Analitica Legionella',
-  ANALITICA_PIOMBO: 'Sez. 8.8 · Analitica Piombo (Pb)',
+  ANALITICA_LEGIONELLA: 'Analitica Legionella',
+  ANALITICA_PIOMBO: 'Analitica Piombo (Pb)',
   REQUISITI_DOCUMENTALI_SEZ_2: 'Sez. 2 · Documentazione e ReMaF',
   RISCHIO_ISTISAN_SEZ_6: 'Sez. 6 · Eventi Critici ISTISAN 22/32'
 };

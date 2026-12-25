@@ -40,7 +40,6 @@ import {
   resolveApplicableAnalyticalTable,
   sanitizeAlertThresholds,
   syncPlantPresence,
-  syncRecommendedPointsToSection88,
   toggleCorrectiveActionInList,
   validateSurveyState
 } from './vracu.logic';
@@ -1102,23 +1101,7 @@ test('calculateSamplingPointsPlan — punti aggiuntivi del tecnico, esclusioni m
   assert.equal(planWithSamples.campioniRealmentePrelevati, 1); // Solo existing-1 ha prelievo reale!
   assert.equal(planWithSamples.campioniConReferto, 1);
   assert.equal(planWithSamples.puntiConsigliati[0].stato, 'eseguito');
-  assert.equal(planWithSamples.puntiConsigliati[1].stato, 'programmato'); // In Sez 8.8 ma senza prelievo -> resta programmato
-
-  // Sync in Sez. 8.8: NON inserisce i punti esclusi (solo i 20 attivi, meno i 2 già presenti = +18)
-  const synced = syncRecommendedPointsToSection88(survey, planWithSamples, 'append_missing', 'all_active');
-  assert.equal(synced.addedLegionellaCount, 18);
-  assert.equal(synced.updatedLegionellaRows.length, 20);
-  assert.equal(synced.updatedLegionellaRows.some((r) => r.planPointId === 'rec-acs-col-7'), false);
-  assert.equal(synced.updatedLegionellaRows.some((r) => r.planPointId === 'tech-pt-1'), true);
-  assert.equal(synced.updatedLegionellaRows[0].valoreRilevato, '< 100 UFC/L');
-  assert.equal(synced.addedLeadCount, 2);
-
-  // Re-running sync is idempotent
-  survey.legionellaRows = synced.updatedLegionellaRows;
-  survey.leadRows = synced.updatedLeadRows;
-  const secondSync = syncRecommendedPointsToSection88(survey, planWithSamples, 'append_missing', 'all_active');
-  assert.equal(secondSync.addedLegionellaCount, 0);
-  assert.equal(secondSync.addedLeadCount, 0);
+  assert.equal(planWithSamples.puntiConsigliati[1].stato, 'programmato'); // Registrato ma senza prelievo -> resta programmato
 
   // Verifica anche il sopralluogo demo (coerenza totale riepilogoRapido vs piano attivo)
   const demo = createDemoChecklistData();

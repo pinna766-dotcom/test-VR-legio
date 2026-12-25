@@ -1,3 +1,4 @@
+import { labReportsText, resultsInReports } from './vracu.lab-reports';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import ExcelJS from 'exceljs';
 import {
@@ -528,7 +529,7 @@ function buildSheet1DatiSintesi(
     ['Tabella Riferimento & Soglie:', isTemplate ? 'Tab. 6 / 7 / 8 / 11 / Escl. < LoD' : (s.tabellaRiferimento || 'Determinata da impianto'), 'ReMaF & Conformità Materiali:', isTemplate ? '[ ] DM 174/2004  [ ] PT4/PT5  [ ] 5 anni' : remfaStatus],
     ['Locali sanitari in immobile non sanitario:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.localiSanitariInImmobile === 'SI' ? `Sì (${s.localiSanitariQuali || '—'})` : formatFourStateLabel(s.localiSanitariInImmobile, na['localiSanitariInImmobile'])), 'Confine fisico rete:', isTemplate ? '________________________' : (s.confineFisicoRete || '—')],
     ['Periodo di esercizio:', isTemplate ? '[ ] Annuale   [ ] Stagionale   [ ] N.A.' : (s.periodoEsercizio === 'stagionale' ? `Stagionale (${s.stagionaleDa || '—'} - ${s.stagionaleA || '—'})` : s.periodoEsercizio === 'annuale' ? 'Annuale' : formatFourStateLabel(s.periodoEsercizio, na['periodoEsercizio'])), 'Valutazione rischio già effettuata:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.valutazioneEffettuata === 'SI' ? `Sì (${s.dataUltimoDVRL || 'data n.d.'})` : formatFourStateLabel(s.valutazioneEffettuata, na['valutazioneEffettuata']))],
-    ['Piano gestione rischio implementato:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.pianoGestione, na['pianoGestione']), 'Campionamenti Legionella eseguiti:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : samplingHistoryLabel(data, na['campionamentiEffettuati'])],
+    ['Piano gestione rischio implementato:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.pianoGestione, na['pianoGestione']), 'Referti analisi Legionella:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : samplingHistoryLabel(data, na['campionamentiEffettuati'])],
     ['Registro igiene e manutenzione presente:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : formatFourStateLabel(s.registroIgiene, na['registroIgiene']), 'Locali prioritari (D.Lgs. 18/2023):', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.localiPrioritari === 'SI' ? `Sì (${s.localiPrioritariQuali || '—'})` : formatFourStateLabel(s.localiPrioritari, na['localiPrioritari']))],
     ['Presenza utenza fragile / a rischio:', isTemplate ? '[ ] SI   [ ] NO   [ ] N.A.' : (s.utenzaFragile === 'SI' ? `Sì (${s.utenzaFragileQuale || '—'})` : formatFourStateLabel(s.utenzaFragile, na['utenzaFragile'])), 'Sistema di disinfezione potabile:', isTemplate ? '[ ] SI (Dosaggio: [ ] Auto [ ] Man)   [ ] NO   [ ] N.A.' : (s.sistemaDisinfezione === 'SI' ? `Sì (${s.dosaggioDisinfezione === 'automatico' ? 'Automatico' : s.dosaggioDisinfezione === 'manuale' ? 'Manuale' : formatFourStateLabel(s.dosaggioDisinfezione, na['dosaggioDisinfezione'])})` : formatFourStateLabel(s.sistemaDisinfezione, na['sistemaDisinfezione']))]
   ];
@@ -979,9 +980,9 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
     styleCell(row.getCell(3), { border: thinBorder() });
   }
 
-  // 8.8 Campionamenti Legionella e Piombo
+  // Campionamenti Legionella e Piombo
   ws.addRow([]);
-  addSubSectionTitle(ws, '8.8 · Punti di Prelievo per Ricerca Legionella spp. e Piombo (Pb primo getto - D.Lgs. 18/2023 - 102/2025)', 7);
+  addSubSectionTitle(ws, 'Punti di Prelievo per Ricerca Legionella spp. e Piombo (Pb primo getto - D.Lgs. 18/2023 - 102/2025)', 7);
   addTableHeader(ws, ['Punto di Prelievo (Edificio - Piano - Locale - Terminale)', 'Circuito', 'Parametro Ricercato', 'Tipologia Prelievo', 'Valore Rilevato', 'Limite Rif.', 'Esito Conformità'], PALETTE.tableHeaderBg);
 
   const samples = data.legionellaRows || [];
@@ -991,11 +992,12 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
     undefined,
     data.structure?.legionellaMetodoLoDUfcL ?? null
   );
+  const inReports = !isTemplate && resultsInReports(data);
   const formatOutcomeLabel = (outcome: string): string => {
     if (outcome === 'conforme') return 'CONFORME';
     if (outcome === 'superamento') return 'SUPERAMENTO';
     if (outcome === 'verifica_manuale') return 'VERIFICA MANUALE';
-    return 'In attesa rapporto prova';
+    return inReports ? 'Nel referto allegato' : 'In attesa rapporto prova';
   };
 
   for (let i = 0; i < Math.max(samples.length, 6); i++) {
@@ -1011,9 +1013,9 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       isTemplate ? '[ ] ACS  [ ] AFS' : (samp?.circuito || '—'),
       isTemplate ? 'Legionella / Piombo' : (samp?.parametroRicercato || 'Legionella spp.'),
       isTemplate ? '[ ] Primo getto  [ ] Dopo scorr.' : (samp?.tipologiaPrelievo || '—'),
-      isTemplate ? '' : (samp?.valoreRilevato || '—'),
+      isTemplate ? '' : (samp?.valoreRilevato || (inReports && samp?.puntoPrelievo ? 'Nel referto allegato' : '—')),
       isTemplate ? '≤ 100 UFC/L (o < LoD critici; Pb ≤ 10 µg/L fino al 12/01/2036, poi ≤ 5 µg/L)' : rowLimit,
-      isTemplate ? '[ ] Conforme  [ ] Superamento  [ ] Verifica manuale' : formatOutcomeLabel(derivedEsito)
+      isTemplate ? '[ ] Conforme  [ ] Superamento  [ ] Verifica manuale' : (inReports && !samp?.puntoPrelievo ? '—' : formatOutcomeLabel(derivedEsito))
     ]);
     row.height = 20;
     row.eachCell({ includeEmpty: true }, (c, idx) => {
@@ -1036,8 +1038,14 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
   }
 
   if (!isTemplate) {
+    if (inReports) {
+      const note = ws.addRow([labReportsText(data)]);
+      ws.mergeCells(note.number, 1, note.number, 7);
+      note.height = 34;
+      styleCell(note.getCell(1), { bg: PALETTE.zebraEven, fg: PALETTE.textDark, fontSize: 9, wrapText: true, border: thinBorder() });
+    }
     const multiEval = evaluateAnalyticalResultsForSurvey(data);
-    for (const ev of [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie]) {
+    for (const ev of inReports ? [] : [multiEval.valutazionePrincipale, ...multiEval.valutazioniSecondarie]) {
       const sumRow = ws.addRow([
         `${ev.tabellaTitolo} — ${ev.fasciaLabel}`,
         `${ev.numeroCampioniValidi}/${ev.numeroCampioniTotali} validi`,
@@ -1083,7 +1091,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
       ws.addRow([]);
       addSubSectionTitle(
         ws,
-        `8.8.B · Piombo (Pb) primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`,
+        `Piombo (Pb) primo getto — ${leadAssessment.criterioNormativo.etichettaLimite} (${leadAssessment.criterioNormativo.versione})`,
         7
       );
       addTableHeader(ws, ['Punto di Prelievo (Pb)', 'Circuito', 'Tempo Ristagno', 'Valore Rilevato (µg/L)', 'Limite Normativo', 'Esito Conformità', 'Note & Azioni'], PALETTE.tableHeaderBg);
@@ -1098,7 +1106,7 @@ function buildSheet4MisureCampo(wb: ExcelJS.Workbook, data: VracuChecklistData, 
           pb.puntoPrelievo || '—',
           pb.circuito || 'AFS',
           pb.tempoRistagnoOre || '',
-          pb.valoreRilevatoUgL || '—',
+          pb.valoreRilevatoUgL || (inReports ? 'Nel referto allegato' : '—'),
           lim,
           formatOutcomeLabel(derivedPb),
           pb.noteAzioni || '—'

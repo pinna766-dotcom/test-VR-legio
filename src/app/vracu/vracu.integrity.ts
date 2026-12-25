@@ -1,3 +1,4 @@
+import { sampleTarget } from './vracu.lab-reports';
 import { matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { previousSamples, samplingHistory } from './vracu.sampling-history';
 import { measuredAnswers } from './vracu.answer-rules';
@@ -27,8 +28,8 @@ interface Cell { raw: string | undefined; label: string; target: ReviewTarget; r
 function measureCells(d: VracuChecklistData): Cell[] {
   const cells: Cell[] = [];
   const temp = { min: -5, max: 100, unit: '°C' };
-  const add = (raw: string | undefined, label: string, targetId: string, range?: Cell['range']) =>
-    cells.push({ raw, label, target: target('sec-8', targetId, label), range });
+  const add = (raw: string | undefined, label: string, targetId: string, range?: Cell['range'], sectionId = 'sec-8') =>
+    cells.push({ raw, label, target: target(sectionId, targetId, label), range });
   for (const r of d.temperatureRows || []) {
     const p = r.puntoControllo?.trim() || 'Punto senza nome';
     add(r.tempAcs, `8.1 · ACS · ${p}`, `cross-temp-acs-${r.id}`, temp);
@@ -54,7 +55,10 @@ function measureCells(d: VracuChecklistData): Cell[] {
     add(r.tempMandata, `8.6 · Mandata · ${p}`, 'sec-8-ricircolo', temp);
     add(r.tempRitorno, `8.6 · Ritorno · ${p}`, `cross-ritorno-${r.id}`, temp);
   }
-  for (const r of d.legionellaRows || []) add(r.tempPrelievo, `8.8 · T prelievo · ${r.puntoPrelievo?.trim() || 'Punto'}`, `cross-punto-${r.id}`, temp);
+  for (const r of d.legionellaRows || []) {
+    const where = sampleTarget(d, r.id);
+    add(r.tempPrelievo, `T al prelievo · ${r.puntoPrelievo?.trim() || 'Punto'}`, where.targetId, temp, where.sectionId);
+  }
   if (d.tmvAudit?.presente === 'SI') for (const r of d.tmvAudit.devices || []) {
     const p = r.ubicazione?.trim() || 'Dispositivo';
     for (const [raw, what] of [[r.tempAcsMonteC, 'ACS a monte'], [r.tempAfsMonteC, 'AFS a monte'], [r.tempMiscelataC, 'Miscelata']] as const)
@@ -186,7 +190,7 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
   const noSampling = /nessun campionamento/i.test(d.sez7Answers?.['F3']?.rilievoStatoDiFatto || '');
   const results = previousSamples(d).filter((r) => (r.valoreRilevato || '').trim()).length;
   if (noSampling && (s?.campionamentiEffettuati === 'SI' || results)) statements.push({
-    text: `F3 riporta «nessun campionamento», ma ${[s?.campionamentiEffettuati === 'SI' ? 'in Sez. 2 i campionamenti sono dichiarati effettuati' : '', results ? `in Sez. 8.8 ci sono risultati di Legionella (${results})` : ''].filter(Boolean).join(' e ')}`,
+    text: `F3 riporta «nessun campionamento», ma ${[s?.campionamentiEffettuati === 'SI' ? 'in Sez. 2 i campionamenti sono dichiarati effettuati' : '', results ? `sono registrati risultati di Legionella (${results})` : ''].filter(Boolean).join(' e ')}`,
     target: answerTarget('sez7', 'F3')
   });
   if (s?.refertiCampionamenti === 'visionati' && answer('sez7', 'F3') === 'NO') statements.push({ text: 'Referti dei campionamenti precedenti visionati (Sez. 2), ma F3 = No', target: answerTarget('sez7', 'F3') });
@@ -199,28 +203,21 @@ export function integrityChecks(d: VracuChecklistData, thresholds: AlertThreshol
 
   // 4b. Campionamenti precedenti: un risultato vale solo se il suo referto è stato visionato
   const history = samplingHistory(d);
-  const samplingField = target('sec-2', 'field-structure-campionamenti', 'Campionamenti precedenti');
+  const samplingField = target('sec-2', 'field-structure-campionamenti', 'Referti delle analisi');
   const earlier = previousSamples(d);
-  const samples = earlier.map((r) => target('sec-8', `cross-punto-${r.id}`, `8.8 · ${r.puntoPrelievo.trim()}`));
+  const samples = earlier.map((r) => target('sec-8', `cross-punto-${r.id}`, `Analisi · ${r.puntoPrelievo.trim()}`));
   if (docs?.rapportiProvaPrecedenti && history === 'non_disponibili') {
     push('REFERTI-CAMPIONAMENTI', 'Referti consegnati ma dichiarati non disponibili', false,
       'In Sez. 1 i rapporti di prova precedenti risultano consegnati, in Sez. 2 i referti sono indicati come non disponibili.',
       'Correggi la dichiarazione sbagliata.', [samplingField], 'Sez. 1 ↔ Sez. 2');
   } else if (history === 'da_precisare') {
     push('REFERTI-CAMPIONAMENTI', 'Referti dei campionamenti precedenti da precisare', false,
-      'I campionamenti precedenti sono dichiarati, ma non è indicato se i referti sono stati visionati.' + (earlier.length ? ` La relazione usa i dati di ${earlier.length} campioni di Sez. 8.8.` : ''),
-      'In Sez. 2 scegli «Sì, referti visionati» oppure «Effettuati, referti non disponibili».', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8.8');
+      'I campionamenti precedenti sono dichiarati, ma non è indicato se i referti sono stati visionati.' + (earlier.length ? ` La relazione usa i dati di ${earlier.length} campioni registrati.` : ''),
+      'In Sez. 2 scegli «Referti esistenti e disponibili» oppure «Referti esistenti ma non disponibili».', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8');
   } else if (history === 'non_disponibili' && earlier.length) {
     push('REFERTI-CAMPIONAMENTI', 'Risultati inseriti senza referto', false,
-      `In Sez. 2 i referti non sono disponibili, ma la Sez. 8.8 contiene dati di campioni precedenti: ${earlier.length}. La relazione li userebbe nella valutazione.`,
-      'Togli i risultati, oppure procurati i referti e correggi la Sez. 2. Se i campioni sono di questa valutazione, indica la data di prelievo.', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8.8');
-  } else if (s?.refertiCampionamenti === 'visionati') {
-    const undated = earlier.filter((r) => !r.dataPrelievo && !d.legionellaHeader?.dataConsegna);
-    if (!earlier.length || undated.length) {
-      push('REFERTI-DA-RIPORTARE', 'Dati dei referti visionati da completare', false,
-        earlier.length ? `Campioni precedenti senza data di prelievo: ${undated.length}.` : 'I referti risultano visionati, ma in Sez. 8.8 non c’è alcun risultato precedente.',
-        'Riporta in Sez. 8.8 punto, data di prelievo e risultato di ogni referto.', undated.length ? undated.map((r) => target('sec-8', `cross-data-${r.id}`, `8.8 · ${r.puntoPrelievo.trim()}`)) : [target('sec-8', 'sec-8-legionella', 'Campionamento Legionella')], 'Sez. 2 ↔ Sez. 8.8');
-    }
+      `In Sez. 2 i referti non sono disponibili, ma la pratica contiene dati di campioni precedenti: ${earlier.length}. La relazione li userebbe nella valutazione.`,
+      'Togli le analisi registrate in Sez. 8, oppure procurati i referti e correggi la Sez. 2.', [samplingField, ...samples], 'Sez. 2 ↔ Sez. 8');
   }
 
   // 5. Misura che smentisce un «Sì» non coperto dai controlli dedicati (FR.AC.6, FR.AF.5, B6, B8, FR.AC.7, B5, rami morti)

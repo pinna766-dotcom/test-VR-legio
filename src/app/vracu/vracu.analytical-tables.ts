@@ -249,7 +249,7 @@ function buildMissingDataList(
   const missing: string[] = [];
   if (presenzaCasi === 'NON_VERIFICATO') {
     missing.push(
-      'Presenza di casi clinici di legionellosi associati alla struttura (Sez. 7 F6 / Sez. 8.8) non verificata.'
+      'Presenza di casi clinici di legionellosi associati alla struttura (Sez. 2 e Sez. 7 F6) non verificata.'
     );
   }
   if (part.pendingOrEmpty.length > 0) {
@@ -549,7 +549,7 @@ export function evaluateTable6(input: AnalyticalEvaluationInput): AnalyticalTabl
       motivoValutazioneManuale = motivoValutazioneManuale || msg;
       esitoInterpretazione = msg;
       avvertenze.push(
-        'Stato "Presenza casi" NON VERIFICATO: compilare Sez. 7 (F6) o Sez. 8.8 prima di chiudere la valutazione analitica.'
+        'Stato "Presenza casi" NON VERIFICATO: compilare Sez. 2 o Sez. 7 (F6) prima di chiudere la valutazione analitica.'
       );
       azioni.push(
         'Verificare e documentare formalmente l\'assenza o la presenza di casi clinici di legionellosi associati alla struttura.'
@@ -595,7 +595,7 @@ export function evaluateTable6(input: AnalyticalEvaluationInput): AnalyticalTabl
       motivoValutazioneManuale = motivoValutazioneManuale || msg;
       esitoInterpretazione = msg;
       avvertenze.push(
-        'Tabella 6 differenzia le misure in fascia 101–1.000 UFC/L tra assenza e presenza di casi: verificare Sez. 7 (F6) o Sez. 8.8.'
+        'Tabella 6 differenzia le misure in fascia 101–1.000 UFC/L tra assenza e presenza di casi: verificare Sez. 2 o Sez. 7 (F6).'
       );
       azioni.push(
         'Accertare formalmente l\'assenza o la presenza di casi clinici associati alla struttura.',
@@ -1774,7 +1774,7 @@ export function evaluateCriticalWardAndWaterBirth(
   const datiMancanti: string[] = [];
   if (presenzaCasi === 'NON_VERIFICATO') {
     datiMancanti.push(
-      'Presenza di casi clinici di legionellosi associati alla struttura (Sez. 7 F6 / Sez. 8.8) non verificata.'
+      'Presenza di casi clinici di legionellosi associati alla struttura (Sez. 2 e Sez. 7 F6) non verificata.'
     );
   }
   if (pendingOrEmpty.length > 0) {
@@ -2215,7 +2215,7 @@ export function evaluateAnalyticalResultsForSurvey(
 
   if (primaryTable === 'TABELLA_11' && s.repartiCriticiPartoAcqua === 'SI' && !scopeGroups.has('CRITICI_PARTO_ACQUA')) {
     valutazionePrincipale.avvertenze.push(
-      'Reparti critici / vasche parto in acqua dichiarati "Sì": attribuire l\'ambito "Reparto critico / Parto in acqua (< LoD)" ai relativi campioni in Sezione 8.8 per valutarli separatamente rispetto alla Tabella 11.'
+      'Reparti critici / vasche parto in acqua dichiarati "Sì": attribuire l\'ambito "Reparto critico / Parto in acqua (< LoD)" ai relativi campioni per valutarli separatamente rispetto alla Tabella 11.'
     );
   }
   if (primaryTable !== 'TABELLA_7' && data.coolingTowers?.presente === 'SI' && !scopeGroups.has('TABELLA_7')) {

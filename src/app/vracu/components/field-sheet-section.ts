@@ -456,7 +456,7 @@ export class FieldSheetSection {
     const kept = (['ACS', 'AFS', 'PB'] as const).some((k) => this.locked(p, k));
     this.vracu.openConfirmModal({
       title: `Elimina ${p.codice}`,
-      message: `Si eliminano il punto «${fieldPointLabel(p)}» e le sue misure nelle sezioni collegate.${kept ? ' I prelievi con referto restano in Sez. 8.8.' : ''}`,
+      message: `Si eliminano il punto «${fieldPointLabel(p)}» e le sue misure nelle sezioni collegate.${kept ? ' I prelievi con referto restano nella pratica.' : ''}`,
       confirmLabel: 'Elimina',
       isDanger: true,
       onConfirm: () => this.vracu.updateFieldSheet((d) => removeFieldPoint(d, p.id))

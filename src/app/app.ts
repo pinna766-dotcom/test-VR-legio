@@ -20,7 +20,6 @@ import { APP_VERSION, APP_VERSION_TITLE } from './app-version';
 import { CORRECTIVE_ACTIONS_CATALOG, VRACU_SCHEMA } from './vracu/vracu.constants';
 import {
   AnalyticalCasesState,
-  AnalyticalConfirmationState,
   ControlMeasureEffectiveness,
   CorrectiveActionCatalogItem,
   CorrectiveActionCategory,
@@ -29,10 +28,8 @@ import {
   DiagnosticIssue,
   FourState,
   IstisanRiskLevel,
-  LeadSamplingRow,
   PlantPresenceFourState,
   ReviewTarget,
-  SampleSystemScope,
   Section11RowCongruenceResult,
   SelectedCorrectiveAction,
   UncompiledCategory,
@@ -41,17 +38,14 @@ import {
 } from './vracu/vracu.types';
 import {
   classifyIstisanMatrixCell,
-  evaluateSampleConformity,
   evaluateSection11MatrixRow,
   formatControlEffectivenessLabel,
-  formatLegionellaLimitLabel,
-  getDefaultLegionellaLimit,
   getIstisanLevelDisplayLabel,
   getIstisanLevelShortCode,
   INCOMPLETE_EVALUATION_MESSAGE,
   isUnverifiedState,
   normalizeLeadPipeState,
-  resolveLeadNormativeCriterion
+  formatLegionellaLimitLabel
 } from './vracu/vracu.logic';
 import { formatFourStateLabel, isNaState } from './vracu/vracu.labels';
 import { GuideModal } from './vracu/components/guide-modal';
@@ -87,7 +81,7 @@ import { VracuManagementHub } from './vracu/management/vracu-management-hub';
 import { VracuManagementService } from './vracu/management/vracu-management.service';
 import { NonConformitiesRegister } from './vracu/management/non-conformities-register';
 import { ArchiveDeleteConfirmModal } from './vracu/components/archive-delete-confirm-modal';
-import { LabImportSection } from './vracu/components/lab-import-section';
+import { StoredAnalysesSection } from './vracu/components/stored-analyses-section';
 import { SurveyWorkflowSection } from './vracu/components/survey-workflow-section';
 import { CROSS_CHECK_RULESET, CROSS_CHECK_SOURCES, samplingPointCode } from './vracu/vracu-workflow';
 import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
@@ -131,7 +125,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     NonConformitiesRegister,
     ArchiveDeleteConfirmModal,
     DeliveryBlockModal,
-    LabImportSection,
+    StoredAnalysesSection,
     SurveyWorkflowSection,
     AnswerHintBox,
     AnswerHintsBar,
@@ -436,35 +430,6 @@ export class App {
     return !!(materials && Object.values(materials).some(value => typeof value === 'string' ? value.trim() : value));
   }
 
-  readonly hasLegionellaSamplingData = computed(() => {
-    const { legionellaHeader, legionellaRows } = this.vracuService.data();
-    const standardLimit = this.getRecommendedLegionellaLimit();
-    return !!(legionellaHeader.laboratorio?.trim() || legionellaHeader.dataConsegna?.trim() ||
-      legionellaHeader.rapportiAttesiEntro?.trim()) ||
-      legionellaRows.some(row => {
-        const limit = row.limiteRiferimento?.trim();
-        return !!(row.puntoPrelievo?.trim() || row.valoreRilevato?.trim() || row.planPointId ||
-          row.controlPointCode || row.labResultSource || row.circuito || row.tipologiaPrelievo ||
-          row.tempPrelievo?.trim() || row.configurazione || row.impiantoAssociato ||
-          row.metodoLoDUfcL != null || row.metodoLoQUfcL != null ||
-          (row.parametroRicercato && row.parametroRicercato !== 'legionella_spp') ||
-          (limit && limit !== standardLimit && limit !== '≤ 100 UFC/L'));
-      });
-  });
-
-  readonly hasLeadSamplingData = computed(() => {
-    const data = this.vracuService.data();
-    const standardLimit = `${resolveLeadNormativeCriterion(data.general.dataSopralluogo).valoreParametricoUgL} µg/L`;
-    return (data.leadRows ?? []).some(row => {
-      const limit = row.limiteUgL?.trim();
-      const stagnation = row.tempoRistagnoOre?.trim();
-      return !!(row.puntoPrelievo?.trim() || row.valoreRilevatoUgL?.trim() || row.noteAzioni?.trim() ||
-        row.dataPrelievo?.trim() || row.metodoLoDUgL != null || row.metodoLoQUgL != null ||
-        row.circuito === 'ACS' || (stagnation && stagnation !== 'notturno (> 8h)') ||
-        (limit && limit !== '10 µg/L' && limit !== standardLimit));
-    });
-  });
-
   readonly psaExpanded = computed(() => this.hasPsaData() || !this.isCollapsed('istisan-risk-box'));
 
   readonly allegato12SummaryRows = computed(() => [
@@ -608,16 +573,6 @@ export class App {
       }
     }));
     this.vracuService.runSection8AutoRules();
-  }
-
-  updateLegionellaHeader<K extends keyof VracuChecklistData['legionellaHeader']>(key: K, value: VracuChecklistData['legionellaHeader'][K]): void {
-    this.vracuService.setData((d) => ({
-      ...d,
-      legionellaHeader: {
-        ...d.legionellaHeader,
-        [key]: value
-      }
-    }));
   }
 
   updateFirme<K extends keyof VracuChecklistData['firme']>(key: K, value: VracuChecklistData['firme'][K]): void {
@@ -949,24 +904,8 @@ export class App {
     }));
   }
 
-  getRecommendedLegionellaLimit(): string {
-    const s = this.vracuService.data().structure;
-    return getDefaultLegionellaLimit(
-      s.tabellaRiferimento || 'TABELLA_6',
-      s.repartiCriticiPartoAcqua,
-      this.vracuService.alertThresholds(),
-      s.legionellaMetodoLoDUfcL
-    );
-  }
-
-  getRecommendedCriticalLimit(): string {
-    const s = this.vracuService.data().structure;
-    return getDefaultLegionellaLimit(
-      'CRITICI_PARTO_ACQUA',
-      'SI',
-      this.vracuService.alertThresholds(),
-      s.legionellaMetodoLoDUfcL
-    );
+  formatLegLimit(ufc: number): string {
+    return formatLegionellaLimitLabel(ufc);
   }
 
   updateLegionellaCasi(value: string): void {
@@ -974,238 +913,6 @@ export class App {
       ? value
       : 'NON_VERIFICATO') as AnalyticalCasesState;
     this.vracuService.updateStructure('legionellaCasiSegnalati', nextVal);
-  }
-
-  updateLegionellaConferma(value: string): void {
-    const nextVal = (value === 'primo_rilievo' ||
-    value === 'confermato' ||
-    value === 'non_confermato' ||
-    value === 'NON_SPECIFICATO'
-      ? value
-      : 'NON_SPECIFICATO') as AnalyticalConfirmationState;
-    this.vracuService.updateStructure('legionellaConfermaEsito', nextVal);
-  }
-
-  updateLegionellaLod(rawValue: string): void {
-    const trimmed = rawValue.trim();
-    if (!trimmed) {
-      this.vracuService.updateStructure('legionellaMetodoLoDUfcL', null);
-      return;
-    }
-    const parsed = Number(trimmed);
-    const sanitized = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
-    this.vracuService.updateStructure('legionellaMetodoLoDUfcL', sanitized);
-  }
-
-  formatLegLimit(ufc: number): string {
-    return formatLegionellaLimitLabel(ufc);
-  }
-
-  addLegionellaRow(): void {
-    const defaultLimit = this.getRecommendedLegionellaLimit();
-    this.vracuService.setData((d) => ({
-      ...d,
-      legionellaRows: [
-        ...d.legionellaRows,
-        {
-          id: `leg-${Date.now()}`,
-          puntoPrelievo: '',
-          circuito: 'ACS',
-          impiantoAssociato: '' as SampleSystemScope | '',
-          tipologiaPrelievo: 'dopo_scorrimento',
-          tempPrelievo: '',
-          configurazione: 'con_terminale',
-          parametroRicercato: 'legionella_spp',
-          valoreRilevato: '',
-          limiteRiferimento: defaultLimit,
-          esitoConformita: ''
-        }
-      ]
-    }));
-  }
-
-  removeLegionellaRow(id: string): void {
-    this.vracuService.setData((d) => ({
-      ...d,
-      legionellaRows: d.legionellaRows.filter((r) => r.id !== id)
-    }));
-  }
-
-  onLegionellaValueInput(index: number, event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    const thresholds = this.vracuService.alertThresholds();
-    this.vracuService.setData((d) => {
-      const rows = [...d.legionellaRows];
-      if (rows[index]) {
-        const limit = rows[index].limiteRiferimento || this.getRecommendedLegionellaLimit();
-        const esito = evaluateSampleConformity(val, limit, false, thresholds, {
-          lod: rows[index].metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
-        });
-        rows[index] = {
-          ...rows[index],
-          valoreRilevato: val,
-          esitoConformita: esito
-        };
-      }
-      return { ...d, legionellaRows: rows };
-    });
-  }
-
-  onLegionellaFieldChange(index: number, field: string, value: string): void {
-    const thresholds = this.vracuService.alertThresholds();
-    this.vracuService.setData((d) => {
-      const rows = [...d.legionellaRows];
-      if (rows[index]) {
-        const updatedRow = { ...rows[index], [field]: value };
-        if (field === 'impiantoAssociato') {
-          const s = d.structure;
-          const scopeTable =
-            value === 'TORRE_EVAPORATIVA'
-              ? 'TABELLA_7'
-              : value === 'VASCA_IDROMASSAGGIO'
-              ? 'TABELLA_8'
-              : value === 'REPARTO_CRITICO_PARTO'
-              ? 'CRITICI_PARTO_ACQUA'
-              : s.tabellaRiferimento || 'TABELLA_6';
-          const scopeCrit = value === 'REPARTO_CRITICO_PARTO' ? 'SI' : value ? 'NO' : s.repartiCriticiPartoAcqua;
-          updatedRow.limiteRiferimento = getDefaultLegionellaLimit(
-            scopeTable,
-            scopeCrit,
-            thresholds,
-            s.legionellaMetodoLoDUfcL
-          );
-          updatedRow.esitoConformita = evaluateSampleConformity(
-            updatedRow.valoreRilevato || '',
-            updatedRow.limiteRiferimento,
-            false,
-            thresholds,
-            { lod: updatedRow.metodoLoDUfcL ?? s.legionellaMetodoLoDUfcL ?? null }
-          );
-        } else if (field === 'limiteRiferimento' || field === 'valoreRilevato') {
-          updatedRow.esitoConformita = evaluateSampleConformity(
-            updatedRow.valoreRilevato || '',
-            updatedRow.limiteRiferimento || this.getRecommendedLegionellaLimit(),
-            false,
-            thresholds,
-            { lod: updatedRow.metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null }
-          );
-        }
-        rows[index] = updatedRow;
-      }
-      return { ...d, legionellaRows: rows };
-    });
-  }
-
-  setLegionellaRowLimit(index: number, newLimit: string): void {
-    const thresholds = this.vracuService.alertThresholds();
-    this.vracuService.setData((d) => {
-      const rows = [...d.legionellaRows];
-      if (rows[index]) {
-        const esito = evaluateSampleConformity(rows[index].valoreRilevato || '', newLimit, false, thresholds, {
-          lod: rows[index].metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
-        });
-        rows[index] = {
-          ...rows[index],
-          limiteRiferimento: newLimit,
-          esitoConformita: esito
-        };
-      }
-      return { ...d, legionellaRows: rows };
-    });
-  }
-
-  applyDefaultLegionellaLimitToAll(targetLimit?: string): void {
-    const limit = targetLimit || this.getRecommendedLegionellaLimit();
-    const thresholds = this.vracuService.alertThresholds();
-    this.vracuService.setData((d) => {
-      const rows = d.legionellaRows.map((r) => ({
-        ...r,
-        limiteRiferimento: limit,
-        esitoConformita: evaluateSampleConformity(r.valoreRilevato || '', limit, false, thresholds, {
-          lod: r.metodoLoDUfcL ?? d.structure?.legionellaMetodoLoDUfcL ?? null
-        })
-      }));
-      return { ...d, legionellaRows: rows };
-    });
-    this.vracuService.showSaveNotification(`Applicato limite ${limit} a tutti i punti campionati.`);
-  }
-
-  // --- Campionamento Piombo (Pb) a primo getto (D.Lgs. 18/2023 & D.Lgs. 102/2025) ---
-  addLeadRow(): void {
-    this.vracuService.setData((d) => {
-      const crit = resolveLeadNormativeCriterion(d.general?.dataSopralluogo);
-      return {
-        ...d,
-        leadRows: [
-          ...(d.leadRows || []),
-          {
-            id: `lead-${Date.now()}`,
-            puntoPrelievo: '',
-            circuito: 'AFS',
-            tempoRistagnoOre: '',
-            valoreRilevatoUgL: '',
-            limiteUgL: `${crit.valoreParametricoUgL} µg/L`,
-            esitoConformita: '',
-            noteAzioni: ''
-          }
-        ]
-      };
-    });
-  }
-
-  removeLeadRow(id: string): void {
-    this.vracuService.setData((d) => ({
-      ...d,
-      leadRows: (d.leadRows || []).filter((r) => r.id !== id)
-    }));
-  }
-
-  onLeadValueInput(index: number, event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    this.vracuService.setData((d) => {
-      const rows = [...(d.leadRows || [])];
-      if (rows[index]) {
-        const refDate = rows[index].dataPrelievo || d.general?.dataSopralluogo;
-        const crit = resolveLeadNormativeCriterion(refDate);
-        const limit = rows[index].limiteUgL || `${crit.valoreParametricoUgL} µg/L`;
-        const esito = evaluateSampleConformity(val, limit, true, undefined, {
-          lod: rows[index].metodoLoDUgL ?? null,
-          loq: rows[index].metodoLoQUgL ?? null,
-          referenceDate: refDate
-        });
-        rows[index] = {
-          ...rows[index],
-          valoreRilevatoUgL: val,
-          esitoConformita: esito
-        };
-      }
-      return { ...d, leadRows: rows };
-    });
-  }
-
-  onLeadFieldChange(index: number, field: keyof LeadSamplingRow, value: string): void {
-    this.vracuService.setData((d) => {
-      const rows = [...(d.leadRows || [])];
-      if (rows[index]) {
-        rows[index] = { ...rows[index], [field]: value };
-        if (field === 'limiteUgL' || field === 'valoreRilevatoUgL' || field === 'dataPrelievo') {
-          const refDate = rows[index].dataPrelievo || d.general?.dataSopralluogo;
-          const crit = resolveLeadNormativeCriterion(refDate);
-          rows[index].esitoConformita = evaluateSampleConformity(
-            rows[index].valoreRilevatoUgL || '',
-            rows[index].limiteUgL || `${crit.valoreParametricoUgL} µg/L`,
-            true,
-            undefined,
-            {
-              lod: rows[index].metodoLoDUgL ?? null,
-              loq: rows[index].metodoLoQUgL ?? null,
-              referenceDate: refDate
-            }
-          );
-        }
-      }
-      return { ...d, leadRows: rows };
-    });
   }
 
   addNaCommitmentRow(): void {
@@ -1637,9 +1344,7 @@ export class App {
     }
     if (sectionId === 'sec-campionamento') {
       const sp = this.vracuService.samplingPlan();
-      if (sp.configurazioneIncompleta) return 'in_progress';
-      if (sp.impiantiAssenti) return 'complete';
-      return sp.puntiInseritiSez88 >= sp.totaleMinimoNormativo ? 'complete' : 'in_progress';
+      return sp.configurazioneIncompleta ? 'in_progress' : 'complete';
     }
     if (sectionId === 'sec-tmv') {
       const ev = this.vracuService.tmvEvaluation();
