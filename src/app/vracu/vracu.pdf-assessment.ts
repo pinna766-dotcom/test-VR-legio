@@ -358,12 +358,12 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     ]), [11, 37, 14, 12, 26]);
   if (findings.length && w.include?.('8.4.gravita', 'Gravità delle criticità') !== false) {
     w.label('Gravità delle criticità');
-    w.note('La gravità decide come si gestisce la criticità. Grave o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo.' +
+    w.note('La gravità decide come si gestisce la criticità. Alta o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo e nel frattempo si può applicare una misura mitigante.' +
       (findings.some(f => f.gravita === 'bassa') ? ' Bassa: può bastare una misura mitigante, se gestisce la criticità e il tecnico l’ha approvata.' : ''));
     const order = Object.keys(SEVERITY_CRITERIA);
     w.table(['Criticità', 'Gravità', 'Motivo', 'Gestione'], [...findings].sort((a, b) => order.indexOf(a.gravita) - order.indexOf(b.gravita)).map(f => [
       named(f), SEVERITY_LABEL[f.gravita], f.criterio,
-      f.azioni.length ? f.azioni.map(a => a.id).join('\n')
+      f.azioni.length ? [...f.azioni.map(a => a.id), ...f.mitigate.map(a => a.id + ' (mitigante)')].join('\n')
         : f.gestita ? f.mitigate.filter(a => enoughFor(f, a)).map(a => a.id + ' (mitigante, sufficiente per la gravità)').join('\n')
           : f.mitigate.length ? 'Manca l’azione correttiva' : 'Nessuna azione prescritta'
     ]), [36, 10, 34, 20]);

@@ -51,7 +51,7 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await expect(measures).toContainText('0 di');
 
     // Un superamento è sempre grave: la gravità non si può cambiare.
-    await expect(finding).toContainText('Gravità grave');
+    await expect(finding).toContainText('Gravità alta');
     await expect(finding.getByText('Cambia la gravità')).toHaveCount(0);
 
     // Un'azione personalizzata collegata chiude la criticità; scollegata, la criticità torna.
@@ -62,7 +62,7 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await page.getByRole('button', { name: "Inserisci nell'elenco" }).click();
     await expect(panel).toHaveCount(0);
     await expect(alert.locator('section')).toHaveCount(0);
-    const links = page.locator('#sec-azioni app-uncovered-findings details');
+    const links = page.locator('#sec-azioni app-uncovered-findings details', { hasText: /^\s*Criticità collegate da te/ });
     await links.locator('summary').click();
     await links.locator('p', { hasText: 'doccia 12' }).getByRole('button', { name: 'Scollega' }).click();
     await expect(finding).toBeVisible();
@@ -94,9 +94,9 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await page.getByRole('button', { name: 'Tutte', exact: true }).first().click();
     const answer = page.locator('[id="fr-FR.AC.4"]');
     await answer.scrollIntoViewIfNeeded();
-    await answer.getByRole('button', { name: /^NO$/i }).or(answer.getByRole('radio', { name: /^NO$/i })).first().click();
-    await answer.locator('textarea, input[type=text]').first().fill('Bagno usato di rado');
-    await answer.locator('textarea, input[type=text]').first().press('Tab');
+    await answer.getByRole('button', { name: 'No (+1)' }).click();
+    await answer.getByPlaceholder('Motivazione tecnica...').fill('Bagno usato di rado');
+    await answer.getByPlaceholder('Motivazione tecnica...').press('Tab');
 
     const panel = page.locator('#sec-azioni #criticita-scoperte');
     const finding = panel.locator('[data-finding="fr:FR.AC.4"]');

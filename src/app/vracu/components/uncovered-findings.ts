@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import type { FindingCoverage } from '../vracu.findings';
 import { FindingSeverityEditor } from './finding-severity';
 import { VracuService } from '../vracu.service';
+import { MONITORING } from '../vracu.severity';
 
 /** Criticità da gestire: ognuna si chiude prescrivendo un'azione, approvando la misura mitigante che basta se la gravità è bassa, collegandone una del piano o correggendo la risposta. */
 @Component({
@@ -14,7 +15,7 @@ import { VracuService } from '../vracu.service';
       <section [id]="anchors() ? 'criticita-scoperte' : null" aria-label="Criticità da gestire"
         class="rounded-xl border border-red-300 bg-red-50 text-red-950 p-3 text-sm space-y-2">
         <h3 class="font-bold">Criticità da gestire · {{ uncovered().length }}</h3>
-        <p class="text-xs">La relazione resta in bozza finché restano qui. Se la gravità è grave o media serve l’azione risolutiva, che ne rimuove la causa. Se è bassa può bastare la misura mitigante indicata. Puoi adattare l’azione proposta (testo, termine, misura provvisoria), sostituirla con una personalizzata o, se il rilievo non è reale, correggere la risposta.</p>
+        <p class="text-xs">La relazione resta in bozza finché restano qui. Se la gravità è alta o media serve l’azione risolutiva, che ne rimuove la causa. Se è bassa può bastare la misura mitigante indicata. Puoi adattare l’azione proposta (testo, termine, misura provvisoria), sostituirla con una personalizzata o, se il rilievo non è reale, correggere la risposta.</p>
         <ul class="space-y-2">
           @for (f of uncovered(); track f.key) {
             <li [id]="anchors() ? 'criticita-' + f.key : null" class="rounded-lg border border-red-200 bg-white text-slate-900 p-2.5 space-y-2" [attr.data-finding]="f.key">
@@ -59,6 +60,10 @@ import { VracuService } from '../vracu.service';
             <li class="py-2 space-y-1" [attr.data-finding]="f.key">
               <p class="break-words">{{ f.impianto ? f.impianto + ' · ' : '' }}{{ f.label }}<strong class="block">{{ handledBy(f) }}</strong></p>
               <app-finding-severity [finding]="f" />
+              @for (id of interim(f); track id) {
+                <button type="button" class="block w-full sm:w-auto px-3 py-2.5 rounded-lg border border-sky-700 bg-white text-sky-900 font-semibold text-left cursor-pointer"
+                  (click)="s.approveMitigation(id, f.key)">Nel frattempo approva {{ id }} · {{ title(id) }}</button>
+              }
             </li>
           }
         </ul>
@@ -88,6 +93,11 @@ export class UncoveredFindings {
     finding.azioni.filter((a) => a.gestisce?.includes(finding.key)).map((action) => ({ finding, action }))));
 
   readonly managed = computed(() => this.s.finalReview().findings.filter((f) => f.gestita));
+
+  /** Gravità media: finché l'azione risolutiva non è completata si propone una misura mitigante. Il campionamento non riduce il rischio. */
+  interim(f: FindingCoverage): string[] {
+    return f.gravita === 'media' && !f.mitigate.length ? f.mitiganti.filter((id) => !MONITORING.has(id)) : [];
+  }
 
   handledBy(f: FindingCoverage): string {
     return f.azioni.length ? 'Gestita da ' + f.azioni.map((a) => a.id).join(', ')

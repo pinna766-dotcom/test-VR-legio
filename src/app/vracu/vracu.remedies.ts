@@ -1,7 +1,7 @@
 /**
  * Che cosa risolve e che cosa mitiga ogni criticità. Unica tabella per proposte, bozza, relazione ed elenco da rivedere.
  *
- * L'azione risolutiva rimuove la causa della criticità: se la gravità è grave o media va prescritta, altrimenti la relazione resta in bozza.
+ * L'azione risolutiva rimuove la causa della criticità: se la gravità è alta o media va prescritta, altrimenti la relazione resta in bozza.
  * La misura mitigante riduce il rischio finché la causa c'è ancora: l'app la propone soltanto, entra nella relazione
  * se il tecnico la approva. Basta da sola solo per le criticità di gravità bassa indicate in vracu.severity.ts (Linee guida 2015 pagg. 34-35 e 136, ISTISAN 22/32 pag. 130).
  */

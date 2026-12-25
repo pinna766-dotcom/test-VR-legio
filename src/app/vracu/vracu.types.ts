@@ -1487,6 +1487,7 @@ export interface CorrectiveActionCatalogItem {
   superata?: boolean;
 }
 
+/** `grave` si legge «Alta» nell'app e nella relazione. */
 export type FindingSeverity = 'grave' | 'media' | 'bassa';
 
 /** Gravità scelta dal tecnico al posto di quella dei criteri. Vale con il motivo e finché il rilievo resta lo stesso. */

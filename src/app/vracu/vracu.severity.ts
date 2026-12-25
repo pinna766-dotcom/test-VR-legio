@@ -4,11 +4,11 @@ import type { FindingSeverity, FindingSeverityChoice } from './vracu.types';
 /**
  * Gravità di una criticità e misure che bastano a gestirla.
  *
- * Grave e media: serve l'azione risolutiva; se è media, il termine può essere più lungo. Bassa: basta una misura mitigante
+ * Alta e media: serve l'azione risolutiva; se è media, il termine può essere più lungo e nel frattempo si propone una mitigante. Bassa: basta una misura mitigante
  * approvata dal tecnico, ma solo tra quelle che gestiscono davvero la criticità. Il punto di partenza è la priorità
  * dell'azione risolutiva nel catalogo; la gravità bassa richiede che la fonte ammetta la misura al posto dell'intervento.
  */
-export const SEVERITY_LABEL: Record<FindingSeverity, string> = { grave: 'Grave', media: 'Media', bassa: 'Bassa' };
+export const SEVERITY_LABEL: Record<FindingSeverity, string> = { grave: 'Alta', media: 'Media', bassa: 'Bassa' };
 
 export const SEVERITY_CRITERIA: Record<FindingSeverity, string> = {
   grave: 'Favorisce proliferazione, contaminazione o esposizione, oppure manca un presidio essenziale',
@@ -48,7 +48,7 @@ export const LOW_SEVERITY: Record<string, LowSeverity> = {
 };
 
 /** Il campionamento controlla, non riduce il rischio: non basta mai a gestire una criticità. */
-const MONITORING = new Set(['AC-GEST-03', 'AC-GEST-07']);
+export const MONITORING = new Set(['AC-GEST-03', 'AC-GEST-07']);
 
 const ESTABLISHED = /^(8\.8:|8\.8pb:|2:superamento-referti$|s7:F6$|3\.[12]:piombo$)/;
 const CONTAMINATION = /^(8\.8:|2:superamento-referti$|s7:F6$)/;
