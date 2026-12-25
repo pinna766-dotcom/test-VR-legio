@@ -12,6 +12,7 @@ import type { NonConformityRecord } from './management/vracu-management.types';
 import type { ReportSectionId } from './vracu-report-sections';
 import { computed, effect, Injectable, signal } from '@angular/core';
 import {
+  FindingSeverity,
   AlertThresholdsPreferences,
   ArchivedSurveySummary,
   BeforeInstallPromptEvent,
@@ -110,6 +111,7 @@ import {
 } from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
+import { isMitigating } from './vracu.findings';
 import { updateNaReason } from './vracu.na-review';
 import { reportOutline } from './vracu.final-report';
 import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
@@ -338,8 +340,15 @@ export class VracuService {
 
   /** Rilievi che giustificano ogni proposta, per mostrarli accanto all'azione. */
   readonly actionOrigins = computed(() => actionProposals(this.data(), this.alertThresholds()));
-  /** Proposte ancora da decidere: né nel piano né respinte. */
-  readonly openActionIds = computed(() => new Set(openActionProposals(this.data(), this.alertThresholds()).map((x) => x.item.id)));
+  /**
+   * Proposte ancora da decidere: né nel piano né respinte. Se una criticità si può gestire con una misura mitigante
+   * sceglie il tecnico: l'intervento non si aggiunge in automatico.
+   */
+  readonly openActionIds = computed(() => {
+    const optional = new Set(this.finalReview().findings.filter((f) => f.bastano.length).map((f) => f.key));
+    return new Set(openActionProposals(this.data(), this.alertThresholds())
+      .filter(({ origini }) => origini.some((o) => !optional.has(o.key))).map((x) => x.item.id));
+  });
   readonly rejectedActionIds = computed(() => new Set(
     [...this.actionOrigins()].filter(([id, origins]) => isActionRejected(this.data(), id, origins)).map(([id]) => id)
   ));
@@ -2553,12 +2562,62 @@ export class VracuService {
     const item = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === catalogId);
     if (!item) return;
     const t = this.alertThresholds();
+    const planned = this.data().selectedCorrectiveActions?.some((a) => a.catalogId === item.id || a.id === item.id);
+    if (!planned && !this.actionOrigins().has(item.id) && this.finalReview().mitigations.some((m) => m.item.id === item.id)) {
+      this.approveMitigation(item.id);
+      return;
+    }
     this.data.update((d) => {
       const current = d.selectedCorrectiveActions || [];
       const same = (a: SelectedCorrectiveAction) => a.catalogId === item.id || a.id === item.id;
       return current.some(same)
         ? rejectActionProposal({ ...d, selectedCorrectiveActions: current.filter((a) => !same(a)) }, item.id, t)
         : forgetRejectedAction({ ...d, selectedCorrectiveActions: [...current, createSelectedActionFromCatalog(item, d, t)] }, item.id);
+    });
+  }
+
+  /** Il tecnico approva una misura mitigante per le criticità attuali, o per una sola: solo da qui entra nella relazione. */
+  approveMitigation(catalogId: string, only?: string): void {
+    const proposal = this.finalReview().mitigations.find((m) => m.item.id === catalogId);
+    if (!proposal) return;
+    const keys = only ? [only] : proposal.criticita.map((f) => f.key);
+    const planned = this.finalReview().actions.find((x) => (x.action.catalogId || x.action.id) === catalogId)?.action;
+    if (planned) {
+      this.updateSelectedCorrectiveAction(planned.id, { mitiga: [...new Set([...(planned.mitiga || []), ...keys])] });
+      return;
+    }
+    this.data.update((d) => {
+      const action = createSelectedActionFromCatalog(proposal.item, d, this.alertThresholds());
+      delete action.senzaRilievi;
+      return { ...d, selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, frequenza: proposal.item.defaultFrequenza, mitiga: keys }] };
+    });
+  }
+
+  /** Toglie la misura dalla relazione. Se è anche l'azione risolutiva di un'altra criticità, resta nel piano per quella. */
+  withdrawMitigation(catalogId: string): void {
+    const { findings } = this.finalReview();
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).flatMap((a) => {
+        if ((a.catalogId || a.id) !== catalogId) return [a];
+        if (isMitigating(a, findings)) return [];
+        const rest = { ...a };
+        delete rest.mitiga;
+        return [rest];
+      })
+    }));
+  }
+
+  /** Gravità scelta dal tecnico, sempre con un motivo. Senza motivo si torna a quella dei criteri. */
+  setFindingSeverity(key: string, livello?: FindingSeverity, motivo = '', equivalenza = ''): void {
+    const finding = this.finalReview().findings.find((f) => f.key === key);
+    this.data.update((d) => {
+      const gravitaCriticita = { ...d.gravitaCriticita };
+      delete gravitaCriticita[key];
+      if (finding && livello && finding.livelli.includes(livello) && motivo.trim()) {
+        gravitaCriticita[key] = { livello, motivo: motivo.trim(), ...(equivalenza.trim() && { equivalenza: equivalenza.trim() }), rilievo: finding.label };
+      }
+      return { ...d, gravitaCriticita };
     });
   }
 
@@ -2574,6 +2633,10 @@ export class VracuService {
   /** L'azione resta com'è scritta e si lega ai rilievi attuali. */
   reconfirmCorrectiveAction(id: string): void {
     this.data.update((d) => reconfirmAction(d, id, this.alertThresholds()));
+  }
+
+  catalogSource(id: string): string {
+    return CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === id)?.fonte ?? '';
   }
 
   catalogTitle(id: string): string {
@@ -2599,9 +2662,11 @@ export class VracuService {
 
   selectRecommendedCorrectiveActions(): void {
     let addedCount = 0;
+    const open = this.openActionIds();
     this.data.update((d) => {
       const existing = d.selectedCorrectiveActions || [];
       const recommended = openActionProposals(d, this.alertThresholds())
+        .filter(({ item }) => open.has(item.id))
         .map(({ item }) => createSelectedActionFromCatalog(item, d, this.alertThresholds()));
       addedCount = recommended.length;
       return {

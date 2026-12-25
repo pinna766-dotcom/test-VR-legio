@@ -1838,6 +1838,10 @@
         [
           "A2 · Doc.\nNo",
           "Sono disponibili gli schemi idraulici aggiornati della rete interna?\nPlanimetria idraulica e schema a blocchi disponibili ma non aggiornati."
+        ],
+        [
+          "Azioni nel piano (§ 8.4)",
+          "AC-GEST-09 · Rilievo della rete, schema idraulico aggiornato e censimento degli impianti"
         ]
       ],
       "widths": [
@@ -2168,8 +2172,8 @@
           "FR.AC.3"
         ],
         [
-          "Azioni correttive (§ 8.4)",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS"
+          "Azioni nel piano (§ 8.4)",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nAC-ACS-08 · Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati"
         ]
       ],
       "widths": [
@@ -2400,7 +2404,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni correttive del § 8.4, che indica responsabile, termine ed evidenza di chiusura."
+      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni del § 8.4, che indica gravità, responsabile, termine ed evidenza di chiusura."
     },
     {
       "kind": "table",
@@ -2429,7 +2433,7 @@
     },
     {
       "kind": "note",
-      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione."
+      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione, non con la sola prescrizione."
     },
     {
       "kind": "heading",
@@ -2507,8 +2511,61 @@
       "legacy": false
     },
     {
+      "kind": "label",
+      "text": "Gravità delle criticità"
+    },
+    {
+      "kind": "note",
+      "text": "La gravità decide come si gestisce la criticità. Alta o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo e nel frattempo si può applicare una misura mitigante."
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "Criticità",
+        "Gravità",
+        "Motivo",
+        "Gestione"
+      ],
+      "rows": [
+        [
+          "Acqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2)",
+          "Alta",
+          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
+          "AC-ACS-02"
+        ],
+        [
+          "Acqua calda sanitaria · FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.",
+          "Alta",
+          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
+          "AC-ACS-02"
+        ],
+        [
+          "Acqua calda sanitaria · B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
+          "Alta",
+          "Favorisce proliferazione, contaminazione o esposizione, oppure manca un presidio essenziale",
+          "AC-ACS-08"
+        ],
+        [
+          "Acqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.",
+          "Media",
+          "Riduce il controllo del rischio, senza una contaminazione accertata",
+          "AC-GEST-09"
+        ]
+      ],
+      "widths": [
+        36,
+        10,
+        34,
+        20
+      ]
+    },
+    {
       "kind": "paragraph",
-      "text": "Azioni correttive prescritte dal tecnico · 2. Interventi ad alta priorità · 1."
+      "text": "Azioni correttive prescritte dal tecnico · 3. Interventi ad alta priorità · 2."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Ogni azione correttiva interviene sulla causa della criticità a cui si riferisce. Non garantisce l’assenza di Legionella nel tempo, che resta affidata ai controlli periodici."
     },
     {
       "kind": "label",
@@ -2517,7 +2574,8 @@
     {
       "kind": "bullets",
       "items": [
-        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni"
+        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni",
+        "Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati · Entro 90 giorni"
       ]
     },
     {
@@ -2532,17 +2590,24 @@
       "rows": [
         [
           "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.; B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.\nRiferimento · Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pagg. 84 e 88",
           "Ing. Marco Rossi",
           "Entro 30 giorni",
           "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
         ],
         [
+          "Alta / Urgente",
+          "AC-ACS-08 · Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati\nEstensione della rete di ricircolo fino in prossimità dei punti d’uso oppure modifica dei percorsi per ridurre al minimo i tratti non ricircolati, con successivo bilanciamento della rete.\nRilievi d’origine\nAcqua calda sanitaria · B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.\nRiferimento · Linee guida 2015, pagg. 54-55; Rapporti ISTISAN 22/32, pagg. 83 e 88",
+          "Ing. Marco Rossi",
+          "Entro 90 giorni",
+          "Evidenza di chiusura · Schema aggiornato e scheda di bilanciamento\nVerifica dell’efficacia · T di erogazione > 50 °C ai terminali interessati, a regime, e ritorno ≥ 50 °C"
+        ],
+        [
           "Media",
-          "AC-CUST-DEMO · Aggiornamento degli schemi idraulici della rete interna\nRilievo della rete e redazione degli schemi idraulici aggiornati, con posizione di accumuli, colonne, tratti dismessi e punti di prelievo.\nCriticità gestite\nAcqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.",
+          "AC-GEST-09 · Rilievo della rete, schema idraulico aggiornato e censimento degli impianti\nRilievo della rete reale e redazione dello schema aggiornato, con punto di consegna, accumuli, sistemi di produzione dell’ACS per ciascun comparto, colonne, ricircolo, tratti dismessi, valvole e punti di prelievo. Registrazione delle modifiche degli ultimi 12 mesi e aggiornamento a ogni modifica successiva.\nRilievi d’origine\nAcqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.\nRiferimento · Linee guida 2015, pagg. 54-55 e 62; Rapporti ISTISAN 22/32, pagg. 31, 56 e 59",
           "Ing. Marco Rossi",
           "Entro 60 giorni",
-          "Evidenza di chiusura · Schemi idraulici aggiornati, datati e firmati\nVerifica dell’efficacia · Confronto a campione degli schemi con la rete"
+          "Evidenza di chiusura · Schema idraulico datato e firmato\nVerifica dell’efficacia · Confronto a campione dello schema con la rete"
         ]
       ],
       "widths": [

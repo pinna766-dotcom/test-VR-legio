@@ -38,7 +38,7 @@ describe('temperatura al fondo dell’accumulo non misurabile', () => {
   test('si prescrive il punto di misura, non la regolazione termica', () => {
     const p = actionProposals(pratica());
     expect(p.has('AC-ACS-03')).toBe(false);
-    expect(p.get('AC-ACS-05')!.map((o) => o.key)).toEqual(['s7:B4', 'fr:FR.AC.7', 's7:B5']);
+    expect(p.get('AC-ACS-05')!.map((o) => o.key)).toEqual(['fr:FR.AC.7', 's7:B5', 's7:B4']);
     expect(p.get('AC-ACS-06')!.map((o) => o.key)).toEqual(['s7:B14']);
   });
   test('una misura sotto soglia riporta la regolazione termica', () => {

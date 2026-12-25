@@ -113,11 +113,17 @@
           </p>
         }
         <app-uncovered-findings class="mt-2" (goTo)="visit($event.sectionId, $event.targetId)" />
+        @let pending = pendingMitigations();
+        @if (pending) {
+          <p class="callout mt-2">Misure mitiganti proposte e non approvate · {{ pending }}. Non compaiono nella relazione.
+            <button type="button" class="link" (click)="visit('sec-azioni', 'mitigazioni-titolo')">Vai alle proposte</button>
+          </p>
+        }
         @if (r.incompleteActions) { <p class="text-amber-800 mt-2 font-semibold">Azioni da completare · {{r.incompleteActions}}</p> }
         @for (entry of r.actions; track entry.action.id) {
           @let a = entry.action;
           <details class="mt-2 px-3 rounded-xl bg-slate-50" [attr.data-action]="a.id" [open]="entry.missing.length > 0">
-            <summary>{{a.priorita}} · {{a.title || 'Titolo mancante'}}
+            <summary>{{ mitigating(a) ? 'Misura mitigante · ' : '' }}{{a.priorita}} · {{a.title || 'Titolo mancante'}}
               <span class="block text-xs font-normal">{{a.responsabile || 'Responsabile mancante'}} · {{a.scadenza || 'Termine mancante'}}</span>
             </summary>
             @if (a.description && a.description !== a.title) { <p class="mb-2">{{a.description}}</p> }
@@ -137,6 +143,11 @@
               <label>Termine
                 <input [value]="a.scadenza || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {scadenza: $any($event.target).value.trim()})">
               </label>
+              @if (a.mitiga?.length) {
+                <label class="sm:col-span-2">Frequenza della misura
+                  <input [value]="actionFrequency(a)" (change)="s.updateSelectedCorrectiveAction(a.id, {frequenza: $any($event.target).value.trim()})">
+                </label>
+              }
               <label class="sm:col-span-2">Evidenza da produrre per la chiusura
                 <input [value]="a.evidenzaChiusura || ''" (change)="s.updateSelectedCorrectiveAction(a.id, {evidenzaChiusura: $any($event.target).value.trim()})">
               </label>

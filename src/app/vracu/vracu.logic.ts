@@ -692,10 +692,10 @@ export function calculateIstisanRisk(
     );
     add(criticalPointsBio, mainAnalytical.severitaEsito === 'CRITICO' || mainAnalytical.severitaEsito === 'AZIONE_RICHIESTA'
         ? `NON CONFORMITÀ ANALITICA LEGIONELLA (${mainAnalytical.tabellaTitolo} — ${mainAnalytical.fasciaLabel}: ${critPtsCount}/${Math.max(1, mainAnalytical.numeroCampioniValidi)} punti positivi, ${mainAnalytical.percentualePositivita.toFixed(1)}%)`
-        : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`, ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], ['8.8:'], 'Positività alla ricerca di Legionella');
+        : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`, ['AC-DIS-04'], ['8.8:'], 'Positività alla ricerca di Legionella');
   }
   if (reportsAttached(data) && data.structure.superamentiReferti === 'SI') {
-    add(criticalPointsBio, 'Superamento per Legionella riportato nei referti allegati', ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], ['2:superamento-referti']);
+    add(criticalPointsBio, 'Superamento per Legionella riportato nei referti allegati', ['AC-DIS-04'], ['2:superamento-referti']);
   }
 
   const deadLegsPresent =
@@ -734,11 +734,11 @@ export function calculateIstisanRisk(
   } else if (leadPipesPresent) {
     add(criticalPointsChim, 'Presenza accertata di condutture/raccordi in piombo (Pb): rischio cronico di cessione metallica', ['AC-SPEC-01'], ['3.1:piombo', '3.2:piombo']);
   } else if (leadPipesSuspected || data.coldWater?.epocaCostruzioneEdificio === 'ante_1970') {
-    add(criticalPointsChim, 'Edificio storico (ante-1970) o presenza sospetta di piombo: necessario monitoraggio a primo getto', ['AC-GEST-03'], [], 'Presenza di piombo non esclusa (edificio anteriore al 1970 o tubazioni sospette): da verificare con un prelievo');
+    add(criticalPointsChim, 'Edificio storico (ante-1970) o presenza sospetta di piombo: necessario monitoraggio a primo getto', ['AC-SPEC-11'], [], 'Presenza di piombo non esclusa (edificio anteriore al 1970 o tubazioni sospette): da verificare con un prelievo');
   }
 
   if (data.structure?.remfa?.conformitaDm174 === 'NO') {
-    add(criticalPointsChim, 'Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)', ['AC-GEST-02'], ['2:materiali'], 'Conformità dei materiali a contatto con l’acqua assente o non documentata (D.M. 174/2004, art. 10 D.Lgs. 18/2023)');
+    add(criticalPointsChim, 'Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)', ['AC-SPEC-11'], ['2:materiali'], 'Conformità dei materiali a contatto con l’acqua assente o non documentata (D.M. 174/2004, art. 10 D.Lgs. 18/2023)');
   }
   if (data.structure?.remfa?.archiviazione5Anni === 'NO') {
     add(criticalPointsGest, 'Mancata conservazione digitale quinquennale (5 anni) delle dichiarazioni di conformità e fatture ReMaF', ['AC-GEST-02'], ['2:archivio'], 'Dichiarazioni di conformità dei materiali non conservate per 5 anni');
@@ -753,7 +753,7 @@ export function calculateIstisanRisk(
     add(criticalPointsChim, 'Disconnettore di rete idrica municipale assente al punto di consegna (DM 25/2012 / UNI EN 1717)', ['AC-AFS-04'], ['s7:A11'], 'Disconnettore assente al punto di consegna (D.M. 25/2012, UNI EN 1717)');
   }
   if (data.sez7Answers['C10']?.risposta === 'NO') {
-    add(criticalPointsChim, 'Utilizzo di formulati non idonei o polifosfati non conformi alle acque potabili', [], ['s7:C10']);
+    add(criticalPointsChim, 'Utilizzo di formulati non idonei o polifosfati non conformi alle acque potabili', ['AC-DIS-06'], ['s7:C10']);
   }
 
   const tmvEval = evaluateTmvMaintenance(data, t);
@@ -764,7 +764,7 @@ export function calculateIstisanRisk(
   }
 
   if (data.sez7Answers['F6']?.risposta === 'NO') {
-    add(criticalPointsBio, 'Segnalati casi pregressi di legionellosi o anomalie sanitarie pregresse (Sez. 7 F6 = NO)', ['AC-GEST-03'], ['s7:F6'], 'Casi di legionellosi associati alla struttura non esclusi');
+    add(criticalPointsBio, 'Segnalati casi pregressi di legionellosi o anomalie sanitarie pregresse (Sez. 7 F6 = NO)', ['AC-GEST-15'], ['s7:F6'], 'Casi di legionellosi associati alla struttura non esclusi');
   }
 
   const isTmvUnverified =
@@ -4454,13 +4454,7 @@ export function createDemoChecklistData(): VracuChecklistData {
   };
 
   data.istisanAssessment = calculateIstisanRisk(data);
-  data.selectedCorrectiveActions = [...buildRecommendedCorrectiveActions(data), {
-    id: 'AC-CUST-DEMO', category: 'custom', isCustom: true, gestisce: ['s7:A2'],
-    title: 'Aggiornamento degli schemi idraulici della rete interna',
-    description: 'Rilievo della rete e redazione degli schemi idraulici aggiornati, con posizione di accumuli, colonne, tratti dismessi e punti di prelievo.',
-    priorita: 'Media', responsabile: data.general.gidi?.denominazioneReferente || data.general.referente || 'GIDI', scadenza: 'Entro 60 giorni',
-    evidenzaChiusura: 'Schemi idraulici aggiornati, datati e firmati', verificaEfficacia: 'Confronto a campione degli schemi con la rete'
-  }];
+  data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
   data.samplingCalculator = {
     ...createDefaultSamplingCalculatorConfig(),
     postiLetto: 180,

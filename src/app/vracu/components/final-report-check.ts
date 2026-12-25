@@ -1,7 +1,9 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, output, viewChild } from '@angular/core';
-import { effectivenessCheck } from '../vracu.prescriptions';
+import { AfterViewInit, ChangeDetectionStrategy, Component, computed, ElementRef, inject, output, viewChild } from '@angular/core';
+import { isMitigating } from '../vracu.findings';
+import { actionFrequency, effectivenessCheck } from '../vracu.prescriptions';
 import { describeChange } from '../vracu.quality-fixes';
 import { VracuService } from '../vracu.service';
+import { SelectedCorrectiveAction } from '../vracu.types';
 import { UncoveredFindings } from './uncovered-findings';
 
 @Component({
@@ -31,8 +33,15 @@ export class FinalReportCheck implements AfterViewInit {
   readonly formats = ['Word', 'PDF'] as const;
   readonly describe = describeChange;
   readonly effectivenessCheck = effectivenessCheck;
+  readonly actionFrequency = actionFrequency;
   readonly goTo = output<{ sectionId: string; targetId?: string }>();
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('panel');
+
+  readonly pendingMitigations = computed(() => this.s.finalReview().mitigations.filter((m) => m.daApprovare.length).length);
+
+  mitigating(action: SelectedCorrectiveAction): boolean {
+    return isMitigating(action, this.s.finalReview().findings);
+  }
 
   ngAfterViewInit(): void {
     const panel = this.dialog().nativeElement;

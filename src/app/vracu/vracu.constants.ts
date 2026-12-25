@@ -865,6 +865,9 @@ export const VRACU_SCHEMA = {
   ] as TmvChecklistItemDef[]
 };
 
+/** Azione tecnica non sostenuta da una pagina delle fonti caricate: lo si dichiara. */
+export const NO_SOURCE = 'Proposta tecnica, senza fonte';
+
 export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
   // AFS - Acqua Fredda Sanitaria
   {
@@ -876,7 +879,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 60 giorni',
     defaultEvidenza: 'Verbale pulizia serbatoi e rapporto verifica',
-    defaultVerifica: 'Assenza di depositi all’ispezione successiva e T di stoccaggio ≤ 20 °C'
+    defaultVerifica: 'Assenza di depositi all’ispezione successiva e T di stoccaggio ≤ 20 °C',
+    fonte: 'Linee guida 2015, pag. 58, lett. b; Rapporti ISTISAN 22/32, pagg. 83-84'
   },
   {
     id: 'AC-AFS-02',
@@ -887,7 +891,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'As-built idraulico aggiornato / foto intervento',
-    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione'
+    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione',
+    fonte: 'Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pagg. 83 e 88'
   },
   {
     id: 'AC-AFS-03',
@@ -898,7 +903,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 90 giorni',
     defaultEvidenza: 'Scheda verifica termica post-coibentazione',
-    defaultVerifica: 'Nuova misura della T AFS negli stessi punti, a regime e nella stagione calda (≤ 20 °C)'
+    defaultVerifica: 'Nuova misura della T AFS negli stessi punti, a regime e nella stagione calda (≤ 20 °C)',
+    fonte: 'Linee guida 2015, pagg. 54 e 58, lett. a; Rapporti ISTISAN 22/32, pag. 83'
   },
   {
     id: 'AC-AFS-04',
@@ -909,7 +915,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 90 giorni',
     defaultEvidenza: 'Rapporto di collaudo e taratura annuale',
-    defaultVerifica: 'Prova di tenuta del disconnettore con esito favorevole'
+    defaultVerifica: 'Prova di tenuta del disconnettore con esito favorevole',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 31 e 60 (D.M. 25/2012)'
   },
 
   // ACS - Acqua Calda Sanitaria
@@ -922,7 +929,9 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Registro spurghi e scheda sanificazione accumuli',
-    defaultVerifica: 'Acqua di spurgo limpida e T al fondo ≥ 60 °C nei controlli successivi'
+    defaultVerifica: 'Acqua di spurgo limpida e T al fondo ≥ 60 °C nei controlli successivi',
+    defaultFrequenza: 'Spurgo mensile, disinfezione semestrale',
+    fonte: 'Linee guida 2015, pagg. 54 e 58, lett. c; Rapporti ISTISAN 22/32, pagg. 83-84'
   },
   {
     id: 'AC-ACS-02',
@@ -933,7 +942,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Rapporto d\'intervento idraulico e foto di chiusura',
-    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione'
+    defaultVerifica: 'Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione',
+    fonte: 'Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pagg. 84 e 88'
   },
   {
     id: 'AC-ACS-03',
@@ -944,7 +954,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 15 giorni',
     defaultEvidenza: 'Tabella rilievi temperature di verifica post-taratura',
-    defaultVerifica: 'Nuova misura negli stessi punti, a regime: accumulo ≥ 60 °C, terminali ≥ 50 °C, acqua miscelata sicura ai punti d’uso'
+    defaultVerifica: 'Nuova misura negli stessi punti, a regime: accumulo ≥ 60 °C, terminali ≥ 50 °C, acqua miscelata sicura ai punti d’uso',
+    fonte: 'Linee guida 2015, pagg. 55 e 59, lett. i; Rapporti ISTISAN 22/32, pag. 84'
   },
   {
     id: 'AC-ACS-04',
@@ -955,7 +966,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda bilanciamento colonne e ΔT mandata-ritorno',
-    defaultVerifica: 'Ritorno ≥ 50 °C alla base di ogni colonna, a pompa in funzione'
+    defaultVerifica: 'Ritorno ≥ 50 °C alla base di ogni colonna, a pompa in funzione',
+    fonte: 'Linee guida 2015, pag. 55; Rapporti ISTISAN 22/32, pag. 83'
   },
   {
     id: 'AC-ACS-05',
@@ -966,7 +978,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Temperatura al fondo registrata con data, punto e strumento. Foto o rapporto dell’eventuale installazione',
-    defaultVerifica: 'Temperatura al fondo ≥ 60 °C a regime. Se inferiore, verifica e regolazione termica dell’accumulo'
+    defaultVerifica: 'Temperatura al fondo ≥ 60 °C a regime. Se inferiore, verifica e regolazione termica dell’accumulo',
+    fonte: 'Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pag. 83'
   },
   {
     id: 'AC-ACS-06',
@@ -977,7 +990,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 90 giorni',
     defaultEvidenza: 'Rapporto d’intervento idraulico e foto delle valvole',
-    defaultVerifica: 'Prova di chiusura: accumulo isolato, svuotabile e protetto dalla sovrapressione'
+    defaultVerifica: 'Prova di chiusura: accumulo isolato, svuotabile e protetto dalla sovrapressione',
+    fonte: 'Rapporti ISTISAN 22/32, pag. 116 (sezionamento per la manutenzione)'
   },
 
   // Terminali e Punti di Erogazione
@@ -990,18 +1004,22 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Ordinaria',
     defaultScadenza: 'Entro 30 giorni (poi trimestrale)',
     defaultEvidenza: 'Registro igiene pulizia terminali',
-    defaultVerifica: 'Terminali privi di incrostazioni all’ispezione successiva'
+    defaultVerifica: 'Terminali privi di incrostazioni all’ispezione successiva',
+    defaultFrequenza: 'Trimestrale',
+    fonte: 'Linee guida 2015, pagg. 59, lett. l, e 136; Rapporti ISTISAN 22/32, pag. 84'
   },
   {
     id: 'AC-TERM-02',
     category: 'terminali',
     categoryLabel: 'Terminali & Flussaggi',
     title: 'Flussaggio settimanale registrato (15–20 min) dei terminali poco utilizzati',
-    description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo.',
+    description: 'Istituzione di procedura formalizzata di flussaggio settimanale con acqua calda e fredda per locali sfitti, camere non occupate e linee a scarso utilizzo. Un tratto cieco senza punto di uscita non è flussabile: per quello serve solo la rimozione.',
     defaultPriorita: 'Media',
     defaultScadenza: 'Immediata / avvio entro 7 giorni',
     defaultEvidenza: 'Registro flussaggi settimanali firmato',
-    defaultVerifica: 'Registrazioni settimanali complete e T a regime ai punti flussati'
+    defaultVerifica: 'Registrazioni settimanali complete e T a regime ai punti flussati',
+    defaultFrequenza: 'Settimanale',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 84 e 88; Linee guida 2015, pag. 59, lett. k'
   },
   {
     id: 'AC-TERM-03',
@@ -1012,7 +1030,9 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 48 ore',
     defaultEvidenza: 'DDT filtri, elenco punti installati e scadenzario cambio',
-    defaultVerifica: 'Campione prelevato a valle del filtro con esito conforme al criterio applicabile'
+    defaultVerifica: 'Campione prelevato a valle del filtro con esito conforme al criterio applicabile',
+    defaultFrequenza: 'Sostituzione dei filtri entro la durata indicata dal produttore',
+    fonte: 'Linee guida 2015, pag. 136 (filtrazione al punto di utilizzo)'
   },
   {
     id: 'AC-TERM-TMV-01',
@@ -1023,7 +1043,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni (poi semestrale)',
     defaultEvidenza: 'Check-list manutenzione TMV firmata e schede per dispositivo',
-    defaultVerifica: 'Nessun trafilamento tra ACS e AFS alla prova di tenuta'
+    defaultVerifica: 'Nessun trafilamento tra ACS e AFS alla prova di tenuta',
+    fonte: 'Linee guida 2015, pag. 59, lett. j'
   },
   {
     id: 'AC-TERM-TMV-02',
@@ -1034,7 +1055,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Verbale taratura e test fail-safe + rilievo lunghezze a valle',
-    defaultVerifica: 'T miscelata nel campo di taratura e blocco immediato alla chiusura della AFS'
+    defaultVerifica: 'T miscelata nel campo di taratura e blocco immediato alla chiusura della AFS',
+    fonte: 'Linee guida 2015, pag. 55; Rapporti ISTISAN 22/32, pag. 83'
   },
 
   // Trattamento, Filtrazione e Disinfezione
@@ -1047,7 +1069,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Scheda manutenzione filtri e addolcitore',
-    defaultVerifica: 'Δp e durezza a valle entro i valori del costruttore dopo l’intervento'
+    defaultVerifica: 'Δp e durezza a valle entro i valori del costruttore dopo l’intervento',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 60 e 83'
   },
   {
     id: 'AC-DIS-02',
@@ -1058,7 +1081,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Rapporto taratura centralina e misure residuo distali',
-    defaultVerifica: 'Residuo di disinfettante e pH nel campo previsto ai punti distali'
+    defaultVerifica: 'Residuo di disinfettante e pH nel campo previsto ai punti distali',
+    fonte: 'Linee guida 2015, pagg. 53 e 139-140'
   },
   {
     id: 'AC-DIS-03',
@@ -1069,7 +1093,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Immediata / entro 7 giorni',
     defaultEvidenza: 'Verbale di bonifica straordinaria e referti di rientro',
-    defaultVerifica: 'Nuovo campionamento negli stessi punti dopo l’intervento, nei tempi delle Linee guida 2015'
+    defaultVerifica: 'Nuovo campionamento negli stessi punti dopo l’intervento, nei tempi delle Linee guida 2015',
+    fonte: 'Linee guida 2015, pagg. 34-36 e 136-137'
   },
 
   // Materiali, Piombo e Impianti Speciali
@@ -1082,7 +1107,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 60–180 giorni',
     defaultEvidenza: 'Progetto sostituzione, dichiarazioni di conformità dei materiali e rianalisi Pb',
-    defaultVerifica: 'Nuova analisi del piombo nei punti interessati entro il valore di parametro vigente'
+    defaultVerifica: 'Nuova analisi del piombo nei punti interessati entro il valore di parametro vigente',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 130-131; D.Lgs. 18/2023, art. 10'
   },
   {
     id: 'AC-SPEC-02',
@@ -1094,7 +1120,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
     defaultEvidenza: 'Verbali sanificazione UTA/Torri e iscrizione catasto',
-    defaultVerifica: 'Nuovo campionamento o ispezione dell’impianto interessato'
+    defaultVerifica: 'Nuovo campionamento o ispezione dell’impianto interessato',
+    fonte: 'Linee guida 2015, pagg. 57 e 60-62'
   },
   {
     id: 'AC-SPEC-03',
@@ -1106,7 +1133,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Schede di controllo dedicate per singolo impianto',
-    defaultVerifica: 'Nuova verifica dedicata per ciascun impianto interessato'
+    defaultVerifica: 'Nuova verifica dedicata per ciascun impianto interessato',
+    fonte: 'Linee guida 2015, pagg. 59, 62 e 66'
   },
 
   // Gestione, GIDI, Analisi e Documentazione
@@ -1120,7 +1148,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Alta / Urgente',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Atto di nomina GIDI firmato e PSA protocollato',
-    defaultVerifica: 'Atto di individuazione e piano presenti e applicati alla verifica successiva'
+    defaultVerifica: 'Atto di individuazione e piano presenti e applicati alla verifica successiva',
+    fonte: 'D.Lgs. 18/2023, art. 9 e All. VIII'
   },
   {
     id: 'AC-GEST-02',
@@ -1131,7 +1160,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 15 giorni',
     defaultEvidenza: 'Registro igiene istituito e fascicolo digitale delle conformità',
-    defaultVerifica: 'Registro aggiornato e completo alla verifica successiva'
+    defaultVerifica: 'Registro aggiornato e completo alla verifica successiva',
+    fonte: 'Linee guida 2015, pag. 62; Rapporti ISTISAN 22/32, pagg. 84 e 88'
   },
   {
     id: 'AC-GEST-03',
@@ -1142,7 +1172,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultPriorita: 'Media',
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Rapporti di prova accreditati',
-    defaultVerifica: 'Rapporti di prova riferiti a tutti i punti previsti dal programma'
+    defaultVerifica: 'Rapporti di prova riferiti a tutti i punti previsti dal programma',
+    fonte: 'Linee guida 2015, pagg. 34-35; Rapporti ISTISAN 22/32, pagg. 85 e 89'
   },
   {
     id: 'AC-SPEC-04',
@@ -1154,6 +1185,8 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
     defaultEvidenza: 'Verbale di sanificazione della torre e registrazioni del trattamento',
     defaultVerifica: 'Campione dell’acqua di torre valutato con la Tabella 7 delle Linee guida 2015',
+    defaultFrequenza: 'Secondo il programma di trattamento della torre',
+    fonte: 'Linee guida 2015, pagg. 57 e 61-62',
     sostituisce: 'AC-SPEC-02'
   },
   {
@@ -1166,6 +1199,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Prima della riattivazione / entro 30 giorni',
     defaultEvidenza: 'Verbale di ispezione e sanificazione delle UTA',
     defaultVerifica: 'Assenza di acqua stagnante e di depositi all’ispezione successiva',
+    fonte: 'Linee guida 2015, pagg. 56 e 60-61',
     sostituisce: 'AC-SPEC-02'
   },
   {
@@ -1178,6 +1212,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda di controllo dedicata compilata',
     defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    fonte: 'Linee guida 2015, pag. 66',
     sostituisce: 'AC-SPEC-03'
   },
   {
@@ -1190,6 +1225,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda di controllo dedicata compilata',
     defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    fonte: 'Linee guida 2015, pag. 62',
     sostituisce: 'AC-SPEC-03'
   },
   {
@@ -1202,6 +1238,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda di controllo dedicata compilata',
     defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    fonte: 'Linee guida 2015, pag. 62',
     sostituisce: 'AC-SPEC-03'
   },
   {
@@ -1214,6 +1251,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda di controllo dedicata compilata',
     defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    fonte: 'Linee guida 2015, pag. 130 (FR.IR)',
     sostituisce: 'AC-SPEC-03'
   },
   {
@@ -1226,6 +1264,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 45 giorni',
     defaultEvidenza: 'Scheda di controllo dedicata compilata',
     defaultVerifica: 'Nuova verifica dell’impianto con esito favorevole',
+    fonte: 'Linee guida 2015, pagg. 59, lett. o, e 131 (FR.FO)',
     sostituisce: 'AC-SPEC-03'
   },
   {
@@ -1238,6 +1277,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 30 giorni',
     defaultEvidenza: 'Atto di individuazione o documento equivalente',
     defaultVerifica: 'Nominativo e recapito verificati e disponibili nel registro',
+    fonte: 'Rapporti ISTISAN 22/32, pag. 1; D.Lgs. 18/2023, art. 9',
     sostituisce: 'AC-GEST-01'
   },
   {
@@ -1250,6 +1290,7 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 60 giorni',
     defaultEvidenza: 'Piano approvato, con data e firma',
     defaultVerifica: 'Controlli del piano eseguiti e registrati alla verifica successiva',
+    fonte: 'D.Lgs. 18/2023, All. VIII; Linee guida 2015, pag. 34',
     sostituisce: 'AC-GEST-01'
   },
   {
@@ -1262,7 +1303,362 @@ export const CORRECTIVE_ACTIONS_CATALOG: CorrectiveActionCatalogItem[] = [
     defaultScadenza: 'Entro 60 giorni',
     defaultEvidenza: 'Attestati o registro delle presenze',
     defaultVerifica: 'Procedure applicate correttamente alla verifica successiva',
+    fonte: 'Linee guida 2015, pag. 52; Rapporti ISTISAN 22/32, pag. 98',
     sostituisce: 'AC-GEST-03'
+  },
+  {
+    id: 'AC-AFS-05',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Disconnessione delle derivazioni tecniche, antincendio e irrigazione',
+    description: 'Installazione o ripristino, su ogni derivazione verso circuiti tecnici, antincendio e irrigazione, di un dispositivo antiriflusso adeguato al rischio del circuito servito, con verifica periodica e registrazione. Le connessioni non più necessarie vanno rimosse. Sulla rete antincendio l’intervento va concordato con chi ne cura la manutenzione.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Rapporto d’intervento con posizione e tipo dei dispositivi installati',
+    defaultVerifica: 'Prova dei dispositivi antiriflusso con esito favorevole',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 31, 59 e 63'
+  },
+  {
+    id: 'AC-AFS-06',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Punto di consegna individuato, accessibile e con contatore leggibile',
+    description: 'Individuazione del punto di consegna, rimozione degli impedimenti all’accesso, ripristino della leggibilità del contatore e predisposizione di un punto di prelievo subito a valle. Aggiornamento della posizione sullo schema della rete.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Foto del punto di consegna e schema aggiornato',
+    defaultVerifica: 'Lettura del contatore e prelievo eseguibili senza opere provvisorie',
+    fonte: NO_SOURCE
+  },
+  {
+    id: 'AC-AFS-07',
+    category: 'afs',
+    categoryLabel: 'Rete Acqua Fredda (AFS)',
+    title: 'Sezionamento provvisorio delle derivazioni non protette',
+    description: 'Chiusura provvisoria e segnalata delle derivazioni prive di protezione dal riflusso, fino alla posa del dispositivo antiriflusso. La rete antincendio è esclusa: non va intercettata senza il benestare di chi ne ha la responsabilità.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 7 giorni',
+    defaultEvidenza: 'Elenco delle derivazioni chiuse, con data e foto',
+    defaultVerifica: 'Derivazioni chiuse e segnalate alla verifica successiva',
+    defaultFrequenza: 'Controllo mensile della chiusura',
+    fonte: NO_SOURCE
+  },
+  {
+    id: 'AC-ACS-07',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Scambiatori ispezionabili e protetti dal riflusso',
+    description: 'Adeguamento degli scambiatori per consentirne l’ispezione e la pulizia, con intercettazione e protezione dal riflusso a monte. Se lo scambiatore non è adeguabile, sostituzione con un modello ispezionabile. Dopo l’intervento, disinfezione dell’impianto ACS.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Rapporto d’intervento, foto e verbale di disinfezione',
+    defaultVerifica: 'Scambiatore ispezionato e prova del dispositivo antiriflusso favorevole',
+    fonte: 'Linee guida 2015, pag. 58, lett. d; Rapporti ISTISAN 22/32, pagg. 59 e 63'
+  },
+  {
+    id: 'AC-ACS-08',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati',
+    description: 'Estensione della rete di ricircolo fino in prossimità dei punti d’uso oppure modifica dei percorsi per ridurre al minimo i tratti non ricircolati, con successivo bilanciamento della rete.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Schema aggiornato e scheda di bilanciamento',
+    defaultVerifica: 'T di erogazione > 50 °C ai terminali interessati, a regime, e ritorno ≥ 50 °C',
+    fonte: 'Linee guida 2015, pagg. 54-55; Rapporti ISTISAN 22/32, pagg. 83 e 88'
+  },
+  {
+    id: 'AC-ACS-09',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Coibentazione di linee e accumuli ACS',
+    description: 'Ripristino o realizzazione dell’isolamento termico sulle linee ACS e di ricircolo scoperte o deteriorate e sugli accumuli, comprese le coperture, con separazione dalle tubazioni di acqua fredda.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Foto dei tratti e degli accumuli coibentati',
+    defaultVerifica: 'Nuova misura negli stessi punti, a regime: accumulo ≥ 60 °C, terminali > 50 °C, ritorno ≥ 50 °C',
+    fonte: 'Linee guida 2015, pagg. 54-55; Rapporti ISTISAN 22/32, pag. 84'
+  },
+  {
+    id: 'AC-ACS-10',
+    category: 'acs',
+    categoryLabel: 'Rete Acqua Calda (ACS)',
+    title: 'Accumulo ispezionabile all’interno',
+    description: 'Realizzazione di un’apertura di ispezione sull’accumulo, se il costruttore la consente, oppure sostituzione con un modello dotato di boccaporto o flangia, dimensionato sul fabbisogno reale.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 180 giorni',
+    defaultEvidenza: 'Rapporto d’intervento e scheda tecnica dell’accumulo',
+    defaultVerifica: 'Ispezione interna eseguita e documentata',
+    fonte: 'Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pag. 83'
+  },
+  {
+    id: 'AC-TERM-04',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Eliminazione o riconfigurazione delle linee a scarso utilizzo',
+    description: 'Rimozione dei punti e delle linee non più necessari, con distacco alla derivazione. Per quelli che servono: accorciamento o collegamento in serie a un’utenza di uso quotidiano, oppure dispositivo automatico di ricambio dell’acqua.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 180 giorni',
+    defaultEvidenza: 'Schema aggiornato, foto e scheda dei dispositivi installati',
+    defaultVerifica: 'Nessun punto senza ricambio d’acqua almeno settimanale alla verifica successiva',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 83-84 e 88; Linee guida 2015, pag. 58, lett. f'
+  },
+  {
+    id: 'AC-TERM-05',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Ripristino della portata ai terminali',
+    description: 'Ricerca della causa della portata insufficiente (ostruzioni, incrostazioni, regolazioni, pressione, diametri) e correzione, compresa la sostituzione dei tratti ostruiti o sottodimensionati e il bilanciamento della rete.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Rapporto d’intervento con causa accertata',
+    defaultVerifica: 'Nuova misura della portata negli stessi punti, anche con prelievi contemporanei',
+    fonte: 'Linee guida 2015, pag. 55; Rapporti ISTISAN 22/32, pag. 118'
+  },
+  {
+    id: 'AC-TERM-06',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Censimento e manutenzione dei terminali elettronici',
+    description: 'Censimento dei rubinetti elettronici, pulizia o sostituzione dei filtri interni e delle elettrovalvole con portata ridotta, programma di manutenzione secondo il costruttore. Dove il ristagno interno non è controllabile, sostituzione con rubinetti manuali.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Elenco dei terminali e schede di manutenzione',
+    defaultVerifica: 'Portata regolare e filtri puliti alla verifica successiva',
+    fonte: 'Linee guida 2015, pag. 59, lett. l, per la pulizia dei terminali; resto proposta tecnica'
+  },
+  {
+    id: 'AC-TERM-07',
+    category: 'terminali',
+    categoryLabel: 'Terminali & Flussaggi',
+    title: 'Censimento e manutenzione di beverini ed erogatori con filtro o serbatoio',
+    description: 'Censimento degli apparecchi, sostituzione dei filtri alla scadenza, sanificazione di serbatoi e circuiti secondo il costruttore e registrazione. Rimozione degli apparecchi non più usati o non sanificabili.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Elenco degli apparecchi e schede di sostituzione e sanificazione',
+    defaultVerifica: 'Filtri in corso di validità e sanificazioni registrate alla verifica successiva',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 60, 63 e 83'
+  },
+  {
+    id: 'AC-DIS-04',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Bonifica dell’impianto e rimozione della causa della contaminazione da Legionella',
+    description: 'Applicazione degli interventi previsti dalla tabella delle Linee guida 2015 per la concentrazione riscontrata, compresa la disinfezione quando richiesta. Nello stesso intervento, ricerca della causa (temperature, ristagni, rami morti, accumuli, terminali, trattamento) e sua correzione. La sola disinfezione, senza interventi sulla causa, non è risolutiva. Durante la bonifica l’uso dell’acqua va interdetto e segnalato.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Bonifica immediata / causa entro 30 giorni',
+    defaultEvidenza: 'Verbale di bonifica, relazione sulla causa accertata e sugli interventi eseguiti',
+    defaultVerifica: 'Campionamento negli stessi punti dopo circa 48 ore dalla messa a regime e controlli successivi secondo le Linee guida 2015',
+    fonte: 'Linee guida 2015, pagg. 34-36 e 136; Rapporti ISTISAN 22/32, pagg. 89-90'
+  },
+  {
+    id: 'AC-DIS-05',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Disinfezione in continuo a compensazione',
+    description: 'Trattamento disinfettante in continuo, compatibile con materiali e potabilità, a compensazione della misura che manca o non è ancora completata. La scelta va motivata nella valutazione del rischio. Se il trattamento altera la potabilità, vanno limitati gli usi e informati gli utenti.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Scheda dell’impianto di dosaggio e registro del residuo',
+    defaultVerifica: 'Residuo e pH nel campo previsto ai punti distali e campioni conformi',
+    defaultFrequenza: 'Dosaggio continuo; controllo del residuo con la cadenza del piano',
+    fonte: 'Linee guida 2015, pagg. 53, 55, 58-59 e 139-140'
+  },
+  {
+    id: 'AC-DIS-06',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Sostituzione dei prodotti di trattamento non idonei',
+    description: 'Interruzione dell’uso di biocidi non autorizzati per l’acqua potabile (PT5) e di prodotti a base di polifosfati nel circuito sanitario. Sostituzione con prodotti o sistemi idonei, con scheda di sicurezza e scheda tecnica disponibili, risciacquo della rete e ritaratura. Per la protezione dal calcare, scelta di un’alternativa conforme alla UNI 8065.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Schede dei nuovi prodotti e verbale di sostituzione',
+    defaultVerifica: 'Prodotti in uso corrispondenti alle schede e residuo nei limiti',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 30, 63 e 96'
+  },
+  {
+    id: 'AC-DIS-07',
+    category: 'disinfezione',
+    categoryLabel: 'Trattamento & Disinfezione',
+    title: 'Sospensione del dosaggio e limitazione d’uso dell’acqua trattata',
+    description: 'Sospensione del prodotto non idoneo, se il tecnico accerta che non aumenta il rischio microbiologico, e limitazione degli usi potabili e alimentari con avviso agli utenti, fino alla sostituzione.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 48 ore',
+    defaultEvidenza: 'Avviso esposto e annotazione nel registro',
+    defaultVerifica: 'Limitazioni rispettate alla verifica successiva',
+    defaultFrequenza: 'Fino alla sostituzione del prodotto',
+    fonte: 'Linee guida 2015, pag. 53'
+  },
+  {
+    id: 'AC-SPEC-11',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Accertamento dei materiali e sostituzione di quelli non idonei',
+    description: 'Identificazione dei materiali delle condutture con ispezione, documentazione e, dove il piombo non è escluso, prelievo e analisi. Sostituzione dei componenti non idonei con materiali conformi all’art. 10 del D.Lgs. 18/2023 (D.M. 174/2004 fino al 31/12/2026).',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Accertamento entro 60 giorni',
+    defaultEvidenza: 'Elenco dei materiali con documentazione e referti; dichiarazioni di conformità dei componenti sostituiti',
+    defaultVerifica: 'Materiali noti per tutti i tratti e analisi del piombo entro il valore di parametro',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 59, 95-96 e 130-131; D.Lgs. 18/2023, art. 10'
+  },
+  {
+    id: 'AC-SPEC-12',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Ricollocazione o schermatura delle sorgenti di aerosol',
+    description: 'Valutazione delle distanze tra torri, nebulizzatori e altre sorgenti di aerosol, prese d’aria e aree frequentate. Spostamento della sorgente o della presa d’aria se le distanze di riferimento non sono rispettate: scarico almeno 2 m sopra gli elementi da proteggere oppure almeno 20 m in orizzontale.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 180 giorni',
+    defaultEvidenza: 'Planimetria quotata prima e dopo l’intervento',
+    defaultVerifica: 'Distanze misurate e conformi al riferimento, tenuto conto dei venti dominanti',
+    fonte: 'Linee guida 2015, pagg. 55 e 57'
+  },
+  {
+    id: 'AC-SPEC-13',
+    category: 'speciali',
+    categoryLabel: 'Materiali & Impianti Speciali',
+    title: 'Cautele d’uso dell’acqua in presenza di piombo',
+    description: 'Scorrimento dell’acqua per alcuni minuti dopo un ristagno di circa 4 ore o più, divieto di usare acqua calda del rubinetto per bere o cucinare, acqua alternativa per gestanti, neonati, bambini sotto i 6 anni e persone con insufficienza renale o ipertensione. Avviso agli utenti.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 48 ore',
+    defaultEvidenza: 'Avviso esposto e distribuito',
+    defaultVerifica: 'Avviso presente e conosciuto dagli utenti alla verifica successiva',
+    defaultFrequenza: 'Dopo ogni ristagno di circa 4 ore o più',
+    fonte: 'Rapporti ISTISAN 22/32, pag. 130 (soluzione temporanea)'
+  },
+  {
+    id: 'AC-GEST-07',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Campionamento ravvicinato per Legionella fino alla soluzione',
+    description: 'Ricerca di Legionella subito e poi ogni mese per i primi sei mesi, nei punti interessati dalla criticità, finché le misure correttive non sono completate. In seguito, frequenza definita dalla valutazione del rischio.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Primo prelievo entro 15 giorni',
+    defaultEvidenza: 'Rapporti di prova di laboratorio accreditato',
+    defaultVerifica: 'Risultati conformi al criterio applicabile; in caso contrario, intervento immediato',
+    defaultFrequenza: 'Mensile per i primi sei mesi',
+    fonte: 'Linee guida 2015, pagg. 34-35'
+  },
+  {
+    id: 'AC-GEST-08',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Messa fuori servizio temporanea dell’impianto o del punto',
+    description: 'Arresto dell’impianto o chiusura del punto che genera aerosol o eroga acqua non controllata, con cartello, finché la criticità non è risolta. Prima della riattivazione: svuotamento, pulizia e disinfezione.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 48 ore',
+    defaultEvidenza: 'Verbale di fuori servizio e foto del cartello',
+    defaultVerifica: 'Impianto fermo e segnalato; riattivazione solo dopo verbale di disinfezione',
+    defaultFrequenza: 'Fermo continuo; controllo mensile di chiusura e cartello',
+    fonte: 'Linee guida 2015, pag. 63 (disattivazione delle attrezzature non essenziali)'
+  },
+  {
+    id: 'AC-GEST-09',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Rilievo della rete, schema idraulico aggiornato e censimento degli impianti',
+    description: 'Rilievo della rete reale e redazione dello schema aggiornato, con punto di consegna, accumuli, sistemi di produzione dell’ACS per ciascun comparto, colonne, ricircolo, tratti dismessi, valvole e punti di prelievo. Registrazione delle modifiche degli ultimi 12 mesi e aggiornamento a ogni modifica successiva.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Schema idraulico datato e firmato',
+    defaultVerifica: 'Confronto a campione dello schema con la rete',
+    fonte: 'Linee guida 2015, pagg. 54-55 e 62; Rapporti ISTISAN 22/32, pagg. 31, 56 e 59'
+  },
+  {
+    id: 'AC-GEST-10',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Censimento ed eliminazione di rami morti e punti poco usati',
+    description: 'Ricerca sul posto di rami morti, tratti dismessi, punti stagionali o in locali non occupati. Riporto sullo schema ed eliminazione o riconfigurazione di quelli trovati.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Censimento entro 30 giorni, eliminazione entro 90',
+    defaultEvidenza: 'Elenco e schema con i tratti individuati e l’esito per ciascuno',
+    defaultVerifica: 'Sopralluogo di riscontro su tutti i tratti dell’elenco',
+    fonte: 'Linee guida 2015, pagg. 33 e 54; Rapporti ISTISAN 22/32, pagg. 83-84 e 88'
+  },
+  {
+    id: 'AC-GEST-11',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Locali prioritari: punti d’uso, gestore e piano',
+    description: 'Identificazione dei locali prioritari e dei relativi punti di erogazione, individuazione del gestore responsabile e adozione del documento previsto per la classe. Separazione dei punti prioritari nel censimento e nel programma di controllo.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Entro 60 giorni',
+    defaultEvidenza: 'Elenco dei locali e dei punti, atto di individuazione del gestore, piano',
+    defaultVerifica: 'Punti prioritari distinti nel censimento e controlli registrati',
+    fonte: 'D.Lgs. 18/2023, art. 9 e All. VIII; Rapporti ISTISAN 22/32, pag. 1'
+  },
+  {
+    id: 'AC-GEST-12',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Piano di manutenzione dedicato per fontane, vasche, riuniti e piscine',
+    description: 'Per ciascun impianto presente: piano con pulizia, disinfezione, ricambio dell’acqua, controlli, frequenze, responsabile e registrazioni.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 45 giorni',
+    defaultEvidenza: 'Piano approvato e prime registrazioni per ciascun impianto',
+    defaultVerifica: 'Attività del piano eseguite e registrate alla verifica successiva',
+    fonte: 'Linee guida 2015, pagg. 59, lett. o, 62, 66 e 130-131'
+  },
+  {
+    id: 'AC-GEST-13',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Controllo e registrazione mensile delle temperature',
+    description: 'Programma di misura mensile delle temperature di acqua fredda, accumuli, ricircolo e terminali rappresentativi, con strumento tarato, punti fissi, registro e azione prevista in caso di valore fuori soglia.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Programma e registro delle temperature',
+    defaultVerifica: 'Registrazioni complete per tre mesi consecutivi',
+    fonte: 'Rapporti ISTISAN 22/32, pagg. 87-88 (controllo almeno semestrale); cadenza mensile come proposta tecnica'
+  },
+  {
+    id: 'AC-GEST-14',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Qualifica documentata di chi esegue pulizie e disinfezioni',
+    description: 'Verifica dei requisiti di imprese e operatori prima dell’incarico: abilitazione dove prevista dal D.M. 37/2008, formazione igienico-sanitaria e addestramento all’uso dei prodotti. Conservazione dei documenti.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 30 giorni',
+    defaultEvidenza: 'Fascicolo con abilitazioni e attestati',
+    defaultVerifica: 'Documenti completi per ogni intervento registrato',
+    fonte: 'Rapporti ISTISAN 22/32, pag. 98'
+  },
+  {
+    id: 'AC-GEST-15',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Indagine ambientale e revisione della valutazione dopo un caso di legionellosi',
+    description: 'Verifica dei casi con il gestore e l’autorità sanitaria, controllo di funzionamento e manutenzione degli impianti idrici e aeraulici, campionamento dei punti collegati all’esposizione, bonifica se risultano contaminazioni e correzione della causa. Revisione urgente della valutazione del rischio. Il riscontro ambientale non prova da solo il nesso con il caso.',
+    defaultPriorita: 'Alta / Urgente',
+    defaultScadenza: 'Immediata / entro 7 giorni',
+    defaultEvidenza: 'Relazione d’indagine, referti e valutazione revisionata',
+    defaultVerifica: 'Campioni di controllo conformi e indicazioni dell’autorità sanitaria attuate',
+    fonte: 'Linee guida 2015, pagg. 34 e 51'
+  },
+  {
+    id: 'AC-GEST-16',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Verifica del dimensionamento sull’uso reale',
+    description: 'Rilievo di presenze, destinazione d’uso e consumi, confronto con accumuli, tubazioni e ricircolo e adeguamento dei componenti sovradimensionati o insufficienti.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Entro 90 giorni',
+    defaultEvidenza: 'Relazione di verifica e rapporto degli adeguamenti',
+    defaultVerifica: 'Temperature e ricambio dell’acqua regolari nelle condizioni d’uso reali',
+    fonte: 'Linee guida 2015, pag. 55; Rapporti ISTISAN 22/32, pagg. 53 e 83'
+  },
+  {
+    id: 'AC-GEST-17',
+    category: 'gestione',
+    categoryLabel: 'Gestione & Analisi',
+    title: 'Procedura scritta per i periodi di fermo e il riavvio',
+    description: 'Calendario dei fermi e procedura di riavvio: pulizia di serbatoi e rubinetteria, disinfezione dell’intera rete, scorrimento prolungato da tutti i punti e campionamento prima della riapertura.',
+    defaultPriorita: 'Media',
+    defaultScadenza: 'Prima del prossimo fermo / entro 45 giorni',
+    defaultEvidenza: 'Procedura approvata e registrazione del primo riavvio',
+    defaultVerifica: 'Referti e registrazioni disponibili prima della riapertura',
+    fonte: 'Linee guida 2015, pagg. 35 e 59, lett. m'
   }
 ];
 

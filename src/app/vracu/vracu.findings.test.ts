@@ -29,15 +29,15 @@ describe('Una criticità senza azione correttiva tiene la relazione in bozza', (
     expect(reasons(demo())).toEqual([]);
   });
 
-  test('superamento registrato: né il rifiuto, né un’azione estranea, né il solo ricampionamento bastano', () => {
+  test('superamento registrato: né il rifiuto, né un’azione estranea, né le sole misure mitiganti bastano', () => {
     let d = withSample('12000');
     expect(open(d)).toEqual(['8.8:qa']);
-    for (const id of ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03']) d = rejectActionProposal(d, id);
+    for (const id of ['AC-DIS-04', 'AC-GEST-03', 'AC-TERM-03']) d = rejectActionProposal(d, id);
     expect(reasons(d)).toContain('criticita-8.8:qa');
-    add(d, action(d, 'AC-GEST-02'), action(d, 'AC-GEST-03'), action(d, 'AC-TERM-03'), custom());
+    add(d, action(d, 'AC-GEST-02'), action(d, 'AC-GEST-03'), action(d, 'AC-TERM-03'), action(d, 'AC-DIS-03'), custom());
     expect(reasons(d)).toContain('criticita-8.8:qa');
     const disinfected = structuredClone(d);
-    add(disinfected, action(d, 'AC-DIS-03'));
+    add(disinfected, action(d, 'AC-DIS-04'));
     expect(open(disinfected)).toEqual([]);
     add(d, { ...custom('8.8:qa'), id: 'AC-CUST-2' });
     expect(open(d)).toEqual([]);
@@ -78,6 +78,9 @@ describe('Una criticità senza azione correttiva tiene la relazione in bozza', (
     d.coldWater.epocaCostruzioneEdificio = 'ante_1970';
     expect(open(d).filter((k) => k.startsWith('seg:'))).toHaveLength(1);
     d.selectedCorrectiveActions = [action(d, 'AC-GEST-03')];
+    expect(open(d).filter((k) => k.startsWith('seg:'))).toHaveLength(1);
+    const [point] = reviewFindings(d).uncovered.filter((f) => f.key.startsWith('seg:'));
+    d.selectedCorrectiveActions = [action(d, point.proposte[0])];
     expect(open(d).filter((k) => k.startsWith('seg:'))).toEqual([]);
   });
 });
@@ -97,7 +100,7 @@ describe('Superamenti nei referti allegati', () => {
     expect(reasons(answered('NO'))).toEqual([]);
     const yes = answered('SI');
     expect(reasons(yes)).toEqual(['criticita-2:superamento-referti']);
-    add(yes, action(yes, 'AC-DIS-03'));
+    add(yes, action(yes, 'AC-DIS-04'));
     expect(reasons(yes)).toEqual([]);
   });
   test('la risposta decade se cambia lo stato dei referti', () => {

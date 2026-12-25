@@ -292,12 +292,12 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     const personale = () => outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2];
     expect(personale()).toBe('Nessuna azione prescritta');
     expect(text(d)).toMatch(/resta in bozza finché il tecnico non prescrive.*F5 = No/s);
-    expect(text(d)).toMatch(/Criticità senza azione correttiva.*A2 = No/s);
+    expect(text(d)).toMatch(/Criticità non ancora gestite.*A2 = No/s);
     expect(text(d)).not.toMatch(/scelta del tecnico|valutato di non prescrivere/);
     d.selectedCorrectiveActions = [{ ...createSelectedActionFromCatalog(NO_ACTION, d), id: 'AC-CUST-1', catalogId: undefined, isCustom: true, gestisce: ['s7:F5', 's7:A2'] }];
     expect(personale()).toBe('AC-CUST-1');
     expect(text(d)).toMatch(/Criticità gestite.*A2 = No/s);
-    expect(text(d)).not.toMatch(/A2 = No[^"]*"[^}]*Criticità senza azione correttiva/);
+    expect(text(d)).not.toMatch(/A2 = No[^"]*"[^}]*Criticità non ancora gestite/);
   });
   test('con § 8.4 escluso la tabella non rimanda alle azioni', () => {
     const d = pratica();

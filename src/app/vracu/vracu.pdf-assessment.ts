@@ -1,4 +1,4 @@
-import { reviewFindings } from './vracu.findings';
+import { isMitigating, reviewFindings, type FindingCoverage } from './vracu.findings';
 import { analysesInAssessment, FUTURE_EXCEEDANCE } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
@@ -16,7 +16,8 @@ import { formatFourStateLabel } from './vracu.labels';
 import { pdfPlants } from './vracu.pdf-intro';
 import { ISTISAN_AUTO_CRITERIA } from './vracu.istisan-auto';
 import { actionsToReview } from './vracu.actions';
-import { effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
+import { SEVERITY_CRITERIA, SEVERITY_LABEL } from './vracu.severity';
+import { actionFrequency, actionSource, effectivenessCheck, missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { reportActionFindingText } from './vracu-report-actions';
 import { reportDate } from './vracu.report-style';
 import type { PdfWriter } from './vracu.pdf-writer';
@@ -31,22 +32,22 @@ import type {
 // Le azioni personalizzate non hanno un riferimento strutturato al componente.
 // Le riportiamo integralmente nel piano, senza dedurre il collegamento dal titolo.
 const links: Record<string, { checks: string[]; actions: string[] }> = {
-  consegna: { checks: ['A1', 'A11'], actions: ['AC-AFS-04'] },
-  distribuzione: { checks: ['A2', 'A3', 'A4', 'A5', 'A7'], actions: ['AC-AFS-03', 'AC-SPEC-01'] },
+  consegna: { checks: ['A1', 'A11'], actions: ['AC-AFS-04', 'AC-AFS-06'] },
+  distribuzione: { checks: ['A2', 'A3', 'A4', 'A5', 'A7'], actions: ['AC-AFS-03', 'AC-AFS-05', 'AC-ACS-09', 'AC-SPEC-01', 'AC-SPEC-11', 'AC-GEST-09'] },
   serbatoi_afs: { checks: ['A9', 'A10'], actions: ['AC-AFS-01'] },
-  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03', 'AC-ACS-05', 'AC-ACS-06'] },
+  accumuli_acs: { checks: ['B2', 'B3', 'B4', 'B5', 'B12', 'B13', 'B14'], actions: ['AC-ACS-01', 'AC-ACS-03', 'AC-ACS-05', 'AC-ACS-06', 'AC-ACS-09', 'AC-ACS-10'] },
   ricircolo_acs: { checks: ['B7', 'B8'], actions: ['AC-ACS-04'] },
-  scambiatori: { checks: ['B9'], actions: [] },
-  temperature: { checks: ['B6', 'F4'], actions: ['AC-AFS-03', 'AC-ACS-03'] },
-  portata: { checks: ['A8'], actions: [] },
-  rami_morti: { checks: ['A6', 'B11'], actions: ['AC-AFS-02', 'AC-ACS-02'] },
+  scambiatori: { checks: ['B9'], actions: ['AC-ACS-07'] },
+  temperature: { checks: ['B6', 'F4'], actions: ['AC-AFS-03', 'AC-ACS-03', 'AC-GEST-13'] },
+  portata: { checks: ['A8'], actions: ['AC-TERM-05'] },
+  rami_morti: { checks: ['A6', 'B11'], actions: ['AC-AFS-02', 'AC-ACS-02', 'AC-ACS-08', 'AC-GEST-10'] },
   filtri: { checks: ['C1', 'C2', 'C3'], actions: ['AC-DIS-01'] },
-  addolcitori: { checks: ['C4', 'C5', 'C6', 'C10'], actions: ['AC-DIS-01'] },
-  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02', 'AC-DIS-03'] },
-  terminali: { checks: ['B10', 'D1', 'D2', 'D3', 'D4', 'D7', 'D8', 'D9'], actions: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02'] },
-  flussaggi: { checks: ['D5', 'D6'], actions: ['AC-TERM-02'] },
+  addolcitori: { checks: ['C4', 'C5', 'C6', 'C10'], actions: ['AC-DIS-01', 'AC-DIS-06'] },
+  clorocopertura: { checks: ['C7', 'C8', 'C9'], actions: ['AC-DIS-02', 'AC-DIS-03', 'AC-DIS-04', 'AC-DIS-05', 'AC-DIS-06', 'AC-DIS-07'] },
+  terminali: { checks: ['B10', 'D1', 'D2', 'D3', 'D4', 'D7', 'D8', 'D9'], actions: ['AC-TERM-01', 'AC-TERM-03', 'AC-TERM-TMV-01', 'AC-TERM-TMV-02', 'AC-TERM-06', 'AC-TERM-07', 'AC-GEST-11'] },
+  flussaggi: { checks: ['D5', 'D6'], actions: ['AC-TERM-02', 'AC-TERM-04', 'AC-GEST-10'] },
   uta_umidificazione: { checks: ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'], actions: ['AC-SPEC-05', 'AC-SPEC-02'] },
-  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-04', 'AC-SPEC-02'] }
+  torri_evaporative: { checks: ['E7', 'E8', 'E9'], actions: ['AC-SPEC-04', 'AC-SPEC-02', 'AC-SPEC-12'] }
 };
 
 const shortCriteria: Record<string, string> = {
@@ -156,7 +157,7 @@ function writeObservations(w: PdfWriter, data: VracuChecklistData, actions: Sele
     if (no.length) rows.push(['Fattori con risposta negativa', no.join(' · ')]);
     const selected = actions.filter(a => !a.isCustom && links[id]?.actions.includes(a.catalogId || a.id));
     if (selected.length && included(data.pdfExcluded, '8.4')) {
-      rows.push(['Azioni correttive (' + sec('8.4') + ')', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
+      rows.push(['Azioni nel piano (' + sec('8.4') + ')', selected.map(a => `${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`).join('\n')]);
     }
     if (w.include?.('8.1.' + id, title) !== false) w.table(['Componente', title], rows, [22, 78]);
   }
@@ -277,16 +278,18 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   // Ogni segnalazione rimanda alle azioni che gestiscono i suoi rilievi. Basta un rilievo scoperto perché resti aperta.
   const rows = points.map(p => {
     const covers = findings.ofPoint(p);
-    return { p, ids: [...new Set(covers.flatMap(f => f.azioni.map(a => a.id)))], open: covers.some(f => !f.azioni.length) };
+    const ids = [...new Set(covers.flatMap(f => f.azioni.map(a => a.id)))];
+    const eased = [...new Set(covers.flatMap(f => f.mitigate.map(a => a.id)))].filter(id => !ids.includes(id)).map(id => id + ' (mitigante)');
+    return { p, ids, eased, open: covers.some(f => !f.gestita) };
   });
   const pending = rows.filter(r => r.open).length;
   w.paragraph(`Segnalazioni · ${rows.length}. ` + (pending
-    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}. Il giudizio non è definitivo finché ogni segnalazione non ha la propria azione correttiva.`
-    : `Tutte sono gestite dalle azioni correttive del ${sec('8.4')}, che indica responsabile, termine ed evidenza di chiusura.`));
-  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, open }) => [
-    area(p), p.text, [...ids, ...(open ? [ids.length ? 'Copertura parziale' : 'Nessuna azione prescritta'] : [])].join('\n')
+    ? `Le azioni prescritte ne coprono per intero ${rows.length - pending} su ${rows.length}. Il giudizio non è definitivo finché ogni segnalazione non è gestita secondo la sua gravità.`
+    : `Tutte sono gestite dalle azioni del ${sec('8.4')}, che indica gravità, responsabile, termine ed evidenza di chiusura.`));
+  w.table(['Ambito', 'Segnalazione', 'Gestione (' + sec('8.4') + ')'], rows.map(({ p, ids, eased, open }) => [
+    area(p), p.text, [...ids, ...eased, ...(open ? [ids.length ? 'Copertura parziale' : eased.length ? 'Manca l’azione correttiva' : 'Nessuna azione prescritta'] : [])].join('\n')
   ]), [28, 47, 25]);
-  w.note('La segnalazione si chiude con l’evidenza indicata nell’azione correttiva, non con la sola prescrizione.');
+  w.note('La segnalazione si chiude con l’evidenza indicata nell’azione, non con la sola prescrizione.');
 }
 
 function writeHistory(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageRiskNode[]) {
@@ -333,9 +336,42 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
     const linked = findings.filter(f => a.gestisce?.includes(f.key) && !a.origini?.some(o => o.key === f.key));
     return linked.length ? 'Criticità gestite\n' + linked.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')).join('\n') : '';
   };
+  const easing = actions.filter(a => isMitigating(a, findings));
+  const corrective = actions.filter(a => !easing.includes(a));
+  const named = (f: FindingCoverage) => [f.impianto, f.label].filter(Boolean).join(' · ');
+  /** La misura mitigante basta da sola per questa criticità di gravità bassa. */
+  const enoughFor = (f: FindingCoverage, a: SelectedCorrectiveAction) => !f.azioni.length && f.bastano.includes(a.catalogId || a.id);
+  const easedText = (a: SelectedCorrectiveAction) => {
+    const eased = findings.filter(f => f.mitigate.some(x => x.id === a.id));
+    const enough = eased.filter(f => enoughFor(f, a));
+    const list = (title: string, items: FindingCoverage[]) => items.length ? [title, ...items.map(named)] : [];
+    return [...list('Criticità gestite, gravità bassa', enough), ...list('Criticità mitigate', eased.filter(f => !enough.includes(f)))].join('\n');
+  };
+  const table = (rows: SelectedCorrectiveAction[], heading: string, mitigating: boolean) =>
+    w.table(['Priorità', heading, 'Responsabile', 'Termine', 'Chiusura e verifica'], rows.map(a => [
+      a.priorita || 'Non indicata',
+      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description,
+        !mitigating && originText(a), !mitigating && linkedText(a), easedText(a), reportActionFindingText(a),
+        mitigating && actionFrequency(a) && 'Frequenza · ' + actionFrequency(a),
+        actionSource(a) && 'Riferimento · ' + actionSource(a)].filter(Boolean).join('\n'),
+      a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
+    ]), [11, 37, 14, 12, 26]);
+  if (findings.length && w.include?.('8.4.gravita', 'Gravità delle criticità') !== false) {
+    w.label('Gravità delle criticità');
+    w.note('La gravità decide come si gestisce la criticità. Alta o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo e nel frattempo si può applicare una misura mitigante.' +
+      (findings.some(f => f.gravita === 'bassa') ? ' Bassa: può bastare una misura mitigante, se gestisce la criticità e il tecnico l’ha approvata.' : ''));
+    const order = Object.keys(SEVERITY_CRITERIA);
+    w.table(['Criticità', 'Gravità', 'Motivo', 'Gestione'], [...findings].sort((a, b) => order.indexOf(a.gravita) - order.indexOf(b.gravita)).map(f => [
+      named(f), SEVERITY_LABEL[f.gravita], f.criterio,
+      f.azioni.length ? [...f.azioni.map(a => a.id), ...f.mitigate.map(a => a.id + ' (mitigante)')].join('\n')
+        : f.gestita ? f.mitigate.filter(a => enoughFor(f, a)).map(a => a.id + ' (mitigante, sufficiente per la gravità)').join('\n')
+          : f.mitigate.length ? 'Manca l’azione correttiva' : 'Nessuna azione prescritta'
+    ]), [36, 10, 34, 20]);
+  }
   if (actions.length) {
     const urgent = actions.filter(a => a.priorita === 'Alta / Urgente');
-    w.paragraph(`Azioni correttive prescritte dal tecnico · ${actions.length}. Interventi ad alta priorità · ${urgent.length}.`);
+    w.paragraph(`Azioni correttive prescritte dal tecnico · ${corrective.length}. ${easing.length ? `Misure mitiganti approvate dal tecnico · ${easing.length}. ` : ''}Interventi ad alta priorità · ${urgent.length}.`);
+    w.paragraph('Ogni azione correttiva interviene sulla causa della criticità a cui si riferisce. Non garantisce l’assenza di Legionella nel tempo, che resta affidata ai controlli periodici.');
     const incomplete = actions.flatMap(a => {
       const fields = missingActionFields(a);
       return fields.length ? [`${a.id} · ${fields.join(', ')}`] : [];
@@ -348,11 +384,12 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       w.label('Interventi ad alta priorità');
       w.bullets(urgent.map(a => `${a.title?.trim() || a.id} · ${reportDate(a.scadenza?.trim()) || 'Termine non indicato'}`));
     }
-    w.table(['Priorità', 'Azione correttiva', 'Responsabile', 'Termine', 'Chiusura e verifica'], actions.map(a => [
-      a.priorita || 'Non indicata',
-      [`${a.id} · ${a.title?.trim() || 'Titolo non indicato'}`, a.description !== a.title && a.description, originText(a), linkedText(a), reportActionFindingText(a)].filter(Boolean).join('\n'),
-      a.responsabile?.trim() || 'Non indicato', reportDate(a.scadenza?.trim()) || 'Non indicato', ['Evidenza di chiusura · ' + (a.evidenzaChiusura?.trim() || 'Non indicata'), 'Verifica dell’efficacia · ' + (effectivenessCheck(a) || 'Non indicata')].join('\n')
-    ]), [11, 37, 14, 12, 26]);
+    if (corrective.length) table(corrective, 'Azione correttiva', false);
+    if (easing.length) {
+      w.label('Misure mitiganti');
+      w.note('Riducono il rischio senza eliminare la causa della criticità. Per le criticità di gravità bassa indicate come gestite bastano da sole, finché sono applicate con la frequenza prevista. Per le altre valgono fino al completamento dell’azione correttiva e non la sostituiscono.');
+      table(easing, 'Misura mitigante', true);
+    }
     const reviews = actionsToReview(data, thresholds);
     if (reviews.length) {
       w.label('Azioni da riesaminare');
@@ -364,9 +401,10 @@ function writeActions(w: PdfWriter, data: VracuChecklistData, actions: SelectedC
       ? 'Non risultano azioni correttive prescritte per le criticità rilevate.'
       : 'Non risultano azioni correttive prescritte. La necessità di interventi va valutata sulla base delle evidenze disponibili.'));
   }
-  if (uncovered.length && w.include?.('8.4.aperti', 'Criticità senza azione correttiva') !== false) {
-    w.label('Criticità senza azione correttiva');
-    w.note('La relazione resta in bozza finché il tecnico non prescrive un’azione correttiva per ciascuna criticità seguente.');
+  if (uncovered.length && w.include?.('8.4.aperti', 'Criticità non ancora gestite') !== false) {
+    w.label('Criticità non ancora gestite');
+    w.note('La relazione resta in bozza finché il tecnico non prescrive un’azione correttiva per ciascuna criticità seguente' +
+      (uncovered.some(f => f.bastano.length) ? ' o, se la gravità è bassa, non approva la misura mitigante che basta.' : '.'));
     w.bullets(uncovered.map(f => [f.impianto, f.label].filter(Boolean).join(' · ')));
   }
   const improvements = nodes.filter(n => n.azioneMiglioramento?.trim());
