@@ -1,3 +1,4 @@
+import { reportsAttached } from './vracu.lab-reports';
 import { sampleTarget } from './vracu.lab-reports';
 import { previousSamples } from './vracu.sampling-history';
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
@@ -628,9 +629,9 @@ export function calculateIstisanRisk(
   const criticalPointsGest: string[] = [];
   /** Testo per la relazione e azioni che gestiscono la segnalazione appena scritta. */
   const details = new Map<string, HazardPoint>();
-  const add = (list: string[], text: string, actions: string[], report = text) => {
+  const add = (list: string[], text: string, actions: string[], keys: string[], report = text) => {
     list.push(text);
-    details.set(text, { text: report, actions });
+    details.set(text, { text: report, actions, keys });
   };
 
   // 1. Raccolta osservazioni oggettive dai rilievi (NESSUN coefficiente di ponderazione arbitrario sommato)
@@ -651,12 +652,12 @@ export function calculateIstisanRisk(
     (!data.ricircoloNonPresente && (data.ricircoloRows || []).some((x) => returnOutOfAlert(x, t)));
 
   if (sez8TempOutOfRange || sez8RicircoloCritico) {
-    add(criticalPointsBio, `Temperature erogazione/accumulo/ricircolo fuori soglia (soglie allerta: ACS < ${t.acsErogazioneMinC} °C, accumulo < ${t.acsAccumuloMinC} °C, ricircolo < ${t.acsRicircoloMinC} °C o AFS > ${t.afsMaxC} °C)`, ['AC-ACS-03', 'AC-ACS-04', 'AC-AFS-03'], 'Temperatura dell’acqua fuori soglia in almeno un punto misurato');
+    add(criticalPointsBio, `Temperature erogazione/accumulo/ricircolo fuori soglia (soglie allerta: ACS < ${t.acsErogazioneMinC} °C, accumulo < ${t.acsAccumuloMinC} °C, ricircolo < ${t.acsRicircoloMinC} °C o AFS > ${t.afsMaxC} °C)`, ['AC-ACS-03', 'AC-ACS-04', 'AC-AFS-03'], ['8.1:', '8.6:', '8.7:'], 'Temperatura dell’acqua fuori soglia in almeno un punto misurato');
   } else if (tempAcsOutOfRange || tempAfsOutOfRange) {
     // Un «No» senza una misura fuori soglia può voler dire «non misurata»: non si scrive che la temperatura è fuori soglia.
     const declared = ([['FR.AC.6', 'erogazione ACS'], ['FR.AC.7', 'stoccaggio ACS'], ['FR.AF.5', 'erogazione AFS'], ['FR.AF.6', 'stoccaggio AFS']] as const)
       .filter(([code]) => data.frAnswers[code]?.risposta === 'NO').map(([code, name]) => `${name} (${code})`).join(', ');
-    add(criticalPointsBio, `Temperatura non dimostrata conforme: ${declared}. Nessuna misura registrata risulta fuori soglia`, ['AC-ACS-03', 'AC-ACS-04', 'AC-ACS-05', 'AC-AFS-03']);
+    add(criticalPointsBio, `Temperatura non dimostrata conforme: ${declared}. Nessuna misura registrata risulta fuori soglia`, ['AC-ACS-03', 'AC-ACS-04', 'AC-ACS-05', 'AC-AFS-03'], ['fr:FR.AC.6', 'fr:FR.AC.7', 'fr:FR.AF.5', 'fr:FR.AF.6']);
   }
 
   const defaultOrdLimit = getDefaultLegionellaLimit(
@@ -691,7 +692,10 @@ export function calculateIstisanRisk(
     );
     add(criticalPointsBio, mainAnalytical.severitaEsito === 'CRITICO' || mainAnalytical.severitaEsito === 'AZIONE_RICHIESTA'
         ? `NON CONFORMITÀ ANALITICA LEGIONELLA (${mainAnalytical.tabellaTitolo} — ${mainAnalytical.fasciaLabel}: ${critPtsCount}/${Math.max(1, mainAnalytical.numeroCampioniValidi)} punti positivi, ${mainAnalytical.percentualePositivita.toFixed(1)}%)`
-        : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`, ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], 'Positività alla ricerca di Legionella');
+        : `Positività analitica Legionella spp. su ${critPtsCount} punto/i di prelievo (${mainAnalytical.fasciaLabel})`, ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], ['8.8:'], 'Positività alla ricerca di Legionella');
+  }
+  if (reportsAttached(data) && data.structure.superamentiReferti === 'SI') {
+    add(criticalPointsBio, 'Superamento per Legionella riportato nei referti allegati', ['AC-DIS-03', 'AC-GEST-03', 'AC-TERM-03'], ['2:superamento-referti']);
   }
 
   const deadLegsPresent =
@@ -699,8 +703,8 @@ export function calculateIstisanRisk(
     data.frAnswers['FR.AC.3']?.risposta === 'NO' ||
     (data.ramiMortiRows || []).some((r) => r.condizione === 'ramo_morto' && r.ubicazione.trim() !== '');
   if (deadLegsPresent) {
-    add(criticalPointsBio, 'Presenza di rami morti o linee a flusso rallentato non eliminate', ['AC-AFS-02', 'AC-ACS-02'], 'Presenza di rami morti non eliminati');
-    add(criticalPointsFis, 'Tratti di conduttura con ristagno e assenza di ricircolo attivo', ['AC-AFS-02', 'AC-ACS-02'], 'Ristagno nei tratti ciechi della rete');
+    add(criticalPointsBio, 'Presenza di rami morti o linee a flusso rallentato non eliminate', ['AC-AFS-02', 'AC-ACS-02'], ['fr:FR.AF.2', 'fr:FR.AC.3', '8.5:'], 'Presenza di rami morti non eliminati');
+    add(criticalPointsFis, 'Tratti di conduttura con ristagno e assenza di ricircolo attivo', ['AC-AFS-02', 'AC-ACS-02'], ['fr:FR.AF.2', 'fr:FR.AC.3', '8.5:'], 'Ristagno nei tratti ciechi della rete');
   }
 
   if (
@@ -708,59 +712,59 @@ export function calculateIstisanRisk(
     data.sez7Answers['A9']?.risposta === 'NO' ||
     data.sez7Answers['A10']?.risposta === 'NO'
   ) {
-    add(criticalPointsFis, 'Stoccaggio AFS con depositi visibili o pulizia periodica non documentata', ['AC-AFS-01']);
+    add(criticalPointsFis, 'Stoccaggio AFS con depositi visibili o pulizia periodica non documentata', ['AC-AFS-01'], ['fr:FR.AF.1', 's7:A9', 's7:A10']);
   }
   if (
     data.frAnswers['FR.AC.1']?.risposta === 'NO' ||
     data.frAnswers['FR.AC.2']?.risposta === 'NO' ||
     data.sez7Answers['B12']?.risposta === 'NO'
   ) {
-    add(criticalPointsFis, 'Accumuli ACS con spurgo di fondo o disinfezione semestrale assenti', ['AC-ACS-01']);
+    add(criticalPointsFis, 'Accumuli ACS con spurgo di fondo o disinfezione semestrale assenti', ['AC-ACS-01'], ['fr:FR.AC.1', 'fr:FR.AC.2', 's7:B12']);
   }
 
   if (data.disinfectionKinetics?.condizioneInefficaciaRilevata) {
-    add(criticalPointsBio, 'Cinetica di disinfezione c × t o pH non efficace rispetto al biofilm', ['AC-DIS-02']);
+    add(criticalPointsBio, 'Cinetica di disinfezione c × t o pH non efficace rispetto al biofilm', ['AC-DIS-02'], ['8-bis:cinetica']);
   }
   if (data.sez7Answers['C1']?.risposta === 'NO' || data.sez7Answers['C2']?.risposta === 'NO') {
-    add(criticalPointsGest, 'Filtri con sedimenti o cartucce prive di sostituzione programmata', ['AC-DIS-01']);
+    add(criticalPointsGest, 'Filtri con sedimenti o cartucce prive di sostituzione programmata', ['AC-DIS-01'], ['s7:C1', 's7:C2']);
   }
 
   if (leadSamplingExceeded) {
-    add(criticalPointsChim, `SUPERAMENTO del valore di parametro del piombo (> ${leadAssessment.criterioNormativo.valoreParametricoUgL} µg/L alla data di riferimento): non conformità ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025`, ['AC-SPEC-01', 'AC-GEST-03'], 'Superamento del valore di parametro del piombo');
+    add(criticalPointsChim, `SUPERAMENTO del valore di parametro del piombo (> ${leadAssessment.criterioNormativo.valoreParametricoUgL} µg/L alla data di riferimento): non conformità ai sensi del D.Lgs. 18/2023 e D.Lgs. 102/2025`, ['AC-SPEC-01', 'AC-GEST-03'], ['8.8pb:'], 'Superamento del valore di parametro del piombo');
   } else if (leadPipesPresent) {
-    add(criticalPointsChim, 'Presenza accertata di condutture/raccordi in piombo (Pb): rischio cronico di cessione metallica', ['AC-SPEC-01']);
+    add(criticalPointsChim, 'Presenza accertata di condutture/raccordi in piombo (Pb): rischio cronico di cessione metallica', ['AC-SPEC-01'], ['3.1:piombo', '3.2:piombo']);
   } else if (leadPipesSuspected || data.coldWater?.epocaCostruzioneEdificio === 'ante_1970') {
-    add(criticalPointsChim, 'Edificio storico (ante-1970) o presenza sospetta di piombo: necessario monitoraggio a primo getto', ['AC-GEST-03'], 'Presenza di piombo non esclusa (edificio anteriore al 1970 o tubazioni sospette): da verificare con un prelievo');
+    add(criticalPointsChim, 'Edificio storico (ante-1970) o presenza sospetta di piombo: necessario monitoraggio a primo getto', ['AC-GEST-03'], [], 'Presenza di piombo non esclusa (edificio anteriore al 1970 o tubazioni sospette): da verificare con un prelievo');
   }
 
   if (data.structure?.remfa?.conformitaDm174 === 'NO') {
-    add(criticalPointsChim, 'Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)', ['AC-GEST-02'], 'Conformità dei materiali a contatto con l’acqua assente o non documentata (D.M. 174/2004, art. 10 D.Lgs. 18/2023)');
+    add(criticalPointsChim, 'Materiali a contatto non conformi (D.M. 174/2004 · art. 10 D.Lgs. 18/2023, rischio cessione)', ['AC-GEST-02'], ['2:materiali'], 'Conformità dei materiali a contatto con l’acqua assente o non documentata (D.M. 174/2004, art. 10 D.Lgs. 18/2023)');
   }
   if (data.structure?.remfa?.archiviazione5Anni === 'NO') {
-    add(criticalPointsGest, 'Mancata conservazione digitale quinquennale (5 anni) delle dichiarazioni di conformità e fatture ReMaF', ['AC-GEST-02'], 'Dichiarazioni di conformità dei materiali non conservate per 5 anni');
+    add(criticalPointsGest, 'Mancata conservazione digitale quinquennale (5 anni) delle dichiarazioni di conformità e fatture ReMaF', ['AC-GEST-02'], ['2:archivio'], 'Dichiarazioni di conformità dei materiali non conservate per 5 anni');
   }
 
   const zincPipes =
     data.coldWater?.materialeCondutture?.acciaioZincato || data.hotWater?.materialeCondutture?.acciaioZincato;
   if (zincPipes && data.sez7Answers['D9']?.risposta === 'NO') {
-    add(criticalPointsChim, 'Condutture in acciaio zincato con segni visibili di corrosione o possibile cessione metalli', ['AC-SPEC-01', 'AC-TERM-01']);
+    add(criticalPointsChim, 'Condutture in acciaio zincato con segni visibili di corrosione o possibile cessione metalli', ['AC-SPEC-01', 'AC-TERM-01'], ['s7:D9']);
   }
   if (data.sez7Answers['A11']?.risposta === 'NO') {
-    add(criticalPointsChim, 'Disconnettore di rete idrica municipale assente al punto di consegna (DM 25/2012 / UNI EN 1717)', ['AC-AFS-04'], 'Disconnettore assente al punto di consegna (D.M. 25/2012, UNI EN 1717)');
+    add(criticalPointsChim, 'Disconnettore di rete idrica municipale assente al punto di consegna (DM 25/2012 / UNI EN 1717)', ['AC-AFS-04'], ['s7:A11'], 'Disconnettore assente al punto di consegna (D.M. 25/2012, UNI EN 1717)');
   }
   if (data.sez7Answers['C10']?.risposta === 'NO') {
-    add(criticalPointsChim, 'Utilizzo di formulati non idonei o polifosfati non conformi alle acque potabili', []);
+    add(criticalPointsChim, 'Utilizzo di formulati non idonei o polifosfati non conformi alle acque potabili', [], ['s7:C10']);
   }
 
   const tmvEval = evaluateTmvMaintenance(data, t);
   if (tmvEval.rischioTmvLivello === 'ALTO' || tmvEval.rischioTmvLivello === 'MEDIO') {
-    for (const text of tmvEval.bioImpacts) add(criticalPointsBio, text, tmvEval.recommendedActionIds);
-    for (const text of tmvEval.fisImpacts) add(criticalPointsFis, text, tmvEval.recommendedActionIds);
-    for (const text of tmvEval.gestImpacts) add(criticalPointsGest, text, tmvEval.recommendedActionIds);
+    for (const text of tmvEval.bioImpacts) add(criticalPointsBio, text, tmvEval.recommendedActionIds, ['tmv:']);
+    for (const text of tmvEval.fisImpacts) add(criticalPointsFis, text, tmvEval.recommendedActionIds, ['tmv:']);
+    for (const text of tmvEval.gestImpacts) add(criticalPointsGest, text, tmvEval.recommendedActionIds, ['tmv:']);
   }
 
   if (data.sez7Answers['F6']?.risposta === 'NO') {
-    add(criticalPointsBio, 'Segnalati casi pregressi di legionellosi o anomalie sanitarie pregresse (Sez. 7 F6 = NO)', ['AC-GEST-03'], 'Casi di legionellosi associati alla struttura non esclusi');
+    add(criticalPointsBio, 'Segnalati casi pregressi di legionellosi o anomalie sanitarie pregresse (Sez. 7 F6 = NO)', ['AC-GEST-03'], ['s7:F6'], 'Casi di legionellosi associati alla struttura non esclusi');
   }
 
   const isTmvUnverified =
@@ -790,16 +794,16 @@ export function calculateIstisanRisk(
   // Un nominativo mancante è un dato da acquisire, non la prova che il GIDI non sia stato individuato.
   const priorityClass = normalizePriorityClass(data.structure?.classePriorita);
   if (['CLASSE_A', 'CLASSE_B', 'CLASSE_C', 'CLASSE_D'].includes(priorityClass) && !data.general?.gidi?.denominazioneReferente?.trim()) {
-    add(criticalPointsGest, 'Nominativo del Gestore della Distribuzione Idrica Interna (GIDI) non registrato: individuazione da verificare', ['AC-GEST-04', 'AC-GEST-01'], 'Nominativo del GIDI non registrato: individuazione da verificare');
+    add(criticalPointsGest, 'Nominativo del Gestore della Distribuzione Idrica Interna (GIDI) non registrato: individuazione da verificare', ['AC-GEST-04', 'AC-GEST-01'], ['1:gidi'], 'Nominativo del GIDI non registrato: individuazione da verificare');
   }
   if (data.structure?.registroIgiene === 'NO' || data.sez7Answers['F2']?.risposta === 'NO') {
-    add(criticalPointsGest, "Registro d'igiene e manutenzione assente o non tracciabile", ['AC-GEST-02']);
+    add(criticalPointsGest, "Registro d'igiene e manutenzione assente o non tracciabile", ['AC-GEST-02'], ['2:registro', 's7:F2']);
   }
   if (data.structure?.pianoGestione === 'NO' || data.sez7Answers['F1']?.risposta === 'NO') {
-    add(criticalPointsGest, 'Piano di gestione del rischio idrico o misure di autocontrollo non adottati o non applicati', ['AC-GEST-05', 'AC-GEST-01']);
+    add(criticalPointsGest, 'Piano di gestione del rischio idrico o misure di autocontrollo non adottati o non applicati', ['AC-GEST-05', 'AC-GEST-01'], ['2:piano', 's7:F1']);
   }
   if (data.sez7Answers['F5']?.risposta === 'NO') {
-    add(criticalPointsGest, 'Personale tecnico privo di formazione documentata sulla prevenzione del rischio idrico', ['AC-GEST-06']);
+    add(criticalPointsGest, 'Personale tecnico privo di formazione documentata sulla prevenzione del rischio idrico', ['AC-GEST-06'], ['s7:F5']);
   }
 
   // 2. Valutazione per singolo evento pericoloso secondo Matrice Tabella 6 ISTISAN 22/32
@@ -3927,6 +3931,7 @@ export function createDemoChecklistData(): VracuChecklistData {
     dataUltimoDVRL: '2024-05-15',
     pianoGestione: 'SI',
     campionamentiEffettuati: 'SI',
+    superamentiReferti: 'NO',
     registroIgiene: 'SI',
     localiPrioritari: 'SI',
     localiPrioritariQuali: 'Reparto Degenza Protetta Piano 1 e Piano 2 (pazienti non autosufficienti)',
@@ -4449,7 +4454,13 @@ export function createDemoChecklistData(): VracuChecklistData {
   };
 
   data.istisanAssessment = calculateIstisanRisk(data);
-  data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
+  data.selectedCorrectiveActions = [...buildRecommendedCorrectiveActions(data), {
+    id: 'AC-CUST-DEMO', category: 'custom', isCustom: true, gestisce: ['s7:A2'],
+    title: 'Aggiornamento degli schemi idraulici della rete interna',
+    description: 'Rilievo della rete e redazione degli schemi idraulici aggiornati, con posizione di accumuli, colonne, tratti dismessi e punti di prelievo.',
+    priorita: 'Media', responsabile: data.general.gidi?.denominazioneReferente || data.general.referente || 'GIDI', scadenza: 'Entro 60 giorni',
+    evidenzaChiusura: 'Schemi idraulici aggiornati, datati e firmati', verificaEfficacia: 'Confronto a campione degli schemi con la rete'
+  }];
   data.samplingCalculator = {
     ...createDefaultSamplingCalculatorConfig(),
     postiLetto: 180,
@@ -8145,6 +8156,8 @@ export function migrateLegacyStructureData(
     campionamentiEffettuati: s.campionamentiEffettuati || 'NON_VERIFICATO',
     ...(s.refertiCampionamenti === 'visionati' || s.refertiCampionamenti === 'non_disponibili' ? { refertiCampionamenti: s.refertiCampionamenti } : {}),
     ...(s.noteCampionamenti ? { noteCampionamenti: s.noteCampionamenti } : {}),
+    ...(s.superamentiReferti === 'SI' || s.superamentiReferti === 'NO' ? { superamentiReferti: s.superamentiReferti } : {}),
+    ...(s.superamentiRefertiNota ? { superamentiRefertiNota: s.superamentiRefertiNota } : {}),
     registroIgiene: s.registroIgiene || 'NON_VERIFICATO',
     localiPrioritari: s.localiPrioritari || 'NON_VERIFICATO',
     localiPrioritariQuali: s.localiPrioritariQuali || '',

@@ -62,6 +62,7 @@ import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
 import { MissingDataAlert, type MissingDataTarget } from './vracu/components/missing-data-alert';
 import { FinalReportCheck } from './vracu/components/final-report-check';
+import { UncoveredFindings } from './vracu/components/uncovered-findings';
 import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
@@ -110,6 +111,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     WordPreviewModal,
     ReportSections,
     FinalReportCheck,
+    UncoveredFindings,
     MissingDataAlert,
     ResetConfirmModal,
     SettingsModal,
@@ -1157,10 +1159,22 @@ export class App {
     return this.vracuService.recommendedActionIds().includes(catalogId);
   }
 
+  /** Criticità che la nuova azione personalizzata gestirà. */
+  readonly customActionLinks = signal<ReadonlySet<string>>(new Set());
+
+  toggleCustomActionLink(key: string): void {
+    this.customActionLinks.update((links) => {
+      const next = new Set(links);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
   submitCustomCorrectiveAction(): void {
     if (this.customActionForm.invalid) return;
     const val = this.customActionForm.getRawValue();
-    this.vracuService.addCustomCorrectiveAction(val);
+    this.vracuService.addCustomCorrectiveAction({ ...val, gestisce: [...this.customActionLinks()] });
+    this.customActionLinks.set(new Set());
     this.customActionForm.reset({
       title: '',
       description: '',

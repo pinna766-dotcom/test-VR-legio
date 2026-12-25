@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { actionsToReview, createSelectedActionFromCatalog, legacyPsaAction, requiredPlan } from './vracu.actions';
+import { actionsToReview, createSelectedActionFromCatalog, legacyPsaAction, rejectActionProposal, requiredPlan } from './vracu.actions';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.constants';
 import { reviewFinalReport } from './vracu.final-check';
 import { buildFinalReport } from './vracu.final-report';
@@ -282,6 +282,22 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     expect(rows.every((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
     d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-GEST-06')!, d)];
     expect(outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2]).toBe('AC-GEST-06');
+  });
+  test('una proposta respinta lascia la criticità senza azione, in § 8.2 come in § 8.4', () => {
+    let d = pratica();
+    d.sez7Answers = {};
+    s7(d, 'F5', 'NO');
+    s7(d, 'A2', 'NO');
+    d = rejectActionProposal(d, 'AC-GEST-06', DEFAULT_ALERT_THRESHOLDS);
+    const personale = () => outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2];
+    expect(personale()).toBe('Nessuna azione prescritta');
+    expect(text(d)).toMatch(/resta in bozza finché il tecnico non prescrive.*F5 = No/s);
+    expect(text(d)).toMatch(/Criticità senza azione correttiva.*A2 = No/s);
+    expect(text(d)).not.toMatch(/scelta del tecnico|valutato di non prescrivere/);
+    d.selectedCorrectiveActions = [{ ...createSelectedActionFromCatalog(NO_ACTION, d), id: 'AC-CUST-1', catalogId: undefined, isCustom: true, gestisce: ['s7:F5', 's7:A2'] }];
+    expect(personale()).toBe('AC-CUST-1');
+    expect(text(d)).toMatch(/Criticità gestite.*A2 = No/s);
+    expect(text(d)).not.toMatch(/A2 = No[^"]*"[^}]*Criticità senza azione correttiva/);
   });
   test('con § 8.4 escluso la tabella non rimanda alle azioni', () => {
     const d = pratica();

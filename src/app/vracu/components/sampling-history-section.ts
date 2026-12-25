@@ -3,6 +3,7 @@ import { VracuService } from '../vracu.service';
 import {
   chooseSamplingHistory, editSamplingNote, previousSamples, SAMPLING_CHOICES, samplingHistory, samplingHistoryNote
 } from '../vracu.sampling-history';
+import { reportsAttached } from '../vracu.lab-reports';
 import type { SamplingReports } from '../vracu.types';
 
 /** Sez. 2 · stato dei referti: tre risposte, ciascuna con la sua nota per la relazione. */
@@ -45,7 +46,31 @@ import type { SamplingReports } from '../vracu.types';
         </label>
       }
       @if (history() === 'visionati') {
-        <p class="text-stone-600">Allega i referti alla relazione: i risultati non vanno trascritti. Se un referto riporta un superamento, scegli tu le azioni correttive.</p>
+        <p class="text-stone-600">Allega i referti alla relazione: i risultati non vanno trascritti.</p>
+        @if (askExceedance()) {
+          <fieldset id="field-structure-superamenti" tabindex="-1" class="p-3 rounded-lg border bg-white space-y-1" [class.border-amber-400]="!exceedance()" [class.border-stone-300]="exceedance()">
+            <legend class="float-left w-full font-semibold text-stone-700">Superamenti nei referti:</legend>
+            <p id="superamenti-help" class="clear-both text-stone-600">Rispondi Sì se anche un solo campione supera 100 UFC/L, oppure il valore più basso previsto per i reparti a rischio.</p>
+            <div class="flex gap-6">
+              @for (x of [['SI', 'Sì'], ['NO', 'No']]; track x[0]) {
+                <label class="flex items-center gap-2 py-2 cursor-pointer">
+                  <input type="radio" name="superamentiReferti" aria-describedby="superamenti-help" [value]="x[0]" [checked]="exceedance() === x[0]" (change)="setExceedance(x[0])" />
+                  <span>{{ x[1] }}</span>
+                </label>
+              }
+            </div>
+            @if (exceedance() === 'SI') {
+              <label class="block space-y-1">
+                <span class="text-stone-600">Valore e punto di prelievo (facoltativo, compare nella relazione)</span>
+                <input type="text" [value]="exceedanceNote()" (change)="setExceedanceNote(value($event))" placeholder="es. 1.200 UFC/L, doccia camera 12"
+                       class="w-full px-2 py-1.5 bg-white border border-stone-300 rounded-lg" />
+              </label>
+              <p class="text-stone-600">Il superamento è una criticità: serve un’azione correttiva nella sezione Azioni Correttive, altrimenti la relazione resta in bozza.</p>
+            } @else if (!exceedance()) {
+              <p class="text-amber-900">Senza risposta la relazione resta in bozza.</p>
+            }
+          </fieldset>
+        }
       } @else if (previous() && (history() === 'mai' || history() === 'non_disponibili')) {
         <p role="status" class="p-2 rounded bg-amber-50 border border-amber-300 text-amber-900">
           La pratica contiene analisi registrate in precedenza ({{ previous() }}): senza referti non vanno usate. Puoi toglierle in Sez. 8.
@@ -60,6 +85,9 @@ export class SamplingHistorySection {
   readonly history = computed(() => samplingHistory(this.service.data()));
   readonly note = computed(() => samplingHistoryNote(this.service.data()));
   readonly previous = computed(() => previousSamples(this.service.data()).length);
+  readonly askExceedance = computed(() => reportsAttached(this.service.data()));
+  readonly exceedance = computed(() => this.service.data().structure.superamentiReferti);
+  readonly exceedanceNote = computed(() => this.service.data().structure.superamentiRefertiNota ?? '');
   readonly naMotivo = computed(() => this.service.data().naMotivi?.['campionamentiEffettuati'] ?? '');
 
   value(event: Event): string {
@@ -68,6 +96,18 @@ export class SamplingHistorySection {
 
   choose(choice: SamplingReports | 'mai' | 'non_verificato'): void {
     this.service.updateSamplingHistory((d) => chooseSamplingHistory(d, choice));
+  }
+
+  setExceedance(answer: string): void {
+    this.service.updateSamplingHistory((d) => {
+      const structure = { ...d.structure, superamentiReferti: answer as 'SI' | 'NO' };
+      if (answer === 'NO') delete structure.superamentiRefertiNota;
+      return { ...d, structure };
+    });
+  }
+
+  setExceedanceNote(text: string): void {
+    this.service.updateSamplingHistory((d) => ({ ...d, structure: { ...d.structure, superamentiRefertiNota: text.trim() } }));
   }
 
   edit(field: HTMLTextAreaElement): void {

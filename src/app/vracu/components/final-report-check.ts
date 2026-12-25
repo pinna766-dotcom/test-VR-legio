@@ -2,9 +2,11 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, 
 import { effectivenessCheck } from '../vracu.prescriptions';
 import { describeChange } from '../vracu.quality-fixes';
 import { VracuService } from '../vracu.service';
+import { UncoveredFindings } from './uncovered-findings';
 
 @Component({
   selector: 'app-final-report-check',
+  imports: [UncoveredFindings],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './final-report-check.html',
   styles: [`

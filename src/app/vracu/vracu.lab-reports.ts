@@ -64,13 +64,41 @@ export function labReportsText(d: VracuChecklistData): string {
   }
 }
 
-/** Il giudizio sul rischio nasce dal sopralluogo: l'app non legge i referti e la relazione lo dichiara. */
-export function resultsNotConsidered(d: VracuChecklistData): string {
-  if (!resultsInReports(d)) return '';
-  return 'Il giudizio sul rischio si basa sul sopralluogo e non tiene conto ' +
-    (reportsState(d) === 'allegati' ? 'dei risultati analitici riportati nei referti allegati' : 'di risultati analitici') +
-    '. Un superamento dei valori di riferimento richiede il riesame della valutazione.';
+const GUIDELINE_MEASURES = 'le misure previste dalle Linee guida per la prevenzione ed il controllo della legionellosi (2015) per la concentrazione rilevata';
+
+/**
+ * Gli esiti delle analisi fanno parte della valutazione. L'app non legge i referti: per quelli allegati vale la risposta del tecnico
+ * in Sez. 2. `unmanaged` sono i superamenti registrati senza azione correttiva, `reportsUnmanaged` quello dichiarato nei referti.
+ */
+export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly string[] = [], reportsUnmanaged = false): string {
+  const pending = `Il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
+  if (unmanaged.length) {
+    return `La valutazione del rischio comprende gli esiti delle analisi. È registrato un superamento dei valori di riferimento per Legionella (${unmanaged.join('; ')}) e nel piano non risulta l’azione correttiva corrispondente. ${pending}`;
+  }
+  if ((d.legionellaRows || []).some((r) => typed(r.valoreRilevato))) return 'La valutazione del rischio comprende gli esiti delle analisi per Legionella riportati nella presente relazione.';
+  if (reportsState(d) === 'allegati') {
+    const text = 'La valutazione del rischio comprende gli esiti delle analisi riportati nei referti allegati, da leggere insieme ai livelli di rischio qui indicati, che derivano dal sopralluogo. ';
+    if (d.structure.superamentiReferti === 'NO') return text + 'Nei referti visionati dal tecnico non risultano superamenti dei valori di riferimento per Legionella.';
+    if (d.structure.superamentiReferti === 'SI') {
+      const note = d.structure.superamentiRefertiNota?.trim();
+      return text + `Nei referti risulta un superamento dei valori di riferimento per Legionella${note ? ` (${note})` : ''}` +
+        (reportsUnmanaged ? `, per il quale nel piano non risulta un’azione correttiva. ${pending}` : ', gestito con le azioni correttive prescritte dal tecnico.');
+    }
+    return text + 'Se un referto riporta un superamento dei valori di riferimento per Legionella, il giudizio sul rischio non è definitivo finché non sono prescritte ' + GUIDELINE_MEASURES + '.';
+  }
+  return 'La valutazione del rischio comprende anche gli esiti delle analisi per Legionella, che alla data di redazione non sono disponibili. ' +
+    'Il giudizio sul rischio è quindi provvisorio su questo punto e va riesaminato quando i referti saranno disponibili.';
 }
+
+/**
+ * Impegno per i superamenti futuri, in ogni relazione. L'impianto spetta al GIDI (D.Lgs. 18/2023, artt. 5 e 9), i lavoratori al
+ * datore di lavoro (D.Lgs. 81/2008, artt. 17 e 271), che può mancare. Le misure non attendono l'aggiornamento del documento.
+ * «Valori di riferimento» e non «limiti di legge»: le Linee guida chiedono interventi già sopra 100 UFC/L, sotto il valore di parametro.
+ */
+export const FUTURE_EXCEEDANCE = 'Qualora, in qualsiasi momento successivo alla presente relazione, le analisi rilevino un superamento dei valori di riferimento per Legionella ' +
+  '(valore di parametro del D.Lgs. 18/2023 o soglie di intervento delle Linee guida 2015), il gestore della distribuzione idrica interna (GIDI), per l’impianto, e il datore di lavoro, ove presente, ' +
+  'per la tutela dei lavoratori provvedono tempestivamente a valutare e attuare le misure correttive. Comunicano inoltre gli esiti e la situazione al tecnico incaricato in quel momento, ' +
+  'che revisiona la valutazione del rischio e aggiorna il piano di monitoraggio.';
 
 // ---- Analisi registrate nelle pratiche salvate quando esisteva la Sez. 8.8
 

@@ -1,11 +1,13 @@
 import { calculateIstisanRisk, evaluateCrossConsistencyChecks, validateSurveyState } from './vracu.logic';
+import { reviewFindings } from './vracu.findings';
+import { reportsAttached } from './vracu.lab-reports';
 import { collectNaResponses } from './vracu.na-review';
 import { missingActionFields, prescribedActions } from './vracu.prescriptions';
 import { included } from './vracu.sections';
 import type { AlertThresholdsPreferences, ReviewTarget, VracuChecklistData } from './vracu.types';
 
 /** Segnalazioni che non bloccano il lavoro ma tengono la relazione in bozza finché il tecnico non le risolve. */
-const DRAFT_CHECKS = new Set(['COERENZA-SUPERAMENTO-AZIONI', 'MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE',
+const DRAFT_CHECKS = new Set(['MISURA-NON-LEGGIBILE', 'MISURE-DISCORDANTI', 'AZIONE-DA-RIESAMINARE',
   'NO-SMENTITO', 'RISPOSTE-OPPOSTE', 'NA-MISURATO', 'NA-DA-VERIFICARE', 'STATO-DI-FATTO-SUPERATO', 'PIANO-NON-PERTINENTE', 'AZIONE-TESTO-SMENTITO',
   'REFERTI-CAMPIONAMENTI', 'MATRICE-DA-MOTIVARE', 'COERENZA-CAMPIONAMENTI-SEZ2']);
 
@@ -38,11 +40,15 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   const signaturesVisible = included(pdfExcluded, '14.firme');
   const actionsVisible = included(pdfExcluded, '8.4');
   const reasonsVisible = included(pdfExcluded, '14.motivazioni');
+  const { findings, uncovered } = reviewFindings(data, thresholds);
   const issues: { message: string; sectionId: string; targetId?: string }[] = [];
   if (!general.denominazione.trim()) issues.push({ message: 'Indicare la denominazione della struttura.', sectionId: 'sec-1', targetId: 'field-general-denominazione' });
   if (!general.dataSopralluogo?.trim()) issues.push({ message: 'Indicare la data del sopralluogo.', sectionId: 'sec-1', targetId: 'field-general-data' });
   // La relazione scrive «in attesa di conferma»: non può stare in un documento firmato.
   if (!data.structure.classePrioritaConfermata) issues.push({ message: 'Confermare la classificazione della struttura (Allegato VIII).', sectionId: 'sec-2', targetId: 'field-structure-priorita' });
+  if (reportsAttached(data) && !data.structure.superamentiReferti) {
+    issues.push({ message: 'Indicare se nei referti allegati risultano superamenti per Legionella.', sectionId: 'sec-2', targetId: 'field-structure-superamenti' });
+  }
   if (!firme.tecnicoFirmaDataUrl?.trim()) issues.push({ message: 'Manca la firma del tecnico incaricato.', sectionId: 'sec-10', targetId: 'field-firme-tecnico' });
   // Una matrice iniziata e non completata non può stare in un definitivo. Se non è usata, non blocca:
   // il metodo dell'Allegato 12 resta sufficiente (la relazione dichiara che la matrice non è compilata).
@@ -62,6 +68,11 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
       id: 'na-' + r.id, message: `Manca la motivazione della risposta N.A.: ${r.label}`, sectionId: r.sectionId,
       ...(r.targetId ? { targetId: r.targetId } : { review: r.id })
     })),
+    // Una criticità senza azione correttiva non può stare in una relazione definitiva, anche se la proposta è stata respinta.
+    ...uncovered.map(f => ({
+      id: 'criticita-' + f.key, message: `Criticità senza azione correttiva: ${[f.impianto, f.label].filter(Boolean).join(' · ')}`,
+      sectionId: 'sec-azioni', targetId: 'criticita-' + f.key
+    })),
     ...actions.filter(x => x.missing.length).map(x => ({
       id: 'azione-' + x.action.id, message: `Azione correttiva «${x.action.title || 'senza titolo'}»: manca ${x.missing.join(', ')}.`,
       sectionId: 'sec-azioni', review: x.action.id
@@ -72,6 +83,6 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   const draft = reasons.length > 0;
   return {
     responses, missingReasons, actions, incompleteActions, signaturesVisible, actionsVisible, reasonsVisible,
-    issues, errors, blockers: cross.blockingReasons, warnings: cross.inconsistencies, draftChecks, reasons, draft
+    issues, errors, blockers: cross.blockingReasons, warnings: cross.inconsistencies, draftChecks, reasons, draft, findings, uncovered
   };
 }

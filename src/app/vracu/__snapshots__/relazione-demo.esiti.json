@@ -29,6 +29,11 @@
             "actions": [
               "AC-AFS-02",
               "AC-ACS-02"
+            ],
+            "keys": [
+              "fr:FR.AF.2",
+              "fr:FR.AC.3",
+              "8.5:"
             ]
           }
         ],
@@ -59,6 +64,11 @@
             "actions": [
               "AC-AFS-02",
               "AC-ACS-02"
+            ],
+            "keys": [
+              "fr:FR.AF.2",
+              "fr:FR.AC.3",
+              "8.5:"
             ]
           }
         ],

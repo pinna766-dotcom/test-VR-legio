@@ -68,7 +68,7 @@ export const NO_PHRASES: Record<string, NoPhrases> = {
   B4: { frasi: ['Nessun pozzetto, termometro o valvola che permetta la misura al fondo dell’accumulo', 'Fondo dell’accumulo non accessibile per la misura'], precisa: 'quale accumulo; B5 va su No oppure N.A. con nota' },
   B5: { frasi: ['Temperatura nel punto più freddo dell’accumulo inferiore a 60 °C', 'Fondo dell’accumulo non misurabile: rispetto dei 60 °C non dimostrato'], precisa: 'accumulo, punto di misura e valore in °C (Sez. 8.7)' },
   B6: { frasi: ['Temperatura di erogazione inferiore a 50 °C in uno o più terminali provati'], precisa: 'terminale, valore in °C e tempo di scorrimento (Sez. 8.1)' },
-  B7: { frasi: ['Rete di ricircolo ACS assente', 'Rete di ricircolo ACS non bilanciata', 'Pompe di ricircolo non in funzione al momento del sopralluogo'], precisa: 'pompe o colonne interessate (Sez. 8.6)' },
+  B7: { frasi: ['Rete di ricircolo ACS non bilanciata', 'Pompe di ricircolo non in funzione al momento del sopralluogo'], precisa: 'pompe o colonne interessate (Sez. 8.6)' },
   B8: { frasi: ['Temperatura alla base di una o più colonne di ricircolo inferiore a 50 °C'], precisa: 'colonna e valore in °C (Sez. 8.6)' },
   B9: { frasi: ['Scambiatori non ispezionabili', 'Scambiatori senza disconnessione idraulica a monte'], precisa: 'quale scambiatore' },
   B10: { frasi: ['Miscelatori termostatici non censiti', 'Miscelatori termostatici non tarati', 'Tratto a valle dei miscelatori di lunghezza eccessiva'], precisa: 'quali miscelatori e lunghezza del tratto (Sez. 8-ter)' },

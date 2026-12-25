@@ -1,4 +1,5 @@
 import { hasCurrentSamples } from './vracu.sampling-history';
+import { reportsAttached } from './vracu.lab-reports';
 import { calculateLeadAssessment, evaluateSampleConformity, getDefaultLegionellaLimit } from './vracu.analytical';
 import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
@@ -25,7 +26,7 @@ const PLANT_OF: [RegExp, string][] = [
   [/^A/, 'Acqua fredda sanitaria'], [/^B/, 'Acqua calda sanitaria'], [/^C/, 'Trattamenti'], [/^D/, 'Terminali'],
   [/^E(7|8)$/, 'Torri evaporative'], [/^E/, 'Impianti aeraulici'], [/^F/, 'Gestione']
 ];
-const plantOf = (code: string) => PLANT_OF.find(([r]) => r.test(code))?.[1] || '';
+export const plantOf = (code: string) => PLANT_OF.find(([r]) => r.test(code))?.[1] || '';
 const cut = (s: string) => (s.length > 160 ? s.slice(0, 157).trimEnd() + '…' : s);
 const question = (code: string) => code.startsWith('FR.')
   ? VRACU_SCHEMA.section5.flatMap((p) => p.factors).find((f) => f.code === code)?.label || ''
@@ -111,6 +112,15 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     const result = evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || limit, false, t, { lod: r.metodoLoDUfcL ?? s?.legionellaMetodoLoDUfcL ?? null });
     if (result !== 'superamento') continue;
     const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'}`);
+    add('AC-DIS-03', o);
+    add('AC-GEST-03', o);
+    if (critical) add('AC-TERM-03', o);
+  }
+
+  // Referti allegati: i valori restano nel referto, il tecnico dichiara in Sez. 2 se c'è un superamento
+  if (reportsAttached(d) && s?.superamentiReferti === 'SI') {
+    const note = s.superamentiRefertiNota?.trim();
+    const o = fact('2:superamento-referti', 'Rete idrica', `Superamento per Legionella nei referti allegati${note ? ': ' + note : ''}`);
     add('AC-DIS-03', o);
     add('AC-GEST-03', o);
     if (critical) add('AC-TERM-03', o);

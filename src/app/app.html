@@ -7428,6 +7428,8 @@
         </div>
       </div>
 
+      <app-uncovered-findings [anchors]="true" (goTo)="openMissingData($event)" />
+
       <!-- Form Nuova Azione Personalizzata -->
       @if (isCustomActionFormOpen()) {
         <form
@@ -7521,6 +7523,20 @@
               />
             </div>
           </div>
+
+          @if (vracuService.finalReview().uncovered; as uncovered) {
+            @if (uncovered.length) {
+              <fieldset class="space-y-1">
+                <legend class="font-semibold text-stone-700">Criticità gestite da questa azione</legend>
+                @for (f of uncovered; track f.key) {
+                  <label class="flex items-start gap-2 py-1.5 cursor-pointer">
+                    <input type="checkbox" class="mt-0.5 shrink-0" [checked]="customActionLinks().has(f.key)" (change)="toggleCustomActionLink(f.key)" />
+                    <span class="min-w-0 break-words">{{ f.impianto ? f.impianto + ' · ' : '' }}{{ f.label }}</span>
+                  </label>
+                }
+              </fieldset>
+            }
+          }
 
           <div class="flex justify-end gap-2 pt-1">
             <button

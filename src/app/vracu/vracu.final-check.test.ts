@@ -68,15 +68,3 @@ test('Ogni causa della bozza è scritta nell’elenco, una volta sola e con il c
   expect(reasons(d => { d.selectedCorrectiveActions![0].scadenza = ''; })[0]).toMatchObject({ sectionId: 'sec-azioni', review: createDemoChecklistData().selectedCorrectiveActions![0].id });
   expect(reasons(d => { d.pdfExcluded = ['14.firme']; })[0].include).toBe('14.firme');
 });
-
-test('Un superamento con la prescrizione confermata nel registro delle non conformità non resta senza azioni', () => {
-  const d = createDemoChecklistData();
-  const action = d.selectedCorrectiveActions![0];
-  d.legionellaRows = [{ ...d.legionellaRows[0], id: 'qa', puntoPrelievo: 'Doccia', valoreRilevato: '2500', limiteRiferimento: '100' }];
-  d.structure.campionamentiEffettuati = 'SI';
-  d.selectedCorrectiveActions = [];
-  const code = 'COERENZA-SUPERAMENTO-AZIONI';
-  expect(reviewFinalReport(d).draftChecks.map(c => c.code)).toContain(code);
-  d.reportCorrectiveActions = [action];
-  expect(reviewFinalReport(d).draftChecks.map(c => c.code)).not.toContain(code);
-});

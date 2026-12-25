@@ -39,6 +39,8 @@ export interface IstisanHazardVector {
 export interface HazardPoint {
   text: string;
   actions: string[];
+  /** Rilievi che la segnalazione riassume: chiavi intere, o prefissi se finiscono con «:». */
+  keys?: string[];
 }
 
 export interface IstisanRiskAssessment {
@@ -259,6 +261,10 @@ export interface StructureIdentification {
   refertiCampionamenti?: SamplingReports;
   /** Note del tecnico che sostituiscono il testo standard, una per risposta. */
   noteCampionamenti?: Partial<Record<SamplingReports | 'mai', string>>;
+  /** Con i referti allegati: almeno un superamento per Legionella. Senza risposta la relazione resta in bozza. */
+  superamentiReferti?: 'SI' | 'NO';
+  /** Valore e punto del superamento, come scritti nel referto. */
+  superamentiRefertiNota?: string;
   registroIgiene: FourState;
   localiPrioritari: FourState;
   localiPrioritariQuali: string;
@@ -1506,6 +1512,8 @@ export interface SelectedCorrectiveAction {
   origini?: ActionOrigin[];
   /** Il tecnico l'ha scelta o riconfermata senza un rilievo che la proponesse. */
   senzaRilievi?: boolean;
+  /** Criticità che il tecnico ha collegato a questa azione (vracu.findings.ts). */
+  gestisce?: string[];
   isCustom?: boolean;
   findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }
