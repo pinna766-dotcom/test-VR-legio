@@ -84,6 +84,14 @@ export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly 
     'Il giudizio sul rischio è quindi provvisorio su questo punto e va riesaminato quando i referti saranno disponibili.';
 }
 
+/**
+ * Impegno per i superamenti futuri, in ogni relazione. Attuare spetta al gestore (D.Lgs. 18/2023, artt. 5 e 9), non al tecnico.
+ * «Valori di riferimento» e non «limiti di legge»: le Linee guida chiedono interventi già sopra 100 UFC/L, sotto il valore di parametro.
+ */
+export const FUTURE_EXCEEDANCE = 'Qualora, in qualsiasi momento successivo alla presente relazione, le analisi rilevino un superamento dei valori di riferimento per Legionella ' +
+  '(valore di parametro del D.Lgs. 18/2023 o soglie di intervento delle Linee guida 2015), il gestore della struttura provvede tempestivamente a valutare e attuare le misure correttive, ' +
+  'a far revisionare la valutazione del rischio e ad aggiornare il piano di monitoraggio.';
+
 // ---- Analisi registrate nelle pratiche salvate quando esisteva la Sez. 8.8
 
 function sheetRows(d: VracuChecklistData): Set<string | undefined> {

@@ -4,7 +4,7 @@ import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS } from './vracu.co
 import { addFieldPoint, findFieldPoint, setFieldSample } from './vracu.field-sheet';
 import { buildFinalReport } from './vracu.final-report';
 import { generateStandaloneHtml } from './vracu.html-export';
-import { removeStoredAnalyses, reportsState, resultsInReports, storedAnalyses } from './vracu.lab-reports';
+import { FUTURE_EXCEEDANCE, removeStoredAnalyses, reportsState, resultsInReports, storedAnalyses } from './vracu.lab-reports';
 import { calculatePlantRisk, createDemoChecklistData, createInitialChecklistData, evaluateCrossConsistencyChecks, validateSurveyState } from './vracu.logic';
 import { chooseSamplingHistory } from './vracu.sampling-history';
 import type { SamplingReports, VracuChecklistData } from './vracu.types';
@@ -105,6 +105,16 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     expect(recorded('300')).toContain('È registrato un superamento');
     expect(recorded('300', 'AC-GEST-03')).not.toContain('È registrato un superamento');
     expect(recorded('50')).toContain('comprende gli esiti delle analisi per Legionella riportati nella presente relazione');
+  });
+
+  test('l’impegno per i superamenti futuri è in ogni relazione, accanto a quello già noto', () => {
+    const known = createDemoChecklistData();
+    known.legionellaRows = [{ ...known.legionellaRows[0], id: 'qa', valoreRilevato: '12000', limiteRiferimento: '100' }];
+    known.selectedCorrectiveActions = [];
+    for (const d of [known, createDemoChecklistData(), pratica('visionati'), pratica('non_disponibili'), pratica('mai'), createInitialChecklistData()]) {
+      expect(blocks(d).split(FUTURE_EXCEEDANCE)).toHaveLength(2);
+    }
+    expect(blocks(known)).toContain('È registrato un superamento');
   });
 
   test('una pratica nuova non ne contiene', () => expect(storedAnalyses(createInitialChecklistData())).toBeNull());

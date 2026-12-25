@@ -1,6 +1,6 @@
 import { parseLegionellaSampleReading } from './vracu.analytical';
 import { evaluateAnalyticalResultsForSurvey } from './vracu.analytical-tables';
-import { analysesInAssessment } from './vracu.lab-reports';
+import { analysesInAssessment, FUTURE_EXCEEDANCE } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
@@ -217,6 +217,7 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   }
 
   w.note(analysesInAssessment(data, unmanagedExceedances(data, thresholds)));
+  w.note(FUTURE_EXCEEDANCE);
 
   if (w.include?.('8.2.istisan', 'Sicurezza della rete idrica interna · ISTISAN 22/32') === false) return;
   const assessment = calculateIstisanRisk(data, thresholds);
