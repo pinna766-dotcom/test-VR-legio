@@ -142,7 +142,7 @@
           [class.text-sky-200]="appViewMode() !== 'management'"
           [class.hover:bg-brand-800]="appViewMode() !== 'management'"
           [class.hover:text-white]="appViewMode() !== 'management'"
-          title="Dashboard generale, archivio clienti/strutture, confronti, NC, azioni, scadenze, analitica, manutenzioni e revisioni DVR"
+          title="Dashboard generale, archivio clienti/strutture, confronti, criticità, azioni, scadenze, analitica, manutenzioni e revisioni DVR"
         >
           <mat-icon class="text-sm! w-4! h-4! leading-none! shrink-0">hub</mat-icon>
           <span class="sm:hidden">Hub</span>
@@ -4722,7 +4722,7 @@
               <mat-icon class="text-sm! w-4! h-4! text-indigo-700">insights</mat-icon>
               Inventario Rilievi per Dominio di Pericolo (ISTISAN 22/32 · Evidenze di Sopralluogo)
             </h4>
-            <span class="text-[11px] text-stone-500">Conteggio non conformità accertate in campo (senza somme ponderate)</span>
+            <span class="text-[11px] text-stone-500">Conteggio delle criticità accertate in campo (senza somme ponderate)</span>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -4895,7 +4895,7 @@
             }
 
             @for (node of realThreeStageNodes(); track node.nodoId; let idx = $index) {
-              <div class="rounded-xl border border-stone-300 bg-stone-50/40 overflow-hidden">
+              <div [id]="'evento-' + node.nodoId" class="rounded-xl border border-stone-300 bg-stone-50/40 overflow-hidden">
                 <!-- Event Header -->
                 <div class="px-4 py-3 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -6149,7 +6149,7 @@
               @for (row of vracuService.data().filtriRows; track row.id) {
                 <tr class="hover:bg-stone-50">
                   <td class="p-2">
-                    <input type="text" [value]="row.componenteUbicazione" (input)="row.componenteUbicazione = $any($event.target).value" placeholder="es. Vano tecnico - Filtro inox" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs" />
+                    <input type="text" [id]="'cross-filtro-' + row.id" [value]="row.componenteUbicazione" (input)="row.componenteUbicazione = $any($event.target).value" placeholder="es. Vano tecnico - Filtro inox" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs" />
                   </td>
                   <td class="p-2">
                     <select [value]="row.tipo" (change)="row.tipo = $any($event.target).value" class="w-full px-2 py-1 bg-stone-50 border rounded text-xs">
@@ -7295,55 +7295,6 @@
       }
     </section>
 
-    <!-- REGISTRO NON CONFORMITÀ DEL SOPRALLUOGO ATTIVO -->
-    <section id="sec-nc" [class.hidden]="!isSectionVisible('sec-nc')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="bg-gradient-to-r from-rose-900 to-rose-700 text-white px-5 py-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
-                <mat-icon class="text-sm! w-4! h-4! leading-none!">report_problem</mat-icon>
-              </span>
-              <span>Registro Non Conformità · Aggregazione Automatica del Sopralluogo</span>
-            </h2>
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
-                  [class.bg-amber-400]="managementService.activeSurveyOpenNcCount() > 0"
-                  [class.text-slate-950]="managementService.activeSurveyOpenNcCount() > 0"
-                  [class.border-amber-300]="managementService.activeSurveyOpenNcCount() > 0"
-                  [class.bg-emerald-500/25]="managementService.activeSurveyOpenNcCount() === 0"
-                  [class.text-emerald-100]="managementService.activeSurveyOpenNcCount() === 0"
-                  [class.border-emerald-300/40]="managementService.activeSurveyOpenNcCount() === 0">
-              {{ managementService.activeSurveyNonConformities().length }} rilevate · {{ managementService.activeSurveyOpenNcCount() }} aperte/in gestione
-            </span>
-          </div>
-          <p class="text-xs text-rose-100/90 mt-1">
-            Raccoglie in tempo reale tutte le criticità e non conformità del sopralluogo corrente (Sez. 2, 5, 6, 7, 8, 8-ter e analitica) con registro cronologico delle note di avanzamento condiviso con l'archivio gestionale.
-          </p>
-        </div>
-        <button
-          type="button"
-          (click)="toggleSection('sec-nc')"
-          class="px-2.5 py-1.5 text-xs font-semibold rounded-xl text-rose-100 hover:text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer flex items-center gap-1 border border-white/15 shrink-0"
-          [attr.aria-expanded]="!isCollapsed('sec-nc')"
-        >
-          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-nc') ? 'expand_more' : 'expand_less' }}</mat-icon>
-          <span>{{ isCollapsed('sec-nc') ? 'Espandi' : 'Comprimi' }}</span>
-        </button>
-      </div>
-
-      @if (!isCollapsed('sec-nc')) {
-        <div class="p-4 sm:p-6">
-          <app-non-conformities-register
-            [records]="managementService.activeSurveyNonConformities()"
-            scopeMode="active_survey"
-            [showHeader]="false"
-            maxHeightClass="max-h-[720px]"
-            (jumpToSection)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)"
-          />
-        </div>
-      }
-    </section>
-
     <!-- AZIONI CORRETTIVE SELEZIONABILI PER IL REPORT FINALE -->
     <section id="sec-azioni" [class.hidden]="!isSectionVisible('sec-azioni')" class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-6">
       <div class="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-4 bg-gradient-to-r from-brand-900 to-sky-800 text-white flex flex-wrap items-start sm:items-center justify-between gap-3 rounded-t-2xl">
@@ -7353,7 +7304,7 @@
               <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
                 <mat-icon class="text-sm! w-4! h-4! leading-none!">playlist_add_check</mat-icon>
               </span>
-              <span>Azioni Correttive · Piano d'Intervento Selezionabile</span>
+              <span>Criticità e Piano di Intervento</span>
             </h2>
             <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
                   [class.bg-emerald-500]="vracuService.selectedCorrectiveActions().length > 0"
@@ -7366,7 +7317,7 @@
             </span>
           </div>
           <p class="text-xs text-sky-100/90 mt-1">
-            Seleziona le azioni correttive e preventive da prescrivere. Per riportarle in Word e PDF, includi il paragrafo 8.4 nella relazione finale.
+            Ogni criticità ha una scheda: rilievi, gravità, azione correttiva e misure mitiganti. Si compila una volta e la relazione (§ 8.4) e l’attuazione leggono da qui.
           </p>
         </div>
         <button
@@ -7420,16 +7371,13 @@
               id="corrective-search-input"
               type="text"
               [value]="correctiveSearchQuery()"
-              (input)="correctiveSearchQuery.set($any($event.target).value)"
+              (input)="correctiveSearchQuery.set($any($event.target).value); catalogOpen.set(true)"
               placeholder="Filtra per parola chiave o codice..."
               class="no-pro-chrome w-full bg-transparent border-0 py-1.5 px-0 text-xs text-slate-900 focus:outline-hidden"
             />
           </div>
         </div>
       </div>
-
-      <app-uncovered-findings [anchors]="true" (goTo)="openMissingData($event)" />
-      <app-mitigation-proposals />
 
       <!-- Form Nuova Azione Personalizzata -->
       @if (isCustomActionFormOpen()) {
@@ -7559,6 +7507,12 @@
         </form>
       }
 
+      <app-criticality-cards (goTo)="openMissingData($event)" />
+
+      <!-- Il catalogo serve per aggiungere un intervento non legato a una criticità: l'uso normale passa dalle schede -->
+      <details id="catalogo-azioni" class="rounded-xl border border-stone-200 p-3" [open]="catalogOpen() || !!correctiveSearchQuery()" (toggle)="catalogOpen.set($any($event.target).open)">
+        <summary class="cursor-pointer text-sm font-bold text-slate-900 py-1">Tutte le azioni del catalogo e quelle personalizzate</summary>
+        <div class="space-y-6 pt-3">
       <!-- Filtri Categoria -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <button
@@ -7893,6 +7847,9 @@
         </div>
       }
 
+        </div>
+      </details>
+
       <!-- Barra riepilogo verso Anteprime Report -->
       <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div class="flex items-center gap-2.5 text-slate-800">
@@ -7920,6 +7877,55 @@
           </button>
         </div>
       </div>
+      }
+    </section>
+
+    <!-- ATTUAZIONE DEGLI INTERVENTI DEL SOPRALLUOGO ATTIVO -->
+    <section id="sec-nc" [class.hidden]="!isSectionVisible('sec-nc')" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="bg-gradient-to-r from-rose-900 to-rose-700 text-white px-5 py-4 flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
+                <mat-icon class="text-sm! w-4! h-4! leading-none!">event_available</mat-icon>
+              </span>
+              <span>Attuazione degli interventi</span>
+            </h2>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
+                  [class.bg-amber-400]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.text-slate-950]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.border-amber-300]="managementService.activeSurveyOpenNcCount() > 0"
+                  [class.bg-emerald-500/25]="managementService.activeSurveyOpenNcCount() === 0"
+                  [class.text-emerald-100]="managementService.activeSurveyOpenNcCount() === 0"
+                  [class.border-emerald-300/40]="managementService.activeSurveyOpenNcCount() === 0">
+              {{ managementService.activeSurveyCards().length }} criticità · {{ managementService.activeSurveyOpenNcCount() }} da chiudere
+            </span>
+          </div>
+          <p class="text-xs text-rose-100/90 mt-1">
+            Le stesse criticità della relazione, da chiudere dopo l’emissione con la data e la prova che l’intervento è stato eseguito ed è efficace.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="toggleSection('sec-nc')"
+          class="px-2.5 py-1.5 text-xs font-semibold rounded-xl text-rose-100 hover:text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer flex items-center gap-1 border border-white/15 shrink-0"
+          [attr.aria-expanded]="!isCollapsed('sec-nc')"
+        >
+          <mat-icon class="text-sm! w-4! h-4! leading-none!">{{ isCollapsed('sec-nc') ? 'expand_more' : 'expand_less' }}</mat-icon>
+          <span>{{ isCollapsed('sec-nc') ? 'Espandi' : 'Comprimi' }}</span>
+        </button>
+      </div>
+
+      @if (!isCollapsed('sec-nc')) {
+        <div class="p-4 sm:p-6">
+          <app-non-conformities-register
+            [records]="managementService.activeSurveyNonConformities()"
+            scopeMode="active_survey"
+            [showHeader]="false"
+            maxHeightClass="max-h-none"
+            (jumpToSection)="scrollToSectionElement($event.sectionId, $event.targetId || $event.sectionId)"
+          />
+        </div>
       }
     </section>
 

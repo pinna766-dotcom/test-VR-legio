@@ -50,7 +50,7 @@ describe('ordine dei capitoli della relazione', () => {
     const order = moveInOrder(outline, undefined, '8', '8.4', -1);
     const list = headings({ ...data, reportOrder: order });
     const i83 = list.indexOf('8.4 · Analisi storica degli eventi');
-    const i84 = list.indexOf('8.3 · Azioni da intraprendere e priorità');
+    const i84 = list.indexOf('8.3 · Criticità e piano di intervento');
     expect(i84).toBeGreaterThan(-1);
     expect(i84).toBeLessThan(i83);
   });
@@ -65,7 +65,7 @@ describe('ordine dei capitoli della relazione', () => {
     const report = buildFinalReport(d, DEFAULT_ALERT_THRESHOLDS);
     const list = report.contents.map(h => h.text);
     expect(list).toContain('10.2 · Esito della valutazione');
-    expect(list).toContain('10.3 · Azioni da intraprendere e priorità');
+    expect(list).toContain('10.3 · Criticità e piano di intervento');
     const chapters = list.filter(t => /^\d+ · /.test(t)).map(t => parseInt(t, 10));
     expect(chapters).toEqual(chapters.map((_, i) => i + 1));
     for (const chapter of chapters) {

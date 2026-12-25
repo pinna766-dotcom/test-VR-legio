@@ -1,0 +1,191 @@
+@if (suggestions().length) {
+  <section aria-labelledby="unioni-titolo" class="rounded-xl border border-violet-300 bg-violet-50 p-3 space-y-2 mb-3">
+    <h3 id="unioni-titolo" class="font-bold text-violet-950">Rilievi con la stessa causa probabile · {{ suggestions().length }}</h3>
+    <p class="text-xs">Unisci solo se è lo stesso difetto nello stesso punto: avranno una scheda e un intervento soli. I codici restano visibili e puoi separarli.</p>
+    @for (u of suggestions(); track u.id) {
+      <div class="rounded-lg border border-violet-200 bg-white p-2.5 space-y-2" [attr.data-merge]="u.titolo">
+        <p class="font-bold">{{ u.titolo }}</p>
+        <ul class="list-disc pl-5 text-xs space-y-0.5">
+          @for (c of u.schede; track c.key) { @for (f of c.rilievi; track f.key) {
+            <li class="break-words">{{ c.id }}: @if (code(f)) {<strong>{{ code(f) }}</strong> · }{{ text(f) }}</li>
+          } }
+        </ul>
+        @if (u.avviso) { <p class="text-xs text-amber-900">{{ u.avviso }}</p> }
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" class="px-3 py-2.5 rounded-lg bg-violet-800 text-white font-bold cursor-pointer" (click)="s.acceptMergeSuggestion(u.id)">Unisci in una scheda</button>
+          <button type="button" class="px-3 py-2.5 rounded-lg border border-stone-400 bg-white font-semibold cursor-pointer" (click)="s.rejectMergeSuggestion(u.id)">Tieni separati</button>
+        </div>
+      </div>
+    }
+  </section>
+}
+
+@if (shown().length) {
+  <section [id]="soloAperte() ? null : 'schede-criticita'" aria-label="Criticità" class="space-y-2.5">
+    <p class="text-xs">
+      @if (open()) { <strong class="text-red-800">Criticità da gestire · {{ open() }} di {{ cards().length }}.</strong> La relazione resta in bozza finché ce n’è una. }
+      @else { <strong class="text-emerald-800">Criticità gestite · {{ cards().length }} di {{ cards().length }}.</strong> }
+    </p>
+    @for (c of shown(); track c.key) {
+      <details class="rounded-xl border bg-white" [attr.data-card]="c.id" [attr.data-managed]="c.gestita ? '' : null" [open]="isOpen(c)" (toggle)="setOpen(c, $any($event.target).open)"
+        [class.border-red-400]="!c.gestita" [class.border-stone-300]="c.gestita">
+        <summary class="cursor-pointer px-3 py-3">
+          <span class="inline-block max-w-[calc(100%-1.5rem)] align-top">
+            <span class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+              <span class="rounded bg-slate-900 text-white px-1.5 py-0.5">{{ c.id }}</span>
+              <span class="rounded border px-1.5 py-0.5" [class]="c.gravita === 'grave' ? 'bg-red-100 text-red-900 border-red-300' : c.gravita === 'media' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-sky-100 text-sky-900 border-sky-300'">Gravità {{ label[c.gravita].toLowerCase() }}</span>
+              <span [class]="!c.gestita ? 'text-red-800' : missing(c).length ? 'text-amber-800' : 'text-emerald-800'">{{ status(c) }}</span>
+            </span>
+            <strong class="block mt-1 break-words">{{ c.titolo }}</strong>
+            <span class="block text-xs text-slate-600">{{ c.impianto }}@if (c.rilievi.length > 1) { · {{ c.rilievi.length }} rilievi}@if (c.azioni.length) { · {{ ids(c.azioni) }}}@if (c.mitigate.length) { · mitigante {{ ids(c.mitigate) }}}</span>
+          </span>
+        </summary>
+        <div class="px-3 pb-3 space-y-3 border-t border-stone-200 pt-3">
+
+          <div class="space-y-2">
+            <h4 class="font-bold text-xs uppercase tracking-wide text-slate-600">{{ c.rilievi.length > 1 ? 'Rilievi' : 'Rilievo' }}</h4>
+            @for (f of c.rilievi; track f.key) {
+              <div class="rounded-lg bg-stone-50 border border-stone-200 p-2.5 space-y-1" [id]="soloAperte() ? null : 'criticita-' + f.key" [attr.data-finding]="f.key" [attr.data-gestita]="f.gestita">
+                <p class="break-words">@if (code(f)) {<strong>{{ code(f) }}</strong> · }{{ text(f) }}</p>
+                @if (f.contrasto) { <p class="text-xs text-red-800">L’impianto è dichiarato assente: correggi la risposta o la dichiarazione.</p> }
+                <app-finding-severity [finding]="f" />
+                <div class="flex flex-wrap gap-x-4 text-xs font-semibold">
+                  @if (f.sectionId !== 'sec-azioni') { <button type="button" class="py-2 underline cursor-pointer" (click)="goTo.emit({ sectionId: f.sectionId, targetId: f.targetId })">Vai alla risposta</button> }
+                  @if (c.rilievi.length > 1 && !soloAperte()) { <button type="button" class="py-2 underline cursor-pointer" (click)="s.splitCriticality(f.key)">Separa</button> }
+                </div>
+              </div>
+            }
+          </div>
+
+          <div class="space-y-2" data-azione>
+            <h4 class="font-bold text-xs uppercase tracking-wide text-slate-600">Azione correttiva</h4>
+            @if (competing(c)) {
+              <p class="rounded-lg border border-amber-300 bg-amber-50 text-amber-950 p-2.5 text-xs"><strong>Due interventi per la stessa causa.</strong> Chi esegue deve sapere se servono entrambi: togli quello che non serve.</p>
+            }
+            @for (a of c.azioni; track a.id) {
+              @if (home(a, c) !== c) {
+                <p class="rounded-lg border border-emerald-300 bg-emerald-50/50 p-2.5 break-words"><strong>{{ a.id }} · {{ a.title }}</strong>
+                  <span class="block text-xs">Descritta nella scheda {{ home(a, c).id }}.</span>
+                  @if (linkedHere(c, a)) { <button type="button" class="text-xs py-2 underline font-semibold cursor-pointer" (click)="unlink(c, a)">Scollega</button> }
+                </p>
+              } @else {
+                <div class="rounded-lg border border-emerald-300 bg-emerald-50/50 p-2.5 space-y-2" [attr.data-plan]="a.id">
+                  <p class="break-words"><strong>{{ a.id }} · {{ a.title }}</strong>
+                    @if (a.description && a.description !== a.title) { <span class="block text-xs mt-0.5">{{ a.description }}</span> }
+                    @if (fromRegister(a)) { <span class="block text-xs mt-1 text-amber-900">Prescritta in precedenza nel registro. Controlla che non ripeta un’altra azione della scheda.</span> }
+                  </p>
+                  @if (s.actionReviews().get(a.id); as review) {
+                    <p class="rounded-lg border border-amber-300 bg-amber-50 text-amber-950 p-2 text-xs"><strong>Da riesaminare.</strong> {{ review.message }}
+                      <button type="button" class="block py-2 underline font-bold cursor-pointer" (click)="s.reconfirmCorrectiveAction(a.id)">Riconferma</button></p>
+                  }
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold">
+                    <label>Responsabile<input class="field" [value]="a.responsabile" (change)="update(a, { responsabile: $any($event.target).value.trim() })"></label>
+                    <label>Termine<input class="field" [value]="a.scadenza" (change)="update(a, { scadenza: $any($event.target).value.trim() })"></label>
+                    <label>Evidenza di chiusura<textarea rows="2" class="field" [value]="a.evidenzaChiusura" (change)="update(a, { evidenzaChiusura: $any($event.target).value.trim() })"></textarea></label>
+                    <label>Verifica dell’efficacia<textarea rows="2" class="field" [value]="effectivenessCheck(a)" (change)="update(a, { verificaEfficacia: $any($event.target).value.trim() })"></textarea></label>
+                  </div>
+                  <details class="text-xs">
+                    <summary class="cursor-pointer py-1.5 font-semibold underline">Modifica titolo, testo e priorità</summary>
+                    <div class="grid gap-2 font-semibold">
+                      <label>Titolo<input class="field" [value]="a.title" (change)="update(a, { title: $any($event.target).value.trim() })"></label>
+                      <label>Testo<textarea rows="4" class="field" [value]="a.description" (change)="update(a, { description: $any($event.target).value.trim() })"></textarea></label>
+                      <label>Priorità<select class="field" (change)="update(a, { priorita: $any($event.target).value })">
+                        @for (p of ['Alta / Urgente', 'Media', 'Ordinaria']; track p) { <option [value]="p" [selected]="p === a.priorita">{{ p }}</option> }
+                      </select></label>
+                    </div>
+                  </details>
+                  <div class="flex flex-wrap gap-x-4 text-xs font-semibold">
+                    @if (linkedHere(c, a)) { <button type="button" class="py-2 underline cursor-pointer" (click)="unlink(c, a)">Scollega</button> }
+                    <button type="button" class="py-2 underline text-red-800 cursor-pointer" (click)="remove(c, a)">Togli dal piano{{ usedBy(a).length > 1 ? ' (vale per ' + usedBy(a).join(', ') + ')' : '' }}</button>
+                  </div>
+                </div>
+              }
+            }
+            @if (!c.gestita) {
+              @if (rejected(c)) { <p class="text-xs text-red-800">Hai respinto l’azione proposta: serve un’altra azione.</p> }
+              @if (c.mitigate.length && !c.azioni.length) { <p class="text-xs text-red-800">Hai approvato solo una misura mitigante: per questa gravità serve anche l’azione correttiva.</p> }
+              <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 text-xs">
+                @for (id of c.bastano; track id) {
+                  <button type="button" class="px-3 py-2.5 rounded-lg bg-sky-800 text-white font-bold text-left cursor-pointer" [attr.data-enough]="id" (click)="approve(c, id)">Approva {{ id }} · {{ title(id) }}
+                    <span class="block font-normal">Misura mitigante, qui basta da sola · Fonte: {{ s.catalogSource(id) }}</span></button>
+                }
+                @for (id of proposals(c); track id) {
+                  <button type="button" class="px-3 py-2.5 rounded-lg bg-emerald-800 text-white font-bold text-left cursor-pointer" (click)="prescribe(c, id)">Prescrivi {{ id }} · {{ title(id) }}
+                    <span class="block font-normal">Fonte: {{ s.catalogSource(id) }}</span></button>
+                }
+                @for (m of matrixProposals(c); track m.key) {
+                  <button type="button" class="px-3 py-2.5 rounded-lg bg-emerald-800 text-white font-bold text-left cursor-pointer" (click)="prescribeMatrix(c, m.key)">Prescrivi l’intervento della matrice
+                    <span class="block font-normal">{{ m.text }}</span></button>
+                }
+                @if (linkable(c).length) {
+                  <select class="w-full sm:w-auto sm:max-w-xs px-2 py-2.5 bg-white border border-stone-400 rounded-lg" [attr.aria-label]="'Collega a un’azione del piano: ' + c.titolo" (change)="link(c, $any($event.target))">
+                    <option value="">Collega a un’azione del piano…</option>
+                    @for (a of linkable(c); track a.id) { <option [value]="a.id">{{ a.id }} · {{ a.title }}</option> }
+                  </select>
+                }
+              </div>
+              @if (!soloAperte()) { <p class="text-xs text-slate-600">Per un intervento diverso usa «Aggiungi Azione Personalizzata» e indica questa criticità.</p> }
+            } @else if (!c.azioni.length) {
+              <p class="text-xs">Non serve: per la gravità bassa basta la misura mitigante approvata.</p>
+            }
+          </div>
+
+          @if (c.mitigate.length || pendingMitigations(c).length) {
+            <div class="space-y-2" data-mitiganti>
+              <h4 class="font-bold text-xs uppercase tracking-wide text-slate-600">Misure mitiganti</h4>
+              @for (a of c.mitigate; track a.id) {
+                <div class="rounded-lg border border-sky-300 bg-sky-50/60 p-2.5 space-y-2" [attr.data-mitigation]="a.catalogId || a.id">
+                  <p class="break-words"><strong>{{ a.id }} · {{ a.title }}</strong> <span class="block text-xs text-emerald-800 font-bold">Approvata: compare nella relazione</span>
+                    @if (home(a, c) !== c) { <span class="block text-xs">Descritta nella scheda {{ home(a, c).id }}.</span> }</p>
+                  @if (home(a, c) === c) {
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-semibold">
+                      <label>Responsabile<input class="field" [value]="a.responsabile" (change)="update(a, { responsabile: $any($event.target).value.trim() })"></label>
+                      <label>Frequenza<input class="field" [value]="actionFrequency(a)" (change)="update(a, { frequenza: $any($event.target).value.trim() })"></label>
+                      <label>Termine<input class="field" [value]="a.scadenza" (change)="update(a, { scadenza: $any($event.target).value.trim() })"></label>
+                    </div>
+                  }
+                  <button type="button" class="text-xs py-2 underline font-semibold cursor-pointer" (click)="withdraw(c, a)">Togli dalla relazione</button>
+                </div>
+              }
+              @if (pendingMitigations(c); as pending) { @if (pending.length) {
+                <details class="text-xs" [open]="!c.gestita && c.mitigate.length > 0">
+                  <summary class="cursor-pointer py-1.5 font-semibold">Proposte da approvare · {{ pending.length }}. Riducono il rischio finché l’azione non è completata</summary>
+                  <ul class="space-y-2 pt-1">
+                    @for (id of pending; track id) {
+                      <li class="rounded-lg border border-stone-200 p-2.5 space-y-2" [attr.data-mitigation]="id">
+                        <p class="break-words"><strong>{{ id }} · {{ title(id) }}</strong><span class="block">{{ description(id) }}</span><span class="block text-slate-600">Fonte: {{ s.catalogSource(id) }}</span></p>
+                        <div class="flex flex-wrap gap-2">
+                          <button type="button" class="px-3 py-2.5 rounded-lg bg-sky-800 text-white font-bold cursor-pointer" (click)="approve(c, id)">Approva per questa scheda</button>
+                          @if (alsoFor(id, c); as n) { <button type="button" class="px-3 py-2.5 rounded-lg border border-sky-800 text-sky-900 font-bold cursor-pointer" (click)="approve(c, id, true)">Approva anche per {{ n === 1 ? 'un’altra scheda' : 'altre ' + n + ' schede' }}</button> }
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              } }
+            </div>
+          }
+
+          @if (!soloAperte()) {
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 text-xs border-t border-stone-200 pt-2">
+              @if (renaming() === c.key) {
+                <input #name class="field sm:max-w-md" aria-label="Titolo della scheda" [value]="c.titolo">
+                <button type="button" class="px-3 py-2.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer" (click)="rename(c, name.value)">Salva il titolo</button>
+              } @else {
+                <button type="button" class="py-2 underline font-semibold text-left cursor-pointer" (click)="renaming.set(c.key)">Cambia il titolo</button>
+              }
+              @if (mergeable(c).length) {
+                <select class="w-full sm:w-auto sm:max-w-xs px-2 py-2.5 bg-white border border-stone-400 rounded-lg" [attr.aria-label]="'Unisci a un’altra scheda: ' + c.titolo" (change)="mergeWith(c, $any($event.target))">
+                  <option value="">Stessa causa di un’altra scheda? Unisci…</option>
+                  @for (x of mergeable(c); track x.key) { <option [value]="x.key">{{ x.id }} · {{ x.titolo }}</option> }
+                </select>
+              }
+            </div>
+          }
+        </div>
+      </details>
+    }
+  </section>
+} @else if (!soloAperte()) {
+  <p class="rounded-xl border border-stone-200 bg-stone-50 p-3">Nessuna criticità rilevata con i dati attuali.</p>
+}

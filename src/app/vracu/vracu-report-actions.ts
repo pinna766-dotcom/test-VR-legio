@@ -22,7 +22,7 @@ function addFinding(action: SelectedCorrectiveAction, finding: NonConformityReco
   action.findingRefs = [...(action.findingRefs ?? []), ref];
   action.responsabile = combine(action.responsabile, finding.assignedTo);
   action.scadenza = combine(action.scadenza, finding.targetDate);
-  const priority = finding.severity === 'MEDIA' ? 'Media' : 'Alta / Urgente';
+  const priority = finding.severity === 'ALTA' ? 'Alta / Urgente' : finding.severity === 'MEDIA' ? 'Media' : 'Ordinaria';
   if (rank[priority] > rank[action.priorita]) action.priorita = priority;
 }
 

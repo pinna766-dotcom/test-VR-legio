@@ -139,9 +139,11 @@ export type NonConformitySource =
   | 'ANALITICA_LEGIONELLA'
   | 'ANALITICA_PIOMBO'
   | 'REQUISITI_DOCUMENTALI_SEZ_2'
-  | 'RISCHIO_ISTISAN_SEZ_6';
+  | 'RISCHIO_ISTISAN_SEZ_6'
+  | 'ALTRI_RILIEVI';
 
-export type NonConformitySeverity = 'CRITICA' | 'ALTA' | 'MEDIA';
+/** La stessa gravità della scheda e della relazione. */
+export type NonConformitySeverity = 'ALTA' | 'MEDIA' | 'BASSA';
 export type NonConformityStatus = 'aperta' | 'in_gestione' | 'chiusa';
 
 export interface NonConformityProgressNote {
@@ -164,7 +166,28 @@ export interface NonConformityOverlay {
   updatedAt: string;
 }
 
+/** Intervento della scheda da attuare: si compila nella scheda, il registro lo legge soltanto. */
+export interface RegisterIntervention {
+  id: string;
+  title: string;
+  responsabile: string;
+  scadenza: string;
+  evidenzaChiusura: string;
+  mitigante: boolean;
+}
+
+/** Rilievo di una criticità, con lo stato di attuazione. Le voci con la stessa `cardKey` formano una scheda. */
 export interface NonConformityRecord {
+  /** Criticità della relazione a cui appartiene il rilievo. */
+  findingKey: string;
+  cardKey: string;
+  /** C1, C2… come nel § 8.4. Vuoto se il rilievo non è più una criticità. */
+  cardId: string;
+  cardTitle: string;
+  interventi: RegisterIntervention[];
+  /** Il rilievo è stato corretto: resta solo perché il registro contiene già note o una chiusura. */
+  superato: boolean;
+  relazioneEmessa: boolean;
   ncKey: string;
   surveyId: string;
   surveyDate: string;

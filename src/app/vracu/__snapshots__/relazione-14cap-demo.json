@@ -163,7 +163,7 @@
     {
       "kind": "heading",
       "id": "8.4",
-      "text": "8.4 · Azioni da intraprendere e priorità",
+      "text": "8.4 · Criticità e piano di intervento",
       "sub": true,
       "annex": false
     },
@@ -1793,7 +1793,7 @@
     },
     {
       "kind": "paragraph",
-      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo costituiscono non conformità e sono ricondotte alle azioni correttive."
+      "text": "Per ciascun componente dell'impianto la sezione confronta le condizioni di riferimento, desunte dalle Linee guida per la prevenzione e il controllo della legionellosi (Accordo Stato-Regioni del 7 maggio 2015) e dai Rapporti ISTISAN 22/32, con lo stato di fatto accertato in sopralluogo mediante ispezione visiva, esame della documentazione di gestione e misure di campo. Ogni scheda riporta le condizioni di riferimento, lo stato di fatto con l'esito del rilievo (rilevato, rilevato in parte, non rilevabile, non verificato) e le singole verifiche con il relativo esito; le verifiche con esito negativo indicano una criticità da gestire, trattata nella scheda indicata del § 8.4."
     },
     {
       "kind": "paragraph",
@@ -1840,8 +1840,8 @@
           "Sono disponibili gli schemi idraulici aggiornati della rete interna?\nPlanimetria idraulica e schema a blocchi disponibili ma non aggiornati."
         ],
         [
-          "Azioni nel piano (§ 8.4)",
-          "AC-GEST-09 · Rilievo della rete, schema idraulico aggiornato e censimento degli impianti"
+          "Criticità (§ 8.4)",
+          "C5 · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati."
         ]
       ],
       "widths": [
@@ -2172,8 +2172,8 @@
           "FR.AC.3"
         ],
         [
-          "Azioni nel piano (§ 8.4)",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nAC-ACS-08 · Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati"
+          "Criticità (§ 8.4)",
+          "C2 · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.\nC3 · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria."
         ]
       ],
       "widths": [
@@ -2404,36 +2404,32 @@
     },
     {
       "kind": "paragraph",
-      "text": "Segnalazioni · 2. Tutte sono gestite dalle azioni del § 8.4, che indica gravità, responsabile, termine ed evidenza di chiusura."
+      "text": "Segnalazioni · 2. Tutte sono trattate nelle schede del § 8.4, che indicano gravità, intervento, responsabile, termine ed evidenza di chiusura."
     },
     {
       "kind": "table",
       "headers": [
         "Ambito",
         "Segnalazione",
-        "Gestione (§ 8.4)"
+        "Criticità (§ 8.4)"
       ],
       "rows": [
         [
           "Pericolo Microbiologico\nLivello · Elevato (E)",
           "Presenza di rami morti non eliminati",
-          "AC-ACS-02"
+          "C1\nC2"
         ],
         [
           "Pericolo Fisico e Stagnazione Idrica\nLivello · Alto (A)",
           "Ristagno nei tratti ciechi della rete",
-          "AC-ACS-02"
+          "C1\nC2"
         ]
       ],
       "widths": [
-        28,
-        47,
-        25
+        32,
+        50,
+        18
       ]
-    },
-    {
-      "kind": "note",
-      "text": "La segnalazione si chiude con l’evidenza indicata nell’azione, non con la sola prescrizione."
     },
     {
       "kind": "heading",
@@ -2500,7 +2496,7 @@
     {
       "kind": "heading",
       "id": "8.4",
-      "text": "8.4 · Azioni da intraprendere e priorità",
+      "text": "8.4 · Criticità e piano di intervento",
       "sub": true,
       "annex": false
     },
@@ -2511,111 +2507,200 @@
       "legacy": false
     },
     {
-      "kind": "label",
-      "text": "Gravità delle criticità"
+      "kind": "paragraph",
+      "text": "Una scheda per ogni criticità, in ordine di gravità. La criticità riunisce i rilievi con la stessa causa. L’azione correttiva rimuove la causa. La misura mitigante riduce il rischio fino al completamento dell’azione e non la sostituisce. La criticità si chiude con l’evidenza e la verifica indicate, non con la sola prescrizione. Né l’azione né la misura garantiscono l’assenza di Legionella nel tempo, che resta affidata ai controlli periodici."
     },
     {
-      "kind": "note",
-      "text": "La gravità decide come si gestisce la criticità. Alta o media: serve un’azione correttiva che ne rimuova la causa; se è media, il termine può essere più lungo e nel frattempo si può applicare una misura mitigante."
+      "kind": "paragraph",
+      "text": "Criticità · 5. Azioni correttive prescritte dal tecnico · 4. Interventi ad alta priorità · 3."
+    },
+    {
+      "kind": "ensure",
+      "height": 120
     },
     {
       "kind": "table",
       "headers": [
-        "Criticità",
-        "Gravità",
-        "Motivo",
-        "Gestione"
+        "C1",
+        "Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria"
       ],
       "rows": [
         [
-          "Acqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2)",
-          "Alta",
-          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
-          "AC-ACS-02"
+          "Gravità",
+          "Alta · Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso"
         ],
         [
-          "Acqua calda sanitaria · FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.",
-          "Alta",
-          "Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso",
-          "AC-ACS-02"
+          "Impianto",
+          "Acqua calda sanitaria"
         ],
         [
-          "Acqua calda sanitaria · B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.",
-          "Alta",
-          "Favorisce proliferazione, contaminazione o esposizione, oppure manca un presidio essenziale",
-          "AC-ACS-08"
+          "Azione correttiva",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRiferimento · Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pagg. 84 e 88"
         ],
         [
-          "Acqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.",
-          "Media",
-          "Riduce il controllo del rischio, senza una contaminazione accertata",
-          "AC-GEST-09"
+          "Responsabile e termine",
+          "Ing. Marco Rossi · Entro 30 giorni\nPriorità · Alta / Urgente"
+        ],
+        [
+          "Chiusura e verifica",
+          "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
         ]
       ],
       "widths": [
-        36,
-        10,
-        34,
-        20
+        22,
+        78
       ]
     },
     {
-      "kind": "paragraph",
-      "text": "Azioni correttive prescritte dal tecnico · 3. Interventi ad alta priorità · 2."
-    },
-    {
-      "kind": "paragraph",
-      "text": "Ogni azione correttiva interviene sulla causa della criticità a cui si riferisce. Non garantisce l’assenza di Legionella nel tempo, che resta affidata ai controlli periodici."
-    },
-    {
-      "kind": "label",
-      "text": "Interventi ad alta priorità"
-    },
-    {
-      "kind": "bullets",
-      "items": [
-        "Bonifica e sezionamento a monte dei rami morti ACS · Entro 30 giorni",
-        "Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati · Entro 90 giorni"
-      ]
+      "kind": "ensure",
+      "height": 120
     },
     {
       "kind": "table",
       "headers": [
-        "Priorità",
-        "Azione correttiva",
-        "Responsabile",
-        "Termine",
-        "Chiusura e verifica"
+        "C2",
+        "Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale."
       ],
       "rows": [
         [
-          "Alta / Urgente",
-          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nRimozione fisica dei tratti dismessi/ciechi sulla rete ACS (non semplice chiusura al terminale) al fine di prevenire nicchie di proliferazione di Legionella e biofilm.\nRilievi d’origine\nAcqua calda sanitaria · Ramo morto ACS: Piano 2 - Corridoio Est, ex locale tisaneria (§ 6.2); FR.AC.3 = No · Presenza di un ramo morto di 4 metri al Piano 2 ex tisaneria, chiuso solo con tappo terminale.\nRiferimento · Linee guida 2015, pag. 54; Rapporti ISTISAN 22/32, pagg. 84 e 88",
-          "Ing. Marco Rossi",
-          "Entro 30 giorni",
-          "Evidenza di chiusura · Rapporto d'intervento idraulico e foto di chiusura\nVerifica dell’efficacia · Sopralluogo di riscontro: tratto rimosso o sezionato sul punto di derivazione"
+          "Gravità",
+          "Alta · Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso"
         ],
         [
-          "Alta / Urgente",
-          "AC-ACS-08 · Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati\nEstensione della rete di ricircolo fino in prossimità dei punti d’uso oppure modifica dei percorsi per ridurre al minimo i tratti non ricircolati, con successivo bilanciamento della rete.\nRilievi d’origine\nAcqua calda sanitaria · B11 = No · Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria.\nRiferimento · Linee guida 2015, pagg. 54-55; Rapporti ISTISAN 22/32, pagg. 83 e 88",
-          "Ing. Marco Rossi",
-          "Entro 90 giorni",
+          "Impianto",
+          "Acqua calda sanitaria"
+        ],
+        [
+          "Rilievi",
+          "FR.AC.3 (§ 4.1)"
+        ],
+        [
+          "Azione correttiva",
+          "AC-ACS-02 · Bonifica e sezionamento a monte dei rami morti ACS\nDescritta nella scheda C1, con responsabile, termine e verifica."
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 120
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "C3",
+        "Rilevato stacco cieco non ricircolato di 4 m al Piano 2 ex tisaneria."
+      ],
+      "rows": [
+        [
+          "Gravità",
+          "Alta · Favorisce proliferazione, contaminazione o esposizione, oppure manca un presidio essenziale"
+        ],
+        [
+          "Impianto",
+          "Acqua calda sanitaria"
+        ],
+        [
+          "Rilievi",
+          "B11 (§ 8.1)"
+        ],
+        [
+          "Azione correttiva",
+          "AC-ACS-08 · Estensione del ricircolo o accorciamento dei tratti ACS non ricircolati\nEstensione della rete di ricircolo fino in prossimità dei punti d’uso oppure modifica dei percorsi per ridurre al minimo i tratti non ricircolati, con successivo bilanciamento della rete.\nRiferimento · Linee guida 2015, pagg. 54-55; Rapporti ISTISAN 22/32, pagg. 83 e 88"
+        ],
+        [
+          "Responsabile e termine",
+          "Ing. Marco Rossi · Entro 90 giorni\nPriorità · Alta / Urgente"
+        ],
+        [
+          "Chiusura e verifica",
           "Evidenza di chiusura · Schema aggiornato e scheda di bilanciamento\nVerifica dell’efficacia · T di erogazione > 50 °C ai terminali interessati, a regime, e ritorno ≥ 50 °C"
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 120
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "C4",
+        "Evento «Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento»: rischio rivalutato 20/25 (Elevato), misura di controllo parzialmente efficace"
+      ],
+      "rows": [
+        [
+          "Gravità",
+          "Alta · Nella matrice ISTISAN il rischio rivalutato è Elevato e la misura esistente non è documentata come efficace"
         ],
         [
-          "Media",
-          "AC-GEST-09 · Rilievo della rete, schema idraulico aggiornato e censimento degli impianti\nRilievo della rete reale e redazione dello schema aggiornato, con punto di consegna, accumuli, sistemi di produzione dell’ACS per ciascun comparto, colonne, ricircolo, tratti dismessi, valvole e punti di prelievo. Registrazione delle modifiche degli ultimi 12 mesi e aggiornamento a ogni modifica successiva.\nRilievi d’origine\nAcqua fredda sanitaria · A2 = No · Planimetria idraulica e schema a blocchi disponibili ma non aggiornati.\nRiferimento · Linee guida 2015, pagg. 54-55 e 62; Rapporti ISTISAN 22/32, pagg. 31, 56 e 59",
-          "Ing. Marco Rossi",
-          "Entro 60 giorni",
+          "Impianto",
+          "Rete di Distribuzione e Ricircolo ACS"
+        ],
+        [
+          "Azione correttiva",
+          "AC-EV-1 · Sostituzione/taratura valvola di bilanciamento Colonna 2, disinfezione mirata e ricampionamento di verifica."
+        ],
+        [
+          "Responsabile e termine",
+          "Termoidraulico qualificato / GIDI · 30/11/2026\nPriorità · Alta / Urgente"
+        ],
+        [
+          "Chiusura e verifica",
+          "Evidenza di chiusura · Verbale dell’intervento e misure nei punti interessati\nVerifica dell’efficacia · Nuova valutazione dell’evento nella matrice ISTISAN con le evidenze raccolte dopo l’intervento"
+        ]
+      ],
+      "widths": [
+        22,
+        78
+      ]
+    },
+    {
+      "kind": "ensure",
+      "height": 120
+    },
+    {
+      "kind": "table",
+      "headers": [
+        "C5",
+        "Planimetria idraulica e schema a blocchi disponibili ma non aggiornati."
+      ],
+      "rows": [
+        [
+          "Gravità",
+          "Media · Riduce il controllo del rischio, senza una contaminazione accertata"
+        ],
+        [
+          "Impianto",
+          "Acqua fredda sanitaria"
+        ],
+        [
+          "Rilievi",
+          "A2 (§ 8.1)"
+        ],
+        [
+          "Azione correttiva",
+          "AC-GEST-09 · Rilievo della rete, schema idraulico aggiornato e censimento degli impianti\nRilievo della rete reale e redazione dello schema aggiornato, con punto di consegna, accumuli, sistemi di produzione dell’ACS per ciascun comparto, colonne, ricircolo, tratti dismessi, valvole e punti di prelievo. Registrazione delle modifiche degli ultimi 12 mesi e aggiornamento a ogni modifica successiva.\nRiferimento · Linee guida 2015, pagg. 54-55 e 62; Rapporti ISTISAN 22/32, pagg. 31, 56 e 59"
+        ],
+        [
+          "Responsabile e termine",
+          "Ing. Marco Rossi · Entro 60 giorni\nPriorità · Media"
+        ],
+        [
+          "Chiusura e verifica",
           "Evidenza di chiusura · Schema idraulico datato e firmato\nVerifica dell’efficacia · Confronto a campione dello schema con la rete"
         ]
       ],
       "widths": [
-        11,
-        37,
-        14,
-        12,
-        26
+        22,
+        78
       ]
     },
     {
@@ -2624,7 +2709,7 @@
     },
     {
       "kind": "note",
-      "text": "Le proposte della matrice non costituiscono di per sé prescrizioni del tecnico."
+      "text": "Le proposte della matrice non costituiscono di per sé prescrizioni del tecnico. Quelle prescritte rimandano alla scheda della criticità."
     },
     {
       "kind": "table",
@@ -2651,8 +2736,8 @@
           "Programmata"
         ],
         [
-          "Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento",
-          "Sostituzione/taratura valvola di bilanciamento Colonna 2, disinfezione mirata e ricampionamento di verifica.",
+          "Rete Ricircolo ACS · Colonne montanti e valvole bilanciamento\nCriticità C4",
+          "Prescritto con AC-EV-1, scheda C4",
           "Termoidraulico qualificato / GIDI",
           "30/11/2026",
           "In corso"

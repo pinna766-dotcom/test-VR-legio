@@ -269,7 +269,7 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     const table = blocks.find((b) => b.kind === 'table' && b.headers[1] === 'Segnalazione');
     return table?.kind === 'table' ? table : undefined;
   };
-  test('ogni segnalazione conteggiata è elencata con l’azione che la gestisce o come aperta', () => {
+  test('ogni segnalazione conteggiata rimanda alla sua scheda e dice se è da gestire', () => {
     const d = pratica();
     d.structure.pianoGestione = 'NO';
     d.structure.registroIgiene = 'NO';
@@ -279,9 +279,9 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     const rows = outcome(d)!.rows;
     const total = calculateIstisanRisk(d, DEFAULT_ALERT_THRESHOLDS).pericoli.reduce((n, h) => n + h.score, 0);
     expect(rows).toHaveLength(total);
-    expect(rows.every((r) => r[2] === 'Nessuna azione prescritta')).toBe(true);
+    expect(rows.every((r) => /^C\d+ \(da gestire\)/.test(r[2]))).toBe(true);
     d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-GEST-06')!, d)];
-    expect(outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2]).toBe('AC-GEST-06');
+    expect(outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2]).toMatch(/^C\d+$/);
   });
   test('una proposta respinta lascia la criticità senza azione, in § 8.2 come in § 8.4', () => {
     let d = pratica();
@@ -290,14 +290,14 @@ describe('Segnalazioni e matrice ISTISAN 22/32', () => {
     s7(d, 'A2', 'NO');
     d = rejectActionProposal(d, 'AC-GEST-06', DEFAULT_ALERT_THRESHOLDS);
     const personale = () => outcome(d)!.rows.find((r) => r[1].startsWith('Personale'))![2];
-    expect(personale()).toBe('Nessuna azione prescritta');
-    expect(text(d)).toMatch(/resta in bozza finché il tecnico non prescrive.*F5 = No/s);
-    expect(text(d)).toMatch(/Criticità non ancora gestite.*A2 = No/s);
+    expect(personale()).toMatch(/^C\d \(da gestire\)$/);
+    expect(text(d)).toMatch(/resta in bozza finché il tecnico non prescrive.*F5 \(§ 8\.1\)[^}]*Nessuna azione prescritta/s);
+    expect(text(d)).toMatch(/A2 \(§ 8\.1\)[^}]*Nessuna azione prescritta/s);
     expect(text(d)).not.toMatch(/scelta del tecnico|valutato di non prescrivere/);
     d.selectedCorrectiveActions = [{ ...createSelectedActionFromCatalog(NO_ACTION, d), id: 'AC-CUST-1', catalogId: undefined, isCustom: true, gestisce: ['s7:F5', 's7:A2'] }];
-    expect(personale()).toBe('AC-CUST-1');
-    expect(text(d)).toMatch(/Criticità gestite.*A2 = No/s);
-    expect(text(d)).not.toMatch(/A2 = No[^"]*"[^}]*Criticità non ancora gestite/);
+    expect(personale()).toMatch(/^C\d$/);
+    expect(text(d)).toMatch(/A2 \(§ 8\.1\)[^}]*AC-CUST-1/s);
+    expect(text(d)).not.toMatch(/(A2|F5) \(§ 8\.1\)[^}]*Nessuna azione prescritta/);
   });
   test('con § 8.4 escluso la tabella non rimanda alle azioni', () => {
     const d = pratica();

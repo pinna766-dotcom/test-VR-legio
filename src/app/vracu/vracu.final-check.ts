@@ -1,4 +1,5 @@
 import { calculateIstisanRisk, evaluateCrossConsistencyChecks, validateSurveyState } from './vracu.logic';
+import { criticalityCards, mergeSuggestions } from './vracu.cards';
 import { mitigationProposals, reviewFindings } from './vracu.findings';
 import { reportsAttached } from './vracu.lab-reports';
 import { collectNaResponses } from './vracu.na-review';
@@ -41,6 +42,7 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   const actionsVisible = included(pdfExcluded, '8.4');
   const reasonsVisible = included(pdfExcluded, '14.motivazioni');
   const { findings, uncovered } = reviewFindings(data, thresholds);
+  const cards = criticalityCards(data, findings);
   // Approvata per criticità che non ci sono più: resterebbe nella relazione senza motivo.
   const known = new Set(findings.map(f => f.key));
   const staleMitigations = actions.map(x => x.action).filter(a => a.mitiga?.length && !a.mitiga.some(k => known.has(k)) && !findings.some(f => f.azioni.some(x => x.id === a.id)));
@@ -72,8 +74,10 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
       ...(r.targetId ? { targetId: r.targetId } : { review: r.id })
     })),
     // Una criticità non gestita non può stare in una relazione definitiva, anche se la proposta è stata respinta.
-    ...uncovered.map(f => ({
-      id: 'criticita-' + f.key, message: `${f.bastano.length ? 'Criticità di gravità bassa senza azione né misura mitigante' : 'Criticità senza azione risolutiva'}: ${[f.impianto, f.label].filter(Boolean).join(' · ')}`,
+    // Una voce per scheda: i rilievi uniti si gestiscono insieme.
+    ...cards.filter(c => !c.gestita).map(c => ({ c, f: c.rilievi.find(f => !f.gestita)! })).map(({ c, f }) => ({
+      id: 'criticita-' + f.key, message: `${f.bastano.length ? 'Criticità di gravità bassa senza azione né misura mitigante' : 'Criticità senza azione risolutiva'}: ${c.id} · ${[f.impianto, f.label].filter(Boolean).join(' · ')}` +
+        (c.rilievi.length > 1 ? ` (scheda con ${c.rilievi.length} rilievi)` : ''),
       sectionId: 'sec-azioni', targetId: 'criticita-' + f.key
     })),
     ...staleMitigations.map(a => ({
@@ -91,6 +95,6 @@ export function reviewFinalReport(data: VracuChecklistData, thresholds?: AlertTh
   return {
     responses, missingReasons, actions, incompleteActions, signaturesVisible, actionsVisible, reasonsVisible,
     issues, errors, blockers: cross.blockingReasons, warnings: cross.inconsistencies, draftChecks, reasons, draft, findings, uncovered,
-    mitigations: mitigationProposals(findings)
+    mitigations: mitigationProposals(findings), cards, unioni: mergeSuggestions(data, cards)
   };
 }

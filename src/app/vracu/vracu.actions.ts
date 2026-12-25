@@ -8,7 +8,7 @@ import { formatMeasure } from './vracu.measure';
 import { REMEDIES } from './vracu.remedies';
 import { alertLimit, outOfAlert, storageUnmeasured, temperatureReadings } from './vracu.readings';
 import type {
-  ActionOrigin, AlertThresholdsPreferences, CorrectiveActionCatalogItem, SelectedCorrectiveAction, VracuChecklistData
+  ActionOrigin, AlertThresholdsPreferences, CorrectiveActionCatalogItem, DeadLegRow, FilterTreatmentRow, SelectedCorrectiveAction, VracuChecklistData
 } from './vracu.types';
 
 /**
@@ -29,9 +29,21 @@ const PLANT_OF: [RegExp, string][] = [
 ];
 export const plantOf = (code: string) => PLANT_OF.find(([r]) => r.test(code))?.[1] || '';
 const cut = (s: string) => (s.length > 160 ? s.slice(0, 157).trimEnd() + '…' : s);
-const question = (code: string) => code.startsWith('FR.')
+/** Testo della domanda di Sez. 5 o 7. */
+export const question = (code: string) => code.startsWith('FR.')
   ? VRACU_SCHEMA.section5.flatMap((p) => p.factors).find((f) => f.code === code)?.label || ''
   : VRACU_SCHEMA.section7.find((i) => i.cod === code)?.domanda || '';
+
+const lowUse = (r: DeadLegRow) => r.condizione === 'limitato_utilizzo' || r.condizione === 'linea_stagionale';
+
+/** Difetti registrati su un filtro, un addolcitore o un dosaggio (Sez. 8.3). */
+export function treatmentDefects(r: FilterTreatmentRow): string[] {
+  return [
+    r.statoElemento === 'da_sostituire' && 'elemento da sostituire',
+    r.statoElemento === 'da_pulire' && 'elemento da pulire',
+    r.manutenzioneDocumentata === 'NO' && 'manutenzione non documentata'
+  ].filter((x): x is string => !!x);
+}
 
 /** L'impianto a cui si riferisce la domanda è dichiarato assente: il «No» contrasta con la dichiarazione e non genera proposte. */
 export function plantDeclaredAbsent(d: VracuChecklistData, code: string): boolean {
@@ -82,6 +94,22 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
       fact(`${r.table}:${r.id}:${r.circuit}`, cold ? 'Acqua fredda sanitaria' : 'Acqua calda sanitaria', label));
   }
 
+  // Tratti in uso ma con poco ricambio: chiave distinta dai rami morti, perché qui il flussaggio è possibile
+  for (const r of d.ramiMortiRows || []) {
+    if (!lowUse(r) || !r.ubicazione?.trim()) continue;
+    const name = r.condizione === 'linea_stagionale' ? 'Linea stagionale' : 'Linea a limitato utilizzo';
+    add('AC-TERM-04', fact(`8.5u:${r.id}`, r.linea === 'AFS' ? 'Acqua fredda sanitaria' : r.linea === 'ACS' ? 'Acqua calda sanitaria' : 'Rete idrica',
+      `${name}${r.linea ? ' ' + r.linea : ''}: ${r.ubicazione.trim()} (Sez. 8.5)`));
+  }
+
+  // Filtri, addolcitori e dosaggi con un difetto registrato in Sez. 8.3
+  for (const r of d.filtriRows || []) {
+    const defects = treatmentDefects(r);
+    if (!defects.length) continue;
+    const place = r.componenteUbicazione?.trim() || r.tipo || 'componente senza ubicazione';
+    add(r.tipo === 'dosaggio' ? 'AC-DIS-02' : 'AC-DIS-01', fact(`8.3:${r.id}`, 'Trattamenti', `${place}: ${defects.join(', ')} (Sez. 8.3)`));
+  }
+
   // Tratti di 8.5: senza la linea non si sa a quale rete appartengono, quindi non generano proposte
   for (const r of d.ramiMortiRows || []) {
     if (r.condizione !== 'ramo_morto' || !r.ubicazione?.trim() || !r.linea) continue;
@@ -105,6 +133,9 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
 
   if (hasLoop) {
     if (hot?.ricircoloInFunzione === 'NO') add('AC-ACS-04', fact('3.2:ricircolo', 'Acqua calda sanitaria', 'Ricircolo presente ma non in funzione (Sez. 3.2)'));
+    else if (hot?.reteRicircoloPresente === 'SI' && d.ricircoloFooter?.pompaRicircolo === 'ferma') {
+      add('AC-ACS-04', fact('3.2:ricircolo', 'Acqua calda sanitaria', 'Pompa di ricircolo ferma al momento del sopralluogo (Sez. 8.6)'));
+    }
     for (const r of d.ricircoloRows || []) {
       if (r.esito === 'CRITICO_LT_50' && !r.tempRitorno?.trim()) add('AC-ACS-04', fact(`8.6:${r.id}:ACS`, 'Acqua calda sanitaria', `${r.colonnaMontante?.trim() || 'Colonna ricircolo'}: esito critico indicato dal tecnico (Sez. 8.6)`));
     }
@@ -160,6 +191,17 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     const devices = tmv.deviceEvaluations.filter((x) => x.anomalie.length)
       .map((x) => fact(`tmv:${x.id}`, 'Terminali', `${x.ubicazione}: ${x.anomalie.join('; ')}`));
     for (const id of tmv.recommendedActionIds) add(id, ...items(id === 'AC-TERM-TMV-01' ? ['TMV-6', 'TMV-7'] : ['TMV-2', 'TMV-4', 'TMV-5', 'TMV-8']), ...devices);
+  }
+  // Voci e dispositivi TMV che la valutazione segnala senza indicare un'azione: restano comunque criticità
+  if (tmv.presente === 'SI') {
+    const audit = d.tmvAudit!;
+    for (const [code, id] of [['TMV-1', 'AC-GEST-09'], ['TMV-3', 'AC-AFS-03']] as const) {
+      const item = audit.checklist?.[code];
+      if (item?.risposta === 'NO') add(id, fact(`tmv:${code}`, 'Terminali', `${code} = No · ${item.note?.trim() || VRACU_SCHEMA.tmvChecklist.find((x) => x.id === code)?.title || ''}`));
+    }
+    if (!tmv.recommendedActionIds.length) for (const x of tmv.deviceEvaluations) {
+      if (x.anomalie.length) add('AC-TERM-TMV-02', fact(`tmv:${x.id}`, 'Terminali', `${x.ubicazione}: ${x.anomalie.join('; ')}`));
+    }
   }
   // Una risposta «No» ricavata da una misura già elencata non è un secondo rilievo: si rinvia alla misura
   const derived = new Set(measuredAnswers(d).filter((x) => x.esito === 'NO').map((x) => `${x.target === 'fr' ? 'fr' : 's7'}:${x.code}|${x.note}`));
@@ -270,6 +312,7 @@ const DEFECT_TEXTS: Record<string, { difetto: string[]; presente: string; assent
 function defectText(data: VracuChecklistData, id: string): string | undefined {
   const texts = DEFECT_TEXTS[id];
   if (!texts) return undefined;
+  if (id === 'AC-DIS-01' && data.filtriRows?.some((r) => r.statoElemento === 'da_sostituire' || r.statoElemento === 'da_pulire')) return texts.presente;
   const answers = texts.difetto.map((c) => data.sez7Answers?.[c]?.risposta);
   if (answers.includes('NO')) return texts.presente;
   return answers.includes('SI') && answers.every((a) => a === 'SI' || a === 'NA') ? texts.assente : texts.aperto;

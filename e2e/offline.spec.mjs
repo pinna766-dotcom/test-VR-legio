@@ -213,7 +213,7 @@ test('HTML offline: icone, indice e intestazioni non si sovrappongono', async ({
   const buttons = index.locator('button.text-left');
   await expect(buttons).toHaveCount(ids.length);
   const bySection = new Map((await buttons.allTextContents()).map((label, i) => [label.trim().split(/\s+/)[0], i]));
-  const badges = { 'sec-campo': 'SC', 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'NC', 'sec-azioni': 'AC', 'sec-diag': 'DG' };
+  const badges = { 'sec-campo': 'SC', 'sec-campionamento': '8b', 'sec-tmv': '8t', 'sec-nc': 'AT', 'sec-azioni': 'CR', 'sec-diag': 'DG' };
   const buttonFor = id => buttons.nth(bySection.get(badges[id] ?? id.slice(4)));
   for (const id of ids) {
     await buttonFor(id).click();
@@ -396,7 +396,7 @@ test('HTML offline: la dashboard filtra anteprima e report, e la revisione conse
   expect(await readFile(await (await archived).path())).toEqual(bytes);
 });
 
-test('HTML offline: il registro propone, salva e conserva una prescrizione per la non conformità', async ({ context, page }) => {
+test('HTML offline: il registro chiude una criticità solo con data, prova e verifica', async ({ context, page }) => {
   await context.setOffline(true);
   await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
@@ -405,53 +405,57 @@ test('HTML offline: il registro propone, salva e conserva una prescrizione per l
   await save(page).click();
 
   const register = page.locator('#sec-nc app-non-conformities-register');
-  const first = register.locator('article').first();
-  const proposal = first.getByText('Azione correttiva proposta · da validare', { exact: true });
-  await expect(proposal).toBeVisible();
-  const suggested = (await proposal.locator('..').locator('p').textContent()).trim();
-  expect(suggested.length).toBeGreaterThan(20);
+  const card = register.locator('[data-register="s7:A2"]');
+  await expect(register.locator('[data-draft-note]')).toBeVisible();
+  await expect(card.locator('[data-interventions]')).toContainText('AC-GEST-09');
+  // Il registro non prescrive: l'intervento si compila nella scheda.
+  await expect(register.getByRole('textbox', { name: /prescrivere/ })).toHaveCount(0);
 
-  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
-  const action = first.getByRole('textbox', { name: 'Azione correttiva da prescrivere' });
-  await expect(action).toHaveValue(suggested);
-  // Saving only the existing details does not validate the suggested action.
-  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
-  await expect(proposal).toBeVisible();
-
-  await first.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
-  const prescribed = 'Verifica QA del componente con esito documentato.';
-  await action.fill(prescribed);
-  await first.getByRole('checkbox', { name: /Conferma come prescrizione/ }).check();
-  await first.getByRole('button', { name: 'Salva Dettagli' }).click();
-  const card = register.locator('article').filter({ hasText: prescribed });
-  await expect(card.getByText('Azione correttiva prescritta', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Registra verifica e chiudi' }).click();
+  await card.getByRole('button', { name: 'Registra la verifica' }).click();
+  await expect(card.getByRole('alert')).toContainText('Indica la data effettiva');
+  await card.getByLabel('Data della verifica').fill('2026-01-15');
+  await card.getByLabel('Prova dell’intervento eseguito').fill('Schema QA rev. 2');
+  await card.getByLabel('Come hai verificato l’efficacia').fill('Confronto con la rete');
+  await card.getByRole('button', { name: 'Registra la verifica' }).click();
+  await expect(card.getByRole('alert')).toContainText('Indica l’esito');
+  await card.getByLabel(/^Efficace/).check();
+  await card.getByRole('button', { name: 'Registra la verifica' }).click();
+  await expect(card).toHaveAttribute('data-status', 'chiusa');
+  await page.waitForTimeout(500);
   await page.reload();
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
-  await expect(card.getByText(prescribed, { exact: true })).toBeVisible();
-  await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
-  await expect(card.getByRole('checkbox', { name: /Conferma come prescrizione/ })).toBeChecked();
-  await expect(card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' })).toHaveValue(prescribed);
+  await expect(card).toContainText('Chiusa il 15/01/2026');
+  await expect(card).toContainText('Evidenza · Schema QA rev. 2');
+  await card.getByRole('button', { name: 'Riapri' }).click();
+  await expect(card).toHaveAttribute('data-status', 'aperta');
+  await card.getByRole('button', { name: 'Note (1)' }).click();
+  await expect(card.locator('[data-notes]')).toContainText('Chiusura precedente: 2026-01-15');
 });
 
-test('HTML offline: report e revisioni archiviano una sola prescrizione con tutti i rilievi', async ({ context, page }) => {
+test('HTML offline: report e revisioni archiviano una sola azione con tutti i rilievi della scheda', async ({ context, page }) => {
   await context.setOffline(true);
   await page.goto(new URL('../dist/app/browser/vr-legio.html', import.meta.url).href);
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
   await page.getByRole('button', { name: /Carica Dati Demo/ }).click();
   await page.getByRole('button', { name: 'Tutte', exact: true }).click();
 
-  const register = page.locator('#sec-nc app-non-conformities-register');
-  const confirm = async (code, text) => {
-    const card = register.locator('article').filter({ has: page.getByText(code, { exact: true }) });
-    await card.getByRole('button', { name: 'Dettagli / Scadenza' }).click();
-    await card.getByRole('textbox', { name: 'Azione correttiva da prescrivere' }).fill(text);
-    const flag = card.getByRole('checkbox', { name: /Conferma come prescrizione/ });
-    await flag.check();
-    await card.getByRole('button', { name: 'Salva Dettagli' }).click();
-  };
+  const cards = page.locator('#sec-azioni app-criticality-cards');
+  const dead = cards.locator('[data-card]').filter({ has: page.locator('[data-finding="fr:FR.AC.3"]') });
+  // Due conferme del tecnico: B11 può riguardare un altro tratto e si propone per ultima.
+  await cards.getByRole('button', { name: 'Unisci in una scheda' }).first().click();
+  await cards.locator('[data-merge]').filter({ hasText: 'B11' }).getByRole('button', { name: 'Unisci in una scheda' }).click();
+  await expect(dead.locator('[data-finding]')).toHaveCount(3);
   const shared = 'Prescrizione QA: verifica del ramo cieco';
-  await confirm('FR.AC.3', shared);
-  await confirm('SEZ7-B11', shared + '.');
+  if (!(await dead.evaluate(el => el.open))) await dead.locator('summary').first().click();
+  await expect(dead).toContainText('Due interventi per la stessa causa');
+  await dead.locator('[data-plan="AC-ACS-08"]').getByRole('button', { name: /^Togli dal piano/ }).click();
+  const plan = dead.locator('[data-plan="AC-ACS-02"]');
+  await plan.getByText('Modifica titolo, testo e priorità').click();
+  await plan.getByLabel('Titolo').fill(shared);
+  await plan.getByLabel('Titolo').press('Tab');
+  await plan.getByLabel('Evidenza di chiusura').fill('');
+  await plan.getByLabel('Evidenza di chiusura').press('Tab');
   await save(page).click();
 
   await page.getByTitle('Menu Strumenti, Esportazioni e Utility').click();
@@ -459,18 +463,16 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   const preview = page.locator('app-report-preview-modal');
   const action = preview.locator('tr').filter({ hasText: shared });
   await expect(action).toHaveCount(1);
-  await expect(action).toContainText('FR.AC.3');
-  await expect(action).toContainText('SEZ7-B11');
   const pendingHtml = page.waitForEvent('download');
   await preview.getByTitle(/Esporta file HTML autonomo/).click();
   const html = await readFile(await (await pendingHtml).path(), 'utf8');
   expect(html.split(shared)).toHaveLength(2);
-  expect(html).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  expect(html).toMatch(/FR\.AC\.3[^<]*B11|B11[^<]*FR\.AC\.3/);
   await preview.getByTitle('Chiudi anteprima').click();
 
   const workflow = page.locator('app-survey-workflow-section');
   await workflow.getByRole('button', { name: 'Passa in revisione' }).click();
-  // The register prescription has no closure evidence yet: the report is a draft and cannot be issued.
+  // The action has no closure evidence yet: the report is a draft and cannot be issued.
   await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const check = page.locator('app-final-report-check');
   await expect(check.getByText('Bozza · Dati da completare o verificare')).toBeVisible();
@@ -478,24 +480,24 @@ test('HTML offline: report e revisioni archiviano una sola prescrizione con tutt
   const pending = check.locator('details').filter({ hasText: shared });
   await expect(pending).toHaveCount(1);
   await expect(pending).toContainText('evidenza di chiusura');
-  for (const [name, value] of [['Termine', '2027-01-31'], ['Evidenza da produrre per la chiusura', 'Verbale di verifica del ramo cieco'],
-    ['Verifica dell’efficacia', 'Nuovo controllo del tratto dopo l’intervento']]) {
-    await pending.getByRole('textbox', { name }).fill(value);
-    await pending.getByRole('textbox', { name }).press('Tab');
-  }
+  const evidence = pending.getByRole('textbox', { name: 'Evidenza da produrre per la chiusura' });
+  await evidence.fill('Verbale di verifica del ramo cieco');
+  await evidence.press('Tab');
   await expect(check.getByText('Bozza · Dati da completare o verificare')).toHaveCount(0);
   await check.locator('header').getByRole('button', { name: 'Chiudi' }).click();
   const pendingWord = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Emetti e archivia Word e PDF' }).click();
   const bytes = await readFile(await (await pendingWord).path());
   const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
-  // One action row; the 14-chapter report also names it among the high-priority interventions.
-  expect(xml.split('Rilievi collegati:')).toHaveLength(2);
-  expect(xml.split(shared).length).toBeLessThanOrEqual(3);
-  expect(xml).toMatch(/Rilievi collegati:[\s\S]*FR\.AC\.3[\s\S]*SEZ7-B11/);
+  // Una scheda, un'azione: i codici dei rilievi restano e l'intervento è scritto una volta sola.
+  expect(xml.split(shared)).toHaveLength(2);
+  expect(xml).toMatch(/FR\.AC\.3 \(§ 4\.1\)/);
+  expect(xml).toMatch(/B11 \(§ 8\.1\)/);
   await expect(workflow.getByText('Emesso', { exact: true })).toBeVisible();
 
-  await confirm('FR.AC.3', 'Prescrizione modificata dopo emissione');
+  await expect(page.locator('#sec-nc [data-draft-note]')).toHaveCount(0);
+  await plan.getByLabel('Titolo').fill('Prescrizione modificata dopo emissione');
+  await plan.getByLabel('Titolo').press('Tab');
   await expect(workflow.getByText('Bozza', { exact: true })).toBeVisible();
   const archived = page.waitForEvent('download');
   await workflow.getByRole('button', { name: 'Scarica Word della revisione 1' }).click();
@@ -522,6 +524,7 @@ for (const [device, viewport] of [['PC', { width: 1366, height: 850 }], ['smartp
       await page.locator('#sec-8-temperature').getByPlaceholder(/Bagno 204 Lavabo/).filter({ visible: true }).first().fill('Doccia piano primo');
       await acs.pressSequentially('44,5', { delay: 20 });
       const action = page.locator('[id="azione-AC-ACS-03"]');
+      await page.locator('#catalogo-azioni > summary').click();
       await expect(action.getByText(/Doccia piano primo: ACS 44,5 °C/)).toBeVisible();
 
       // Confermata: il rilievo cambia e l'azione va riesaminata, non modificata

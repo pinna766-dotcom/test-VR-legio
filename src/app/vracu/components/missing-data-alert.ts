@@ -9,7 +9,7 @@ const SECTIONS: Record<string, string> = {
   'sec-1': 'Sez. 1 · Dati generali', 'sec-2': 'Sez. 2 · Struttura', 'sec-3': 'Sez. 3 · Impianti',
   'sec-5': 'Sez. 5 · Fattori di rischio', 'sec-6': 'Sez. 6 · Matrice del rischio', 'sec-7': 'Sez. 7 · Rilievi per componente',
   'sec-8': 'Sez. 8 · Misure di campo', 'sec-tmv': 'Sez. 8-ter · Miscelatori', 'sec-9': 'Sez. 9 · Stato di fatto',
-  'sec-10': 'Sez. 10 · Firme', 'sec-azioni': 'Azioni correttive', 'sec-diag': 'Altri controlli'
+  'sec-10': 'Sez. 10 · Firme', 'sec-azioni': 'Criticità e piano di intervento', 'sec-diag': 'Altri controlli'
 };
 
 /** Avviso dei dati che tengono la relazione in bozza. Ogni voce porta alla domanda interessata. */

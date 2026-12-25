@@ -1157,6 +1157,11 @@ export interface VracuChecklistData {
   /** Gravità modificate dal tecnico: chiave della criticità → scelta motivata (vracu.severity.ts). */
   gravitaCriticita?: Record<string, FindingSeverityChoice>;
 
+  /** Schede unite o rinominate dal tecnico. Un rilievo assente da qui ha una scheda propria (vracu.cards.ts). */
+  schedeCriticita?: CriticalityGroup[];
+  /** Unioni proposte che il tecnico ha rifiutato. */
+  unioniRespinte?: string[];
+
   // Testi personalizzati dal tecnico nelle anteprime ed esportazioni Relazione Word / Report A4-PDF-HTML
   reportTextOverrides?: ReportTextOverrides;
 
@@ -1497,6 +1502,15 @@ export interface FindingSeverityChoice {
   /** Serbatoi e bollitori: perché l'effetto dell'attività alternativa è almeno equivalente. */
   equivalenza?: string;
   rilievo: string;
+}
+
+/** Rilievi che il tecnico gestisce in una sola scheda perché hanno la stessa causa. */
+export interface CriticalityGroup {
+  /** Chiavi dei rilievi. */
+  rilievi: string[];
+  titolo?: string;
+  /** Testo del primo rilievo quando il titolo è stato scritto: se cambia, il titolo non vale più. */
+  base?: string;
 }
 
 /** Rilievo che giustifica un'azione correttiva. */

@@ -185,11 +185,11 @@
 
         <div class="bg-white border border-slate-200 border-t-4 border-t-rose-600 rounded-2xl p-4 shadow-sm">
           <div class="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wide">
-            <span>NC Aperte</span>
+            <span>Criticità aperte</span>
             <mat-icon class="text-base! text-rose-500">error_outline</mat-icon>
           </div>
           <div class="text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">{{ m.openNonConformities }}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">{{ m.criticalNonConformities }} criticità prioritarie</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">{{ m.criticalNonConformities }} di gravità alta</div>
         </div>
 
         <div class="bg-white border border-slate-200 border-t-4 border-t-amber-500 rounded-2xl p-4 shadow-sm">
@@ -466,7 +466,7 @@
                 <th class="px-3 py-2 font-semibold">All. 12 (AFS / ACS)</th>
                 <th class="px-3 py-2 font-semibold">ISTISAN 22/32</th>
                 <th class="px-3 py-2 font-semibold">T° Fuori / Pos. Leg.</th>
-                <th class="px-3 py-2 font-semibold">NC / Azioni</th>
+                <th class="px-3 py-2 font-semibold">Criticità / Azioni</th>
                 <th class="px-3 py-2 font-semibold text-right">Azioni</th>
               </tr>
             </thead>
@@ -515,7 +515,7 @@
                       <div>Leg. positivi: <strong>{{ s.legionellaPositivesCount }}/{{ s.legionellaSamplesCount }}</strong></div>
                     </td>
                     <td class="px-3 py-2.5 text-[11px]">
-                      <div>NC: <strong>{{ s.ncCount }}</strong></div>
+                      <div>Criticità: <strong>{{ s.ncCount }}</strong></div>
                       <div>Azioni: <strong>{{ s.correctiveActionsCount }}</strong></div>
                     </td>
                     <td class="px-3 py-2.5 text-right whitespace-nowrap">
@@ -610,7 +610,7 @@
               <div class="text-lg font-bold text-slate-900">{{ report.kpis.totalFacilities }} / {{ report.kpis.totalSurveys }}</div>
             </div>
             <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-200">
-              <div class="text-[11px] text-rose-700">NC Aperte (Critiche)</div>
+              <div class="text-[11px] text-rose-700">Criticità aperte (gravità alta)</div>
               <div class="text-lg font-bold text-rose-900">{{ report.kpis.openNcCount }} ({{ report.kpis.criticalNcCount }})</div>
             </div>
             <div class="p-3 rounded-xl bg-amber-50/60 border border-amber-200">
@@ -634,7 +634,7 @@
                   </div>
                   <div class="text-right text-[11px]">
                     <div class="font-bold">{{ f.latestIstisanLevel }}</div>
-                    <div class="text-slate-500">{{ f.openNonConformitiesCount }} NC · {{ f.openCorrectiveActionsCount }} AC</div>
+                    <div class="text-slate-500">{{ f.openNonConformitiesCount }} criticità · {{ f.openCorrectiveActionsCount }} AC</div>
                   </div>
                 </div>
               }
@@ -874,7 +874,7 @@
                               All. 12: AFS {{ surv.afNoCount }} NO · ACS {{ surv.acNoCount }} NO
                             </span>
                             <span class="text-[11px] text-slate-600">
-                              NC: {{ surv.ncCount }} · Positivi Leg.: {{ surv.legionellaPositivesCount }}/{{ surv.legionellaSamplesCount }}
+                              Criticità: {{ surv.ncCount }} · Positivi Leg.: {{ surv.legionellaPositivesCount }}/{{ surv.legionellaSamplesCount }}
                             </span>
                           </div>
                           <div class="inline-flex items-center gap-1.5">
@@ -1051,7 +1051,7 @@
                     <td class="px-3 py-2 tabular-nums">{{ formatSignedDelta(cmp.deltaDeadLegs) }} / {{ formatSignedDelta(cmp.deltaTmvCriticalDevices) }}</td>
                   </tr>
                   <tr>
-                    <td class="px-3 py-2 font-semibold text-slate-800">Non conformità totali rilevate</td>
+                    <td class="px-3 py-2 font-semibold text-slate-800">Criticità rilevate</td>
                     <td class="px-3 py-2">{{ cmp.olderSurvey.ncCount }}</td>
                     <td class="px-3 py-2">{{ cmp.newerSurvey.ncCount }}</td>
                     <td class="px-3 py-2">
@@ -1183,11 +1183,11 @@
   }
 
   <!-- ======================================================================= -->
-  <!-- TAB 4: REGISTRO NON CONFORMITÀ (#5) & REGISTRO AZIONI CORRETTIVE (#6) -->
+  <!-- TAB 4: ATTUAZIONE DELLE CRITICITÀ (#5) & REGISTRO AZIONI CORRETTIVE (#6) -->
   <!-- ======================================================================= -->
   @if (activeTab() === 'nc_actions') {
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-      <!-- NON CONFORMITIES REGISTER (#5) -->
+      <!-- ATTUAZIONE DELLE CRITICITÀ (#5) -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
         <app-non-conformities-register
           [records]="filteredNonConformities()"
@@ -1643,7 +1643,7 @@
             <span>Esportazione Completa dello Storico Gestionale in Excel (.xlsx)</span>
           </h3>
           <p class="text-xs text-brand-100/90 mt-1 mb-0">
-            Genera un workbook multi-foglio (10 schede): Dashboard KPI, Clienti &amp; Strutture, Storico Sopralluoghi, Non Conformità, Azioni Correttive, Scadenze &amp; Campionamenti, Storico Analitico, Manutenzioni, Revisioni DVR e Cronologia Modifiche.
+            Genera un workbook multi-foglio (10 schede): Dashboard KPI, Clienti &amp; Strutture, Storico Sopralluoghi, Attuazione delle criticità, Azioni Correttive, Scadenze &amp; Campionamenti, Storico Analitico, Manutenzioni, Revisioni DVR e Cronologia Modifiche.
           </p>
         </div>
         <button
@@ -1665,7 +1665,7 @@
               <span>Cronologia delle Modifiche e degli Interventi ({{ filteredAuditLog().length }})</span>
             </h3>
             <p class="text-xs text-slate-500 m-0 mt-0.5">
-              Tracciamento cronologico di modifiche anagrafiche, chiusure NC/azioni, manutenzioni, emissioni DVR ed esportazioni
+              Tracciamento cronologico di modifiche anagrafiche, chiusure di criticità e azioni, manutenzioni, emissioni DVR ed esportazioni
             </p>
           </div>
           <select
@@ -1678,7 +1678,7 @@
             <option value="SOPRALLUOGO">Sopralluoghi</option>
             <option value="CLIENTE">Clienti</option>
             <option value="IMPIANTO">Impianti</option>
-            <option value="NON_CONFORMITA">Non Conformità</option>
+            <option value="NON_CONFORMITA">Criticità</option>
             <option value="AZIONE_CORRETTIVA">Azioni Correttive</option>
             <option value="MANUTENZIONE">Manutenzioni</option>
             <option value="REVISIONE_DVR">Revisioni DVR</option>

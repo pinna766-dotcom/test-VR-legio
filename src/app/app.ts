@@ -63,8 +63,7 @@ import { ReportPreviewModal } from './vracu/components/report-preview-modal';
 import { MissingDataAlert, type MissingDataTarget } from './vracu/components/missing-data-alert';
 import { FinalReportCheck } from './vracu/components/final-report-check';
 import { isMitigating } from './vracu/vracu.findings';
-import { UncoveredFindings } from './vracu/components/uncovered-findings';
-import { MitigationProposals } from './vracu/components/mitigation-proposals';
+import { CriticalityCards } from './vracu/components/criticality-cards';
 import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
@@ -113,8 +112,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     WordPreviewModal,
     ReportSections,
     FinalReportCheck,
-    UncoveredFindings,
-    MitigationProposals,
+    CriticalityCards,
     MissingDataAlert,
     ResetConfirmModal,
     SettingsModal,
@@ -213,8 +211,8 @@ export class App {
     { id: 'sec-tmv', badge: '8t', label: 'Check-list TMV e Miscelatori', icon: 'thermostat' },
     { id: 'sec-9', badge: '9', label: 'Stato Corretto e di Fatto', icon: 'compare' },
     { id: 'sec-10', badge: '10', label: 'Note e Firme', icon: 'draw' },
-    { id: 'sec-nc', badge: 'NC', label: 'Registro Non Conformità', icon: 'report_problem' },
-    { id: 'sec-azioni', badge: 'AC', label: 'Azioni Correttive', icon: 'playlist_add_check' },
+    { id: 'sec-azioni', badge: 'CR', label: 'Criticità e Interventi', icon: 'playlist_add_check' },
+    { id: 'sec-nc', badge: 'AT', label: 'Attuazione degli Interventi', icon: 'event_available' },
     { id: 'sec-11', badge: '11', label: 'Matrice Congruenza', icon: 'grid_on' },
     { id: 'sec-diag', badge: 'DG', label: 'Diagnostica Sito', icon: 'troubleshoot' }
   ];
@@ -964,6 +962,7 @@ export class App {
 
     setTimeout(() => {
       const field = document.getElementById(target.targetId);
+      for (let d = field?.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
       const element = field?.getClientRects().length ? field : document.getElementById(target.sectionId);
       if (!element) return;
       if (!element.matches('input, textarea, select, button')) element.tabIndex = -1;
@@ -983,6 +982,7 @@ export class App {
     if (sectionId === 'sec-azioni') {
       this.correctiveFilterCategory.set('all');
       this.correctiveSearchQuery.set('');
+      if (targetId?.startsWith('azione-')) this.catalogOpen.set(true);
     }
     this.navigateToReviewTarget({ sectionId, targetId: targetId || sectionId, label: '' });
   }
@@ -1091,12 +1091,13 @@ export class App {
     { step: 2, title: 'Impianti e Rilievi', sections: ['sec-campo', 'sec-3', 'sec-7'], icon: 'precision_manufacturing' },
     { step: 3, title: 'Fattori di Rischio', sections: ['sec-5', 'sec-6'], icon: 'rule' },
     { step: 4, title: 'Misure e Analisi', sections: ['sec-4', 'sec-8', 'sec-campionamento', 'sec-tmv', 'sec-9'], icon: 'straighten' },
-    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-nc', 'sec-azioni', 'sec-11', 'sec-diag'], icon: 'verified' }
+    { step: 5, title: 'Matrice e DVR Finale', sections: ['sec-10', 'sec-azioni', 'sec-nc', 'sec-11', 'sec-diag'], icon: 'verified' }
   ];
 
   readonly correctiveActionsCatalog = CORRECTIVE_ACTIONS_CATALOG;
   readonly correctiveFilterCategory = signal<'all' | 'selected' | 'recommended' | CorrectiveActionCategory>('all');
   readonly correctiveSearchQuery = signal<string>('');
+  readonly catalogOpen = signal(false);
   readonly isCustomActionFormOpen = signal<boolean>(false);
 
   readonly customActionForm = new FormGroup({
@@ -1382,10 +1383,11 @@ export class App {
       return compiled9 > 0 ? 'complete' : 'in_progress';
     }
     if (sectionId === 'sec-nc') {
-      return this.managementService.activeSurveyOpenNcCount() > 0 ? 'error' : 'complete';
+      // L'attuazione comincia dopo l'emissione: prima non è un errore del sopralluogo.
+      return this.managementService.activeSurveyOpenNcCount() > 0 ? 'in_progress' : 'complete';
     }
     if (sectionId === 'sec-azioni') {
-      return (d.selectedCorrectiveActions?.length ?? 0) > 0 ? 'complete' : 'in_progress';
+      return this.vracuService.finalReview().uncovered.length ? 'error' : 'complete';
     }
     if (sectionId === 'sec-11') {
       const report = this.vracuService.crossConsistencyReport();

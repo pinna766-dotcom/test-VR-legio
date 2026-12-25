@@ -60,7 +60,9 @@ const ESTABLISHED = /^(8\.8:|8\.8pb:|2:superamento-referti$|s7:F6$|3\.[12]:piomb
 const CONTAMINATION = /^(8\.8:|2:superamento-referti$|s7:F6$)/;
 const DEAD_LEG = /^(fr:FR\.AF\.2$|fr:FR\.AC\.3$|8\.5:)/;
 
-export interface SeverityInput { key: string; label: string; proposte: readonly string[]; mitiganti: readonly string[] }
+export interface SeverityInput { key: string; label: string; proposte: readonly string[]; mitiganti: readonly string[];
+  /** Gravità già stabilita dalla fonte del rilievo (matrice ISTISAN): la sola mitigazione non basta. */
+  base?: { gravita: 'grave' | 'media'; criterio: string } }
 
 export interface SeverityResult {
   gravita: FindingSeverity;
@@ -84,7 +86,8 @@ export function severityOf(f: SeverityInput, choice: FindingSeverityChoice | und
   if (ESTABLISHED.test(f.key)) {
     return { gravita: 'grave', criterio: 'Contaminazione, caso di malattia o materiale non ammesso già accertati', bastano: [], livelli: ['grave'], equivalenza, scelta: false };
   }
-  const floor = contaminated ? 'In presenza di un superamento per Legionella o di un caso di legionellosi la sola mitigazione non basta'
+  const floor = f.base ? f.base.criterio
+    : contaminated ? 'In presenza di un superamento per Legionella o di un caso di legionellosi la sola mitigazione non basta'
     : DEAD_LEG.test(f.key) ? 'Linea mai utilizzata o tratto cieco: senza un punto di uscita non si può flussare, va rimosso'
     : tankDefects && COLD_TANK.test(f.key) ? 'Il serbatoio ha depositi, coperture o sfiati da sistemare (A9): la pulizia serve comunque (Linee guida 2015, pag. 58, lett. b)' : '';
   const livelli: FindingSeverity[] = floor ? ['grave', 'media'] : ['grave', 'media', 'bassa'];
@@ -99,8 +102,10 @@ export function severityOf(f: SeverityInput, choice: FindingSeverityChoice | und
       };
     }
   }
+  if (f.base) return { ...f.base, bastano: [], livelli, equivalenza, scelta: false };
   if (tank) return { gravita: 'media', criterio: floor || tank.criterio, bastano: [], livelli, equivalenza, scelta: false };
-  const low = LOW_SEVERITY[f.key];
+  // Una linea stagionale resta ferma per mesi: il flussaggio settimanale non si può dare per eseguito, quindi resta media.
+  const low = f.key.startsWith('8.5u:') ? (f.label.startsWith('Linea stagionale') ? undefined : LOW_USE) : LOW_SEVERITY[f.key];
   if (low && !floor) return { gravita: 'bassa', criterio: low.criterio, bastano: low.bastano.filter((id) => f.mitiganti.includes(id)), livelli, equivalenza, scelta: false };
   const priorities = f.proposte.map((id) => CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === id)?.defaultPriorita);
   const ordinary = !!low || (priorities.length > 0 && priorities.every((p) => p === 'Ordinaria'));

@@ -4,7 +4,7 @@ import { previousSamples } from './vracu.sampling-history';
 import { COMPENSABLE_FR, deadLegNotes, measuredAnswers } from './vracu.answer-rules';
 import { buildRecommendedCorrectiveActions } from './vracu.actions';
 import { integrityChecks } from './vracu.integrity';
-import { prescribedActions } from './vracu.prescriptions';
+import { actionFromEvent, prescribedActions } from './vracu.prescriptions';
 import { formatMeasure, isAbove, isBelow, measureDelta, measureValue, readMeasure } from './vracu.measure';
 import {
   alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert, storageUnmeasured, temperatureReadings, unmeasuredNoNote, type TemperatureReading
@@ -4454,7 +4454,11 @@ export function createDemoChecklistData(): VracuChecklistData {
   };
 
   data.istisanAssessment = calculateIstisanRisk(data);
-  data.selectedCorrectiveActions = buildRecommendedCorrectiveActions(data);
+  data.selectedCorrectiveActions = [
+    ...buildRecommendedCorrectiveActions(data),
+    // Il solo evento con rischio rivalutato Elevato: l'intervento scritto nella matrice è anche prescritto.
+    ...(data.threeStageRiskNodes || []).filter((n) => n.nodoId === 'nodo-3').map((n) => actionFromEvent(n, 1))
+  ];
   data.samplingCalculator = {
     ...createDefaultSamplingCalculatorConfig(),
     postiLetto: 180,

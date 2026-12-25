@@ -1,9 +1,13 @@
 import { reviewFrequency } from '../vracu.frequencies';
 import { readMeasure } from '../vracu.measure';
 import { alertLimit, controlPointKind, outOfAlert, returnOutOfAlert, rowOutOfAlert } from '../vracu.readings';
+import { criticalityCards, findingTitle } from '../vracu.cards';
+import { registerKey, reviewFindings, sameFinding } from '../vracu.findings';
+import { withConfirmedPrescriptions } from '../vracu-report-actions';
 import { correctiveActionForCheck } from './non-conformity-actions';
 import {
   AlertThresholdsPreferences,
+  FindingSeverity,
   IstisanRiskLevel,
   PlantPresenceFourState,
   VracuChecklistData,
@@ -416,7 +420,7 @@ export function deduplicateSurveys(surveys: VracuChecklistData[]): VracuChecklis
 }
 
 /**
- * Estrae il Registro delle Non Conformità direttamente dai sopralluoghi esistenti,
+ * Estrae il registro dell'attuazione direttamente dai sopralluoghi esistenti: i rilievi delle criticità della relazione,
  * applicando solo lo stato/nota di chiusura dallo store leggero senza duplicazioni.
  */
 export function extractNonConformitiesRegister(
@@ -452,6 +456,7 @@ export function extractNonConformitiesRegister(
       survey.general?.referente ||
       'GIDI / Gestore';
 
+    const firstRecord = records.length;
     const pushNc = (input: {
       code: string;
       source: NonConformityRecord['source'];
@@ -471,6 +476,13 @@ export function extractNonConformitiesRegister(
         : [];
       records.push({
         ncKey,
+        findingKey: registerKey(input.code),
+        cardKey: ncKey,
+        cardId: '',
+        cardTitle: input.title,
+        interventi: [],
+        superato: false,
+        relazioneEmessa: !!survey.issuedRevisions?.length,
         surveyId,
         surveyDate,
         clientId,
@@ -522,7 +534,7 @@ export function extractNonConformitiesRegister(
         const def = sez7DefMap.get(cod);
         const severity: NonConformitySeverity =
           cod === 'F6'
-            ? 'CRITICA'
+            ? 'ALTA'
             : cod === 'B5' || cod === 'B6' || cod === 'B8' || cod === 'A11' || cod === 'C8' || cod === 'F1' || cod === 'F2'
             ? 'ALTA'
             : 'MEDIA';
@@ -632,7 +644,7 @@ export function extractNonConformitiesRegister(
           sourceSectionId: 'sec-8',
           title: 'Pompa di ricircolo ACS ferma al momento del sopralluogo',
           detail: 'La rete di ricircolo ACS è presente ma la pompa risulta ferma, con rischio di raffreddamento e stagnazione in colonna.',
-          severity: 'CRITICA',
+          severity: 'ALTA',
           normativeOrTechnicalBasis: 'LG 2015 — Funzionamento continuo della rete di ricircolo ACS (≥ 50 °C)'
         });
       }
@@ -684,7 +696,7 @@ export function extractNonConformitiesRegister(
             sourceSectionId: 'sec-tmv',
             title: `Anomalia TMV (${dev.esito}): ${dev.ubicazione || 'Dispositivo n.d.'}`,
             detail: dev.anomalie.join(' · ') || 'Verifica manutentiva non conforme',
-            severity: dev.esito === 'CRITICO' ? 'CRITICA' : 'MEDIA',
+            severity: dev.esito === 'CRITICO' ? 'ALTA' : 'MEDIA',
             normativeOrTechnicalBasis: 'Check-list manutenzione TMV (Sez. 8-ter) / LG 2015'
           });
         }
@@ -720,7 +732,6 @@ export function extractNonConformitiesRegister(
         lod: row.metodoLoDUfcL ?? survey.structure?.legionellaMetodoLoDUfcL ?? null
       });
       if (derivedEsito === 'superamento') {
-        const valNum = parseNumericMeasurement(row.valoreRilevato);
         pushNc({
           code: `LEG-${row.id}`,
           suggestedAction: 'Informare il gestore e far valutare il referto, il circuito e i soggetti esposti. Definire le misure con il tecnico e documentare il controllo successivo.',
@@ -729,7 +740,7 @@ export function extractNonConformitiesRegister(
           sourceSectionId: 'sec-8',
           title: `Superamento Legionella: ${row.puntoPrelievo || 'Punto n.d.'} (${row.circuito || 'n.d.'})`,
           detail: `Rilevato: ${row.valoreRilevato || 'n.d.'} · Limite rif.: ${lim}`,
-          severity: valNum !== null && valNum > 10000 ? 'CRITICA' : 'ALTA',
+          severity: 'ALTA',
           normativeOrTechnicalBasis: 'Accordo Stato-Regioni 07/05/2015 (Tab. 6/7/8/11) / D.Lgs. 18/2023'
         });
       }
@@ -754,7 +765,7 @@ export function extractNonConformitiesRegister(
           sourceSectionId: 'sec-8',
           title: `Superamento Piombo (Pb): ${row.puntoPrelievo || 'Punto n.d.'}`,
           detail: `Rilevato: ${row.valoreRilevatoUgL || 'n.d.'} · Limite normativo: ${rowCrit.etichettaLimite}`,
-          severity: 'CRITICA',
+          severity: 'ALTA',
           normativeOrTechnicalBasis: `${rowCrit.fonte} (${rowCrit.versione})`
         });
       }
@@ -832,11 +843,60 @@ export function extractNonConformitiesRegister(
           sourceSectionId: 'sec-6',
           title: `Evento critico ISTISAN: ${node.nomeNodo || node.pericolo || node.nodoId}`,
           detail: `${reasons.join(' · ')}${node.descrizionePericolo ? ` — ${node.descrizionePericolo}` : ''}`,
-          severity: effectiveLevel === 'ELEVATO' ? 'CRITICA' : 'ALTA',
+          severity: 'ALTA',
           normativeOrTechnicalBasis: 'Rapporti ISTISAN 22/32 — Valutazione per evento pericoloso (Tab. 6)'
         });
       }
     }
+
+    // Il registro segue le schede della relazione: stesse criticità, stessa gravità, stessi interventi.
+    const own = records.splice(firstRecord);
+    const report = withConfirmedPrescriptions(survey, own);
+    const { findings } = reviewFindings(report, thresholds);
+    const cards = criticalityCards(report, findings);
+    const cardOf = (key: string) => cards.find((c) => c.rilievi.some((f) => f.key === key))!;
+    // Una misura con AFS e ACS fuori soglia è una sola voce del registro ma può stare in due schede: la seconda ha una voce propria.
+    const linked = new Map(own.map((nc) => {
+      const matches = findings.filter((f) => sameFinding(nc.findingKey, f.key));
+      return [nc, matches.filter((f) => cardOf(f.key) === cardOf(matches[0].key))];
+    }));
+    const found = new Set([...linked.values()].flat().map((f) => f.key));
+    records.push(...own);
+    for (const f of findings.filter((x) => !found.has(x.key))) {
+      pushNc({
+        code: f.key,
+        suggestedAction: 'Compilare l’intervento nella scheda della criticità.',
+        source: 'ALTRI_RILIEVI',
+        sourceLabel: own.find((nc) => sameFinding(nc.findingKey, f.key))?.sourceLabel ?? 'Altri rilievi del sopralluogo',
+        sourceSectionId: f.sectionId,
+        sourceTargetId: f.targetId,
+        title: findingTitle(f),
+        detail: f.label,
+        severity: 'MEDIA',
+        normativeOrTechnicalBasis: f.criterio
+      });
+      linked.set(records[records.length - 1], [f]);
+    }
+    const kept = records.splice(firstRecord).filter((nc) => {
+      const matches = linked.get(nc)!;
+      if (!matches.length) {
+        // Senza una criticità la voce resta solo se il registro contiene già qualcosa da conservare.
+        nc.superato = true;
+        return !!store.nonConformityOverlays[nc.ncKey];
+      }
+      const card = cardOf(matches[0].key);
+      nc.findingKey = matches[0].key;
+      nc.severity = REGISTER_SEVERITY[card.gravita];
+      nc.cardKey = card.key;
+      nc.cardId = card.id;
+      nc.cardTitle = card.titolo;
+      const easing = card.mitigate.filter((a) => !card.azioni.some((x) => x.id === a.id));
+      nc.interventi = [...card.azioni, ...easing].map((a) => ({
+        id: a.id, title: a.title, responsabile: a.responsabile, scadenza: a.scadenza, evidenzaChiusura: a.evidenzaChiusura, mitigante: easing.includes(a)
+      }));
+      return true;
+    });
+    records.push(...kept);
   }
 
   return records.sort((a, b) => {
@@ -845,7 +905,7 @@ export function extractNonConformitiesRegister(
     if (activeTierA !== activeTierB) {
       return activeTierA - activeTierB;
     }
-    const sevOrder = { CRITICA: 0, ALTA: 1, MEDIA: 2 };
+    const sevOrder = { ALTA: 0, MEDIA: 1, BASSA: 2 };
     if (sevOrder[a.severity] !== sevOrder[b.severity]) {
       return sevOrder[a.severity] - sevOrder[b.severity];
     }
@@ -856,6 +916,52 @@ export function extractNonConformitiesRegister(
     return (b.surveyDate || '').localeCompare(a.surveyDate || '');
   });
 }
+
+const REGISTER_SEVERITY = { grave: 'ALTA', media: 'MEDIA', bassa: 'BASSA' } as const satisfies Record<FindingSeverity, NonConformitySeverity>;
+
+/** Una criticità della relazione con i suoi rilievi: è l'unità con cui il registro conta e chiude. */
+export interface RegisterCard {
+  key: string;
+  records: NonConformityRecord[];
+  main: NonConformityRecord;
+  status: NonConformityStatus;
+  /** Chiusa in passato senza data o senza prova: resta chiusa, ma va completata. */
+  senzaProva: boolean;
+}
+
+export function registerCards(records: readonly NonConformityRecord[]): RegisterCard[] {
+  const groups = new Map<string, NonConformityRecord[]>();
+  for (const nc of records) {
+    const key = `${nc.surveyId}::${nc.cardKey}`;
+    groups.set(key, [...(groups.get(key) ?? []), nc]);
+  }
+  return [...groups].map(([key, items]) => {
+    const closed = items.every((nc) => nc.status === 'chiusa');
+    return {
+      key, records: items, main: items.find((nc) => nc.findingKey === nc.cardKey) ?? items[0],
+      status: closed ? 'chiusa' : items.some((nc) => nc.status !== 'aperta') ? 'in_gestione' : 'aperta',
+      senzaProva: closed && items.some((nc) => !nc.closedAt || !nc.resolutionNote.trim())
+    };
+  });
+}
+
+export interface CardClosure {
+  closedAt: string;
+  evidenza: string;
+  verifica: string;
+  efficace: boolean | null;
+}
+
+/** Che cosa manca per chiudere una criticità. Senza data, prova ed esito della verifica la chiusura non è difendibile. */
+export function cardClosureError(c: CardClosure, todayIso = formatIsoDate(new Date())): string {
+  const error = correctiveActionVerificationError({ status: 'verificata_chiusa', completedDateIso: c.closedAt, verificationNote: c.evidenza }, todayIso);
+  if (error) return error;
+  if (!c.verifica.trim()) return 'Descrivi come hai verificato l’efficacia dell’intervento.';
+  if (c.efficace === null) return 'Indica l’esito della verifica dell’efficacia.';
+  return '';
+}
+
+export const closureNote = (c: Pick<CardClosure, 'evidenza' | 'verifica'>) => `Evidenza · ${c.evidenza.trim()}\nVerifica dell’efficacia · ${c.verifica.trim()}`;
 
 export function correctiveActionVerificationError(
   patch: Pick<CorrectiveActionOverlay, 'status' | 'completedDateIso' | 'verificationNote'>,
@@ -1128,7 +1234,7 @@ export function buildSurveyIndexItems(
       legionellaMaxUfcL: analytical.valutazionePrincipale.concentrazioneMassimaRilevataUfcL,
       leadSamplesCount: lead.totaleCampioni,
       leadExceedancesCount: lead.campioniSuperamento,
-      ncCount: surveyNcs.length,
+      ncCount: registerCards(surveyNcs.filter((nc) => !nc.superato)).length,
       correctiveActionsCount: correctiveCount,
       diagnosticErrorsCount: diagnostics.filter((d) => d.severity === 'ERROR').length,
       diagnosticWarningsCount: diagnostics.filter((d) => d.severity === 'WARNING').length,
@@ -1731,7 +1837,7 @@ export function buildClientAndFacilityRegistry(
       const latest = facSurveys[0];
       const latestRaw = surveyById.get(latest.surveyId);
       const ov = store.facilityOverrides[facilityId];
-      const openNc = nonConformities.filter((nc) => nc.facilityId === facilityId && nc.status !== 'chiusa').length;
+      const openNc = registerCards(nonConformities.filter((nc) => nc.facilityId === facilityId && nc.status !== 'chiusa')).length;
       const openCa = correctiveActions.filter(
         (ca) => ca.facilityId === facilityId && ca.status !== 'verificata_chiusa' && ca.status !== 'annullata'
       ).length;
@@ -1804,7 +1910,7 @@ export function buildClientAndFacilityRegistry(
       const cliSurveys = surveyIndex.filter((s) => s.clientId === clientId);
       const latestRaw = cliSurveys[0] ? surveyById.get(cliSurveys[0].surveyId) : undefined;
       const ov = store.clientOverrides[clientId];
-      const openNc = nonConformities.filter((nc) => nc.clientId === clientId && nc.status !== 'chiusa').length;
+      const openNc = registerCards(nonConformities.filter((nc) => nc.clientId === clientId && nc.status !== 'chiusa')).length;
       const openCa = correctiveActions.filter(
         (ca) => ca.clientId === clientId && ca.status !== 'verificata_chiusa' && ca.status !== 'annullata'
       ).length;
@@ -1849,8 +1955,8 @@ export function buildClientAndFacilityRegistry(
     totalClients: clients.length,
     totalFacilities: facilities.length,
     totalSurveys: surveyIndex.length,
-    openNonConformities: nonConformities.filter((nc) => nc.status !== 'chiusa').length,
-    criticalNonConformities: nonConformities.filter((nc) => nc.status !== 'chiusa' && nc.severity === 'CRITICA').length,
+    openNonConformities: registerCards(nonConformities.filter((nc) => nc.status !== 'chiusa')).length,
+    criticalNonConformities: registerCards(nonConformities.filter((nc) => nc.status !== 'chiusa' && nc.severity === 'ALTA')).length,
     openCorrectiveActions: correctiveActions.filter(
       (ca) => ca.status !== 'verificata_chiusa' && ca.status !== 'annullata'
     ).length,
@@ -2055,8 +2161,8 @@ export function buildClientSummaryReport(
     kpis: {
       totalFacilities: facilities.length,
       totalSurveys: surveys.length,
-      openNcCount: openNonConformities.length,
-      criticalNcCount: openNonConformities.filter((nc) => nc.severity === 'CRITICA').length,
+      openNcCount: registerCards(openNonConformities).length,
+      criticalNcCount: registerCards(openNonConformities.filter((nc) => nc.severity === 'ALTA')).length,
       openActionsCount: openCorrectiveActions.length,
       overdueActionsCount: openCorrectiveActions.filter((ca) => ca.isOverdue).length,
       overdueDeadlinesCount: upcomingDeadlines.filter((d) => d.urgency === 'scaduta').length,

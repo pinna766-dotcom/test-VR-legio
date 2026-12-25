@@ -517,7 +517,7 @@ test('Selectable corrective actions drive the Word/PDF report and HTML export st
   const al = calculatePlantRisk('FR_ALTRI', initial.frAnswers, false);
 
   const emptyHtml = generateStandaloneHtml(initial, af, ac, tc, ia, al, []);
-  assert.match(emptyHtml, /AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO \(0\)/);
+  assert.match(emptyHtml, /CRITICITÀ E PIANO DI INTERVENTO/);
   assert.ok(!emptyHtml.includes('AC-AFS-04'));
 
   // Recommendations detect dead leg in Demo RSA
@@ -563,7 +563,7 @@ test('Selectable corrective actions drive the Word/PDF report and HTML export st
   assert.ok(!reportWith3.includes(itemUnselected.title));
 
   const htmlWith3 = generateStandaloneHtml(customizedSurvey, af, ac, tc, ia, al, []);
-  assert.match(htmlWith3, /AZIONI CORRETTIVE SELEZIONATE PER IL PIANO D'INTERVENTO \(3\)/);
+  assert.match(htmlWith3, /CRITICITÀ E PIANO DI INTERVENTO/);
   assert.ok(htmlWith3.includes('Sostituzione collettore Piano Interrato'));
   assert.ok(htmlWith3.includes('AC-TERM-01'));
   assert.ok(!htmlWith3.includes('AC-AFS-04'));
