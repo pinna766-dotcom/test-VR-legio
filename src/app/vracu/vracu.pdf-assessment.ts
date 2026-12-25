@@ -1,4 +1,6 @@
-import { resultsNotConsidered } from './vracu.lab-reports';
+import { parseLegionellaSampleReading } from './vracu.analytical';
+import { evaluateAnalyticalResultsForSurvey } from './vracu.analytical-tables';
+import { analysesInAssessment } from './vracu.lab-reports';
 import { unmeasuredNoNote } from './vracu.readings';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { included, PDF_TITLES } from './vracu.sections';
@@ -214,6 +216,8 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
     w.paragraph('I dati della lista di controllo non consentono di attribuire un livello di rischio agli impianti.');
   }
 
+  w.note(analysesInAssessment(data, unmanagedExceedances(data, thresholds)));
+
   if (w.include?.('8.2.istisan', 'Sicurezza della rete idrica interna · ISTISAN 22/32') === false) return;
   const assessment = calculateIstisanRisk(data, thresholds);
   // Il tecnico può omettere il riquadro della matrice non usata. Le segnalazioni del sopralluogo restano.
@@ -256,9 +260,6 @@ function writeOutcome(w: PdfWriter, data: VracuChecklistData, nodes: ThreeStageR
   if (assessment.isIncompleta && nodes.length) {
     w.note('Valutazione incompleta. I dati disponibili non consentono di formulare un giudizio definitivo.');
   }
-
-  const unread = resultsNotConsidered(data);
-  if (unread) w.note(unread);
 
   // Gli indicatori segnalano ambiti da approfondire. Gli esiti sui singoli campioni
   // e i relativi limiti compaiono solo nelle tabelle analitiche dei capitoli 6 e 7.
@@ -339,6 +340,29 @@ function originText(a: SelectedCorrectiveAction): string {
   if (!a.origini?.length) return '';
   const plants = [...new Set(a.origini.map(o => o.impianto))];
   return 'Rilievi d’origine\n' + plants.map(p => `${p || 'Impianto non indicato'} · ${a.origini!.filter(o => o.impianto === p).map(o => o.label).join('; ')}`).join('\n');
+}
+
+/**
+ * Superamenti di Legionella registrati a cui il piano non risponde. Dove le Linee guida 2015 chiedono la disinfezione
+ * (oltre 10.000 UFC/L; oltre 1.000 con più del 20% di positivi; oltre 100 in presenza di casi) conta solo quella;
+ * altrimenti basta una delle azioni proposte per quel campione.
+ */
+function unmanagedExceedances(data: VracuChecklistData, thresholds?: AlertThresholdsPreferences): string[] {
+  const planned = prescribedActions(data);
+  const covered = (id: string) => {
+    const item = CORRECTIVE_ACTIONS_CATALOG.find(x => x.id === id);
+    return !!item && isActionCovered(planned, item);
+  };
+  const proposals = actionProposals(data, thresholds);
+  const samples = (proposals.get('AC-DIS-03') || []).filter(o => o.key.startsWith('8.8:'));
+  if (!samples.length || covered('AC-DIS-03')) return [];
+  const { valutazionePrincipale: lot } = evaluateAnalyticalResultsForSurvey(data, thresholds);
+  return samples.filter(o => {
+    const row = data.legionellaRows.find(x => '8.8:' + x.id === o.key)!;
+    const value = parseLegionellaSampleReading(row, { metodoLoDUfcL: data.structure.legionellaMetodoLoDUfcL }).effectiveForBandUfcL ?? 0;
+    const disinfection = value > 10000 || (value > 1000 && lot.sogliaPrevalenzaSuperata) || (value > 100 && lot.presenzaCasi === 'SI');
+    return disinfection || ![...proposals].some(([id, origins]) => origins.some(x => x.key === o.key) && covered(id));
+  }).map(o => o.label.replace(/^Legionella /, ''));
 }
 
 /** Rilievi fuori criterio che nessuna azione confermata copre: una criticità aperta resta visibile anche nel definitivo. */

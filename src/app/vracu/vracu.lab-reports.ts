@@ -64,12 +64,24 @@ export function labReportsText(d: VracuChecklistData): string {
   }
 }
 
-/** Il giudizio sul rischio nasce dal sopralluogo: l'app non legge i referti e la relazione lo dichiara. */
-export function resultsNotConsidered(d: VracuChecklistData): string {
-  if (!resultsInReports(d)) return '';
-  return 'Il giudizio sul rischio si basa sul sopralluogo e non tiene conto ' +
-    (reportsState(d) === 'allegati' ? 'dei risultati analitici riportati nei referti allegati' : 'di risultati analitici') +
-    '. Un superamento dei valori di riferimento richiede il riesame della valutazione.';
+const GUIDELINE_MEASURES = 'le misure previste dalle Linee guida per la prevenzione ed il controllo della legionellosi (2015) per la concentrazione rilevata';
+
+/**
+ * Gli esiti delle analisi fanno parte della valutazione. L'app non legge i referti: la relazione non afferma che siano
+ * conformi e dice da dove vengono i livelli di rischio. `unmanaged` sono i superamenti registrati senza un'azione adeguata.
+ */
+export function analysesInAssessment(d: VracuChecklistData, unmanaged: readonly string[] = []): string {
+  if (unmanaged.length) {
+    return `La valutazione del rischio comprende gli esiti delle analisi. È registrato un superamento dei valori di riferimento per Legionella (${unmanaged.join('; ')}) e nel piano non risulta l’azione correttiva corrispondente. ` +
+      `Il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
+  }
+  if ((d.legionellaRows || []).some((r) => typed(r.valoreRilevato))) return 'La valutazione del rischio comprende gli esiti delle analisi per Legionella riportati nella presente relazione.';
+  if (reportsState(d) === 'allegati') {
+    return 'La valutazione del rischio comprende gli esiti delle analisi riportati nei referti allegati, da leggere insieme ai livelli di rischio qui indicati, che derivano dal sopralluogo. ' +
+      `Se un referto riporta un superamento dei valori di riferimento per Legionella, il giudizio sul rischio non è definitivo finché non sono prescritte ${GUIDELINE_MEASURES}.`;
+  }
+  return 'La valutazione del rischio comprende anche gli esiti delle analisi per Legionella, che alla data di redazione non sono disponibili. ' +
+    'Il giudizio sul rischio è quindi provvisorio su questo punto e va riesaminato quando i referti saranno disponibili.';
 }
 
 // ---- Analisi registrate nelle pratiche salvate quando esisteva la Sez. 8.8
