@@ -1364,21 +1364,47 @@
         "AFS (°C)",
         "Biossido di cloro residuo (mg/L)",
         "pH",
-        "CE (µS/cm)"
+        "CE (µS/cm)",
+        "Portata singola (L/min)",
+        "Portata simultanea (L/min)"
       ],
       "rows": [
+        [
+          "Bagno Stanza 208 Lavabo",
+          "—",
+          "—",
+          "—",
+          "—",
+          "—",
+          "ACS 6.2",
+          "ACS 5.8"
+        ],
         [
           "Centrale Termica - Bollitore 1 Fondo",
           "61.4",
           "—",
           "—",
           "—",
+          "—",
+          "—",
           "—"
+        ],
+        [
+          "Doccia Stanza 102",
+          "—",
+          "—",
+          "—",
+          "—",
+          "—",
+          "ACS 7.0",
+          "ACS 6.4"
         ],
         [
           "Piano 1 - Doccia Stanza 102 (Punto prossimale)",
           "53.6",
           "16.8",
+          "—",
+          "—",
           "—",
           "—",
           "—"
@@ -1389,11 +1415,15 @@
           "17.4",
           "—",
           "—",
+          "—",
+          "—",
           "—"
         ],
         [
           "Piano Terra - Base Colonna Ricircolo Sud",
           "51.2",
+          "—",
+          "—",
           "—",
           "—",
           "—",
@@ -1405,7 +1435,9 @@
           "—",
           "0.24",
           "7.35",
-          "410"
+          "410",
+          "—",
+          "—"
         ],
         [
           "Terminale distale Piano 2 Stanza 208",
@@ -1413,49 +1445,20 @@
           "—",
           "0.18",
           "7.38",
-          "415"
+          "415",
+          "—",
+          "—"
         ]
       ],
       "widths": [
-        34,
-        14,
-        14,
-        15,
-        9,
-        14
-      ]
-    },
-    {
-      "kind": "table",
-      "headers": [
-        "Terminale",
-        "Linea",
-        "Portata singola (L/min)",
-        "Portata simultanea (L/min)",
-        "Esito"
-      ],
-      "rows": [
-        [
-          "Bagno Stanza 208 Lavabo",
-          "ACS",
-          "6.2",
-          "5.8",
-          "rilevato"
-        ],
-        [
-          "Doccia Stanza 102",
-          "ACS",
-          "7.0",
-          "6.4",
-          "rilevato"
-        ]
-      ],
-      "widths": [
-        32,
+        25,
+        11,
+        11,
+        12,
+        7,
         10,
-        18,
-        22,
-        18
+        11,
+        13
       ]
     },
     {
