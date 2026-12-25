@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { answerHints, applyAnswerHints, applyDeclaredAnswers, declaredAnswers, questionText } from './vracu.declared-answers';
+import { alignToDeclaration, answerHints, applyAnswerHints, applyDeclaredAnswers, declarationConflicts, declaredAnswers, questionText } from './vracu.declared-answers';
 import { applySection8AutoRules, createBlankResetChecklistData } from './vracu.logic';
 import type { VracuChecklistData } from './vracu.types';
 
@@ -41,17 +41,27 @@ describe('Dati già dichiarati e domande collegate', () => {
     expect(d.sez7Answers['A9'].risposta).toBe('NON_VERIFICATO');
   });
 
-  test('senza accumuli ACS e senza ricircolo: N.A. in Sez. 5, 7, 8.6 e 9; B7 resta una scelta', () => {
+  test('senza accumuli ACS e senza ricircolo: N.A. in Sez. 5, 7, 8.6 e 9', () => {
     const d = hot(blank(), { bollitoriAccumuloPresenti: 'NO', reteRicircoloPresente: 'NO' });
     for (const code of ['FR.AC.1', 'FR.AC.2', 'FR.AC.7']) expect(d.frAnswers[code].risposta).toBe('NA');
-    for (const code of ['B2', 'B3', 'B4', 'B5', 'B8', 'B12', 'B13', 'B14']) expect(d.sez7Answers[code].risposta).toBe('NA');
+    for (const code of ['B2', 'B3', 'B4', 'B5', 'B7', 'B8', 'B12', 'B13', 'B14']) expect(d.sez7Answers[code].risposta).toBe('NA');
     expect(d.ricircoloNonPresente).toBe(true);
     expect(d.sez9Components['accumuli_acs'].esito).toBe('non_presente');
-    expect(d.sez7Answers['B7']?.risposta).not.toBe('NO');
-    expect(answerHints(d).get('s7:B7')).toMatchObject({ esito: 'NO' });
+    // L'assenza del ricircolo resta da valutare sui tratti non ricircolati.
+    expect(answerHints(d).get('s7:B11')).toMatchObject({ esito: 'GUIDA' });
     const again = hot(d, { reteRicircoloPresente: 'SI' });
     expect(again.ricircoloNonPresente).toBe(false);
+    expect(again.sez7Answers['B7'].risposta).toBe('NON_VERIFICATO');
     expect(again.sez9Components['ricircolo_acs'].esito).toBe('non_verificato');
+  });
+
+  test('un «No» a B7 già salvato non cambia da solo: il contrasto si segnala e si allinea con conferma', () => {
+    const d0 = blank();
+    d0.sez7Answers['B7'] = { risposta: 'NO', rilievoStatoDiFatto: 'Rete di ricircolo ACS assente' };
+    const d = hot(d0, { reteRicircoloPresente: 'NO' });
+    expect(d.sez7Answers['B7'].risposta).toBe('NO');
+    const conflict = declarationConflicts(d).find((c) => c.risposte.some((r) => r.code === 'B7'))!;
+    expect(alignToDeclaration(d, conflict).sez7Answers['B7'].risposta).toBe('NA');
   });
 
   test('la domanda condizionale distingue «fatto», «non fatto» e «non applicabile»', () => {

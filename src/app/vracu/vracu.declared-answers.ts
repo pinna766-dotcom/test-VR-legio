@@ -82,11 +82,10 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
     }
   }
 
-  // --- 3.2 Ricircolo: B8 non ha colonne da misurare; B7 chiede proprio se la rete c'è
+  // --- 3.2 Ricircolo: senza rete non c'è nulla da bilanciare (B7) né da misurare (B8). L'assenza si valuta in B11, sui tratti non ricircolati.
   const noLoop = absent(h.reteRicircoloPresente, 'Rete di ricircolo ACS assente', 'Sez. 3.2', 'hw_reteRicircoloPresente');
   if (noLoop) {
-    add(['B8', 'ricircolo_acs'], 'NA', noLoop, 'field-hw-ricircolo');
-    add('B7', h.reteRicircoloPresente === 'NA' ? 'NA' : 'NO', noLoop);
+    add(['B7', 'B8', 'ricircolo_acs'], 'NA', noLoop, 'field-hw-ricircolo');
     add('B11', 'GUIDA', 'Senza ricircolo tutta la rete ACS è non ricircolata: Sì solo se i tratti dal produttore ai terminali sono brevi.');
   } else if (h.reteRicircoloPresente === 'SI') {
     if (h.ricircoloInFunzione === 'NO') add('B7', 'NO', 'Ricircolo presente ma non in funzione (Sez. 3.2)');
@@ -192,10 +191,11 @@ export function declaredAnswers(d: VracuChecklistData): DeclaredAnswer[] {
 }
 
 const hotStore = (r: TemperatureReading) => r.kind === 'accumulo' && r.circuit === 'ACS';
+const loop = (r: TemperatureReading) => r.kind === 'ricircolo' && r.circuit === 'ACS';
 const MEASURED_COMPONENT: Record<string, (r: TemperatureReading) => boolean> = {
   'FR.AF.6': (r) => r.kind === 'accumulo' && r.circuit === 'AFS' && !r.bollitore,
   'FR.AC.7': hotStore, B5: hotStore, B4: (r) => hotStore(r) && r.fondo,
-  B8: (r) => r.kind === 'ricircolo' && r.circuit === 'ACS'
+  B7: loop, B8: loop
 };
 
 /** Un componente dichiarato assente, con le risposte e le misure che lo danno per presente. */
