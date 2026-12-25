@@ -2,6 +2,7 @@ import { labReportsText, resultsInReports } from './vracu.lab-reports';
 import { matrixOmitted, matrixReason, matrixWaived } from './vracu.matrix-choice';
 import { samplingHistoryLabel } from './vracu.sampling-history';
 import { materialsLabel, REMAF_LABEL } from './vracu.norme';
+import { isMitigating, reviewFindings } from './vracu.findings';
 import { reportActionFindingText, reportCorrectiveActions } from './vracu-report-actions';
 import { isDocumentedLeadSample } from './vracu-report-samples';
 import { buildCongruenceReportSection, includesReportSection, technicalChapterNumbers, type ReportSectionId } from './vracu-report-sections';
@@ -55,6 +56,7 @@ export function generateStandaloneHtml(
   const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const na = data.naMotivi || {};
   const actions = reportCorrectiveActions(data);
+  const { findings } = reviewFindings(data, thresholds);
   const included = (id: ReportSectionId) => includesReportSection(data, id) && !(id === 'psa' && matrixOmitted(data));
   const numbers = technicalChapterNumbers(data, 'html', Boolean(data.disinfectionKinetics?.includiNelReport));
   const congruence = buildCongruenceReportSection(data, thresholds);
@@ -804,7 +806,7 @@ ${included('actions') ? `
             <tr>
               <td style="font-weight:700;font-variant-numeric:tabular-nums;">${htmlText(act.id)}</td>
               <td>
-                <div style="font-weight:700;">${htmlText(act.title)}</div>
+                <div style="font-weight:700;">${isMitigating(act, findings) ? 'Misura mitigante · ' : ''}${htmlText(act.title)}</div>
                 ${act.description && act.description !== act.title ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${htmlText(act.description)}</div>` : ''}
                 ${act.findingRefs?.length ? `<div style="font-size:11px;margin-top:4px;">${formatHtmlMultiline(reportActionFindingText(act))}</div>` : ''}
               </td>

@@ -60,6 +60,8 @@ export function withConfirmedPrescriptions(
           if (origins.length) action.origini = origins.filter((o, i) => origins.findIndex((x) => x.key === o.key) === i);
           const links = [...new Set([...(action.gestisce ?? []), ...(duplicate.gestisce ?? [])])];
           if (links.length) action.gestisce = links;
+          const eased = [...new Set([...(action.mitiga ?? []), ...(duplicate.mitiga ?? [])])];
+          if (eased.length) action.mitiga = eased;
           if (rank[duplicate.priorita] > rank[action.priorita]) action.priorita = duplicate.priorita;
           actions.splice(actions.indexOf(duplicate), 1);
         }

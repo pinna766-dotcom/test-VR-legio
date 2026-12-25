@@ -110,6 +110,7 @@ import {
 } from './vracu.actions';
 import { effectiveExclusions, included, isExtract, toggleReportItem, PDF_TITLES } from './vracu.sections';
 import { reviewFinalReport } from './vracu.final-check';
+import { isMitigating } from './vracu.findings';
 import { updateNaReason } from './vracu.na-review';
 import { reportOutline } from './vracu.final-report';
 import { isDefaultReportStyle, normalizeReportStyle, type ReportStyle } from './vracu.report-style';
@@ -2553,6 +2554,11 @@ export class VracuService {
     const item = CORRECTIVE_ACTIONS_CATALOG.find((c) => c.id === catalogId);
     if (!item) return;
     const t = this.alertThresholds();
+    const planned = this.data().selectedCorrectiveActions?.some((a) => a.catalogId === item.id || a.id === item.id);
+    if (!planned && !this.actionOrigins().has(item.id) && this.finalReview().mitigations.some((m) => m.item.id === item.id)) {
+      this.approveMitigation(item.id);
+      return;
+    }
     this.data.update((d) => {
       const current = d.selectedCorrectiveActions || [];
       const same = (a: SelectedCorrectiveAction) => a.catalogId === item.id || a.id === item.id;
@@ -2560,6 +2566,38 @@ export class VracuService {
         ? rejectActionProposal({ ...d, selectedCorrectiveActions: current.filter((a) => !same(a)) }, item.id, t)
         : forgetRejectedAction({ ...d, selectedCorrectiveActions: [...current, createSelectedActionFromCatalog(item, d, t)] }, item.id);
     });
+  }
+
+  /** Il tecnico approva una misura mitigante per le criticità attuali: solo da qui entra nella relazione. */
+  approveMitigation(catalogId: string): void {
+    const proposal = this.finalReview().mitigations.find((m) => m.item.id === catalogId);
+    if (!proposal) return;
+    const keys = proposal.criticita.map((f) => f.key);
+    const planned = this.finalReview().actions.find((x) => (x.action.catalogId || x.action.id) === catalogId)?.action;
+    if (planned) {
+      this.updateSelectedCorrectiveAction(planned.id, { mitiga: [...new Set([...(planned.mitiga || []), ...keys])] });
+      return;
+    }
+    this.data.update((d) => {
+      const action = createSelectedActionFromCatalog(proposal.item, d, this.alertThresholds());
+      delete action.senzaRilievi;
+      return { ...d, selectedCorrectiveActions: [...(d.selectedCorrectiveActions || []), { ...action, mitiga: keys }] };
+    });
+  }
+
+  /** Toglie la misura dalla relazione. Se è anche l'azione risolutiva di un'altra criticità, resta nel piano per quella. */
+  withdrawMitigation(catalogId: string): void {
+    const { findings } = this.finalReview();
+    this.data.update((d) => ({
+      ...d,
+      selectedCorrectiveActions: (d.selectedCorrectiveActions || []).flatMap((a) => {
+        if ((a.catalogId || a.id) !== catalogId) return [a];
+        if (isMitigating(a, findings)) return [];
+        const rest = { ...a };
+        delete rest.mitiga;
+        return [rest];
+      })
+    }));
   }
 
   /** Il tecnico valuta la proposta e non la prescrive: ricompare solo con rilievi nuovi. */
@@ -2574,6 +2612,10 @@ export class VracuService {
   /** L'azione resta com'è scritta e si lega ai rilievi attuali. */
   reconfirmCorrectiveAction(id: string): void {
     this.data.update((d) => reconfirmAction(d, id, this.alertThresholds()));
+  }
+
+  catalogSource(id: string): string {
+    return CORRECTIVE_ACTIONS_CATALOG.find((x) => x.id === id)?.fonte ?? '';
   }
 
   catalogTitle(id: string): string {

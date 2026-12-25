@@ -5,6 +5,7 @@ import { measuredAnswers } from './vracu.answer-rules';
 import { CORRECTIVE_ACTIONS_CATALOG, DEFAULT_ALERT_THRESHOLDS, VRACU_SCHEMA } from './vracu.constants';
 import { evaluateTmvMaintenance, normalizeLeadPipeState, normalizePriorityClass, sanitizeAlertThresholds } from './vracu.logic';
 import { formatMeasure } from './vracu.measure';
+import { REMEDIES } from './vracu.remedies';
 import { alertLimit, outOfAlert, storageUnmeasured, temperatureReadings } from './vracu.readings';
 import type {
   ActionOrigin, AlertThresholdsPreferences, CorrectiveActionCatalogItem, SelectedCorrectiveAction, VracuChecklistData
@@ -32,6 +33,22 @@ const question = (code: string) => code.startsWith('FR.')
   ? VRACU_SCHEMA.section5.flatMap((p) => p.factors).find((f) => f.code === code)?.label || ''
   : VRACU_SCHEMA.section7.find((i) => i.cod === code)?.domanda || '';
 
+/** L'impianto a cui si riferisce la domanda è dichiarato assente: il «No» contrasta con la dichiarazione e non genera proposte. */
+export function plantDeclaredAbsent(d: VracuChecklistData, code: string): boolean {
+  const gone = (v: string | undefined) => v === 'NO' || v === 'NA';
+  const hot = d.hotWater, other = d.otherPlantsPresence;
+  const none = (v: string | undefined) => v === 'assente' || v === 'na';
+  if (/^(FR\.AC\.[127]|B(2|3|4|5|12|13|14))$/.test(code)) return gone(hot?.bollitoriAccumuloPresenti);
+  if (/^B[78]$/.test(code)) return !!d.ricircoloNonPresente || gone(hot?.reteRicircoloPresente);
+  if (/^(FR\.TC\.\d|E[78])$/.test(code)) return gone(d.coolingTowers?.presente);
+  if (/^(FR\.IA\.\d|E[1-6])$/.test(code)) return gone(d.aeraulic?.presente);
+  const presence: Record<string, string | undefined> = {
+    'FR.RO': other?.riuniti, 'FR.PI': other?.piscine, 'FR.VI': other?.vasche, 'FR.IR': other?.irrigazione, E10: other?.irrigazione, 'FR.FO': other?.fontane
+  };
+  return none(presence[code]);
+}
+
+/** Azioni risolutive proposte dai rilievi attuali. Le misure mitiganti non passano di qui: vedi `mitigationProposals`. */
 export function actionProposals(d: VracuChecklistData, thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS): Proposals {
   const t = sanitizeAlertThresholds(thresholds);
   const out: Proposals = new Map();
@@ -51,11 +68,9 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     const note = (fr ? d.frAnswers[code].note : d.sez7Answers[code].rilievoStatoDiFatto)?.trim();
     return { key: `${fr ? 'fr' : 's7'}:${code}`, impianto: plantOf(code), label: cut(`${code} = No · ${note || question(code)}`) };
   };
-  const from = (id: string, ...codes: string[]) => add(id, ...codes.map(no));
   const fact = (key: string, impianto: string, label: string): ActionOrigin => ({ key, impianto, label: cut(label) });
   const s = d.structure, hot = d.hotWater;
   const gone = (v: string | undefined) => v === 'NO' || v === 'NA';
-  const hasStorage = !gone(hot?.bollitoriAccumuloPresenti);
   const hasLoop = !d.ricircoloNonPresente && !gone(hot?.reteRicircoloPresente);
 
   // Temperature fuori soglia, ciascuna con il criterio del proprio tipo di punto
@@ -74,56 +89,45 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
       fact(`8.5:${r.id}`, r.linea === 'AFS' ? 'Acqua fredda sanitaria' : 'Acqua calda sanitaria', `Ramo morto ${r.linea}: ${r.ubicazione.trim()} (Sez. 8.5)`));
   }
 
-  from('AC-AFS-01', 'FR.AF.1', 'A9', 'A10');
-  from('AC-AFS-02', 'FR.AF.2');
-  from('AC-AFS-03', 'FR.AF.4', 'FR.AF.5', 'FR.AF.6');
-  from('AC-AFS-04', 'A11');
-  if (hasStorage) from('AC-ACS-01', 'FR.AC.1', 'FR.AC.2', 'B12');
-  from('AC-ACS-02', 'FR.AC.3', 'B11');
   // Senza punto di misura e senza alcuna lettura, il «No» sullo stoccaggio dice che la temperatura non è nota, non che è bassa:
   // prima si rende misurabile il fondo dell'accumulo, poi si decide se regolare.
-  const unmeasured = storageUnmeasured(d);
-  from('AC-ACS-03', 'FR.AC.6', 'B6', ...(hasStorage && !unmeasured ? ['FR.AC.7', 'B5'] : []));
-  if (hasStorage) {
-    from('AC-ACS-05', 'B4', 'B2', ...(unmeasured ? ['FR.AC.7', 'B5'] : []));
-    from('AC-ACS-06', 'B14');
+  const storage = storageUnmeasured(d) ? 'AC-ACS-05' : 'AC-ACS-03';
+  const zinc = d.coldWater?.materialeCondutture?.acciaioZincato || hot?.materialeCondutture?.acciaioZincato;
+  for (const [code, ids] of Object.entries(REMEDIES)) {
+    const origin = no(code);
+    if (!origin || plantDeclaredAbsent(d, code)) continue;
+    for (const id of ids) {
+      if (/^(FR\.AC\.7|B5)$/.test(code) && id !== storage) continue;
+      if (code === 'D9' && id === 'AC-SPEC-01' && !zinc) continue;
+      add(id, origin);
+    }
   }
+
   if (hasLoop) {
-    from('AC-ACS-04', 'B7', 'B8');
     if (hot?.ricircoloInFunzione === 'NO') add('AC-ACS-04', fact('3.2:ricircolo', 'Acqua calda sanitaria', 'Ricircolo presente ma non in funzione (Sez. 3.2)'));
     for (const r of d.ricircoloRows || []) {
       if (r.esito === 'CRITICO_LT_50' && !r.tempRitorno?.trim()) add('AC-ACS-04', fact(`8.6:${r.id}:ACS`, 'Acqua calda sanitaria', `${r.colonnaMontante?.trim() || 'Colonna ricircolo'}: esito critico indicato dal tecnico (Sez. 8.6)`));
     }
   }
 
-  // L'usura dei terminali si risolve sui terminali: la sostituzione delle condutture (AC-SPEC-01) è un altro intervento.
-  from('AC-TERM-01', 'D1', 'D2', 'D3', 'D9');
-  from('AC-TERM-02', 'FR.AF.3', 'FR.AC.4', 'D6');
-  from('AC-DIS-01', 'C1', 'C2', 'C4');
-  from('AC-DIS-02', 'C7', 'C9');
   if (d.disinfectionKinetics?.condizioneInefficaciaRilevata) {
     add('AC-DIS-02', fact('8-bis:cinetica', 'Trattamenti', 'Cinetica di disinfezione non efficace con i valori inseriti (Sez. 8-bis)'));
   }
 
   // Esiti analitici: le bonifiche nascono solo da un risultato, mai dal livello di rischio di un altro pericolo
   const limit = getDefaultLegionellaLimit(s?.tabellaRiferimento || 'TABELLA_6', s?.repartiCriticiPartoAcqua, t, s?.legionellaMetodoLoDUfcL);
-  const critical = s?.utenzaFragile === 'SI' || s?.repartiCriticiPartoAcqua === 'SI' || normalizePriorityClass(s?.classePriorita) === 'CLASSE_A';
   for (const r of d.legionellaRows || []) {
     const result = evaluateSampleConformity(r.valoreRilevato || '', r.limiteRiferimento || limit, false, t, { lod: r.metodoLoDUfcL ?? s?.legionellaMetodoLoDUfcL ?? null });
     if (result !== 'superamento') continue;
     const o = fact(`8.8:${r.id}`, r.circuito || 'Rete idrica', `Legionella ${(r.valoreRilevato || '').trim()} UFC/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'}`);
-    add('AC-DIS-03', o);
-    add('AC-GEST-03', o);
-    if (critical) add('AC-TERM-03', o);
+    add('AC-DIS-04', o);
   }
 
   // Referti allegati: i valori restano nel referto, il tecnico dichiara in Sez. 2 se c'è un superamento
   if (reportsAttached(d) && s?.superamentiReferti === 'SI') {
     const note = s.superamentiRefertiNota?.trim();
     const o = fact('2:superamento-referti', 'Rete idrica', `Superamento per Legionella nei referti allegati${note ? ': ' + note : ''}`);
-    add('AC-DIS-03', o);
-    add('AC-GEST-03', o);
-    if (critical) add('AC-TERM-03', o);
+    add('AC-DIS-04', o);
   }
 
   // Materiali e piombo
@@ -134,33 +138,18 @@ export function actionProposals(d: VracuChecklistData, thresholds: AlertThreshol
     if (calculateLeadAssessment([r], { referenceDate: r.dataPrelievo || d.general?.dataSopralluogo }).campioniSuperamento > 0) {
       const o = fact(`8.8pb:${r.id}`, 'Acqua destinata al consumo', `Piombo ${(r.valoreRilevatoUgL || '').trim()} µg/L: ${r.puntoPrelievo?.trim() || 'punto non identificato'}`);
       add('AC-SPEC-01', o);
-      add('AC-GEST-03', o);
     }
   }
-  if (d.coldWater?.materialeCondutture?.acciaioZincato || hot?.materialeCondutture?.acciaioZincato) from('AC-SPEC-01', 'D9');
-
-  // Un'azione per impianto: torri, UTA e altri impianti hanno gestori, tempi e verifiche diversi
-  if (!gone(d.coolingTowers?.presente)) from('AC-SPEC-04', 'FR.TC.1', 'FR.TC.2', 'FR.TC.3', 'E7', 'E8');
-  if (!gone(d.aeraulic?.presente)) from('AC-SPEC-05', 'FR.IA.1', 'FR.IA.2');
-  const other = d.otherPlantsPresence;
-  for (const [id, code, presence] of [
-    ['AC-SPEC-06', 'FR.RO', other?.riuniti], ['AC-SPEC-07', 'FR.PI', other?.piscine], ['AC-SPEC-08', 'FR.VI', other?.vasche],
-    ['AC-SPEC-09', 'FR.IR', other?.irrigazione], ['AC-SPEC-10', 'FR.FO', other?.fontane]
-  ] as const) if (presence !== 'assente' && presence !== 'na') from(id, code);
-
   // Gestione: l'assenza di un nominativo è un dato mancante, non la prova di una nomina mancata
   const cls = normalizePriorityClass(s?.classePriorita);
   if (['CLASSE_A', 'CLASSE_B', 'CLASSE_C', 'CLASSE_D'].includes(cls) && !d.general?.gidi?.denominazioneReferente?.trim()) {
     add('AC-GEST-04', fact('1:gidi', 'Gestione', 'Nominativo del GIDI non registrato in Sez. 1: verificare se è stato individuato'));
   }
   if (s?.pianoGestione === 'NO') add('AC-GEST-05', fact('2:piano', 'Gestione', 'Piano di gestione dichiarato assente (Sez. 2)'));
-  from('AC-GEST-05', 'F1');
   if (s?.registroIgiene === 'NO') add('AC-GEST-02', fact('2:registro', 'Gestione', 'Registro d’igiene e manutenzione dichiarato assente (Sez. 2)'));
   if (s?.remfa?.archiviazione5Anni === 'NO') add('AC-GEST-02', fact('2:archivio', 'Gestione', 'Dichiarazioni di conformità non archiviate (Sez. 2)'));
-  if (s?.remfa?.conformitaDm174 === 'NO') add('AC-GEST-02', fact('2:materiali', 'Gestione', 'Conformità dei materiali a contatto non documentata (Sez. 2)'));
-  from('AC-GEST-02', 'F2');
+  if (s?.remfa?.conformitaDm174 === 'NO') add('AC-SPEC-11', fact('2:materiali', 'Gestione', 'Conformità dei materiali a contatto non documentata (Sez. 2)'));
   if (s?.campionamentiEffettuati === 'NO' && !hasCurrentSamples(d)) add('AC-GEST-03', fact('2:campionamenti', 'Gestione', 'Nessun campionamento precedente (Sez. 2)'));
-  from('AC-GEST-06', 'F5');
 
   // Miscelatori
   const tmv = evaluateTmvMaintenance(d, t);
@@ -371,13 +360,20 @@ const THERMAL_ACTIONS: Record<string, string[]> = {
   'AC-ACS-03': ['B6', 'FR.AC.6', 'B5', 'FR.AC.7'], 'AC-AFS-03': ['FR.AF.5', 'FR.AF.6'], 'AC-ACS-04': ['B8']
 };
 
+/** Rilievi attuali di un'azione. Un rilievo d'origine può esserci ancora e avere oggi un'altra azione risolutiva: non è sparito. */
+function currentOrigins(action: SelectedCorrectiveAction, proposals: ReturnType<typeof actionProposals>) {
+  const own = proposals.get(idOf(action)) || [];
+  const open = new Map([...proposals.values()].flat().map((o) => [o.key, o]));
+  return [...own, ...(action.origini || []).flatMap((o) => (own.some((x) => x.key === o.key) ? [] : open.get(o.key) ?? []))];
+}
+
 /** Azioni confermate su rilievi che nel frattempo sono spariti o cambiati. Non si toccano: si segnalano. */
 export function actionsToReview(data: VracuChecklistData, thresholds: AlertThresholdsPreferences = DEFAULT_ALERT_THRESHOLDS): ActionReview[] {
   const selected = data.selectedCorrectiveActions || [];
   if (!selected.some((a) => a.origini?.length || THERMAL_ACTIONS[idOf(a)])) return [];
   const proposals = actionProposals(data, thresholds);
   return selected.flatMap((action): ActionReview[] => {
-    const now = proposals.get(idOf(action)) || [];
+    const now = currentOrigins(action, proposals);
     const name = `${action.id} · ${action.title}`;
     if (!action.origini?.length) {
       // Azioni salvate prima che i rilievi d'origine venissero registrati: si segnala solo quella che le risposte attuali smentiscono.
@@ -409,8 +405,8 @@ export function reconfirmAction(data: VracuChecklistData, id: string, thresholds
       const next = { ...a };
       delete next.origini;
       delete next.senzaRilievi;
-      const origini = proposals.get(idOf(a));
-      return origini?.length ? { ...next, origini } : { ...next, senzaRilievi: true };
+      const origini = currentOrigins(a, proposals);
+      return origini.length ? { ...next, origini } : { ...next, senzaRilievi: true };
     })
   };
 }

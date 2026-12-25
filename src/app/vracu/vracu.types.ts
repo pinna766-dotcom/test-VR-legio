@@ -1474,6 +1474,8 @@ export interface CorrectiveActionCatalogItem {
   defaultEvidenza: string;
   /** Come si verifica che l'intervento abbia avuto effetto, distinto dalla prova di averlo eseguito. */
   defaultVerifica: string;
+  /** Pagina della fonte che sostiene l'azione, oppure `NO_SOURCE`. */
+  fonte: string;
   /** Voce delle versioni precedenti che riuniva più ambiti: se è già in piano, copre anche questa. */
   sostituisce?: string;
   /** Voce riunita delle versioni precedenti: resta leggibile nelle pratiche salvate, non viene più proposta. */
@@ -1514,6 +1516,8 @@ export interface SelectedCorrectiveAction {
   senzaRilievi?: boolean;
   /** Criticità che il tecnico ha collegato a questa azione (vracu.findings.ts). */
   gestisce?: string[];
+  /** Criticità per cui il tecnico ha approvato l'azione come misura mitigante: riduce il rischio, non le risolve. */
+  mitiga?: string[];
   isCustom?: boolean;
   findingRefs?: ReportFindingRef[]; // only projected into report snapshots
 }

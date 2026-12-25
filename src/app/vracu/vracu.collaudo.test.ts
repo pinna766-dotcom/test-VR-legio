@@ -211,16 +211,16 @@ describe.each(CONFIG)('configurazione %s', (_name, make) => {
     const row = (i: number, x: object) => d.legionellaRows[i] = { ...d.legionellaRows[i], circuito: 'ACS', limiteRiferimento: '≤ 100 UFC/L', ...x };
     row(0, { puntoPrelievo: 'Punto L1' });
     row(1, { puntoPrelievo: 'Punto L2' });
-    expect(actionProposals(d, T).has('AC-DIS-03')).toBe(false);
+    expect(actionProposals(d, T).has('AC-DIS-04')).toBe(false);
     const planned = text(d);
     expect(planned).toContain('Punto L1');
     row(0, { puntoPrelievo: 'Punto L1', valoreRilevato: '<100' });
     const partial = text(d);
     expect(partial).toMatch(/< ?100/);
-    expect(actionProposals(d, T).has('AC-DIS-03')).toBe(false);
+    expect(actionProposals(d, T).has('AC-DIS-04')).toBe(false);
     row(1, { puntoPrelievo: 'Punto L2', valoreRilevato: '1200' });
-    expect(actionProposals(d, T).get('AC-DIS-03')?.map((o) => o.label).join()).toContain('Punto L2');
-    expect(actionProposals(d, T).get('AC-DIS-03')).toHaveLength(1);
+    expect(actionProposals(d, T).get('AC-DIS-04')?.map((o) => o.label).join()).toContain('Punto L2');
+    expect(actionProposals(d, T).get('AC-DIS-04')).toHaveLength(1);
   });
 
   test('8. il cambio di classe rivaluta gli obblighi', () => {

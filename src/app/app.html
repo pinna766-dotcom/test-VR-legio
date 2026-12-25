@@ -7429,6 +7429,7 @@
       </div>
 
       <app-uncovered-findings [anchors]="true" (goTo)="openMissingData($event)" />
+      <app-mitigation-proposals />
 
       <!-- Form Nuova Azione Personalizzata -->
       @if (isCustomActionFormOpen()) {
@@ -7527,7 +7528,7 @@
           @if (vracuService.finalReview().uncovered; as uncovered) {
             @if (uncovered.length) {
               <fieldset class="space-y-1">
-                <legend class="font-semibold text-stone-700">Criticità gestite da questa azione</legend>
+                <legend class="font-semibold text-stone-700">Criticità che questa azione risolve</legend>
                 @for (f of uncovered; track f.key) {
                   <label class="flex items-start gap-2 py-1.5 cursor-pointer">
                     <input type="checkbox" class="mt-0.5 shrink-0" [checked]="customActionLinks().has(f.key)" (change)="toggleCustomActionLink(f.key)" />
@@ -7793,9 +7794,13 @@
                         Inclusa nel report finale
                       </span>
                     }
+                    @if (isMitigation(item.id)) {
+                      <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold">Misura mitigante</span>
+                    }
                   </div>
                   <div class="font-bold text-slate-900 text-sm leading-snug">{{ item.title }}</div>
                   <p class="text-stone-600 mt-0.5 leading-relaxed">{{ item.description }}</p>
+                  <p class="text-[11px] text-stone-600 mt-1">Fonte: {{ item.fonte }}</p>
                 </div>
               </label>
 

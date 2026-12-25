@@ -62,7 +62,9 @@ import { UniversalPcModal } from './vracu/components/universal-pc-modal';
 import { ReportPreviewModal } from './vracu/components/report-preview-modal';
 import { MissingDataAlert, type MissingDataTarget } from './vracu/components/missing-data-alert';
 import { FinalReportCheck } from './vracu/components/final-report-check';
+import { isMitigating } from './vracu/vracu.findings';
 import { UncoveredFindings } from './vracu/components/uncovered-findings';
+import { MitigationProposals } from './vracu/components/mitigation-proposals';
 import { ReportSections } from './vracu/components/report-sections';
 import { WordPreviewModal } from './vracu/components/word-preview-modal';
 import { ResetConfirmModal } from './vracu/components/reset-confirm-modal';
@@ -112,6 +114,7 @@ import { DeliveryBlockModal } from './vracu/components/delivery-block-modal';
     ReportSections,
     FinalReportCheck,
     UncoveredFindings,
+    MitigationProposals,
     MissingDataAlert,
     ResetConfirmModal,
     SettingsModal,
@@ -1157,6 +1160,12 @@ export class App {
 
   isCorrectiveActionRecommended(catalogId: string): boolean {
     return this.vracuService.recommendedActionIds().includes(catalogId);
+  }
+
+  isMitigation(catalogId: string): boolean {
+    const { actions, findings, mitigations } = this.vracuService.finalReview();
+    const planned = actions.find((x) => (x.action.catalogId || x.action.id) === catalogId)?.action;
+    return planned ? isMitigating(planned, findings) : !this.isCorrectiveActionRecommended(catalogId) && mitigations.some((m) => m.item.id === catalogId);
   }
 
   /** Criticità che la nuova azione personalizzata gestirà. */

@@ -701,7 +701,7 @@ test('Custom temperature & Legionella thresholds: thermal alerts apply, while Le
   assert.ok(recActions.includes('AC-ACS-03'));
   assert.ok(recActions.includes('AC-AFS-03'));
   assert.ok(recActions.includes('AC-ACS-04'));
-  assert.ok(recActions.includes('AC-DIS-03'));
+  assert.ok(recActions.includes('AC-DIS-04'));
 
   // Auto-rules with default thresholds leave 52°C ACS & 19°C AFS compliant
   const underDefault = applySection8AutoRules(survey, DEFAULT_ALERT_THRESHOLDS);

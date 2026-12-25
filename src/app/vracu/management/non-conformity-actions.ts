@@ -7,7 +7,9 @@ const HOT_STORAGE = 'Misurare la temperatura nel punto più freddo dell’accumu
 const HOT_TERMINALS = 'Ripetere le misure ACS ai terminali coinvolti. Far verificare distribuzione, ricircolo e miscelazione, poi documentare il risultato senza compromettere la protezione antiscottatura.';
 const RECIRCULATION = 'Far controllare funzionamento e bilanciamento del ricircolo sulla colonna interessata. Dopo l’intervento, registrare le temperature di mandata e ritorno.';
 const DEAD_LEG = 'Mappare il tratto e far valutare la rimozione o l’intercettazione vicino alla derivazione attiva. Aggiornare lo schema e allegare l’evidenza dell’intervento.';
-const LOW_USE = 'Censire i punti a scarso utilizzo, programmare e registrare il flussaggio e verificare se siano ancora necessari.';
+const LOW_USE = 'Eliminare le linee poco usate non più necessarie. Per le altre, accorciarle, collegarle a un’utenza quotidiana o installare un ricambio automatico dell’acqua; registrare l’esito.';
+const LOW_USE_CENSUS = 'Censire i punti a scarso utilizzo, stagionali o in locali non occupati ed eliminarli o riconfigurarli.';
+const FLUSHING = 'Adottare una procedura scritta di flussaggio dei punti poco usati, applicarla ogni settimana e registrarla.';
 const FILTERS = 'Controllare stato e perdita di carico del filtro; eseguire la manutenzione secondo le indicazioni del costruttore e registrare l’esito.';
 const TERMINALS = 'Ispezionare e manutenere i terminali interessati. Sostituire le parti deteriorate e registrare l’intervento.';
 const TMV = 'Far verificare taratura, stato e protezione antiscottatura della valvola da personale qualificato. Registrare la prova dopo l’intervento.';
@@ -45,7 +47,7 @@ const CHECKLIST_ACTIONS: Readonly<Record<string, string>> = {
   B4: 'Far individuare un punto di misura rappresentativo del fondo dell’accumulo e registrare il metodo di verifica.',
   B5: HOT_STORAGE, B6: HOT_TERMINALS, B7: RECIRCULATION, B8: RECIRCULATION,
   B9: 'Far verificare accessibilità e protezione antiriflusso degli scambiatori e documentare gli adeguamenti.',
-  B10: TMV, B11: RECIRCULATION,
+  B10: TMV, B11: 'Estendere il ricircolo o accorciare i tratti non ricircolati, poi bilanciare la rete e ripetere le misure ai terminali interessati.',
   B12: 'Recuperare le evidenze di spurgo e disinfezione degli accumuli; programmare i controlli mancanti e registrarne l’esecuzione.',
   B13: 'Far definire una modalità di ispezione o manutenzione compatibile con l’accumulo e documentarne l’attuazione.',
   B14: 'Far verificare le valvole di intercettazione a monte e a valle dell’accumulo; ripristinare la possibilità di isolare il componente.',
@@ -57,7 +59,7 @@ const CHECKLIST_ACTIONS: Readonly<Record<string, string>> = {
   C8: 'Verificare idoneità d’uso e scheda di sicurezza del prodotto. Sottoporre le carenze al gestore e documentare la correzione.',
   C9: 'Ripetere il rilievo ai punti distali e far verificare la distribuzione del trattamento prima di modificare la regolazione.',
   C10: 'Identificare i prodotti effettivamente in uso e farne verificare l’idoneità al circuito; aggiornare la documentazione.',
-  D1: TERMINALS, D2: TERMINALS, D3: TERMINALS, D4: TERMINALS, D5: LOW_USE, D6: LOW_USE, D7: DEVICE_PLAN,
+  D1: TERMINALS, D2: TERMINALS, D3: TERMINALS, D4: TERMINALS, D5: LOW_USE_CENSUS, D6: FLUSHING, D7: DEVICE_PLAN,
   D8: 'Identificare i terminali dei locali prioritari e aggiornare il censimento e le schede di controllo.',
   D9: MATERIALS,
   E1: 'Far verificare la misura di controllo igienico della sezione di umidificazione ad acqua e documentarne l’efficacia.',

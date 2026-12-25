@@ -1,4 +1,5 @@
 import { matrixOmitted, matrixReason, matrixWaived } from '../vracu.matrix-choice';
+import { isMitigating } from '../vracu.findings';
 import { reportActionFindingText, reportCorrectiveActions } from '../vracu-report-actions';
 import { includesReportSection, technicalChapterNumbers, type ReportSectionId } from '../vracu-report-sections';
 import { CongruenceReportPreview } from './congruence-report-preview';
@@ -13,7 +14,7 @@ import {
   getIstisanLevelShortCode
 } from '../vracu.logic';
 import { formatFourStateLabel } from '../vracu.labels';
-import { ControlMeasureEffectiveness, IstisanRiskLevel } from '../vracu.types';
+import { ControlMeasureEffectiveness, IstisanRiskLevel, SelectedCorrectiveAction } from '../vracu.types';
 import {
   countReportTextOverrides,
   hasReportTextOverride,
@@ -797,7 +798,7 @@ import { EditableReportText } from './editable-report-text';
                       <tr class="border-t border-slate-200 odd:bg-white even:bg-slate-50/70">
                         <td class="p-2 border-r border-slate-200 tabular-nums font-bold text-slate-900 align-top">{{ act.id }}</td>
                         <td class="p-2 border-r border-slate-200 align-top">
-                          <div class="font-bold text-slate-900">{{ act.title }}</div>
+                          <div class="font-bold text-slate-900">{{ mitigating(act) ? 'Misura mitigante · ' : '' }}{{ act.title }}</div>
                           @if (act.description && act.description !== act.title) {
                             <div class="text-[10px] text-slate-600 mt-0.5">{{ act.description }}</div>
                           }
@@ -952,6 +953,9 @@ export class ReportPreviewModal {
   }
 
   readonly reportActions = computed(() => reportCorrectiveActions(this.vracuService.reportData()));
+  mitigating(action: SelectedCorrectiveAction): boolean {
+    return isMitigating(action, this.vracuService.finalReview().findings);
+  }
   readonly reportActionFindingText = reportActionFindingText;
 
   readonly inReports = computed(() => resultsInReports(this.vracuService.data()));

@@ -38,10 +38,22 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     await page.waitForTimeout(600);
     await shot('criticita');
 
+    // Le misure mitiganti si approvano una per una e da sole non chiudono la criticità.
+    const measures = page.locator('#sec-azioni app-mitigation-proposals');
+    const filters = measures.locator('[data-mitigation="AC-TERM-03"]');
+    await expect(measures).toContainText('0 di');
+    await filters.getByRole('button', { name: 'Approva per la relazione' }).click();
+    await expect(filters).toContainText('Approvata: compare nella relazione');
+    await expect(finding).toContainText('Hai approvato solo una misura mitigante');
+    await filters.scrollIntoViewIfNeeded();
+    await shot('mitiganti');
+    await filters.getByRole('button', { name: 'Togli dalla relazione' }).click();
+    await expect(measures).toContainText('0 di');
+
     // Un'azione personalizzata collegata chiude la criticità; scollegata, la criticità torna.
     await page.getByRole('button', { name: 'Aggiungi Azione Personalizzata' }).click();
     await page.getByLabel('Titolo intervento *').fill('Chiusura della doccia 12');
-    await page.getByRole('group', { name: 'Criticità gestite da questa azione' }).getByRole('checkbox').check();
+    await page.getByRole('group', { name: 'Criticità che questa azione risolve' }).getByRole('checkbox').check();
     await shot('personalizzata');
     await page.getByRole('button', { name: "Inserisci nell'elenco" }).click();
     await expect(panel).toHaveCount(0);
@@ -58,7 +70,8 @@ for (const [device, viewport] of [['PC', { width: 1280, height: 900 }], ['smartp
     const listed = check.locator('[data-finding="2:superamento-referti"]');
     await listed.scrollIntoViewIfNeeded();
     await shot('verifica');
-    await listed.getByRole('button', { name: /^Prescrivi AC-DIS-03/ }).click();
+    await expect(check).toContainText(/Misure mitiganti proposte e non approvate · \d/);
+    await listed.getByRole('button', { name: /^Prescrivi AC-DIS-04/ }).click();
     await expect(listed).toHaveCount(0);
     await check.locator('header button').click();
     await expect(alert.locator('section')).toHaveCount(0);

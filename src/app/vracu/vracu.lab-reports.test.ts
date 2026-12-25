@@ -83,11 +83,11 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     demo.legionellaRows[0].valoreRilevato = '1500';
     expect(resultsInReports(demo)).toBe(false);
     expect(storedAnalyses(demo)!.legionella.length).toBeGreaterThan(0);
-    expect(actionProposals(demo, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-03')?.some((o) => o.key.startsWith('8.8:'))).toBe(true);
+    expect(actionProposals(demo, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-04')?.some((o) => o.key.startsWith('8.8:'))).toBe(true);
     const cleaned = removeStoredAnalyses(demo);
     expect(storedAnalyses(cleaned)).toBeNull();
     expect(resultsInReports(cleaned)).toBe(true);
-    expect(actionProposals(cleaned, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-03')?.some((o) => o.key.startsWith('8.8:')) ?? false).toBe(false);
+    expect(actionProposals(cleaned, DEFAULT_ALERT_THRESHOLDS).get('AC-DIS-04')?.some((o) => o.key.startsWith('8.8:')) ?? false).toBe(false);
   });
 
   test('i referti allegati seguono la risposta sui superamenti', () => {
@@ -97,7 +97,7 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     expect(blocks(d)).toContain('non risultano superamenti dei valori di riferimento');
     Object.assign(d.structure, { superamentiReferti: 'SI', superamentiRefertiNota: '1.200 UFC/L, doccia 12' });
     expect(blocks(d)).toMatch(/risulta un superamento[^"]*\(1\.200 UFC\/L, doccia 12\), per il quale nel piano non risulta/);
-    d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-DIS-03')!, d)];
+    d.selectedCorrectiveActions = [createSelectedActionFromCatalog(CORRECTIVE_ACTIONS_CATALOG.find((a) => a.id === 'AC-DIS-04')!, d)];
     expect(blocks(d)).toContain('gestito con le azioni correttive prescritte');
   });
 
@@ -112,7 +112,7 @@ describe('Analisi registrate nelle pratiche salvate', () => {
     expect(recorded('12000')).toMatch(open);
     // Il solo ricampionamento non corregge l'impianto.
     expect(recorded('12000', 'AC-GEST-02', 'AC-GEST-03')).toMatch(open);
-    expect(recorded('12000', 'AC-DIS-03')).not.toContain('È registrato un superamento');
+    expect(recorded('12000', 'AC-DIS-04')).not.toContain('È registrato un superamento');
     expect(recorded('300')).toContain('È registrato un superamento');
     expect(recorded('300', 'AC-GEST-03')).toContain('È registrato un superamento');
     expect(recorded('50')).toContain('comprende gli esiti delle analisi per Legionella riportati nella presente relazione');
